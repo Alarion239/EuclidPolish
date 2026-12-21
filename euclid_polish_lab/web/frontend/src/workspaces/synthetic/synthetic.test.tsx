@@ -151,26 +151,38 @@ const noJobs = () => expect(allPosts()).toEqual([]);
 /* ── status ───────────────────────────────────────────────────────────── */
 
 describe("status", () => {
-  it("leads with the generation gate, then the two groups of rows, each with ONE verdict number", async () => {
+  it("leads with the conclusion, then the three groups with the state and the records in their own columns", async () => {
     const Status = await tab("Status");
     const { container } = show(<Status />, "/synthetic/status");
-    expect(await screen.findByText("Blocked by 1")).toBeTruthy();
+    expect(await screen.findByText("Generation is blocked: 1 ingredient is not ready.")).toBeTruthy();
     expect(screen.getAllByText(/activate a valid Euclid stellar calibration/).length).toBeGreaterThan(0);
     const generate = screen.getByRole("button", { name: "Generate validate+test on FASRC" }) as HTMLButtonElement;
     expect(generate.disabled).toBe(true);
-    const blocks = within(screen.getByRole("region", { name: "Blocks generation" }));
-    expect(blocks.getAllByRole("listitem").map((li) => li.querySelector(".syn-row__name")?.textContent))
-      .toEqual(["Galaxies", "Stars", "Noise", "PSF", "TNG radii", "Saturation rule", "Training catalogue"]);
-    const diagnostic = within(screen.getByRole("region", { name: "Diagnostic caches" }));
-    expect(diagnostic.getAllByRole("listitem").map((li) => li.querySelector(".syn-row__name")?.textContent)).toEqual(["Galaxy plots", "Field statistics"]);
+    const names = (region: string) => within(screen.getByRole("region", { name: region })).getAllByRole("listitem")
+      .map((li) => li.querySelector(".syn-row__name")?.textContent);
+    expect(names("Must be ready to generate")).toEqual(["Galaxies", "Stars"]);
+    expect(names("Change what is drawn")).toEqual(["Noise", "PSF", "TNG radii", "Saturation rule"]);
+    expect(names("Used by the realism checks")).toEqual(["Training catalogue", "Galaxy plots", "Field statistics"]);
     await waitFor(() => expect(screen.getByText("generated 5.03 vs prior 5.08 stars arcmin⁻²")).toBeTruthy());
     expect(screen.getByText("generated 151 vs prior 152 galaxies arcmin⁻²")).toBeTruthy();
     expect(screen.getByText(/^blackout 20% → 90% of cores from 5× to 20× the well$/)).toBeTruthy();
-    expect(screen.getByText("records predate it")).toBeTruthy();
-    expect(screen.getAllByText("records built with it").length).toBeGreaterThan(0);
+    expect(screen.getByText("older")).toBeTruthy();
+    expect(screen.getAllByText("built with it").length).toBeGreaterThan(0);
     // The OK rows are one quiet line; fingerprints live in the row inspector.
     expect(screen.queryByText(/g{12}/)).toBeNull();
     noTiles(container);
+    noJobs();
+  });
+
+  it("offers no generation while FASRC is offline, but a way to connect", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: false, last_error: "timed out" } });
+    routes["GET /api/realism/overview"] = () => ({
+      body: { ...OVERVIEW, gate: { ...OVERVIEW.gate, ready: true, blockers: [], message: null } } });
+    const Status = await tab("Status");
+    show(<Status />, "/synthetic/status");
+    expect(await screen.findByText(/^Next: connect to FASRC, then regenerate them on FASRC\.$/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Generate validate+test on FASRC" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "Connect" })).toBeTruthy();
     noJobs();
   });
 
@@ -832,6 +844,18 @@ describe("fields", () => {
 /* ── inspectors, navigation ───────────────────────────────────────────── */
 
 describe("inspectors and navigation", () => {
+  it("the readiness inspector shortens fingerprints to 8 characters and folds the raw keys under Details", async () => {
+    const { ReadinessInspector } = await import("./inspectors");
+    const items = OVERVIEW.items.map((i) => (i.id === "galaxy-model"
+      ? { ...i, facts: { ...i.facts, active_fingerprint: "0123456789abcdef".repeat(4), version: 15 } } : i));
+    routes["GET /api/realism/overview"] = () => ({ body: { ...OVERVIEW, items } });
+    show(<ReadinessInspector id="galaxy-model" />, "/synthetic/status");
+    expect(await screen.findByText("01234567")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy the active fingerprint" })).toBeTruthy();
+    expect(screen.queryByText("0123456789abcdef".repeat(4))).toBeNull();
+    expect(screen.getByText("Details").closest("details")?.open).toBe(false);
+  });
+
   it("the archivefield inspector shows the sample with a compact viewer and links to Fields and the atlas", async () => {
     const { ArchiveFieldInspector } = await import("./inspectors");
     show(<ArchiveFieldInspector id="18" />, "/synthetic/fields");

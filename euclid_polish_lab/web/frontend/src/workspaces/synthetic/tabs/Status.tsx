@@ -1,37 +1,32 @@
 /* Synthetic › Status (landing tab): can synthetic fields be generated now,
-   and is each ingredient right? First the synthetic_generate gate — "Ready to
-   generate" or "Blocked by N", the ingredients the local records predate, and
-   the confirmed "Generate validate+test on FASRC" (a dialog with the step
-   card; the train split is one chip away). Then two groups of rows from GET
-   /api/realism/overview: what generation reads (galaxies, stars, noise, PSF,
-   TNG radii, the saturation rule, the training catalog) and the diagnostic
-   caches the realism checks read (galaxy plots; field statistics, which also
-   owns a missing or changed real reference). Each row: a state dot, its
-   name, ONE verdict number with its unit (statusModel.ts rowVerdict, from
-   the galaxy / star / field statistics payloads the ingredient tabs share),
-   whether the local records were built with it, its fix where one exists
-   (Validate TNG radii, Rebuild field statistics, …, all confirmed), a link
-   to its tab and the row inspector (fingerprints and facts). Opening the tab
-   starts nothing. */
+   and do the local records use the current ingredients? First a conclusion and
+   the next step (statusModel.ts statusLead), with the confirmed "Generate
+   validate+test on FASRC" (a dialog with the step card; disabled while FASRC is
+   offline, beside Connect). Then the ingredients from GET /api/realism/overview
+   in three groups: what must be ready to generate (galaxies, stars), what
+   changes what is drawn, and what the realism checks read. Each row has two
+   labelled columns: the ingredient (state dot and word, name, ONE verdict
+   number, its fix where one exists, all confirmed) and what the local records
+   were made with; then a link to its tab and the row inspector
+   (fingerprints and facts). Opening the tab starts nothing. */
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { FasrcConnectButton } from "../../../app/fasrcConnection";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
 import { useFasrcStatus } from "../../../app/status";
+import { WorkspaceActions } from "../../../app/workspace";
 import { formatDateTime, formatRelative } from "../../../format";
-import {
-  Badge, Button, Caption, Dialog, EmptyState, IconButton, Num, Page, SummaryLine, Tooltip,
-} from "../../../ui";
+import { Badge, Button, Caption, Dialog, EmptyState, IconButton, Page, Tooltip } from "../../../ui";
+import { Term } from "../../../ui/Term";
 import { useGalaxies, useOverview, usePixels, useStars, type ItemAction, type OverviewItem } from "../api";
 import { LoadState, StateDot } from "../common";
 import { GeneratePanel } from "../generate";
 import { keyForUrl, offlinePolicy, runAction, useRealismJob, type JobKey } from "../jobs";
 import {
-  gateSummary, listText, recordsTickText, rowVerdict, statusGroups, type VerdictContext,
+  recordsCell, rowVerdict, stateWord, statusGroups, statusLead, type StatusLead, type VerdictContext,
 } from "../statusModel";
 import "../synthetic.css";
-
-const STATE_LABEL = { ok: "ok", warn: "needs attention", bad: "blocking", unknown: "unknown" } as const;
 
 function FixButton({ item, action, offline }: { item: OverviewItem; action: ItemAction; offline: boolean }) {
   const job = useRealismJob(keyForUrl(action.url) as JobKey);
@@ -46,27 +41,31 @@ function FixButton({ item, action, offline }: { item: OverviewItem; action: Item
   return <Tooltip content={policy.hint}>{policy.disabled ? <span tabIndex={0}>{button}</span> : button}</Tooltip>;
 }
 
-function RecordsTick({ item }: { item: OverviewItem }) {
-  const t = recordsTickText(item.records);
-  if (!t) return <span className="syn-row__tick" aria-hidden="true" />;
-  const when = item.records?.records_at ? ` Records ${formatDateTime(item.records.records_at)}` : "";
-  const prior = item.records?.prior_at ? `, activated ${formatDateTime(item.records.prior_at)}.` : when ? "." : "";
+function RecordsCellView({ item }: { item: OverviewItem }) {
+  const cell = recordsCell(item);
+  const at = item.records?.records_at;
+  const prior = item.records?.prior_at;
+  const when = `${at ? ` Records ${formatDateTime(at)}` : ""}${prior ? `, activated ${formatDateTime(prior)}.` : ""}`;
   return (
-    <Tooltip content={`${t.tip}${when}${prior}`}>
-      <span tabIndex={0} className="syn-row__tick" data-tone={t.tone}>
-        <span className="syn-row__tickmark" aria-hidden="true">{t.tone === "good" ? "✓" : t.tone === "warn" ? "!" : "?"}</span>
-        {t.label}
+    <Tooltip content={`${cell.tip}${when}`}>
+      <span tabIndex={0} className="syn-row__records" data-tone={cell.tone}>
+        <span className="sr-only">Your records: </span>{cell.text}
       </span>
     </Tooltip>
   );
 }
 
-function StatusRow({ item, ctx, offline }: { item: OverviewItem; ctx: VerdictContext; offline: boolean }) {
+function StatusRow({ item, ctx, offline, records }: {
+  item: OverviewItem; ctx: VerdictContext; offline: boolean; records: boolean;
+}) {
   const verdict = rowVerdict(item, ctx);
   const problem = item.state !== "ok";
   return (
-    <li className="syn-row" data-state={item.state}>
-      <StateDot state={item.state} label={STATE_LABEL[item.state]} />
+    <li className="syn-row" data-state={item.state} data-records={records}>
+      <span className="syn-row__state">
+        <StateDot state={item.state} label={stateWord(item)} />
+        <span aria-hidden="true">{stateWord(item)}</span>
+      </span>
       <div className="syn-row__main">
         <div className="syn-row__line">
           <span className="syn-row__name">{item.label}</span>
@@ -76,10 +75,10 @@ function StatusRow({ item, ctx, offline }: { item: OverviewItem; ctx: VerdictCon
         {problem && (
           <div className="syn-row__problem">{item.title}{item.detail ? <span className="syn-row__detail"> · {item.detail}</span> : null}</div>
         )}
+        {item.action && <div className="syn-row__fix"><FixButton item={item} action={item.action} offline={offline} /></div>}
       </div>
-      <RecordsTick item={item} />
+      {records && <RecordsCellView item={item} />}
       <div className="syn-row__actions">
-        {item.action && <FixButton item={item} action={item.action} offline={offline} />}
         {item.to && (
           <Button asChild size="sm" variant="ghost" iconRight="chevronRight">
             <Link to={item.to} aria-label={`Open ${item.label}`}>Open</Link>
@@ -92,15 +91,41 @@ function StatusRow({ item, ctx, offline }: { item: OverviewItem; ctx: VerdictCon
   );
 }
 
-function Group({ title, sub, items, ctx, offline }: {
-  title: string; sub: string; items: OverviewItem[]; ctx: VerdictContext; offline: boolean;
+function Group({ title, items, ctx, offline, records = false }: {
+  title: string; items: OverviewItem[]; ctx: VerdictContext; offline: boolean; records?: boolean;
 }) {
   if (!items.length) return null;
   return (
     <section className="syn-group" aria-label={title}>
-      <header className="syn-group__head"><h2 className="syn-group__title">{title}</h2><span className="syn-group__sub">{sub}</span></header>
-      <ul className="syn-rows">{items.map((i) => <StatusRow key={i.id} item={i} ctx={ctx} offline={offline} />)}</ul>
+      <header className="syn-group__head" data-records={records}>
+        <h2 className="syn-group__title">{title}</h2>
+        {records && <span className="syn-group__col">Your <Term id="records">records</Term></span>}
+      </header>
+      <ul className="syn-rows">
+        {items.map((i) => <StatusRow key={i.id} item={i} ctx={ctx} offline={offline} records={records} />)}
+      </ul>
     </section>
+  );
+}
+
+function Lead({ lead, offline, onGenerate }: { lead: StatusLead; offline: boolean; onGenerate: () => void }) {
+  const blocked = lead.generate === "blocked";
+  const hint = blocked ? "Fix the blockers first" : offline ? "FASRC is offline: connect first"
+    : "Rebuild the validate and test splits with the current ingredients (the step card confirms)";
+  return (
+    <>
+      <p className="syn-gate__conclusion" data-tone={lead.tone}>{lead.conclusion}</p>
+      <div className="syn-gate__line">
+        <span className="syn-gate__next">{lead.next}</span>
+        <Tooltip content={hint}>
+          <span tabIndex={blocked || offline ? 0 : -1}>
+            <Button variant={lead.generate === "needed" && !offline ? "primary" : "default"} icon="server"
+              disabled={blocked || offline} onClick={onGenerate}>Generate validate+test on FASRC</Button>
+          </span>
+        </Tooltip>
+        {offline && !blocked && <FasrcConnectButton />}
+      </div>
+    </>
   );
 }
 
@@ -126,44 +151,31 @@ export default function Status() {
       run: () => { void runAction(i.action!); },
     })),
   ]);
-  const gate = data ? gateSummary(data) : null;
   const groups = data ? statusGroups(data.items) : null;
   return (
     <Page className="rl-page syn-page">
+      <WorkspaceActions>
+        {data && <span className="syn-checked">checked {formatRelative(data.computed_at)}</span>}
+        <IconButton size="sm" icon="reset" label="Refresh the status" loading={overview.fetching}
+          onClick={() => overview.reload()} />
+      </WorkspaceActions>
       <LoadState loading={overview.loading && !data} error={overview.error} onRetry={overview.reload}>
-        {data && gate && groups && (
+        {data && groups && (
           <>
-            <section className="syn-gate" aria-label="Generation gate" data-ready={gate.ready}>
-              <div className="syn-gate__line">
-                <SummaryLine className="syn-gate__summary">
-                  <Num tone={gate.ready ? "good" : "bad"}>{gate.headline}</Num>
-                  {gate.ready && gate.predates.length > 0 && (
-                    <> · the local records predate the <Num tone="warn">{listText(gate.predates)}</Num> ingredient{gate.predates.length > 1 ? "s" : ""}</>
-                  )}
-                </SummaryLine>
-                <Tooltip content={gate.ready ? "Rebuild the validate and test splits with the current ingredients (the step card confirms)"
-                  : "Fix the blockers first"}>
-                  <span tabIndex={gate.ready ? -1 : 0}>
-                    <Button variant={gate.ready ? "primary" : "default"} icon="server" disabled={!gate.ready}
-                      onClick={() => setGenerate(true)}>Generate validate+test on FASRC</Button>
-                  </span>
-                </Tooltip>
-                <IconButton size="sm" icon="reset" label="Refresh the status" loading={overview.fetching}
-                  onClick={() => overview.reload()} />
-              </div>
-              {!gate.ready && (
+            <section className="syn-gate" aria-label="Generation gate" data-ready={data.gate.ready}>
+              <Lead lead={statusLead(data, offline)} offline={offline} onGenerate={() => setGenerate(true)} />
+              {!data.gate.ready && (
                 <ul className="syn-gate__blockers">
-                  {gate.blockers.map((b) => <li key={b}><StateDot state="bad" /> {b}</li>)}
+                  {data.gate.blockers.map((b) => <li key={b.message}><StateDot state="bad" /> {b.message}</li>)}
                 </ul>
               )}
-              <Caption>
-                {data.records?.generated_at ? `Local test + validate records generated ${formatRelative(data.records.generated_at)}` : "No local records"}
-                {` · checked ${formatRelative(data.computed_at)}`}
-              </Caption>
+              {data.records?.generated_at && (
+                <Caption>Local test and validate records: {formatDateTime(data.records.generated_at)}</Caption>
+              )}
             </section>
-            <Group title="Blocks generation" sub="Galaxies and stars gate synthetic_generate; the others change what it draws"
-              items={groups.generation} ctx={ctx} offline={offline} />
-            <Group title="Diagnostic caches" sub="What the realism checks read" items={groups.diagnostic} ctx={ctx} offline={offline} />
+            <Group title="Must be ready to generate" items={groups.gate} ctx={ctx} offline={offline} records />
+            <Group title="Change what is drawn" items={groups.drawn} ctx={ctx} offline={offline} records />
+            <Group title="Used by the realism checks" items={groups.checks} ctx={ctx} offline={offline} />
             {!data.items.length && <EmptyState icon="table" title="No status rows" />}
           </>
         )}

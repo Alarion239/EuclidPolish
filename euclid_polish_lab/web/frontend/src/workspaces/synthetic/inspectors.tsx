@@ -4,7 +4,7 @@ import type { InspectorProps } from "../../app/inspector";
 import { useFasrcStatus } from "../../app/status";
 import { bandColor } from "../../colors";
 import { formatDeg, formatNumber, formatRaDec } from "../../format";
-import { Badge, Button, DefList, EmptyState, JsonTree, Section, Skeleton } from "../../ui";
+import { Badge, Button, CopyButton, DefList, Details, EmptyState, JsonTree, Skeleton } from "../../ui";
 import { ImageViewer } from "../../viewer";
 import { useArchiveMeta, useNoisePosition, useOverview, type OverviewItem } from "./api";
 import { LoadState, SkyLink, StateDot, STATE_TONE, Swatch } from "./common";
@@ -13,9 +13,20 @@ import "./realism.css";
 
 const bandShort = (band: string) => band.replace("_E", "");
 
+const isFingerprint = (key: string, value: unknown): value is string => key.includes("fingerprint") && typeof value === "string";
+
+/** Fingerprints at 8 characters, each with the whole value one click away. */
+function fingerprints(facts: Record<string, unknown>): [string, JSX.Element][] {
+  return Object.entries(facts).flatMap(([k, v]) => (isFingerprint(k, v) ? [[k.replace(/_/g, " "), (
+    <span className="rl-row" key={k}>
+      <code className="rl-mono" title={v}>{v.slice(0, 8)}</code><CopyButton value={v} label={`Copy the ${k.replace(/_/g, " ")}`} />
+    </span>
+  )] as [string, JSX.Element]] : []));
+}
+
 function scalarFacts(facts: Record<string, unknown>): [string, string][] {
   return Object.entries(facts)
-    .filter(([, v]) => v == null || ["string", "number", "boolean"].includes(typeof v))
+    .filter(([k, v]) => !isFingerprint(k, v) && (v == null || ["string", "number", "boolean"].includes(typeof v)))
     .map(([k, v]) => [k.replace(/_/g, " "), v == null ? "—" : typeof v === "number" ? formatNumber(v) : String(v)]);
 }
 
@@ -59,10 +70,11 @@ export function ReadinessInspector({ id }: InspectorProps) {
         {item.action && <ItemFix item={item} />}
         {item.to && <Button asChild size="sm" variant="ghost" iconRight="chevronRight"><Link to={item.to}>Open</Link></Button>}
       </div>
-      <Section title="Facts">
+      {fingerprints(item.facts).length > 0 && <DefList dense items={fingerprints(item.facts)} />}
+      <Details summary="Details">
         <DefList dense items={scalarFacts(item.facts)} />
         {Object.keys(nested).length > 0 && <JsonTree data={nested} expandDepth={1} />}
-      </Section>
+      </Details>
     </div>
   );
 }

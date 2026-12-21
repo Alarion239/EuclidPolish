@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { OverviewItem } from "./api";
 import {
-  backgroundNoise, galaxyDensities, gateSummary, lastComparison, listText, minus, noiseOff, noiseRatiosText, noiseVerdict,
-  powerOff, recordsTickText, rowVerdict, scaleVerdict, statusGroups,
+  backgroundNoise, galaxyDensities, lastComparison, listText, minus, noiseOff, noiseRatiosText, noiseVerdict,
+  powerOff, recordsCell, rowVerdict, scaleVerdict, stateWord, statusGroups, statusLead,
 } from "./statusModel";
 import { FIELDS, OVERVIEW, galaxyPayload, pixelsPayload, starPayload } from "./testFixtures";
 
@@ -79,11 +79,6 @@ describe("row verdicts", () => {
 
   it("the other rows read their own facts", () => {
     expect(rowVerdict(item("psf"))?.text).toBe("not synced here");
-    // the records' provenance says what the last generation run used
-    expect(rowVerdict({ ...item("psf"), facts: { not_cached: ["VIS"], records_psf_kinds: { VIS: "empirical", Y: "empirical", J: "empirical", H: "empirical" } } }))
-      .toEqual({ text: "records used empirical ePSFs in 4 of 4 bands" });
-    expect(rowVerdict({ ...item("psf"), facts: { records_psf_kinds: { VIS: "empirical", H: "gaussian" } } }))
-      .toEqual({ text: "records used the Gaussian fallback in H", tone: "warn" });
     expect(rowVerdict({ ...item("psf"), facts: { empirical: ["VIS", "Y"], gaussian_fallback: ["J", "H"], not_cached: [] } }))
       .toEqual({ text: "Gaussian fallback in J, H", tone: "warn" });
     expect(rowVerdict({ ...item("psf"), facts: { empirical: ["VIS", "Y", "J", "H"], gaussian_fallback: [], not_cached: [] } })?.text)
@@ -122,28 +117,41 @@ describe("last field statistics", () => {
   });
 });
 
-describe("groups, gate and records", () => {
-  it("splits what generation reads from the diagnostic caches", () => {
-    const g = statusGroups(OVERVIEW.items);
-    expect(g.generation.map((i) => i.id)).toEqual(["galaxy-model", "star-prior", "noise-model", "psf", "tng-radii", "saturation", "training-catalog"]);
-    expect(g.diagnostic.map((i) => i.id)).toEqual(["galaxy-plots", "comparison-cache"]);
-  });
+describe("groups, records and the lead", () => {
+  const ready = { ...OVERVIEW, gate: { ...OVERVIEW.gate, ready: true, blockers: [], message: null } };
+  const now = Date.parse("2026-11-25T20:16:00+00:00");
 
-  it("states the gate and names the ingredients the records predate", () => {
-    expect(gateSummary(OVERVIEW)).toEqual({
-      ready: false, headline: "Blocked by 1",
-      blockers: ["activate a valid Euclid stellar calibration before generating fields"], predates: ["Stars"],
-    });
-    const ready = gateSummary({ ...OVERVIEW, gate: { ...OVERVIEW.gate, ready: true, blockers: [], message: null } });
-    expect(ready.headline).toBe("Ready to generate");
-    expect(listText(["Stars"])).toBe("Stars");
+  it("separates what must be ready from what is drawn and what only the checks read", () => {
+    const g = statusGroups(OVERVIEW.items);
+    expect(g.gate.map((i) => i.id)).toEqual(["galaxy-model", "star-prior"]);
+    expect(g.drawn.map((i) => i.id)).toEqual(["noise-model", "psf", "tng-radii", "saturation"]);
+    expect(g.checks.map((i) => i.id)).toEqual(["training-catalog", "galaxy-plots", "comparison-cache"]);
     expect(listText(["Galaxies", "Stars", "Noise"])).toBe("Galaxies, Stars and Noise");
   });
 
-  it("words the records tick", () => {
-    expect(recordsTickText(item("galaxy-model").records)?.label).toBe("records built with it");
-    expect(recordsTickText(item("star-prior").records)).toMatchObject({ label: "records predate it", tone: "warn" });
-    expect(recordsTickText(item("noise-model").records)?.tone).toBe("neutral");
-    expect(recordsTickText(null)).toBeNull();
+  it("says each ingredient's state in a word, and what the records were made with", () => {
+    expect(stateWord(item("saturation"))).toBe("ready");
+    expect(stateWord(item("star-prior"))).toBe("blocking");
+    expect(stateWord({ ...item("galaxy-plots"), state: "warn" })).toBe("out of date");
+    expect(recordsCell(item("galaxy-model")).text).toBe("built with it");
+    expect(recordsCell(item("star-prior"))).toMatchObject({ text: "older", tone: "warn" });
+    expect(recordsCell(item("noise-model"))).toMatchObject({ text: "not checked", tone: "neutral" });
+    expect(recordsCell(item("saturation")).text).toBe("not recorded");
+    expect(recordsCell({ ...item("psf"), facts: { records_psf_kinds: { VIS: "empirical", H: "gaussian" } } }))
+      .toMatchObject({ text: "Gaussian PSF in H", tone: "warn" });
+    expect(recordsCell({ ...item("psf"), facts: { records_psf_kinds: { VIS: "empirical" } } }).text).toBe("empirical ePSFs");
+  });
+
+  it("leads with the conclusion and the next step", () => {
+    expect(statusLead(OVERVIEW, false, now)).toMatchObject({
+      conclusion: "Generation is blocked: 1 ingredient is not ready.", generate: "blocked" });
+    expect(statusLead(ready, true, now)).toMatchObject({
+      conclusion: "Your local records were generated 61 d ago and miss the current stellar prior.",
+      next: "Next: connect to FASRC, then regenerate them on FASRC.", generate: "needed" });
+    expect(statusLead(ready, false, now).next).toBe("Next: regenerate them on FASRC.");
+    expect(statusLead({ ...ready, records: undefined }, false, now).conclusion).toContain("holds no records yet");
+    const current = { ...ready, items: ready.items.filter((i) => i.records?.state !== "predates") };
+    expect(statusLead(current, false, now)).toMatchObject({ generate: "optional", next: "Nothing has to be regenerated." });
+    expect(statusLead(current, false, now).conclusion).toContain("The noise model could not be checked.");
   });
 });

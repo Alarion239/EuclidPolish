@@ -1,12 +1,12 @@
 /* Synthetic › Status and the realism verdicts shared by the ingredient tabs
    (pure; statusModel.test.ts): each row's one verdict number with its unit,
-   the generation gate as words, the records tick, the last field statistics
+   the page's conclusion and next step, what the records were made with, the last field statistics
    (a stale cache keeps its result, flagged) and the realized background
    noise per band. No React, no fetch. */
 import type { Tone } from "../../ui";
 import { formatCount, formatNumber, formatRelative } from "../../format";
 import type {
-  Band, Comparison, FieldComparison, GalaxyPayload, OverviewItem, OverviewPayload, PixelsPayload, RecordsTick, StarPayload,
+  Band, Comparison, FieldComparison, GalaxyPayload, OverviewItem, OverviewPayload, PixelsPayload, StarPayload,
 } from "./api";
 import { generatedDensity } from "./stars/model";
 
@@ -131,15 +131,6 @@ export function rowVerdict(item: OverviewItem, ctx: VerdictContext = {}, now = D
       return positions ? { text: `${formatCount(positions)} measured Q1 positions` } : null;
     }
     case "psf": {
-      // What the last generation run recorded (its records' provenance) beats the synced ePSFs.
-      const recorded = f.records_psf_kinds as Record<string, string> | null | undefined;
-      if (recorded && Object.keys(recorded).length) {
-        const gauss = Object.entries(recorded).filter(([, k]) => k !== "empirical").map(([b]) => b);
-        const n = Object.keys(recorded).length;
-        return gauss.length
-          ? { text: `records used the Gaussian fallback in ${gauss.join(", ")}`, tone: "warn" }
-          : { text: `records used empirical ePSFs in ${n} of ${n} bands` };
-      }
       const empirical = (f.empirical as string[] | undefined) ?? [];
       const fallback = (f.gaussian_fallback as string[] | undefined) ?? [];
       const uncached = (f.not_cached as string[] | undefined) ?? [];
@@ -182,31 +173,92 @@ export function rowVerdict(item: OverviewItem, ctx: VerdictContext = {}, now = D
   }
 }
 
-/** The Status groups: what generation reads, then the diagnostic caches
- *  (a row the server did not group reads as a generation input). */
-export function statusGroups(items: readonly OverviewItem[]): { generation: OverviewItem[]; diagnostic: OverviewItem[] } {
+/** The ingredients `synthetic_generate` refuses to run without. */
+const GATE_IDS = new Set(["galaxy-model", "star-prior"]);
+/** Rows that only feed the realism checks, whatever group the server put them in. */
+const CHECK_IDS = new Set(["training-catalog"]);
+
+/** The Status groups: what must be ready before a generation, what changes what
+ *  is drawn, and what only the realism checks read. */
+export function statusGroups(items: readonly OverviewItem[]): { gate: OverviewItem[]; drawn: OverviewItem[]; checks: OverviewItem[] } {
+  const checks = (i: OverviewItem) => i.group === "diagnostic" || CHECK_IDS.has(i.id);
   return {
-    generation: items.filter((i) => i.group !== "diagnostic"),
-    diagnostic: items.filter((i) => i.group === "diagnostic"),
+    gate: items.filter((i) => GATE_IDS.has(i.id)),
+    drawn: items.filter((i) => !GATE_IDS.has(i.id) && !checks(i)),
+    checks: items.filter((i) => !GATE_IDS.has(i.id) && checks(i)),
   };
 }
 
-/** The records tick of a row in words: its short label, tone and tooltip. */
-export function recordsTickText(tick: RecordsTick | null | undefined): { label: string; tone: Tone; tip: string } | null {
-  if (!tick) return null;
-  if (tick.state === "current") return { label: "records built with it", tone: "good", tip: tick.detail };
-  if (tick.state === "predates") return { label: "records predate it", tone: "warn", tip: tick.detail };
-  return { label: "records unverified", tone: "neutral", tip: tick.detail };
+/** The ingredient's own state in one word, beside its dot. */
+export function stateWord(item: OverviewItem): string {
+  if (item.state === "ok") return "ready";
+  if (item.state === "bad") return "blocking";
+  if (item.state === "unknown") return "unknown";
+  return item.group === "diagnostic" ? "out of date" : "check";
 }
 
-/** The gate as words: "Ready to generate" or "Blocked by N", and the rows
- *  whose ingredient the local records predate (regenerate to use them). */
-export function gateSummary(data: OverviewPayload): { ready: boolean; headline: string; blockers: string[]; predates: string[] } {
-  const g = data.gate;
-  const blockers = g.blockers.map((b) => b.message);
-  const predates = data.items.filter((i) => i.records?.state === "predates").map((i) => i.label);
-  const headline = g.ready ? "Ready to generate" : `Blocked by ${g.blockers.length}`;
-  return { ready: g.ready, headline, blockers, predates };
+export type RecordsCell = { text: string; tone: Tone; tip: string };
+
+/** What the local records were made with, for one ingredient's row. */
+export function recordsCell(item: OverviewItem): RecordsCell {
+  const tick = item.records;
+  if (tick) {
+    const text = tick.state === "current" ? "built with it" : tick.state === "predates" ? "older" : "not checked";
+    const tone: Tone = tick.state === "current" ? "good" : tick.state === "predates" ? "warn" : "neutral";
+    return { text, tone, tip: tick.detail };
+  }
+  const used = item.facts.records_psf_kinds as Record<string, string> | null | undefined;
+  if (item.id === "psf" && used && Object.keys(used).length) {
+    const gauss = Object.entries(used).filter(([, k]) => k !== "empirical").map(([b]) => b);
+    return gauss.length
+      ? { text: `Gaussian PSF in ${gauss.join(", ")}`, tone: "warn", tip: "The generation run of the local records used the Gaussian fallback there." }
+      : { text: "empirical ePSFs", tone: "good", tip: "The generation run of the local records used empirical ePSFs in every band." };
+  }
+  return { text: "not recorded", tone: "neutral", tip: "The records do not say which version of this they were made with." };
+}
+
+/** How a lead sentence names each ingredient. */
+const INGREDIENT_WORDS: Record<string, string> = {
+  "galaxy-model": "galaxy model", "star-prior": "stellar prior", "noise-model": "noise model", psf: "PSF",
+  "tng-radii": "TNG radii", saturation: "saturation rule",
+};
+const ingredientWords = (i: OverviewItem) => INGREDIENT_WORDS[i.id] ?? i.label;
+
+/** The Status page's conclusion and next step. `generate` says what the
+ *  generation is for: "needed" (no records, or older ones), "optional", or
+ *  "blocked". */
+export type StatusLead = { conclusion: string; tone: Tone; next: string; generate: "needed" | "optional" | "blocked" };
+
+export function statusLead(data: OverviewPayload, offline: boolean, now = Date.now()): StatusLead {
+  const step = (text: string) => `Next: ${offline ? "connect to FASRC, then " : ""}${text}.`;
+  if (!data.gate.ready) {
+    const n = data.gate.blockers.length;
+    return {
+      conclusion: `Generation is blocked: ${n} ingredient${n === 1 ? " is" : "s are"} not ready.`, tone: "bad",
+      next: "Next: fix what is listed below.", generate: "blocked",
+    };
+  }
+  const at = data.records?.generated_at;
+  if (!at) {
+    return {
+      conclusion: "Ready to generate. This machine holds no records yet.", tone: "warn",
+      next: step("generate the validate and test records on FASRC"), generate: "needed",
+    };
+  }
+  const age = formatRelative(at, now);
+  const older = data.items.filter((i) => i.records?.state === "predates");
+  if (older.length) {
+    return {
+      conclusion: `Your local records were generated ${age} and miss the current ${listText(older.map(ingredientWords))}.`,
+      tone: "warn", next: step("regenerate them on FASRC"), generate: "needed",
+    };
+  }
+  const unchecked = data.items.filter((i) => i.records?.state === "unknown");
+  const caveat = unchecked.length ? ` The ${listText(unchecked.map(ingredientWords))} could not be checked.` : "";
+  return {
+    conclusion: `Your local records were generated ${age}; no ingredient is known to be newer.${caveat}`,
+    tone: unchecked.length ? "neutral" : "good", next: "Nothing has to be regenerated.", generate: "optional",
+  };
 }
 
 /** "the stellar prior and the noise model" style list of row labels. */
