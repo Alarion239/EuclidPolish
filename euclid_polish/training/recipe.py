@@ -44,10 +44,10 @@ MEMBER_SPEC_KEYS = tuple(name for name, facts in FACTS.items() if facts.per_memb
 #: The settings that :class:`~euclid_polish.model.Model` takes; ``Model.train`` takes all others.
 MODEL_SETTINGS = (*(name for name, group in GROUP_OF.items() if group == "network"), "seed", "deterministic")
 
-#: Settings of the schedule and the execution that ``origin.json`` records only for a run on a
-#: :class:`~euclid_polish.training.data.TrainingData`. The file of a run of ``scripts/train_ensemble.py``
-#: leaves them out.
-UNRECORDED = tuple(name for name, facts in FACTS.items() if facts.recorded is Recorded.WITH_DATA)
+#: Settings of the schedule and the execution that hold for every member of a run of
+#: ``scripts/train_ensemble.py``. The ``origin.json`` files that runs of the script wrote before 21 December
+#: 2026 do not record them.
+UNRECORDED = tuple(name for name, facts in FACTS.items() if facts.recorded is Recorded.RUN_WIDE)
 
 #: The order of the keys in ``origin.json``. A key that is not listed, such as that of a new setting, comes
 #: after them.
@@ -127,10 +127,6 @@ class TrainingRecipe:
     ------
     ValueError
         If a setting is out of range, or if two settings do not fit together. The message names them.
-
-    Notes
-    -----
-    :meth:`to_origin` leaves out the settings that :data:`UNRECORDED` lists; :meth:`to_dict` keeps all.
 
     Examples
     --------

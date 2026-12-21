@@ -1,0 +1,121 @@
+{
+  "op": "add",
+  "forked_from": null,
+  "seed": 7,
+  "target_steps": 900000,
+  "num_res_blocks": 16,
+  "asinh_knee": null,
+  "target_psf_fwhm_arcsec": 0.066,
+  "loss_norm": "l2",
+  "noise_aug": 0.0,
+  "bootstrap": null,
+  "forward_onthefly": true,
+  "batch_size": 4,
+  "psf_subset": 64,
+  "crops_per_field": 8,
+  "hr_crop_size": 256,
+  "psf_warp_prob": 1.0,
+  "psf_warp_alpha_max": 5.0,
+  "psf_warp_sigma": 3.0,
+  "saturation_mask_prob": 0.5,
+  "icnr": false,
+  "starless": false,
+  "jit_compile": true,
+  "mixed_precision": true,
+  "created_at": "2026-12-21T00:00:00+00:00",
+  "commit": "0000000",
+  "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
+  "asinh_knees": [
+    0.001,
+    0.01,
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0,
+    10000.0
+  ],
+  "knee_loss": "balanced",
+  "loss_floor": 1.0,
+  "learned_output_knee": {
+    "init_e": 10.0,
+    "min_e": 0.01,
+    "max_e": 10000.0
+  },
+  "blank_pixels": "dr1",
+  "bright_stars": "off",
+  "isotropy_penalty": 0.5,
+  "isotropy_knee": 0.01,
+  "isotropy_scales": [
+    [
+      128.0,
+      2.0,
+      3.0,
+      1.0
+    ],
+    [
+      128.0,
+      3.0,
+      6.0,
+      1.0
+    ],
+    [
+      128.0,
+      6.0,
+      12.0,
+      1.0
+    ],
+    [
+      128.0,
+      12.0,
+      24.0,
+      1.0
+    ],
+    [
+      128.0,
+      24.0,
+      48.0,
+      1.0
+    ],
+    [
+      128.0,
+      48.0,
+      64.0,
+      1.0
+    ]
+  ],
+  "isotropy_tolerance": 0.05,
+  "real_equivariance": 0.3,
+  "real_equivariance_tiles": "data/real/tiles.npy",
+  "real_equivariance_batch": 2,
+  "real_equivariance_ramp": [
+    0.223333,
+    0.446667
+  ],
+  "real_equivariance_form": "pre_head_mse",
+  "real_equivariance_mask": [
+    4,
+    4
+  ],
+  "evaluate_every": 5000,
+  "milestones": [
+    100000,
+    900000
+  ],
+  "lr_peak": 0.001,
+  "lr_final": 1e-05,
+  "lr_warmup_steps": 500,
+  "plateau_lr_enabled": true,
+  "plateau_lr_factor": 0.5,
+  "plateau_lr_patience": 5000,
+  "plateau_lr_min_delta": 0.0,
+  "plateau_lr_min_delta_rel": 0.01,
+  "plateau_lr_cooldown": 2000,
+  "plateau_lr_min_lr": 1e-06,
+  "plateau_lr_metric": "psnr_stretched",
+  "plateau_rollback_min_gap": 0.2,
+  "plateau_lr_recovery": false,
+  "deterministic": true,
+  "steps_per_call": 10,
+  "device_prefetch": false
+}

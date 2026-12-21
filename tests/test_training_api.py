@@ -326,7 +326,8 @@ def test_a_run_on_records_leaves_a_folder_that_describes_itself(tmp_path):
     origin = json.loads((folder / "origin.json").read_text())
     assert origin["op"] == "add" and origin["asinh_knee"] == 10.0 and origin["batch_size"] == 2
     assert origin["loss_norm"] == "l2"
-    assert not set(UNRECORDED) & origin.keys()      # the keys of runs on records are fixed
+    assert set(UNRECORDED) <= origin.keys()         # the schedule and the execution of the run
+    assert (origin["evaluate_every"], origin["lr_peak"]) == (1, TrainingRecipe().schedule.lr_peak)
     fork = Model(str(tmp_path / "fork"), init_weights_from=str(folder))
     fork.train(*records(tmp_path), steps=1, batch_size=1, evaluate_every=1)
     origin = json.loads((tmp_path / "fork" / "origin.json").read_text())

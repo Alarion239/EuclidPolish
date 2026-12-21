@@ -344,7 +344,7 @@ def _report_changes(spec: MemberTrainSpec, recorded: Mapping[str, Any], batch_si
     """Print every recorded setting that this run trains with another value."""
     for setting, before in recorded.items():
         facts = FACTS[setting]
-        if setting in NETWORK_SETTINGS or facts.recorded is Recorded.WITH_DATA or setting == "steps":
+        if setting in NETWORK_SETTINGS or facts.recorded is Recorded.RUN_WIDE or setting == "steps":
             continue
         after = batch_size if setting == "batch_size" else spec.effective(setting)
         if before != after:

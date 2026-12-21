@@ -99,9 +99,9 @@ class Recorded(enum.Enum):
     IF_USED = enum.auto()
     #: Under ``learned_output_knee``, as a part of the network.
     IN_OUTPUT_KNEE = enum.auto()
-    #: For a run on a :class:`~euclid_polish.training.data.TrainingData`. The file of a run of
-    #: ``scripts/train_ensemble.py`` leaves it out.
-    WITH_DATA = enum.auto()
+    #: Always. The setting holds for every member of a run of ``scripts/train_ensemble.py``; the files that
+    #: runs of the script wrote before 21 December 2026 lack it, and read as its ``absent`` value.
+    RUN_WIDE = enum.auto()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -165,7 +165,7 @@ def _choice(default: str, choices: Iterable[str], check: Check | None = None, **
 #: Facts of a setting that every file has and that each run decides anew.
 _OF_THE_RUN: dict[str, Any] = {"recorded": Recorded.ALWAYS, "kept": False}
 #: Facts of a setting that holds for all members of a run of the script.
-_RUN_WIDE: dict[str, Any] = {"recorded": Recorded.WITH_DATA, "kept": False, "per_member": False}
+_RUN_WIDE: dict[str, Any] = {"recorded": Recorded.RUN_WIDE, "kept": False, "per_member": False}
 
 
 @dataclass(frozen=True)
@@ -195,7 +195,7 @@ class Settings:
         record: dict[str, Any] = {}
         for item in fields(self):
             facts = FACTS[item.name]
-            if facts.recorded is Recorded.ALWAYS:
+            if facts.recorded in (Recorded.ALWAYS, Recorded.RUN_WIDE):
                 record[facts.origin_key] = getattr(self, item.name)
             elif facts.recorded is Recorded.IF_USED and self.uses(item.name):
                 value = self.effective(item.name)

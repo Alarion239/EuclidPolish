@@ -31,7 +31,7 @@ from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import write_model_spec, write_origin
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard, PlateauLRReducer
-from euclid_polish.training.recipe import MODEL_SETTINGS, UNRECORDED, TrainingRecipe
+from euclid_polish.training.recipe import MODEL_SETTINGS, TrainingRecipe
 from euclid_polish.training.setting_checks import close_names
 from euclid_polish.training.settings import (
     FACTS,
@@ -534,9 +534,7 @@ def _own_origin(recipe: TrainingRecipe, forked_from: str | None, learned_knee_bo
     for name in EXAMPLE_SETTINGS:
         if name not in ("forward_onthefly", "target_psf_fwhm_arcsec"):
             origin.pop(name, None)
-    settings = recipe.settings()
-    return origin | {"target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"),
-                     **{name: settings[name] for name in UNRECORDED}, "data": dict(data)}
+    return origin | {"target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"), "data": dict(data)}
 
 
 def _warn_if_relabeled(folder: str, instrument: Instrument, target_fwhm_arcsec: float | None) -> None:
