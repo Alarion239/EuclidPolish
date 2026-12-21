@@ -55,10 +55,12 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
+import euclid_polish
+
 _WEB_DIR = Path(__file__).resolve().parent
 REPO_ROOT = _WEB_DIR.parents[1]
-#: The packages whose loaded files the server runs: the library and the lab, side by side.
-PACKAGE_ROOTS = (REPO_ROOT / "euclid_polish", _WEB_DIR.parent)
+#: The packages whose loaded files the server runs: the library, wherever it is installed, and the lab.
+PACKAGE_ROOTS = (Path(euclid_polish.__file__).resolve().parent, _WEB_DIR.parent)
 DIST_INDEX = _WEB_DIR / "static" / "dist" / "index.html"
 
 #: Trees under a package whose files never need a server restart.
@@ -315,8 +317,8 @@ class VersionTracker:
         self.boot_commit = git_head(self.repo)
         self.started_at = time.time()
         self.pid = os.getpid()
-        self.sources = sources if sources is not None else BackendSources(
-            [self.repo / root.name for root in PACKAGE_ROOTS], rel_to=self.repo)
+        # The files this process loaded, from wherever the library and the lab are installed.
+        self.sources = sources if sources is not None else BackendSources(PACKAGE_ROOTS, rel_to=self.repo)
 
     def payload(self) -> dict[str, Any]:
         head = git_head(self.repo)

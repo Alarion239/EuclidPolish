@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import os
 import py_compile
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -276,6 +277,23 @@ def test_default_sources_are_the_backend_modules_in_sys_modules():
     # Nothing outside the package (the standard library, site-packages).
     assert str(Path(sys.modules["json"].__file__).resolve()) not in as_text
 
+
+
+def test_the_library_is_watched_where_it_is_imported_from(tmp_path):
+    # The library may be installed apart from the lab, for example editable next to a lab wheel.
+    lab_parent = Path(version.__file__).parents[2]
+    library = tmp_path / "euclid_polish"
+    shutil.copytree(lab_parent / "euclid_polish", library, ignore=shutil.ignore_patterns("__pycache__"))
+    script = ("from euclid_polish_lab.web import version\n"
+              "print(version.PACKAGE_ROOTS[0])\n"
+              "print(*version.VersionTracker().sources.roots, sep='\\n')\n")
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), str(lab_parent)]), "HOME": str(tmp_path),
+           "EUCLID_POLISH_DISABLE_AUTO_SSH": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    run = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True,
+                         check=True)
+    package_root, *watched = run.stdout.split("\n")[:-1]
+    assert package_root == str(library.resolve())
+    assert str(library.resolve()) in watched
 
 def test_dirty_tracks_modified_tracked_files_only(repo, dist_index):
     tracker = VersionTracker(repo=repo, dist_index=dist_index)
