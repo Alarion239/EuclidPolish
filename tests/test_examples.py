@@ -32,7 +32,8 @@ from scripts import train_ensemble
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = sorted((ROOT / "examples").glob("*.py"))
-PAGES = [ROOT / name for name in ("README.md", "CONTRIBUTING.md", "CHANGELOG.md")] + sorted(
+GUIDES = ("README.md", "CONTRIBUTING.md", "CHANGELOG.md", "euclid-polish-lab/README.md")
+PAGES = [ROOT / name for name in GUIDES] + sorted(
     path for path in (ROOT / "docs").rglob("*.md") if "superpowers" not in path.parts)
 
 
