@@ -40,6 +40,7 @@ from scipy.ndimage import fourier_shift
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from euclid_polish.io.fits_values import image_hdu, number, pixels  # noqa: E402
+from euclid_polish.psf.core import PSF_TAPER_INNER_FRAC, PSF_TAPER_OUTER_FRAC  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PSF_DIR = ROOT / "data" / "euclid_psf"
@@ -50,7 +51,7 @@ KERNEL_SIDE = 51            # LR pixels (±2.5″)
 HR_SIDE = 101               # H PSF at 0.05″ for blurring POLISH (±2.5″)
 WORK_SIDE = 255             # LR stamp the kernels are computed on (25.5″)
 RADII = [0.3, 0.4, 0.5, 0.6, 0.75, 1.0, 1.25, 1.5, 2.0]
-TAPER_IN, TAPER_OUT = 0.82, 0.98    # Config.PSF_TAPER_INNER_FRAC / OUTER_FRAC
+TAPER_IN, TAPER_OUT = PSF_TAPER_INNER_FRAC, PSF_TAPER_OUTER_FRAC
 SUB = 8                     # aperture sub-sampling per LR pixel side
 
 
