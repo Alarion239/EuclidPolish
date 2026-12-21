@@ -26,7 +26,7 @@ from euclid_polish import _training_defaults as defaults
 #:     PSF and pixels only: no noise, no artifacts, no saturation.
 RECIPES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "training": MappingProxyType({
-        # The PSF warp, the saturation blackout and the blank pixels are the defaults of the training
+        # The PSF warp, the saturation mask and the blank pixels are the defaults of the training
         # settings of these names, which euclid_polish/_training_defaults.py explains.
         "psf_warp_prob": defaults.PSF_WARP_PROB,
         "psf_warp_alpha_max": defaults.PSF_WARP_ALPHA_MAX,

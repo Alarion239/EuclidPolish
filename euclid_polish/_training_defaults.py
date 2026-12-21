@@ -62,9 +62,10 @@ SMOOTH_LIGHT_PROB = 0.0
 # ScheduleSettings
 # ---------------------------------------------------------------------------------------------------------
 
-# Those of the lab's latest runs (members 290-293).
+# The run length and batch of members 290-293.
 STEPS = 1_000_000
 BATCH_SIZE = 4
+
 EVALUATE_EVERY = 1000
 LR_PEAK = 5e-4
 LR_FINAL = 2e-5
