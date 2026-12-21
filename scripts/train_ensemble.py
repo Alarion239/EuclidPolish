@@ -61,6 +61,7 @@ from euclid_polish.training.kinds import (  # noqa: E402
 )
 from euclid_polish.training.members import (  # noqa: E402
     RunOptions,
+    continued_run_settings,
     plan_members,
     require_current_validation_noise_model,
     require_matching_record_noise_models,
@@ -77,6 +78,7 @@ from euclid_polish.training.settings import (  # noqa: E402
     FACTS,
     GROUP_OF,
     TRAIN_GALAXY_FLUX_SCALE_RANGE,
+    ScheduleSettings,
     setting_default,
     setting_help,
     setting_type,
@@ -550,18 +552,33 @@ def build_specs(args: argparse.Namespace, base: str | PathLike[str]) -> list[Mem
         _fail(exc, exc)
 
 
-def _milestones(value: str | None, evaluate_every: int) -> tuple[int, ...]:
-    """``--milestones`` as sorted steps; a step that no validation reaches is an error."""
+def _milestones(value: str | None, evaluate_every: int | None) -> tuple[int, ...]:
+    """``--milestones`` as sorted steps; a step that no validation reaches is an error.
+
+    ``evaluate_every`` is ``None`` where each member validates at the spacing of its own run.
+    """
     if not value:
         return ()
     try:
         steps = sorted({int(float(step)) for step in str(value).split(",") if step.strip()})
     except ValueError as exc:
         _fail(f"--milestones must be comma-separated steps, got {value!r}", exc)
-    bad = [step for step in steps if step <= 0 or step % int(evaluate_every)]
+    bad = [step for step in steps if step <= 0 or (evaluate_every and step % int(evaluate_every))]
     if bad:
         _fail(f"--milestones {bad} are not positive multiples of --evaluate-every {evaluate_every}")
     return tuple(steps)
+
+
+def _check_continued_schedules(base: str, specs: Sequence[MemberTrainSpec], schedule: dict[str, Any]) -> None:
+    """End the script before any training if the milestones miss the validations of a continued member."""
+    for spec in specs:
+        if spec.op != "continue":
+            continue
+        own = continued_run_settings(os.path.join(base, spec.name), schedule)
+        try:
+            ScheduleSettings(evaluate_every=own["evaluate_every"], milestones=own["milestones"])
+        except ValueError as exc:
+            _fail(f"{spec.name}: {exc}", exc)
 
 
 def _load_json_object_arg(inline_json: str, file_path: str, *, label: str) -> dict[str, Any] | None:
@@ -679,7 +696,9 @@ def _schedule(args: argparse.Namespace, named: Collection[str]) -> dict:
     schedule = {name: setting_type(name)(getattr(args, name)) for name in UNRECORDED
                 if name in named and name != "milestones"}
     if "milestones" in named:
-        schedule["milestones"] = _milestones(args.milestones, args.evaluate_every)
+        # A continued member validates at the spacing of its own run unless the command line names one.
+        own_spacing = args.mode == "continue" and "evaluate_every" not in named
+        schedule["milestones"] = _milestones(args.milestones, None if own_spacing else args.evaluate_every)
     return schedule
 
 
@@ -696,6 +715,7 @@ def main() -> int:
     if not specs:
         print("✓ selected members are already at or beyond the requested target; nothing to train")
         return 0
+    _check_continued_schedules(base, specs, schedule)
     try:
         _check_records(args, specs)
         star_prior = _star_prior(args, specs)

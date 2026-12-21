@@ -89,3 +89,34 @@ def test_a_continued_member_keeps_the_settings_its_file_records(monkeypatch):
     (call,) = run("--mode", "continue", "--members", "member_50", "--extra-steps", "500", "--lr-peak", "5e-5",
                   origins=origins)["calls"]
     assert (call["train"]["lr_peak"], call["train"]["evaluate_every"]) == (5e-5, 500)
+
+
+
+def _continue_with_milestones(evaluate_every: int, milestones: str) -> tuple[int, list[dict[str, Any]],
+                                                                         BaseException | None]:
+    """Continue a member whose file records this spacing of validations, naming only ``--milestones``.
+
+    Returns the exit status, the trainings and the error behind a refusal.
+    """
+    recorded = TrainingRecipe.production("tiles.npy").replace(evaluate_every=evaluate_every)
+    origins = {"member_50": json.loads(json.dumps(recorded.to_origin()))}
+    argv = ["--mode", "continue", "--members", "member_50", "--extra-steps", "500", "--milestones", milestones,
+            "--forward-onthefly", "1", "--base-seed", "7"]
+    with mock.patch.dict(make_member_training_golden.ORIGINS, origins, clear=True):
+        try:
+            found = make_member_training_golden.run_case(argv)
+        except SystemExit as stop:
+            return int(str(stop.code)), [], stop.__cause__
+    return found["exit"], found["calls"], None
+
+
+def test_milestones_of_a_continued_member_fit_the_spacing_of_its_own_run():
+    code, calls, _ = _continue_with_milestones(500, "1500")     # no multiple of the default 1000
+    assert code == 0
+    assert calls[0]["train"]["milestones"] == [1500]
+
+
+def test_milestones_that_do_not_fit_a_continued_member_end_the_script_before_training():
+    code, calls, cause = _continue_with_milestones(2000, "1000")
+    assert (code, calls) == (2, [])
+    assert isinstance(cause, ValueError) and "evaluate_every=2000" in str(cause)
