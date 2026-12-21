@@ -34,7 +34,8 @@ What behaves differently for code that already used the package:
   through it: the PSF fallback check, the release, the console's auto-connect, the progress file, the viewer
   results and the NEXUS plates. The folders and data paths of `Config` read only their own variables, and importing
   `euclid_polish.config` and `TNGSettings.from_environment()` fail only for a bad TNG switch.
-- `euclid_polish.Config` (and `ep.Config`) warns that it is deprecated. `euclid_polish.config.Config` does not.
+- `euclid_polish.Config` (and `ep.Config`) warns that it is deprecated, once for
+  `from euclid_polish import Config`. `euclid_polish.config.Config` does not.
 - **The instrument names of `Config` are computed from `euclid_polish.instrument`**, which holds each Euclid fact
   once: `EUCLID` and, beside it, `AB_ZP_UJY`, `JWST_PARTNER_FILTER`, `COSMOS2025_BAND_TO_CATALOG_COLUMN`,
   `NISP_RESAMPLE_KERNEL`, the saturation wells and the PSNR peak. Values and types are unchanged. A write to such a
@@ -111,6 +112,22 @@ What behaves differently for code that already used the package:
   `Config` writes. A function that takes an executor from you runs the tasks in the context of that executor's
   threads, so pass a `ContextThreadPool`. Threads that you start yourself, spawned processes and the threads of
   `tf.data` still do not see a `settings_context`.
+- **The population models that scenes draw from are in `euclid_polish.sky.generation.priors`.** The modules
+  `population._codec`, `conditional_color_sfr`, `euclid_galaxy_prior` and `magnitude_law` moved there, and
+  `population` holds only the lab's calibration. An old path imports the same module and warns once with a
+  `DeprecationWarning` that names the new path. The table of `euclid_polish._moved` lists every old path and
+  name that still works this way.
+- **Some names moved to the lab module of their package, and their old names warn once:**
+  `observability.JobLog` and `JobRecord` are in `observability.job_log`, the prompt helpers of `cli`
+  (`print_header`, `validate_ra` and the others) in `cli.utils`, the `draw_*` helpers of `visualization` in
+  `visualization.methods`, `COLOR_SFR_SPLIT_CENSOR_LOGSFR` of `conditional_color_sfr` in
+  `population.conditional_color_sfr_fit`, and `radius_manifest.write_parameter_summary` in `tng.radius_summary`.
+  Importing `cli`, `observability` or `visualization` no longer imports these lab modules, so
+  `euclid_polish.cli.utils`, for example, is there only after an import of it, and a star import of these
+  packages no longer gives the moved names.
+- `tng.renderer.TNG_RADIUS_RENDERING` and `TNG_RADIUS_RENDERER_FINGERPRINT` read `EUCLID_POLISH_TNG_STAR_MASK`
+  each time they are read; they kept the value of the import. With the same environment the values are the
+  same.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
@@ -262,6 +279,25 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   `run_usage`, `slurm_text` and `step_summary`.
 - **Observation:** `depth_variation` is in `sky.observation.observation_config` and `default_psf_for_band` in
   `sky.observation.psf_input`. `core_is_saturated` of `catalog.downloader` is in `image.saturation_hole`.
+- **Lab code out of library modules** (no old name): `CosmosTngPrior`, `F814WToVisTransfer`,
+  `load_brightness_transfer` and `brightness_transfer_payload` of `sky.generation.cosmos_tng_prior` are in
+  `sky.generation.cosmos_f814w_prior`; import `QUENCHED_BELOW_LOGSSFR` from
+  `sky.generation.priors.conditional_color_sfr`. The fits of `euclid_galaxy_prior`
+  (`fit_continuous_generation_magnitude_law`, `fit_linear_conditional_radius_law_from_binned_counts`,
+  `fit_conditional_aperture_fwhm_distribution`, `RADIUS_FIT_*` and `RADIUS_PIVOT_MAG`) are in
+  `population.calibration.galaxy_prior_fit`, and
+  `fit_straight_region` and `StraightRegionFit` of `magnitude_law` in `population.survey.straight_region`. The fit
+  settings of `conditional_color_sfr` (`COLOR_SFR_MODEL_VERSION`, `_FOREST_TREES`, `_MIN_LEAF_WEIGHT`,
+  `_MAX_FEATURES`, `_FIT_SEED`, `_ASINH_SOFTENING` and `weighted_mid_quantiles`) are in
+  `population.conditional_color_sfr_fit`, and `COLOR_SFR_VIS_SNR_FLOOR` and `_PATHOLOGICAL_LOGSSFR` in
+  `population.color_sfr_rows`. `build_star_color_model` and `STAR_COLOR_*` of `sky.generation.stellar_sed` are in
+  `population.calibration.star_color_model`, and `magnitude_errors` in `population.calibration.star_sample`.
+  `sky.generation.cosmos2025.circularized_effective_radius_arcsec` is in `population.cosmos2025.light_profiles`,
+  `PARAMETER_SUMMARY_*` and `parameter_summary_meta_path` of `radius_manifest` in `tng.radius_summary`,
+  `visualization.reconstruction.plot_imageset` in `visualization.imageset_plot`, and `recipe.MEMBER_SPEC_KEYS` in
+  `training.setting_text`. `population.calibration.star_sample.AB_ZEROPOINT_UJY_MAG` and
+  `population.cosmos2025.columns.COSMOS_FILTER_COLUMNS` are gone: use `instrument.AB_ZP_UJY` and
+  `instrument.COSMOS2025_BAND_TO_CATALOG_COLUMN`, which hold the same values.
 - **Gone without a replacement:** `EuclidCatalog.query_galaxies`, `TNGAtlas.eligible_galaxies`,
   `TNGRenderer.clear_caches`, `radius_manifest.load_parameter_summary`, `magnitude_law.fit_shared_slope`,
   `ProvId.as_filename_token`, `Reporter.silence_tqdm`, `BlankPixelModel.extended_level_e`, `AxisExcess.amplitude`,
