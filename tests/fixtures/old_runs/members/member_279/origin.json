@@ -1,0 +1,99 @@
+{
+  "op": "fork",
+  "forked_from": "member_257\u00b7psnr",
+  "seed": 3007438004,
+  "target_steps": 900000,
+  "num_res_blocks": 16,
+  "asinh_knee": null,
+  "target_psf_fwhm_arcsec": 0.066,
+  "loss_norm": "l2",
+  "noise_aug": 0.0,
+  "bootstrap": null,
+  "forward_onthefly": true,
+  "batch_size": 4,
+  "psf_subset": 64,
+  "crops_per_field": 8,
+  "hr_crop_size": 256,
+  "psf_warp_prob": 1.0,
+  "psf_warp_alpha_max": 5.0,
+  "psf_warp_sigma": 3.0,
+  "saturation_mask_prob": 0.5,
+  "icnr": false,
+  "starless": false,
+  "jit_compile": true,
+  "mixed_precision": true,
+  "created_at": "2026-11-25T15:35:06+00:00",
+  "commit": "6723e198",
+  "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
+  "asinh_knees": [
+    0.001,
+    0.01,
+    0.1,
+    1.0,
+    10.0,
+    100.0,
+    1000.0,
+    10000.0
+  ],
+  "knee_loss": "balanced",
+  "loss_floor": 1.0,
+  "learned_output_knee": {
+    "init_e": 10.0,
+    "min_e": 0.01,
+    "max_e": 10000.0
+  },
+  "blank_pixels": "dr1",
+  "isotropy_penalty": 0.5,
+  "isotropy_knee": 0.01,
+  "isotropy_scales": [
+    [
+      128.0,
+      2.0,
+      3.0,
+      1.0
+    ],
+    [
+      128.0,
+      3.0,
+      6.0,
+      1.0
+    ],
+    [
+      128.0,
+      6.0,
+      12.0,
+      1.0
+    ],
+    [
+      128.0,
+      12.0,
+      24.0,
+      1.0
+    ],
+    [
+      128.0,
+      24.0,
+      48.0,
+      1.0
+    ],
+    [
+      128.0,
+      48.0,
+      64.0,
+      1.0
+    ]
+  ],
+  "isotropy_tolerance": 0.05,
+  "real_equivariance": 0.3,
+  "real_equivariance_tiles": "/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy",
+  "real_equivariance_batch": 2,
+  "real_equivariance_ramp": [
+    0.223333,
+    0.446667
+  ],
+  "real_equivariance_form": "pre_head_mse",
+  "real_equivariance_mask": [
+    4,
+    4
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "config": {
+    "config_type": "Training",
+    "fields": {
+      "brightness_consistency": true,
+      "deterministic": false,
+      "evaluate_every": 2,
+      "forward_onthefly": true,
+      "isotropy_knee": 0.01,
+      "isotropy_penalty": 0.5,
+      "isotropy_scales": [
+        [
+          128.0,
+          2.0,
+          3.0,
+          1.0
+        ],
+        [
+          128.0,
+          3.0,
+          6.0,
+          1.0
+        ],
+        [
+          128.0,
+          6.0,
+          12.0,
+          1.0
+        ],
+        [
+          128.0,
+          12.0,
+          24.0,
+          1.0
+        ],
+        [
+          128.0,
+          24.0,
+          48.0,
+          1.0
+        ],
+        [
+          128.0,
+          48.0,
+          64.0,
+          1.0
+        ]
+      ],
+      "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-v5",
+      "steps": 8
+    },
+    "schema_version": 3
+  },
+  "created_at": "2026-10-25T00:03:48.429340+00:00",
+  "ended_at": null,
+  "git": {
+    "branch": "main",
+    "dirty": true,
+    "hash": "9d138dbb1e27787382e7053255eec8f0b1d1e214",
+    "short": "9d138dbb"
+  },
+  "id": "7094f939",
+  "inputs": [],
+  "kind": "trainingrun",
+  "outputs": [],
+  "parents": [],
+  "schema_version": 3,
+  "seed": 1,
+  "started_at": null,
+  "status": "running"
+}
