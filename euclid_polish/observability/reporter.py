@@ -40,10 +40,12 @@ import threading
 import time
 from typing import Any
 
+from euclid_polish.settings import get_settings, variable_of
+
 #: Name of the env var the sbatch template sets to the per-job events
 #: file path. Scripts read it via :meth:`Reporter.from_env`; tests can
 #: instantiate :class:`Reporter` directly with an explicit path.
-ENV_EVENTS_PATH = "EUCLID_POLISH_EVENTS_PATH"
+ENV_EVENTS_PATH = variable_of("events_path")
 
 
 class Reporter:
@@ -95,8 +97,7 @@ class Reporter:
         same script works under SLURM (events file present) and during
         local development (no env var, no file, no errors).
         """
-        events_path = os.environ.get(ENV_EVENTS_PATH)
-        return cls(events_path=events_path)
+        return cls(events_path=get_settings().events_path)
 
     # ------------------------------------------------------------------
     # Public emit API

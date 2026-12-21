@@ -27,7 +27,7 @@ matplotlib.use("Agg")
 from flask import Flask, jsonify, redirect, request, send_file
 
 from euclid_polish.io.damaged import DamagedFileError
-from euclid_polish.io.tolerant import truthy
+from euclid_polish.settings import get_settings
 from euclid_polish.web import errors, fasrc_queue
 from euclid_polish.web.cluster import reconcile
 from euclid_polish.web.fasrc_gate import register_fasrc_gate
@@ -60,7 +60,7 @@ def _try_startup_ssh_connect() -> str | None:
     connect to the real cluster in place of the stub a test installs, and a
     test that posts to a submit address would start a real job.
     """
-    if truthy(os.environ.get("EUCLID_POLISH_DISABLE_AUTO_SSH", "")):
+    if get_settings().disable_auto_ssh:
         STATE.last_error = ("auto-connect disabled by "
                             "EUCLID_POLISH_DISABLE_AUTO_SSH env var (test mode)")
         return STATE.last_error

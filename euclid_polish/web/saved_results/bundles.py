@@ -21,9 +21,9 @@ from typing import Any
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish.config import Config
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.io.tolerant import read_json
+from euclid_polish.settings import get_settings
 
 SCHEMA_VERSION = 1
 LOGICAL_TIER_ORDER = ("dirty", "sr", "hr", "jwst")
@@ -43,11 +43,10 @@ def results_root() -> Path:
 
     ``EUCLID_POLISH_RESULTS_DIR`` names the folder itself. Without it the results are inside the data folder.
     """
-    explicit = os.environ.get("EUCLID_POLISH_RESULTS_DIR")
-    if explicit:
-        return Path(explicit).expanduser()
-    data_root = os.environ.get("EUCLID_POLISH_DATA_DIR") or os.fspath(Config.DATA_DIR)
-    return Path(data_root).expanduser() / "viewer_results"
+    settings = get_settings()
+    if settings.results_dir:
+        return Path(settings.results_dir).expanduser()
+    return Path(settings.data_dir).expanduser() / "viewer_results"
 
 
 # ------------------------------------------------------------------ files and checksums

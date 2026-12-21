@@ -28,20 +28,20 @@ import math
 import os
 
 from euclid_polish.config import BandConfig, Config
-from euclid_polish.io.tolerant import truthy
 from euclid_polish.psf import PSF
 from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.settings import get_settings, variable_of
 
 #: Environment switch that re-allows the PSF fallbacks (a Gaussian for a band
 #: with no ePSF file; unrotated cluster sets for training with no rotation
 #: pool). Production never sets it; ``tests/conftest.py`` does, because a clean
 #: checkout has no ``data/``.
-PSF_FALLBACK_ENV = "EUCLID_POLISH_ALLOW_PSF_FALLBACK"
+PSF_FALLBACK_ENV = variable_of("allow_psf_fallback")
 
 
 def psf_fallback_allowed() -> bool:
-    """True only when :data:`PSF_FALLBACK_ENV` is ``1``, ``true``, ``yes`` or ``on``."""
-    return truthy(os.environ.get(PSF_FALLBACK_ENV, ""))
+    """True only when the setting ``allow_psf_fallback`` is on, as :data:`PSF_FALLBACK_ENV` can turn it on."""
+    return get_settings().allow_psf_fallback
 
 
 def _strict(require_empirical: bool | None) -> bool:

@@ -50,6 +50,7 @@ from euclid_polish.eval.real_tiles import listing, tile_entry
 from euclid_polish.eval.stored_models import model_list, model_specs
 from euclid_polish.io.damaged import DamagedFileError
 from euclid_polish.io.tolerant import finite, read_json
+from euclid_polish.settings import get_settings
 from euclid_polish.visualization.color import eye_rgb
 from euclid_polish.web.helpers import (
     viewer_data,
@@ -115,7 +116,7 @@ class PlateTile:
 def plates_root() -> Path:
     """``output/nexus_comparisons`` in the repo (``EUCLID_POLISH_NEXUS_PLATES_DIR``
     overrides it; resolved per call so tests can retarget it)."""
-    explicit = os.environ.get("EUCLID_POLISH_NEXUS_PLATES_DIR")
+    explicit = get_settings().nexus_plates_dir
     return Path(explicit).expanduser() if explicit else REPO_ROOT / "output" / "nexus_comparisons"
 
 

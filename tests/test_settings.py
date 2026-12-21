@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import re
 import threading
@@ -218,3 +219,48 @@ def test_the_code_names_only_declared_variables():
             if path.suffix in {".py", ".sh", ".sbatch"} and "node_modules" not in path.parts:
                 named |= set(re.findall(r"EUCLID_POLISH_[A-Z0-9_]*[A-Z0-9]", path.read_text(encoding="utf-8")))
     assert named <= declared, sorted(named - declared)
+
+
+#: Names that hold the name of a variable, outside euclid_polish/settings.py.
+_VARIABLE_NAMES = {"PSF_FALLBACK_ENV", "RELEASE_ENV", "ENV_EVENTS_PATH"}
+
+
+def _names_a_variable(node: ast.expr) -> bool:
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, str) and node.value.startswith("EUCLID_POLISH_")
+    return isinstance(node, ast.Name) and node.id in _VARIABLE_NAMES
+
+
+def _reads_a_variable(node: ast.AST) -> bool:
+    """``os.environ.get(..)``, ``os.getenv(..)``, ``os.environ[..]`` or ``.. in os.environ`` of a variable."""
+    if isinstance(node, ast.Call):
+        return (bool(node.args) and _names_a_variable(node.args[0])
+                and ast.unparse(node.func).endswith(("environ.get", "getenv", "environ.pop")))
+    if isinstance(node, ast.Subscript):
+        return (isinstance(node.ctx, ast.Load) and ast.unparse(node.value).endswith("environ")
+                and _names_a_variable(node.slice))
+    if isinstance(node, ast.Compare):
+        return _names_a_variable(node.left) and any(ast.unparse(item).endswith("environ")
+                                                    for item in node.comparators)
+    return False
+
+
+def _environment_reads(tree: ast.AST) -> list[int]:
+    return sorted(node.lineno for node in ast.walk(tree) if _reads_a_variable(node))
+
+
+def test_only_the_settings_read_the_variables():
+    found = {}
+    for folder in ("euclid_polish", "scripts"):
+        for path in (ROOT / folder).rglob("*.py"):
+            if path == ROOT / "euclid_polish" / "settings.py":
+                continue
+            if lines := _environment_reads(ast.parse(path.read_text(encoding="utf-8"))):
+                found[str(path.relative_to(ROOT))] = lines
+    assert found == {}
+
+
+def test_the_read_finder_finds_reads():
+    code = ('os.environ.get("EUCLID_POLISH_X"); os.getenv(RELEASE_ENV); os.environ["EUCLID_POLISH_Y"]\n'
+            '"EUCLID_POLISH_Z" in os.environ\nos.environ["EUCLID_POLISH_W"] = "1"\n')
+    assert _environment_reads(ast.parse(code)) == [1, 1, 1, 2]

@@ -148,21 +148,21 @@ def test_nexus_plates_folder(monkeypatch, value, expected):
     ("~/results", "/data", Path.home() / "results"),
     ("", "/data", Path("/data/viewer_results")),
     (None, "/data", Path("/data/viewer_results")),
-    (None, "", Path("./data/viewer_results")),
+    (None, None, Path("./data/viewer_results")),
+    (None, "", Path("viewer_results")),
 ])
 def test_results_folder(monkeypatch, results, data, expected):
-    """Without the data variable (or with it empty) the results are in ``Config.DATA_DIR``."""
+    """Without the results variable (or with it empty) the results are in the data folder of the settings."""
     _set(monkeypatch, "EUCLID_POLISH_RESULTS_DIR", results)
     _set(monkeypatch, "EUCLID_POLISH_DATA_DIR", data)
-    monkeypatch.setattr(Config, "DATA_DIR", "./data")
     assert bundles.results_root() == expected
 
 
-def test_the_results_folder_follows_the_data_variable_over_config(monkeypatch):
+def test_the_results_folder_follows_a_written_data_folder_over_the_variable(monkeypatch):
     monkeypatch.delenv("EUCLID_POLISH_RESULTS_DIR", raising=False)
     monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/from/variable")
     monkeypatch.setattr(Config, "DATA_DIR", "/from/config")
-    assert bundles.results_root() == Path("/from/variable/viewer_results")
+    assert bundles.results_root() == Path("/from/config/viewer_results")
 
 
 @pytest.mark.parametrize("value, connects", [(None, True), ("", True), ("0", True), ("1", False),

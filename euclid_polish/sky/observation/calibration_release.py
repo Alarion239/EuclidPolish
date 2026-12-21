@@ -28,9 +28,10 @@ from functools import cache
 from pathlib import Path
 
 from euclid_polish.config import Config
+from euclid_polish.settings import get_settings, variable_of
 from euclid_polish.sky.observation.q1_fields import Q1_FIELD_CONES, Q1_FIELDS
 
-RELEASE_ENV = "EUCLID_POLISH_CALIBRATION_RELEASE"
+RELEASE_ENV = variable_of("calibration_release")
 DR1_TILES_PATH = Path(__file__).with_name("dr1_calibration_tiles.json")
 
 #: The released Q1 deep-field footprint (the Q1 count normalization).
@@ -208,8 +209,8 @@ def release(name: str) -> CalibrationRelease:
 
 
 def active_release() -> CalibrationRelease:
-    """The release named by ``EUCLID_POLISH_CALIBRATION_RELEASE`` (default Q1)."""
-    return release(os.environ.get(RELEASE_ENV, "q1"))
+    """The release of the setting ``calibration_release``, which :data:`RELEASE_ENV` sets (default Q1)."""
+    return release(get_settings().calibration_release)
 
 
 def population_dir() -> Path:
