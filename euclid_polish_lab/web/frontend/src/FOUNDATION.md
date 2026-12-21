@@ -1828,17 +1828,28 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   candidates, Q1 galaxies, Cached tiles, and under "More" the legacy field and JWST pairs (`?set=`,
   comma list). ONE state vocabulary through `targets/model.ts` (current / stale / missing, plus
   "made by <model>"); one sentence per set, the flux SR/LR strip, the table sorted by flux ratio;
-  "Run production on stale" (confirmed). A link carrying the old Catalog-eval keys (`?g=` groups,
+  "Run production on stale" (confirmed; with Sources, the definitions link and Refresh it is a
+  `WorkspaceActions` page action). `?for=compare&models=a,b` (Compare's "Pick in Targets") says who
+  the tiles are picked for and carries the models back. A link carrying the old Catalog-eval keys (`?g=` groups,
   `?st=`) or old store ids is rewritten once (`legacyTargetsPatch`).
 - **The tile card** (`tile:` / `realtile:`, `results/RealTileInspector.tsx`, §10.4): viewer first,
   "Compare models on this tile", "Open in Files" (the card's `files`), a danger zone for "Delete
-  model outputs". `results/snugStage.ts` keeps the card's viewer snug to its images.
-- **Compare** (`compare/`): opens on the newest comparison (`?exp=`); the metric definitions live
-  once in its info popover (`?defs=1`, Targets links there); the New comparison drawer (`?new=1`)
-  holds the target-set chips and the model picker (`results/ModelPicker.tsx`: production says
-  which model it runs, then the universal models and the milestones, each with
-  `results/model.ts universalDetailText` (depth · steps · knee · training hours); quick picks
-  "Production + universal" and "+ all universal"). Universal specs rank right after production
+  model outputs". `results/snugStage.ts` keeps the card's viewer snug to its images. It shows
+  production first, named by the model that made it (`results/names.ts cardName`), with a "Model
+  shown" select; "Open large" adds the JWST frame on a tile that has one.
+- **Compare** (`compare/`): a plain visit opens the newest finished run that compares two or more
+  models, today's production first (`results/model.ts defaultExperimentId`; `?exp=` wins). The
+  answer comes first (`Comparison.tsx`: sentence, a note when production has moved on, pivot,
+  viewer). `results/names.ts` names a run's models from its `resolved` map: production is the model
+  it ran, badged "production" or "production then". The viewer shows only SRs still cached, else
+  says so and offers to re-run (`CompareViewer.tsx`). The metric definitions live once in the info
+  popover (`?defs=1`, Targets links there; holes and R open with the glossary's words). New
+  comparison (`?new=1`, at the top) is filled so one confirmed click remains: `?like=<expId>` takes
+  that run's tiles, a bare `?new=1` the newest run's; a target set that cannot be chosen says why.
+  The model picker (`results/ModelPicker.tsx`) lists production, the models and the milestones
+  (folded, one row per run), each with `results/model.ts universalDetailText` (depth · steps ·
+  knee · training hours); quick picks "Production + all models" and "Add all models". Universal
+  specs rank right after production
   (`specRank` 1), so the viewer opens on production plus the first three universal models; they
   share one viridis ramp (`compare/model.ts specColors`); the history headline adds the best of
   the other models; `?new=1&models=a,b` preselects the drawer. Finished comparisons of models
