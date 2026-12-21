@@ -21,7 +21,7 @@ from euclid_polish.sky.observation.mer_noise_levels import (
     TABLE_PATH,
     load_mer_noise_levels,
 )
-from euclid_polish.sky.observation.noise import dithered_unit_noise
+from euclid_polish.sky.observation.noise import NOISE_MODEL, dithered_unit_noise
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
@@ -191,7 +191,7 @@ def _generator_defaults() -> dict[str, Any]:
     }
     varied = bool(defaults["add_noise_variation"])
     return {
-        "noise_model": Config.NOISE_MODEL,
+        "noise_model": NOISE_MODEL,
         "draws_measured_levels": bool(defaults["draw_mer_noise_levels"]),
         "scene_scale": [
             defaults["noise_global_scale_min"], defaults["noise_global_scale_max"],
@@ -327,5 +327,5 @@ def noise_position(tile: str) -> dict[str, Any] | None:
         "steps": steps,
         "step_threshold": SEAM_STEP_MIN,
         "uniformity_threshold": SEAM_UNIFORM_MAX,
-        "noise_model": Config.NOISE_MODEL,
+        "noise_model": NOISE_MODEL,
     }

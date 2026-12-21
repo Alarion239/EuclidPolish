@@ -26,6 +26,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations, sr_cache
 from euclid_polish.io.disk import MIN_FREE_BYTES
 from euclid_polish.io.tolerant import read_json
+from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.web import fasrc_fetcher
 from euclid_polish.web.jobs import REGISTRY
 
@@ -319,7 +320,7 @@ def system_payload() -> dict[str, Any]:
         "pid": os.getpid(),
         "cwd": os.getcwd(),
         "data_dir": os.path.abspath(Config.DATA_DIR),
-        "noise_model": Config.NOISE_MODEL,
+        "noise_model": NOISE_MODEL,
         "disk": disk_payload(),
         "roots": roots,
         "experiments": {

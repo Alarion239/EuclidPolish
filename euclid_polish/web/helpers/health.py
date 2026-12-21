@@ -2,7 +2,7 @@
 
 They look at the free disk space, the real SR products against the production
 model, whether the production model can run, the noise model of the training
-records against ``Config.NOISE_MODEL``, and results newer than the last entry
+records against the noise model of the generator, and results newer than the last entry
 of the tracking log. They read local files only.
 """
 
@@ -25,6 +25,7 @@ from euclid_polish.eval.stored_models.score_store import scores_dir
 from euclid_polish.forward.record_sets import provenance
 from euclid_polish.io.disk import MIN_FREE_BYTES
 from euclid_polish.io.fasrc_cache import records_local_dir
+from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.tracking.store import TrackingStore
 from euclid_polish.web.helpers import sky_atlas, system_facts
 
@@ -138,12 +139,12 @@ def check_records_noise() -> dict[str, Any]:
         return {"state": "unknown", "title": "No local training records",
                 "detail": "Sync the records from FASRC in Synthetic › Records.", "to": "/synthetic/records"}
     seen = {path.stem: record_noise_model(str(path)) for path in files}
-    wrong = {name: model for name, model in seen.items() if model and model != Config.NOISE_MODEL}
-    facts = {"records": seen, "noise_model": Config.NOISE_MODEL}
+    wrong = {name: model for name, model in seen.items() if model and model != NOISE_MODEL}
+    facts = {"records": seen, "noise_model": NOISE_MODEL}
     if wrong:
         listed = "; ".join(f"{name}: {model}" for name, model in wrong.items())
         return {"state": "bad", "title": "Training records use an older noise model",
-                "detail": (f"{listed} — the code uses {Config.NOISE_MODEL}. Regenerate these "
+                "detail": (f"{listed} — the code uses {NOISE_MODEL}. Regenerate these "
                            "splits (Synthetic › Records › synthetic_generate)."),
                 "to": "/synthetic/records", "facts": facts}
     if all(model is None for model in seen.values()):
@@ -153,7 +154,7 @@ def check_records_noise() -> dict[str, Any]:
                            "examined — FASRC-only splits such as dirty_train/hr_train are "
                            "not checked here."),
                 "to": "/synthetic/records", "facts": {**facts, "local_only": True}}
-    return {"state": "ok", "title": f"Records match {Config.NOISE_MODEL}",
+    return {"state": "ok", "title": f"Records match {NOISE_MODEL}",
             "detail": None, "to": "/synthetic/records", "facts": facts}
 
 

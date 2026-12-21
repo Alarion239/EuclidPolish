@@ -9,13 +9,17 @@ from __future__ import annotations
 import json
 import os
 import platform
+import re
 import time
 from collections import namedtuple
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.sky.observation.noise import NOISE_MODEL
+from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
 from euclid_polish.web import fasrc_config, fasrc_fetcher
 from euclid_polish.web.app import create_app
 from euclid_polish.web.helpers import health, system_alerts, system_facts
@@ -367,6 +371,26 @@ def test_records_noise_check(tmp_path, monkeypatch):
     assert unknown["state"] == "unknown" and "provenance" in unknown["detail"]
     # honest about its reach: FASRC-only splits are never examined
     assert "dirty_train" in unknown["detail"] and unknown["facts"]["local_only"] is True
+
+
+def test_records_noise_check_follows_the_generator_not_the_config_copy(tmp_path, monkeypatch):
+    # Records carry the name the generator stamps; writing the Config copy must not make them look stale.
+    (tmp_path / "dirty_validate.tfrecord").write_bytes(b"x")
+    monkeypatch.setattr(health, "records_local_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(health, "record_noise_model", lambda path: ObservationSimulatorConfig().noise_model)
+    monkeypatch.setattr(Config, "NOISE_MODEL", "an-edited-copy")
+    check = health.check_records_noise()
+    assert check["state"] == "ok" and check["facts"]["noise_model"] == NOISE_MODEL
+
+
+def test_console_reads_the_observation_homes_not_the_config_copies():
+    # Config's NOISE_MODEL, SATURATION_* and Color are copies; the console reads their homes.
+    copies = re.compile(r"Config\.(NOISE_MODEL|Color|SATURATION_MASK_PROB_BRIGHT|SATURATION_MASK_RAMP_WELL_RATIOS"
+                        r"|SATURATION_EXTENDED_WELL_FACTOR)\b")
+    web = Path(health.__file__).parents[1]
+    readers = sorted(f"{path.relative_to(web)}:{number}" for path in web.rglob("*.py")
+                     for number, line in enumerate(path.read_text().splitlines(), 1) if copies.search(line))
+    assert readers == []
 
 
 def test_records_noise_check_without_records(tmp_path, monkeypatch):

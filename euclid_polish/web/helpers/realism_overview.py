@@ -35,6 +35,12 @@ from euclid_polish.population.calibration.artifacts import active_joint_galaxy_p
 from euclid_polish.population.survey.galaxy_counts import read_q1_galaxy_aperture_counts
 from euclid_polish.population.survey.galaxy_sizes import read_q1_galaxy_radius_statistics
 from euclid_polish.sky.observation.mer_noise_levels import TABLE_PATH
+from euclid_polish.sky.observation.noise import NOISE_MODEL
+from euclid_polish.sky.observation.saturation import (
+    SATURATION_EXTENDED_WELL_FACTOR,
+    SATURATION_MASK_PROB_BRIGHT,
+    SATURATION_MASK_RAMP_WELL_RATIOS,
+)
 from euclid_polish.web import euclid_session, job_config
 from euclid_polish.web.helpers import galaxy_distributions, health, population_comparison, tng_radii
 from euclid_polish.web.helpers.population_calibration import active_star_path, joint_galaxy_state, star_state
@@ -268,10 +274,10 @@ def noise_model_item() -> dict[str, Any]:
                    "records_at": None, "prior_at": None}
     return _item(
         "noise-model", "Noise", "ok" if rows else "bad",
-        f"Noise model {Config.NOISE_MODEL.rsplit('-', 1)[-1]}" if rows else "Noise-level table missing",
+        f"Noise model {NOISE_MODEL.rsplit('-', 1)[-1]}" if rows else "Noise-level table missing",
         detail=None if rows else f"{TABLE_PATH.name} is missing or empty",
         to="/synthetic/noise",
-        facts={"noise_model": Config.NOISE_MODEL, "positions": len(rows),
+        facts={"noise_model": NOISE_MODEL, "positions": len(rows),
                "release": table.get("release"), "retrieved_last": table.get("retrieved_last")},
         records=records,
     )
@@ -332,13 +338,13 @@ def saturation_item(config: Callable[[], Any] = job_config.load) -> dict[str, An
     except DamagedFileError as error:
         return _item("saturation", "Saturation rule", "bad", "The job settings cannot be read",
                      detail=str(error), to="/system/config")
-    low, high = (float(v) for v in Config.SATURATION_MASK_RAMP_WELL_RATIOS)
+    low, high = (float(v) for v in SATURATION_MASK_RAMP_WELL_RATIOS)
     facts = {
         "base_probability": base,
-        "bright_probability": float(Config.SATURATION_MASK_PROB_BRIGHT),
+        "bright_probability": float(SATURATION_MASK_PROB_BRIGHT),
         "ramp_well_ratios": [low, high],
         "wells_e": {str(k).replace("_E", ""): float(v) for k, v in Config.STAR_SATURATION_WELL_E.items()},
-        "extended_well_factor": float(Config.SATURATION_EXTENDED_WELL_FACTOR),
+        "extended_well_factor": float(SATURATION_EXTENDED_WELL_FACTOR),
     }
     return _item("saturation", "Saturation rule", "ok", "Saturation rule", to="/system/config",
                  facts=facts)

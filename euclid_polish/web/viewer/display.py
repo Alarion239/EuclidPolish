@@ -10,6 +10,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.photometry import mjy_per_sr_to_electrons_factor
 from euclid_polish.training.target_blur import validate_target_fwhm_arcsec
+from euclid_polish.visualization.color import PIVOT_WAVELENGTH_UM, RGB_SCHEMES, SOLAR_AB_MAG
 from euclid_polish.web.viewer.collection import Params, ViewerError
 
 #: Band names in the channel order of every four-band cube.
@@ -66,8 +67,8 @@ def color_constants() -> dict[str, Any]:
             # AB magnitude of one electron over the whole integration: the anchor of all Python photometry, so
             # the browser does not derive it again.
             "zeropoint_ab_e_total": float(band.sim_zeropoint_e),
-            "solar_ab_mag": float(Config.Color.SOLAR_AB_MAG[name]),
-            "pivot_um": float(Config.Color.PIVOT_WAVELENGTH_UM[name]),
+            "solar_ab_mag": float(SOLAR_AB_MAG[name]),
+            "pivot_um": float(PIVOT_WAVELENGTH_UM[name]),
             "asinh_scale_e": float(band.asinh_stretch_scale_e),
             # Electrons over the stack per 1 MJy/sr and per arcsec² of pixel area: a pixel of side p collects
             # this × p² (the f_ν scale of JWST images).
@@ -76,7 +77,7 @@ def color_constants() -> dict[str, Any]:
     return {
         "band_names": list(BAND_NAMES),
         "bands": bands,
-        "rgb_scheme": list(Config.Color.RGB_SCHEMES["vis_nisp"]),  # [H_E, J_E, VIS]
+        "rgb_scheme": list(RGB_SCHEMES["vis_nisp"]),  # [H_E, J_E, VIS]
         "default_asinh": ASINH_KNEE_E,
         # The pixel of the f_ν scale while no Euclid image in electrons is shown.
         "lr_pixscale": LR_PIXEL_SCALE,
