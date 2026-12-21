@@ -24,6 +24,7 @@ from euclid_polish.tng import _image as tng_image
 from euclid_polish.tng.atlas import TNGGalaxy, _resolve_fits_path, scan_complete_galaxies
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
 from euclid_polish.tng.radius_manifest import _file_identity, _inventory
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import TNG_FITS_BANDS, TNG_MODEL_BANDS, TNGView, dust_free_twin
 
 # --------------------------------------------------------------------------- #
@@ -202,10 +203,9 @@ def _view_files(folder: Path, rng, *, twins: bool = True) -> list[Path]:
     return paths
 
 
-def test_concurrent_view_load_is_bitwise_the_per_plane_load(tmp_path, monkeypatch):
-    monkeypatch.setattr(Config.Tng, "STAR_MASK", True)           # the twins are read for the mask
+def test_concurrent_view_load_is_bitwise_the_per_plane_load(tmp_path):
     paths = _view_files(tmp_path / "7", np.random.default_rng(3))
-    image, mask = tng_image.load_view_frames(paths, TNG_MODEL_BANDS)
+    image, mask = tng_image.load_view_frames(paths, TNG_MODEL_BANDS, star_mask=True)   # the twins are read
     planes, reference_mask = _reference_load(paths)
     assert _same(image.data, planes)
     assert image.bands == TNG_MODEL_BANDS and image.pixel_scale_pc == 100.0
@@ -217,17 +217,16 @@ def test_concurrent_view_load_is_bitwise_the_per_plane_load(tmp_path, monkeypatc
 
 def test_view_load_without_twins_reports_no_mask(tmp_path):
     paths = _view_files(tmp_path / "7", np.random.default_rng(4), twins=False)
-    image, mask = tng_image.load_view_frames(paths, TNG_MODEL_BANDS)
+    image, mask = tng_image.load_view_frames(paths, TNG_MODEL_BANDS, star_mask=True)
     assert mask is None
     planes = [np.nan_to_num(np.asarray(fits.getdata(path), np.float32), nan=0.0, posinf=0.0, neginf=0.0)
               for path in paths]
     assert _same(image.data, np.stack(planes, axis=-1))
     view = TNGView(galaxy_dir=tmp_path / "7", subhalo_id="7", orientation=1, native_re_px=5.0)
-    if Config.Tng.REQUIRE_DUST_FREE:
-        with pytest.raises(FileNotFoundError):
-            view.load_surface_brightness()
-    else:
-        assert _same(view.load_surface_brightness().data, image.data)
+    with pytest.raises(FileNotFoundError):
+        view.load_surface_brightness(tng=TNGSettings(star_mask=True, require_dust_free=True))
+    assert _same(view.load_surface_brightness(tng=TNGSettings(star_mask=True)).data, image.data)
+    assert _same(view.load_surface_brightness(tng=TNGSettings()).data, image.data)
 
 
 def test_view_load_checks_the_frames_as_before(tmp_path):
@@ -236,7 +235,7 @@ def test_view_load_checks_the_frames_as_before(tmp_path):
     hdul[0].header["BUNIT"] = "erg/s"
     hdul.writeto(paths[1], overwrite=True)
     with pytest.raises(ValueError, match="SKIRT BUNIT must be 'MJy/sr'"):
-        tng_image.load_view_frames(paths, TNG_MODEL_BANDS)
+        tng_image.load_view_frames(paths, TNG_MODEL_BANDS, star_mask=False)
 
 
 def test_adopted_image_owns_its_pixels_without_a_copy():
@@ -279,11 +278,11 @@ def _atlas(root: Path) -> None:
     (root / "notes.txt").write_text("not a galaxy")
 
 
-def test_atlas_scan_matches_per_file_checks(tmp_path, monkeypatch):
+def test_atlas_scan_matches_per_file_checks(tmp_path):
     _atlas(tmp_path)
     for required in (False, True):
-        monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", required)
-        found = {g.subhalo_id for g in scan_complete_galaxies(tmp_path, include_box_galaxies=True)}
+        found = {g.subhalo_id for g in scan_complete_galaxies(
+            tmp_path, include_box_galaxies=True, tng=TNGSettings(require_dust_free=required))}
         expected = set()
         for folder in tmp_path.iterdir():
             if not folder.is_dir() or not (folder / Config.Tng.DONE_MARKER).is_file():

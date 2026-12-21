@@ -18,6 +18,7 @@ from euclid_polish.tng._paths import ORIENTATIONS as _ORIENTATIONS
 from euclid_polish.tng._paths import TNG_FITS_BANDS, dust_free_twin
 from euclid_polish.tng._paths import resolve_fits_path as _resolve_fits_path
 from euclid_polish.tng.catalog import TNGPropertyCatalog
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import TNGView
 
 if TYPE_CHECKING:
@@ -86,11 +87,11 @@ class TNGGalaxy:
         )
 
     @classmethod
-    def discover(cls, root: str | Path) -> tuple[TNGGalaxy, ...]:
+    def discover(cls, root: str | Path, *, tng: TNGSettings | None = None) -> tuple[TNGGalaxy, ...]:
         """Return every complete donor galaxy under an atlas root (galaxies
         carrying the SKIRT dust box or cut by the periodic box are left out,
         see ``_box_galaxies`` and ``box_face``)."""
-        return scan_complete_galaxies(Path(root))
+        return scan_complete_galaxies(Path(root), tng=tng)
 
 
 def _galaxy_sort_key(galaxy: TNGGalaxy) -> tuple[int, int | str]:
@@ -101,10 +102,16 @@ def _galaxy_sort_key(galaxy: TNGGalaxy) -> tuple[int, int | str]:
 
 
 def scan_complete_galaxies(
-    root: Path, *, include_box_galaxies: bool = False,
+    root: Path, *, include_box_galaxies: bool = False, tng: TNGSettings | None = None,
 ) -> tuple[TNGGalaxy, ...]:
+    """The complete galaxies under ``root``, in subhalo order.
+
+    With ``tng.require_dust_free`` a galaxy counts only with its dust-free twins and the tagged marker of a
+    finished download; ``tng`` is :meth:`TNGSettings.from_environment` when not given.
+    """
     if not root.is_dir():
         return ()
+    require_dust_free = (TNGSettings.from_environment() if tng is None else tng).require_dust_free
     galaxies: list[TNGGalaxy] = []
     with os.scandir(root) as entries:
         directories = [root / entry.name for entry in entries if entry.is_dir()]
@@ -117,18 +124,18 @@ def scan_complete_galaxies(
         # Every folder still holds an untagged marker from the dusty-only
         # download, so frames being written would otherwise pass as complete
         # and change under a run.
-        if Config.Tng.REQUIRE_DUST_FREE and Config.Tng.DUST_FREE_TAG not in (
+        if require_dust_free and Config.Tng.DUST_FREE_TAG not in (
                 directory / Config.Tng.DONE_MARKER).read_text(encoding="utf-8", errors="replace").split():
             continue
         galaxy = TNGGalaxy(directory=directory, subhalo_id=directory.name)
         frames = galaxy_frame_names(galaxy, names)
         if all(name in names for name in frames) and (
-            not Config.Tng.REQUIRE_DUST_FREE
+            not require_dust_free
             or all(dust_free_twin(name).name in names for name in frames)
         ):
             galaxies.append(galaxy)
     if not include_box_galaxies:
-        boxed = _box_galaxies(root, galaxies)
+        boxed = _box_galaxies(root, galaxies, require_dust_free=require_dust_free)
         cut = box_face.cut_galaxies()
         galaxies = [galaxy for galaxy in galaxies
                     if galaxy.subhalo_id not in boxed and _canonical_id(galaxy.subhalo_id) not in cut]
@@ -140,25 +147,25 @@ def _canonical_id(subhalo_id: str) -> str:
     return str(int(subhalo_id)) if subhalo_id.isdigit() else subhalo_id
 
 
-def _box_galaxies(root: Path, galaxies: list[TNGGalaxy]) -> frozenset[str]:
+def _box_galaxies(root: Path, galaxies: list[TNGGalaxy], *, require_dust_free: bool) -> frozenset[str]:
     """Galaxies that are no donors: those whose SKIRT frames carry the octree
     dust box - more than ``Config.Tng.MAX_OUTSIDE_STAR_FRACTION`` of their VIS
     light where no star is, in any orientation (table written by
-    euclid_polish/tng/box_light.py) - and, on FASRC (``REQUIRE_DUST_FREE``),
+    euclid_polish/tng/box_light.py) - and, on FASRC (``require_dust_free``),
     galaxies the table does not list yet: they finished downloading after
     generation measured the atlas, and join at the next refresh, so one run
     keeps one atlas. Generation on FASRC needs the table; elsewhere a missing
     table leaves the atlas as it is."""
     table = root / Config.Tng.BOX_LIGHT_TABLE
     if not table.is_file():
-        if Config.Tng.REQUIRE_DUST_FREE and galaxies:
+        if require_dust_free and galaxies:
             raise FileNotFoundError(
                 f"{table} is missing: run python -m euclid_polish.tng.box_light --root {root}")
         return frozenset()
     measured = json.loads(table.read_text(encoding="utf-8")).get("galaxies", {})
     limit = Config.Tng.MAX_OUTSIDE_STAR_FRACTION
     boxed = {gid for gid, entry in measured.items() if max(entry["fractions"]) > limit}
-    if Config.Tng.REQUIRE_DUST_FREE:
+    if require_dust_free:
         boxed |= {galaxy.subhalo_id for galaxy in galaxies if galaxy.subhalo_id not in measured}
     return frozenset(boxed)
 
@@ -221,8 +228,15 @@ class TNGAtlas:
         root: str | Path,
         properties_path: str | Path | None = None,
         manifest_path: str | Path | None = None,
+        *,
+        tng: TNGSettings | None = None,
     ) -> TNGAtlas:
-        """Open an existing submit-ready atlas without repairing artifacts."""
+        """Open an existing submit-ready atlas without repairing artifacts.
+
+        ``tng`` picks the galaxies and the radius measurement that the manifest must have;
+        :meth:`TNGSettings.from_environment` when not given.
+        """
+        tng = TNGSettings.from_environment() if tng is None else tng
         from euclid_polish.tng.radius_manifest import (
             TNGRadiusManifest,
             validate_manifest,
@@ -248,12 +262,13 @@ class TNGAtlas:
                 else None,
             )
         )
-        galaxies = scan_complete_galaxies(atlas_root)
+        galaxies = scan_complete_galaxies(atlas_root, tng=tng)
         status = validate_manifest(
             str(atlas_root),
             properties_path=str(properties_source),
             manifest_path_value=str(manifest_source),
             galaxies=galaxies,
+            tng=tng,
         )
         if not status.get("valid"):
             reasons = list(status.get("reasons") or [])
@@ -262,7 +277,7 @@ class TNGAtlas:
             detail = "; ".join(reasons) or "unknown validation failure"
             raise ValueError(f"TNG atlas manifest is not valid: {detail}")
 
-        radii = TNGRadiusManifest.read(manifest_source)
+        radii = TNGRadiusManifest.read(manifest_source, tng=tng)
         properties = TNGPropertyCatalog.read(properties_source)
         expected_views = {
             (galaxy.subhalo_id, orientation)

@@ -158,6 +158,7 @@ class SkySimulator:
         self.tng_renderer = TNGRenderer(
             pixel_scale_arcsec=self.config.pixel_scale,
             max_output_side=self._tng_max_output_side,
+            tng=self.config.tng,
         )
         self.stellar_prior = (
             EmpiricalStellarPrior.from_payload(self.config.star_prior_payload)
@@ -455,6 +456,7 @@ def _open_atlas(prior: GalaxyPrior | None, config: SkySimulatorConfig) -> TNGAtl
             config.tng_galaxy_dir,
             properties_path=config.tng_properties_csv or None,
             manifest_path=config.tng_radius_manifest_path or None,
+            tng=config.tng,
         )
     except ValueError as exc:
         raise ValueError(f"TNG atlas is not submit-ready: {exc}") from exc

@@ -44,6 +44,7 @@ from euclid_polish.tng.redshift import (
     rebin_factor_for_redshift,
     tolman_dimming_factor,
 )
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import (
     TNG_MODEL_BANDS,
     TNG_NATIVE_PC_PER_PIXEL,
@@ -95,8 +96,10 @@ def renderer_fingerprint(star_mask: bool) -> str:
     ).hexdigest()
 
 
-TNG_RADIUS_RENDERING = rendering_name(Config.Tng.STAR_MASK)
-TNG_RADIUS_RENDERER_FINGERPRINT = renderer_fingerprint(Config.Tng.STAR_MASK)
+# The identity under the switches of the environment at import, for scripts that import these names. The
+# library takes it from the TNGSettings of each renderer.
+TNG_RADIUS_RENDERING = rendering_name(TNGSettings.from_environment().star_mask)
+TNG_RADIUS_RENDERER_FINGERPRINT = renderer_fingerprint(TNGSettings.from_environment().star_mask)
 #: Half-width (dex) of the smooth roll-off around a surface-brightness cut: the weight is 0 at cut − this and
 #: 1 at cut + this.
 SB_CUT_ROLLOFF_DEX = 0.2
@@ -156,7 +159,11 @@ def _achromatic_transform(redshift: float) -> TNGRedshiftTransform:
 
 
 class TNGRenderer:
-    """Render TNG views and own all process-local image and PSF caches."""
+    """Render TNG views and own all process-local image and PSF caches.
+
+    ``tng`` says which light of a view is used; :meth:`TNGSettings.from_environment` when not given. It sets
+    the renderer's identity, :attr:`radius_rendering` and :attr:`radius_renderer_fingerprint`.
+    """
 
     def __init__(
         self,
@@ -166,7 +173,11 @@ class TNGRenderer:
         source_cache_max_bytes: int = _SOURCE_CACHE_MAX_BYTES,
         aperture_cache_max_bytes: int = _APERTURE_CACHE_MAX_BYTES,
         circular_psf_cache_max_bytes: int = _CIRCULAR_PSF_CACHE_MAX_BYTES,
+        tng: TNGSettings | None = None,
     ) -> None:
+        self.tng = TNGSettings.from_environment() if tng is None else tng
+        self.radius_rendering = rendering_name(self.tng.star_mask)
+        self.radius_renderer_fingerprint = renderer_fingerprint(self.tng.star_mask)
         self.pixel_scale_arcsec = positive_finite(
             pixel_scale_arcsec, "pixel_scale_arcsec"
         )
@@ -175,7 +186,7 @@ class TNGRenderer:
         self.max_output_side = (
             None if max_output_side is None else int(max_output_side)
         )
-        self.sources = NativeSources(source_cache_max_bytes)
+        self.sources = NativeSources(source_cache_max_bytes, self.tng)
         self.apertures = VISApertures(
             self.pixel_scale_arcsec,
             response_cache_max_bytes=aperture_cache_max_bytes,
@@ -564,8 +575,8 @@ class TNGRenderer:
         geometry = NominalRadiusGeometry(
             target_re_arcsec=target,
             scale_factor=scale,
-            radius_rendering=TNG_RADIUS_RENDERING,
-            radius_renderer_fingerprint=TNG_RADIUS_RENDERER_FINGERPRINT,
+            radius_rendering=self.radius_rendering,
+            radius_renderer_fingerprint=self.radius_renderer_fingerprint,
         )
         trace = TNGRenderTrace(
             view=view,

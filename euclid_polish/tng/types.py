@@ -35,6 +35,7 @@ from euclid_polish.tng._image import (
 )
 from euclid_polish.tng._paths import TNG_FITS_BANDS, dust_free_twin, resolve_fits_path
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
+from euclid_polish.tng.settings import TNGSettings
 
 TNG_MODEL_BANDS: tuple[str, ...] = EUCLID.band_names
 #: Every atlas galaxy has these five viewing orientations.
@@ -138,18 +139,22 @@ class TNGView:
         """The four dusty frames, in ``TNG_FITS_BANDS`` order."""
         return tuple(self.fits_path(fits_band) for fits_band in TNG_FITS_BANDS)
 
-    def load_surface_brightness(self, read: Any = None) -> TNGSurfaceBrightnessImage:
+    def load_surface_brightness(
+        self, read: Any = None, *, tng: TNGSettings | None = None,
+    ) -> TNGSurfaceBrightnessImage:
         """Load and register the four native MJy/sr planes in model-band order:
-        the whole dusty frames, or with ``Config.Tng.STAR_MASK`` the dusty
+        the whole dusty frames, or with ``tng.star_mask`` the dusty
         light where the dust-free twins have light and a smooth glow of the
         scattered light just around it (see
         :func:`euclid_polish.tng._image.star_light_with_glow`).
 
         ``read`` is this view's :class:`euclid_polish.tng._image.ViewRead`
-        when the caller already started reading its files."""
+        when the caller already started reading its files, with the same
+        star mask. ``tng`` is :meth:`TNGSettings.from_environment` when not given."""
+        tng = TNGSettings.from_environment() if tng is None else tng
         paths = list(self.fits_paths())
         if read is None:
-            image, mask = load_view_frames(paths, TNG_MODEL_BANDS)
+            image, mask = load_view_frames(paths, TNG_MODEL_BANDS, star_mask=tng.star_mask)
         else:
             if list(read.paths) != paths:
                 raise ValueError(f"the files read are not those of {self.subhalo_id} O{self.orientation}")
@@ -166,10 +171,10 @@ class TNGView:
             )
         if image.bands != TNG_MODEL_BANDS:
             raise ValueError(f"unexpected TNG band order {image.bands!r}")
-        if not Config.Tng.STAR_MASK:
+        if not tng.star_mask:
             return image
         if mask is None:     # a twin is missing: an error if they are required
-            mask = load_star_mask(paths, required=Config.Tng.REQUIRE_DUST_FREE)
+            mask = load_star_mask(paths, required=tng.require_dust_free)
         if mask is None:
             return image
         if mask.shape != image.data.shape[:2]:

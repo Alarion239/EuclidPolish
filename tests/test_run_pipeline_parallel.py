@@ -46,7 +46,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
-from euclid_polish.tng import TNGAtlas, TNGPropertyCatalog, TNGRadiusManifest
+from euclid_polish.tng import TNGAtlas, TNGPropertyCatalog, TNGRadiusManifest, TNGSettings
 from scripts import run_pipeline as rp
 from tests._record_sets import STAMPS, InlinePool, make_shard, small_models
 from tests._star_fixtures import fixture_star_color_model
@@ -100,6 +100,7 @@ def test_generation_repairs_radius_manifest_once_in_parent(monkeypatch):
         "properties_path": "/atlas/properties.csv",
         "manifest_path_value": "/atlas/radii.json",
         "workers": 20,
+        "tng": TNGSettings.from_environment(),          # the switches the scenes are rendered with
     })
 
 

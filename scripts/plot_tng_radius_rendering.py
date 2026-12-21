@@ -16,15 +16,14 @@ _PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
+from euclid_polish.settings import get_settings
+from euclid_polish.sky.generation.sky_config import SkySimulatorConfig, default_radius_manifest_path
 from euclid_polish.tng._image import radius_int_grid
 from euclid_polish.tng.atlas import TNGGalaxy
 from euclid_polish.tng.radius_manifest import TNGRadiusManifest
-from euclid_polish.tng.renderer import (
-    TNG_RADIUS_RENDERER_FINGERPRINT,
-    TNG_RADIUS_RENDERING,
-    TNGRenderer,
-)
+from euclid_polish.tng.renderer import TNGRenderer
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import (
     NominalRadiusGeometry,
     RenderedTNG,
@@ -71,14 +70,16 @@ def build_diagnostic(
     targets: tuple[float, ...],
     image_size: int,
 ) -> dict:
-    manifest = TNGRadiusManifest.read(manifest_path)
-    galaxies = TNGGalaxy.discover(tng_dir)
+    tng = TNGSettings.from_environment()
+    manifest = TNGRadiusManifest.read(manifest_path, tng=tng)
+    galaxies = TNGGalaxy.discover(tng_dir, tng=tng)
     if not galaxies:
         raise ValueError(f"no complete TNG galaxies under {tng_dir!r}")
     max_output_side = 2 * int(image_size) + 1
     renderer = TNGRenderer(
-        pixel_scale_arcsec=Config.DEFAULT_PIXEL_SCALE,
+        pixel_scale_arcsec=EUCLID.hr_scale_arcsec,
         max_output_side=max_output_side,
+        tng=tng,
     )
     rows: list[dict] = []
     skipped_enlargements = 0
@@ -118,10 +119,10 @@ def build_diagnostic(
                     "stamp_shape": list(rendered.shape),
                 })
     return {
-        "radius_rendering": TNG_RADIUS_RENDERING,
-        "radius_renderer_fingerprint": TNG_RADIUS_RENDERER_FINGERPRINT,
+        "radius_rendering": renderer.radius_rendering,
+        "radius_renderer_fingerprint": renderer.radius_renderer_fingerprint,
         "radius_manifest_fingerprint": manifest.fingerprint,
-        "pixel_scale_arcsec": Config.DEFAULT_PIXEL_SCALE,
+        "pixel_scale_arcsec": EUCLID.hr_scale_arcsec,
         "image_size": int(image_size),
         "max_output_side": max_output_side,
         "targets_arcsec": list(targets),
@@ -173,23 +174,18 @@ def plot_diagnostic(payload: dict, output: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tng-dir", default=Config.TNG_SKIRT_DIR)
-    parser.add_argument(
-        "--manifest",
-        default=os.path.join(
-            Config.DATA_DIR, "_tng_infographics", "tng_radius_manifest.json",
-        ),
-    )
+    parser.add_argument("--tng-dir", default=get_settings().path("tng_skirt_dir"))
+    parser.add_argument("--manifest", default=default_radius_manifest_path())
     parser.add_argument(
         "--targets", type=_targets,
         default=DEFAULT_TARGETS,
         help="comma-separated nominal half-light radii in arcsec",
     )
-    parser.add_argument("--image-size", type=int, default=Config.DEFAULT_IMAGE_SIZE)
+    parser.add_argument("--image-size", type=int, default=SkySimulatorConfig.image_size)
     parser.add_argument(
         "--output",
         default=os.path.join(
-            Config.DATA_DIR, "_tng_infographics",
+            get_settings().data_dir, "_tng_infographics",
             "tng_radius_rendering_diagnostic.png",
         ),
     )
@@ -213,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         "json": json_path,
         "rows": len(payload["rows"]),
         "skipped_enlargements": payload["skipped_enlargement_count"],
-        "renderer": TNG_RADIUS_RENDERING,
+        "renderer": payload["radius_rendering"],
     }, sort_keys=True))
     return 0
 

@@ -7,10 +7,16 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from euclid_polish.config import Config
 from euclid_polish.instrument import EUCLID
+from euclid_polish.settings import get_settings
 from euclid_polish.sky.observation.bright_star_recipe import TRAIN_INFIELD_BRIGHT_MAG_MIN
-from euclid_polish.tng.renderer import TNG_RADIUS_RENDERER_FINGERPRINT, TNG_RADIUS_RENDERING
+from euclid_polish.tng.renderer import renderer_fingerprint, rendering_name
+from euclid_polish.tng.settings import TNGSettings
+
+
+def default_radius_manifest_path() -> str:
+    """The radius manifest of the TNG atlas in the data folder of the settings now."""
+    return os.path.join(get_settings().data_dir, "_tng_infographics", "tng_radius_manifest.json")
 
 
 @dataclass
@@ -32,18 +38,15 @@ class SkySimulatorConfig:
     # Calibration-only master density. With a shared field seed, lower-density
     # runs are exact nested thinnings of the same master source proposals.
     galaxy_thinning_max_density_arcmin2: float | None = None
-    tng_galaxy_dir:           str   = Config.TNG_SKIRT_DIR
+    # The atlas and its radius manifest; by default in the data folder of the settings at construction.
+    tng_galaxy_dir:           str   = field(default_factory=lambda: get_settings().path("tng_skirt_dir"))
     tng_properties_csv:       str   = ""
-    tng_radius_manifest_path: str   = os.path.join(
-        Config.DATA_DIR, "_tng_infographics", "tng_radius_manifest.json"
-    )
-    # Frozen into generation provenance; not a user-selectable setting.
-    tng_radius_rendering: str = field(
-        default=TNG_RADIUS_RENDERING, init=False,
-    )
-    tng_radius_renderer_fingerprint: str = field(
-        default=TNG_RADIUS_RENDERER_FINGERPRINT, init=False,
-    )
+    tng_radius_manifest_path: str   = field(default_factory=default_radius_manifest_path)
+    # The TNG switches; by default those of the environment when the config is made.
+    tng: TNGSettings = field(default_factory=TNGSettings.from_environment)
+    # The renderer's identity under ``tng``, frozen into generation provenance; not a setting of its own.
+    tng_radius_rendering: str = field(init=False)
+    tng_radius_renderer_fingerprint: str = field(init=False)
     strict_population_artifacts: bool = False
     # Stars: the stellar density of the Wide Survey, 5000 per square degree (≈ 1.389/arcmin²).
     star_density_arcmin2:     float = 5.0e3 / 3600.0
@@ -62,6 +65,10 @@ class SkySimulatorConfig:
     # the arcs in the lens light. A stamp cannot be shrunk, so such draws are rejected.
     lens_theta_e_min_re_ratio: float = 1.2
     lens_require_showable:    bool  = False
+
+    def __post_init__(self) -> None:
+        self.tng_radius_rendering = rendering_name(self.tng.star_mask)
+        self.tng_radius_renderer_fingerprint = renderer_fingerprint(self.tng.star_mask)
 
     def validate(self) -> tuple[bool, str | None]:
         if self.image_size <= 0:

@@ -52,7 +52,7 @@ def test_the_share_of_light_where_no_star_is(tmp_path):
 
 
 def test_box_galaxies_are_no_donors(tmp_path, monkeypatch):
-    monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
+    monkeypatch.setenv("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", "1")   # as generation jobs set it
     _galaxy(tmp_path, "1", box=1e-3)                  # ~7 % of its light in the box
     _galaxy(tmp_path, "2", box=0.0)
     result = box_light.refresh(tmp_path, workers=2)
@@ -79,7 +79,7 @@ def test_refresh_measures_only_new_or_changed_galaxies(tmp_path):
 def test_generation_on_fasrc_needs_the_table_and_keeps_one_atlas_per_run(tmp_path, monkeypatch):
     _galaxy(tmp_path, "1", box=0.0)
     assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["1"]   # no table: atlas as it is
-    monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
+    monkeypatch.setenv("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", "1")   # as generation jobs set it
     with pytest.raises(FileNotFoundError, match="box_light"):
         scan_complete_galaxies(tmp_path)
     box_light.refresh(tmp_path)
@@ -90,7 +90,7 @@ def test_generation_on_fasrc_needs_the_table_and_keeps_one_atlas_per_run(tmp_pat
 
 
 def test_generation_refreshes_the_table_first(tmp_path, monkeypatch):
-    monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
+    monkeypatch.setenv("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", "1")   # as generation jobs set it
     _galaxy(tmp_path, "1", box=1e-3)
     args = argparse.Namespace(tng_dir=str(tmp_path), galaxy_density_arcmin2=0.0, lens_density_arcmin2=0.0)
     run_pipeline._refresh_box_light_table(args, workers=1)                  # no TNG in this run
@@ -103,7 +103,7 @@ def test_generation_refreshes_the_table_first(tmp_path, monkeypatch):
 def test_on_fasrc_a_galaxy_counts_once_its_download_finished(tmp_path, monkeypatch):
     """Every folder keeps an untagged marker from the dusty-only download; the
     tagged one is written after the last frame of the new download."""
-    monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
+    monkeypatch.setenv("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", "1")   # as generation jobs set it
     folder = _galaxy(tmp_path, "1", box=0.0)
     (folder / Config.Tng.DONE_MARKER).write_text("20 fits\n")             # frames still arriving
     box_light.refresh(tmp_path)

@@ -103,17 +103,19 @@ class ViewRead:
 def start_view_read(
     dusty_paths: Sequence[str | PathLike[str]],
     pool: Executor,
+    *,
+    star_mask: bool,
 ) -> ViewRead:
     """Submit one view's dusty frames and dust-free twins to ``pool``.
 
     Generation loads a donor view for nearly every galaxy it draws; read
     serially, its ~80 MB left the CPU idle on network storage. The files are
     read concurrently, and a renderer can start them before it needs them.
-    The twins are read only for the star mask (``Config.Tng.STAR_MASK``).
+    The twins are read only for the star mask (``TNGSettings.star_mask``).
     """
     paths = tuple(Path(path) for path in dusty_paths)
     twins = tuple(dust_free_twin(path) for path in paths)
-    have_twins = Config.Tng.STAR_MASK and all(twin.is_file() for twin in twins)
+    have_twins = star_mask and all(twin.is_file() for twin in twins)
     return ViewRead(
         paths=paths,
         twins=twins,
@@ -165,10 +167,12 @@ def finish_view_read(
 def load_view_frames(
     dusty_paths: Sequence[str | PathLike[str]],
     band_names: Sequence[str],
+    *,
+    star_mask: bool,
 ) -> tuple[TNGSurfaceBrightnessImage, np.ndarray | None]:
     """:func:`finish_view_read` of a :func:`start_view_read` on a pool of its own."""
     with ThreadPoolExecutor(max_workers=2 * len(dusty_paths)) as pool:
-        return finish_view_read(start_view_read(dusty_paths, pool), band_names)
+        return finish_view_read(start_view_read(dusty_paths, pool, star_mask=star_mask), band_names)
 
 
 def _zero_non_finite(values: np.ndarray) -> None:

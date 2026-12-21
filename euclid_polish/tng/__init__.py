@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from euclid_polish.tng.image import TNGSurfaceBrightnessImage as TNGSurfaceBrightnessImage
     from euclid_polish.tng.radius_manifest import TNGRadiusManifest as TNGRadiusManifest
     from euclid_polish.tng.renderer import TNGRenderer as TNGRenderer
+    from euclid_polish.tng.settings import TNGSettings as TNGSettings
     from euclid_polish.tng.types import RenderedTNG as RenderedTNG
     from euclid_polish.tng.types import TNGRenderTrace as TNGRenderTrace
     from euclid_polish.tng.types import TNGView as TNGView
@@ -28,5 +29,6 @@ __getattr__, __dir__, __all__ = attach(__name__, {
     "image": ["TNGSurfaceBrightnessImage"],
     "radius_manifest": ["TNGRadiusManifest"],
     "renderer": ["TNGRenderer"],
+    "settings": ["TNGSettings"],
     "types": ["RenderedTNG", "TNGRenderTrace", "TNGView"],
 })

@@ -25,6 +25,7 @@ import euclid_polish as ep
 from euclid_polish.cli import app
 from euclid_polish.config import Config
 from euclid_polish.settings import DATA_PATHS, VARIABLES, Settings
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.settings import FACTS, Facts
 from scripts import train_ensemble
@@ -186,13 +187,21 @@ def test_settings_table_says_what_none_stands_for() -> None:
                                          max(high for _, _, high, _ in windows)], name
 
 
+#: The classes whose fields a science switch of :data:`VARIABLES` names.
+SCIENCE_SETTINGS = {"TNGSettings": TNGSettings}
+
+
 def variables_table() -> str:
     """The table of the environment variables in ``docs/configuration.md``, from the code."""
     fields = {item.name: item for item in dataclasses.fields(Settings)}
     kinds = get_type_hints(Settings)
     rows = ["| Variable | Setting | Type | Default | Meaning |", "|---|---|---|---|---|"]
     for variable in VARIABLES:
-        if variable.setting is None:
+        if variable.science is not None:
+            owner, name = variable.science.split(".")
+            science = {item.name: item for item in dataclasses.fields(SCIENCE_SETTINGS[owner])}[name]
+            cells = [f"`{variable.science}`", f"`{science.type}`", f"`{science.default!r}`"]
+        elif variable.setting is None:
             cells = ["—", "text", "set in the script"]
         else:
             kind = kinds[variable.setting]

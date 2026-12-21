@@ -41,9 +41,9 @@ moves all such paths.
 
 A text is used as it is, also when it is empty. A flag reads `1`, `true`, `yes`, `on` or `0`, `false`, `no`,
 `off`, in any case (`1.0` is on too, as older job scripts write it); empty is off. A release is `q1` or `dr1`;
-empty is `q1`. Any other word is an error that names the variable. `get_settings()` reads every variable, so it
-raises for a bad word in any of them; the folders of `Config`, and the import of `euclid_polish.config`, read only
-their own variables.
+empty is `q1`. Any other word is an error that names the variable. `get_settings()` reads the variable of every
+setting, so it raises for a bad word in any of them; the folders of `Config` read only their own variables, and
+`TNGSettings.from_environment()` and the import of `euclid_polish.config` read only the two TNG switches.
 
 | Variable | Setting | Type | Default | Meaning |
 |---|---|---|---|---|
@@ -58,17 +58,21 @@ their own variables.
 | `EUCLID_POLISH_CALIBRATION_RELEASE` | `calibration_release` | `'q1'` or `'dr1'` | `'q1'` | `dr1`: fit the population on DR1, with outputs in a folder of their own |
 | `EUCLID_POLISH_ALLOW_PSF_FALLBACK` | `allow_psf_fallback` | `bool` | `False` | Train and simulate without rotation pools or measured PSFs |
 | `EUCLID_POLISH_DISABLE_AUTO_SSH` | `disable_auto_ssh` | `bool` | `False` | The console does not connect to the cluster at startup; the tests set it |
-| `EUCLID_POLISH_TNG_REQUIRE_DUST_FREE` | `tng_require_dust_free` | `bool` | `False` | A TNG galaxy counts only with its dust-free images (read at import) |
-| `EUCLID_POLISH_TNG_STAR_MASK` | `tng_star_mask` | `bool` | `False` | Keep dusty TNG light only where there are stars (read at import) |
+| `EUCLID_POLISH_TNG_REQUIRE_DUST_FREE` | `TNGSettings.require_dust_free` | `bool` | `False` | A TNG galaxy counts only with its dust-free images |
+| `EUCLID_POLISH_TNG_STAR_MASK` | `TNGSettings.star_mask` | `bool` | `False` | Keep dusty TNG light only where there are stars |
 | `EUCLID_POLISH_REPO_PATH` | — | text | set in the script | Checkout on the cluster for `scripts/fasrc_extract_cosmos_population.sbatch` |
 | `EUCLID_POLISH_PYTHON` | — | text | set in the script | Python on the cluster for `scripts/fasrc_extract_cosmos_population.sbatch` |
 
 `None` (or an empty value) of `results_dir` means `viewer_results` in the data folder, of `nexus_plates_dir`
 `output/nexus_comparisons` in the repository, and of `events_path` no progress file.
 
-The two TNG switches change pixels. `Config.Tng` reads them once from the environment, when
-`euclid_polish.config` is imported, also inside a `settings_context`; `settings_context` refuses them. They will
-move to the settings of the TNG scenes.
+The two TNG switches change pixels, so they are no machine settings but `TNGSettings` of
+`euclid_polish.tng`, which `SkySimulatorConfig.tng` records with each run. `TNGSettings.from_environment()`
+reads the two variables when it is called; a `SkySimulatorConfig`, a `TNGRenderer`, `TNGAtlas.open` and the
+radius-manifest tools call it when they are made or called without settings. The renderer passes its settings to
+the threads that read galaxies, and a worker process gets them with the configuration, so neither reads the
+environment. `settings_context` does not know them. `Config.Tng.STAR_MASK` and `REQUIRE_DUST_FREE` still read the
+variables once, when `euclid_polish.config` is imported, for scripts; the library does not read them.
 
 ## Data paths
 
@@ -118,6 +122,10 @@ so writing an instrument name is not supported. Its PSF defaults are copies of t
 home, and writing one changes nothing in the library. Its defaults of the simulated observation are copies
 too, of `ArtifactConfig`, `NoiseTextureJitter` and the constants of `sky.observation.noise`,
 `sky.observation.saturation`, `sky.observation.bright_star_recipe`, `sky.generation.profiles` and
-`visualization.color`. Writing one does not reach those modules, though training and the sky configuration
-still read `NOISE_MODEL`, `NOISE_TEXTURE_JITTER_*` and `TRAIN_INFIELD_BRIGHT_MAG_MIN` from `Config`. Its other science values are plain class attributes.
+`visualization.color`. Writing one does not reach those modules, though training still reads `NOISE_MODEL`,
+`NOISE_TEXTURE_JITTER_*` and `TRAIN_INFIELD_BRIGHT_MAG_MIN` from `Config`. Its scene, lens and TNG redshift
+defaults are copies of the fields of `SkySimulatorConfig`, the constants of `sky.generation.lens_population` and
+`sky.generation.tng_lenses`, the keywords of `tng.redshift` and `TNG_SB_TRUNCATE_MAG_ARCSEC2` of `tng.renderer`;
+writing one changes nothing in scene generation, though training still reads `DEFAULT_STAR_DENSITY_ARCMIN2`.
+Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.

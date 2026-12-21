@@ -30,10 +30,10 @@ What behaves differently for code that already used the package:
   `_ALLOW_PSF_FALLBACK`, `_TNG_REQUIRE_DUST_FREE` and `_TNG_STAR_MASK` take `1`, `true`, `yes`, `on`, `0`,
   `false`, `no`, `off`, `1.0` or nothing; any other word used to mean off. An unknown
   `EUCLID_POLISH_CALIBRATION_RELEASE` used to raise only in the population calibration. Now `get_settings()`
-  raises for a bad word in any variable, so a bad switch also stops what reads another setting through it: the
-  PSF fallback check, the release, the console's auto-connect, the progress file, the viewer results and the
-  NEXUS plates. The folders and data paths of `Config` read only their own variables, and importing
-  `euclid_polish.config` fails only for a bad TNG switch.
+  raises for a bad word in the variable of any setting, so a bad switch also stops what reads another setting
+  through it: the PSF fallback check, the release, the console's auto-connect, the progress file, the viewer
+  results and the NEXUS plates. The folders and data paths of `Config` read only their own variables, and importing
+  `euclid_polish.config` and `TNGSettings.from_environment()` fail only for a bad TNG switch.
 - `euclid_polish.Config` (and `ep.Config`) warns that it is deprecated. `euclid_polish.config.Config` does not.
 - **The instrument names of `Config` are computed from `euclid_polish.instrument`**, which holds each Euclid fact
   once: `EUCLID` and, beside it, `AB_ZP_UJY`, `JWST_PARTNER_FILTER`, `COSMOS2025_BAND_TO_CATALOG_COLUMN`,
@@ -62,6 +62,31 @@ What behaves differently for code that already used the package:
   goes into `sky.observation.noise` and the copy together. `ArtifactConfig` is now frozen: pass its fields when
   you make it. An unknown band in the saturation model and the color functions still raises `ValueError`, now
   with the text of `EUCLID[name]`.
+- **The TNG switches are `TNGSettings`, not machine settings.** `euclid_polish.tng.TNGSettings(star_mask,
+  require_dust_free)` holds them, and `TNGSettings.from_environment()` reads `EUCLID_POLISH_TNG_STAR_MASK` and
+  `EUCLID_POLISH_TNG_REQUIRE_DUST_FREE` when it is called. `SkySimulatorConfig.tng` records them with each run, so
+  generation provenance has a `tng` entry, and `tng_radius_rendering` and the fingerprint follow it. `TNGRenderer`,
+  `TNGAtlas.open`, `TNGGalaxy.discover`, `scan_complete_galaxies`, `TNGView.load_surface_brightness`,
+  `TNGRadiusManifest.read` and the radius-manifest tools take `tng=`; without it they read the environment when
+  they are called, so a variable set after import counts. `radius_manifest.algorithm_version` needs `star_mask`,
+  and `_image.start_view_read` and `load_view_frames` need `star_mask=`. The settings `tng_star_mask` and
+  `tng_require_dust_free` are gone: `settings_context` raises `TypeError` for an unknown setting.
+  `Config.Tng.STAR_MASK` and `REQUIRE_DUST_FREE` still read the variables at import, through the new
+  `settings.read_flag`, and writing them no longer changes the library.
+- **The scene, lens and TNG redshift defaults are written once beside their code**: the scene size, densities and
+  lens settings in `SkySimulatorConfig`, the lens geometry priors in `sky.generation.lens_population`, the
+  showable-lens limits in `sky.generation.tng_lenses`, the cosmology, compactness, drift and Faber-Jackson
+  defaults as keywords of `tng.redshift`, and the surface-brightness cut `TNG_SB_TRUNCATE_MAG_ARCSEC2` in
+  `tng.renderer`. `TNG_MODEL_BANDS` is `EUCLID.band_names`. The values are unchanged. The `Config` names
+  (`DEFAULT_IMAGE_SIZE`, `GALAXY_DENSITY_ARCMIN2`, `DEFAULT_STAR_DENSITY_ARCMIN2`, `LENS_*`, `TNG_*`) keep their
+  values as copies, and a write to one no longer changes scene generation. Training still reads
+  `DEFAULT_STAR_DENSITY_ARCMIN2` from `Config`.
+- **The scene's data paths are read when an object is made.** `SkySimulatorConfig.tng_galaxy_dir` and
+  `tng_radius_manifest_path`, `Cosmos2025Catalog`, `open_cosmos2025`, `ensure_prefiltered_catalog` and the
+  photometric fit of `CosmosTngPrior` follow `settings_context` and `Config` writes; they used to keep the paths
+  of the import. Their errors name the data path `cosmos2025_catalog_path` instead of
+  `Config.COSMOS2025_CATALOG_PATH`. `sky_config.default_radius_manifest_path()` gives the manifest of the data
+  folder.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.

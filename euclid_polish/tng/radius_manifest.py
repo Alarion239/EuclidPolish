@@ -38,6 +38,7 @@ from euclid_polish.tng.atlas import (
 )
 from euclid_polish.tng.catalog import TNGPropertyCatalog
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import (
     N_ORIENTATIONS,
     TNG_FITS_BANDS,
@@ -48,12 +49,10 @@ from euclid_polish.tng.types import (
 MANIFEST_VERSION = 1
 
 
-def algorithm_version(star_mask: bool | None = None) -> str:
+def algorithm_version(star_mask: bool) -> str:
     """The radius measurement's version: measured on the frame the renderer
     uses - v3 with the star mask (stars + a smooth scattered-light glow), v4
-    on the whole dusty frame. ``None`` -> ``Config.Tng.STAR_MASK``."""
-    if star_mask is None:
-        star_mask = Config.Tng.STAR_MASK
+    on the whole dusty frame."""
     if not star_mask:
         return "centered-vis-cog-v4-whole-dusty-frame"
     return ("centered-vis-cog-v3-starglow-"
@@ -115,11 +114,16 @@ class TNGRadiusManifest(Mapping[tuple[str, int], float]):
         object.__setattr__(self, "_max_radii", MappingProxyType(max_radii))
 
     @classmethod
-    def from_payload(cls, payload: Mapping[str, Any]) -> TNGRadiusManifest:
-        """Validate and materialize the live radius-manifest JSON schema."""
+    def from_payload(cls, payload: Mapping[str, Any], *, tng: TNGSettings | None = None) -> TNGRadiusManifest:
+        """Validate and materialize the live radius-manifest JSON schema.
+
+        The radii must have been measured as ``tng`` renders (:meth:`TNGSettings.from_environment` when not
+        given).
+        """
+        tng = TNGSettings.from_environment() if tng is None else tng
         if payload.get("version") != MANIFEST_VERSION:
             raise ValueError("unsupported TNG radius-manifest version")
-        if payload.get("algorithm_version") != algorithm_version():
+        if payload.get("algorithm_version") != algorithm_version(tng.star_mask):
             raise ValueError("unsupported TNG radius-measurement algorithm")
         if not payload.get("valid"):
             raise ValueError("cannot load an invalid TNG radius manifest")
@@ -153,12 +157,12 @@ class TNGRadiusManifest(Mapping[tuple[str, int], float]):
         return cls(radii, claimed_fingerprint)
 
     @classmethod
-    def read(cls, path: str | Path) -> TNGRadiusManifest:
-        """Read a valid existing manifest without measuring or repairing it."""
+    def read(cls, path: str | Path, *, tng: TNGSettings | None = None) -> TNGRadiusManifest:
+        """Read a valid existing manifest without measuring or repairing it (see :meth:`from_payload`)."""
         payload = load_manifest(str(path))
         if payload is None:
             raise ValueError(f"missing or malformed TNG radius manifest: {path}")
-        return cls.from_payload(payload)
+        return cls.from_payload(payload, tng=tng)
 
     def __getitem__(self, key: tuple[str, int]) -> float:
         subhalo_id, orientation = key
@@ -301,13 +305,13 @@ class _Measurement:
         }
 
 
-def _valid_entries(path: str) -> dict[tuple[str, int], dict[str, Any]]:
-    """The measured views of an intact manifest of this algorithm, by subhalo and orientation."""
+def _valid_entries(path: str, version: str) -> dict[tuple[str, int], dict[str, Any]]:
+    """The measured views of an intact manifest of the algorithm ``version``, by subhalo and orientation."""
     previous = load_manifest(path)
     if (
         not previous
         or previous.get("version") != MANIFEST_VERSION
-        or previous.get("algorithm_version") != algorithm_version()
+        or previous.get("algorithm_version") != version
         or previous.get("manifest_fingerprint") != _manifest_fingerprint(previous)
     ):
         return {}
@@ -323,18 +327,18 @@ def _valid_entries(path: str) -> dict[tuple[str, int], dict[str, Any]]:
     return entries
 
 
-def _rendered_vis_frame(galaxy: TNGGalaxy, orientation: int) -> TNGSurfaceBrightnessImage:
+def _rendered_vis_frame(galaxy: TNGGalaxy, orientation: int, tng: TNGSettings) -> TNGSurfaceBrightnessImage:
     """The VIS frame as the renderer uses it.
 
     With the star mask, light scattered by dust outside the stars does not count: the SKIRT box would inflate
     the half-light radius by up to 1.7x.
     """
     frame = load_tng_plane(galaxy.fits_path(orientation, "VIS"), "VIS")
-    if not Config.Tng.STAR_MASK:
+    if not tng.star_mask:
         return frame
     mask = load_star_mask(
         [galaxy.fits_path(orientation, band) for band in TNG_FITS_BANDS],
-        required=Config.Tng.REQUIRE_DUST_FREE,
+        required=tng.require_dust_free,
     )
     if mask is None:
         return frame
@@ -346,7 +350,7 @@ def _rendered_vis_frame(galaxy: TNGGalaxy, orientation: int) -> TNGSurfaceBright
 
 
 def _measure_orientation(
-    view: _Orientation, previous: Mapping[tuple[str, int], dict[str, Any]]
+    view: _Orientation, previous: Mapping[tuple[str, int], dict[str, Any]], tng: TNGSettings
 ) -> _Measurement:
     """Half-light radius of one view; an error becomes an invalid entry."""
     vis_path = view.galaxy.fits_path(view.number, "VIS")
@@ -361,7 +365,7 @@ def _measure_orientation(
         saved = previous.get(view.key)
         if view.has_mass and saved is not None and saved.get("vis_file") == identity:
             return _Measurement({**saved, "vis_path": os.path.abspath(vis_path)}, reused=True)
-        frame = _rendered_vis_frame(view.galaxy, view.number)
+        frame = _rendered_vis_frame(view.galaxy, view.number, tng)
         radius_px = float(measure_halflight_radius_px(frame, band="VIS"))
         if not view.has_mass:
             raise ValueError("missing finite positive mass_stars property")
@@ -385,13 +389,18 @@ def build_manifest(
     output_path: str | None = None,
     workers: int = 1,
     reuse_existing: bool = True,
+    tng: TNGSettings | None = None,
 ) -> dict[str, Any]:
     """Measure every completed atlas orientation and return a report.
 
     A report is written atomically when ``output_path`` is supplied, including
     invalid entries, so the UI can show exactly why a job is not submit-ready.
+    ``tng`` picks the galaxies and the frames measured, as the renderer uses
+    them; :meth:`TNGSettings.from_environment` when not given.
     """
-    galaxies = scan_complete_galaxies(Path(tng_dir))
+    tng = TNGSettings.from_environment() if tng is None else tng
+    version = algorithm_version(tng.star_mask)
+    galaxies = scan_complete_galaxies(Path(tng_dir), tng=tng)
     properties_path = properties_path or os.path.join(
         Config.DATA_DIR, "_tng_infographics", "tng_properties.csv"
     )
@@ -408,20 +417,20 @@ def build_manifest(
         for galaxy in galaxies
         for number in range(1, N_ORIENTATIONS + 1)
     ]
-    previous = _valid_entries(output_path) if reuse_existing and output_path else {}
+    previous = _valid_entries(output_path, version) if reuse_existing and output_path else {}
     with ThreadPoolExecutor(max_workers=max(1, int(workers))) as pool:
-        measured = list(pool.map(lambda view: _measure_orientation(view, previous), views))
+        measured = list(pool.map(lambda view: _measure_orientation(view, previous, tng), views))
 
     failures = [m.failure for m in measured if m.failure is not None]
     valid_count = len(measured) - len(failures)
     reused_count = sum(m.reused for m in measured)
     report: dict[str, Any] = {
         "version": MANIFEST_VERSION,
-        "algorithm_version": algorithm_version(),
+        "algorithm_version": version,
         "tng_dir": os.path.abspath(tng_dir),
         "properties_file": _property_identity(properties_path),
         "atlas_inventory_fingerprint": json_sha256({
-            "algorithm_version": algorithm_version(),
+            "algorithm_version": version,
             "inventory": _inventory(galaxies),
             "properties": _property_identity(properties_path),
         }),
@@ -552,11 +561,16 @@ def validate_manifest(
     manifest: dict[str, Any] | None = None,
     manifest_path_value: str | None = None,
     galaxies: Sequence[TNGGalaxy] | None = None,
+    tng: TNGSettings | None = None,
 ) -> dict[str, Any]:
     """Cheap submit-time validation against file inventory and manifest rows.
 
     ``galaxies`` is a caller's scan of ``tng_dir`` (``scan_complete_galaxies``)
-    to validate against instead of scanning again."""
+    to validate against instead of scanning again. The manifest must have been
+    measured as ``tng`` renders (:meth:`TNGSettings.from_environment` when not
+    given)."""
+    tng = TNGSettings.from_environment() if tng is None else tng
+    version = algorithm_version(tng.star_mask)
     properties_path = properties_path or os.path.join(
         Config.DATA_DIR, "_tng_infographics", "tng_properties.csv"
     )
@@ -566,10 +580,10 @@ def validate_manifest(
         return {"valid": False, "reason": f"missing radius manifest: {path}",
                 "path": path}
     if galaxies is None:
-        galaxies = scan_complete_galaxies(Path(tng_dir))
+        galaxies = scan_complete_galaxies(Path(tng_dir), tng=tng)
     inventory = _inventory(galaxies)
     current_fp = json_sha256({
-        "algorithm_version": algorithm_version(),
+        "algorithm_version": version,
         "inventory": inventory,
         "properties": _property_identity(properties_path),
     })
@@ -586,7 +600,7 @@ def validate_manifest(
         )
     if payload.get("version") != MANIFEST_VERSION:
         reasons.append("unsupported radius-manifest version")
-    if payload.get("algorithm_version") != algorithm_version():
+    if payload.get("algorithm_version") != version:
         reasons.append("radius algorithm version changed")
     if galaxies and not payload.get("valid"):
         reasons.append("manifest contains invalid or incomplete measurements")
@@ -626,18 +640,22 @@ def ensure_manifest(
     properties_path: str | None = None,
     manifest_path_value: str | None = None,
     workers: int = 1,
+    tng: TNGSettings | None = None,
 ) -> dict[str, Any]:
     """Return a valid manifest, incrementally repairing it when necessary.
 
     Existing rows are reused only when their VIS file identity still matches.
     Atlas additions therefore measure just the new orientations, while a
     replaced VIS frame is remeasured before any generation worker starts.
+    ``tng`` is as in :func:`build_manifest`.
     """
+    tng = TNGSettings.from_environment() if tng is None else tng
     path = manifest_path(manifest_path_value)
     initial = validate_manifest(
         tng_dir,
         properties_path=properties_path,
         manifest_path_value=path,
+        tng=tng,
     )
     if initial.get("valid"):
         return dict(initial, repaired=False, reused_count=0, measured_count=0)
@@ -648,11 +666,13 @@ def ensure_manifest(
         output_path=path,
         workers=workers,
         reuse_existing=True,
+        tng=tng,
     )
     result = validate_manifest(
         tng_dir,
         properties_path=properties_path,
         manifest_path_value=path,
+        tng=tng,
     )
     result.update({
         "repaired": True,

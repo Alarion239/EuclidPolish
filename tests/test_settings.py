@@ -298,10 +298,11 @@ def test_the_read_finder_finds_reads():
 
 
 @pytest.mark.parametrize("name", ["tng_require_dust_free", "tng_star_mask"])
-def test_the_tng_switches_come_only_from_the_environment(no_variables, name):
-    """They change pixels, and ``Config.Tng`` reads them once at import: an explicit value would do nothing."""
-    with pytest.raises(TypeError, match=rf"{name} changes pixels.*EUCLID_POLISH_TNG_"), settings_context(**{name: True}):
+def test_the_tng_switches_are_no_machine_settings(no_variables, name):
+    """They change pixels, so they are TNGSettings, which a scene configuration records."""
+    with pytest.raises(TypeError, match=rf"unknown setting '{name}'"), settings_context(**{name: True}):
         pass
-    with pytest.raises(TypeError, match=rf"{name} changes pixels"):
+    with pytest.raises(TypeError, match=rf"unknown setting '{name}'"):
         settings_module._set_process_value(name, True)
     assert name not in SETTING_NAMES
+    assert not hasattr(get_settings(), name)

@@ -1,6 +1,6 @@
 """The star mask: SKIRT's dusty frames carry dust-scattered light far beyond
 the stars (a flat box filling the simulation volume around massive galaxies);
-with ``Config.Tng.STAR_MASK`` frames keep their dusty light where a dust-free
+with ``TNGSettings.star_mask`` frames keep their dusty light where a dust-free
 ``_nodust`` twin has light, and only a smooth glow of the scattered light just
 around it. Off (the default since 2026-10-20) the dusty frames are used whole,
 and the masked renderer identity is unchanged when it is switched back on."""
@@ -18,6 +18,7 @@ from euclid_polish.tng import renderer
 from euclid_polish.tng._image import GLOW_FADE_REACH, star_light_with_glow, start_view_read
 from euclid_polish.tng.atlas import scan_complete_galaxies
 from euclid_polish.tng.radius_manifest import algorithm_version, build_manifest
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import TNGView, dust_free_twin
 from tests._stand_ins import write_tng_frame
 
@@ -25,10 +26,8 @@ SIZE = 96
 BANDS = ("VIS", "Y", "J", "H")
 
 
-@pytest.fixture(autouse=True)
-def _star_mask_on(monkeypatch):
-    """These tests are about the mask; the ones about whole frames switch it off."""
-    monkeypatch.setattr(Config.Tng, "STAR_MASK", True)
+#: These tests are about the mask; the ones about whole frames switch it off.
+MASK = TNGSettings(star_mask=True)
 
 
 def _stars() -> np.ndarray:
@@ -74,7 +73,7 @@ def _radius() -> np.ndarray:
 
 
 def test_stars_keep_their_dusty_light_and_the_box_becomes_a_thin_glow(tmp_path):
-    image = _view(_galaxy(tmp_path)).load_surface_brightness().data
+    image = _view(_galaxy(tmp_path)).load_surface_brightness(tng=MASK).data
     stars = _stars() > 0
     for b in range(4):                                        # the stars are untouched in every band
         np.testing.assert_allclose(image[..., b][stars], (0.8 * _stars() * (b + 1) + 1e-3)[stars], rtol=1e-6)
@@ -129,19 +128,19 @@ def test_the_glow_ends_at_zero_before_where_it_is_computed_stops():
 
 
 def test_one_mask_for_all_bands(tmp_path):
-    image = _view(_galaxy(tmp_path, h_only_star=True)).load_surface_brightness().data
+    image = _view(_galaxy(tmp_path, h_only_star=True)).load_surface_brightness(tng=MASK).data
     assert np.all(image[80, 80] > 0)                         # kept in VIS too, not just H
 
 
-def test_without_twins_frames_are_unmasked_unless_required(tmp_path, monkeypatch):
+def test_without_twins_frames_are_unmasked_unless_required(tmp_path):
     folder = _galaxy(tmp_path, twins=False)
-    image = _view(folder).load_surface_brightness().data
+    image = _view(folder).load_surface_brightness(tng=MASK).data
     assert np.all(image > 0)                                 # unmasked: the box is still there
-    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["42"]
-    monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path, tng=MASK)] == ["42"]
+    required = TNGSettings(star_mask=True, require_dust_free=True)
     with pytest.raises(FileNotFoundError):
-        _view(folder).load_surface_brightness()
-    assert scan_complete_galaxies(tmp_path) == ()
+        _view(folder).load_surface_brightness(tng=required)
+    assert scan_complete_galaxies(tmp_path, tng=required) == ()
 
 
 def test_the_cache_identity_covers_the_twins(tmp_path):
@@ -157,32 +156,30 @@ def test_the_radius_is_measured_on_the_frame_the_renderer_uses(tmp_path):
     _galaxy(tmp_path / "atlas", "42", twins=True, box=4e-3)
     _galaxy(tmp_path / "atlas", "43", twins=False, box=4e-3)
     report = build_manifest(str(tmp_path / "atlas"), properties_path=str(properties),
-                            output_path=str(tmp_path / "manifest.json"))
+                            output_path=str(tmp_path / "manifest.json"), tng=MASK)
     assert report["algorithm_version"] == algorithm_version(True)
     radius = {(e["subhalo_id"], e["orientation"]): e["native_re_px"] for e in report["entries"]}
     # The box fills the frame: unmasked, it drags the half-light radius far out.
     assert radius[("42", 1)] < 0.8 * radius[("43", 1)]
 
 
-def test_without_the_mask_the_dusty_frames_are_used_whole(tmp_path, monkeypatch):
-    monkeypatch.setattr(Config.Tng, "STAR_MASK", False)
+def test_without_the_mask_the_dusty_frames_are_used_whole(tmp_path):
     folder = _galaxy(tmp_path)
-    image = _view(folder).load_surface_brightness().data
+    image = _view(folder).load_surface_brightness(tng=TNGSettings()).data
     for b in range(4):
         np.testing.assert_allclose(image[..., b], 0.8 * _stars() * (b + 1) + 1e-3, rtol=1e-6)
     paths = [folder / f"TNG42_O1_Euclid_{band}.fits" for band in BANDS]
     with ThreadPoolExecutor(2) as pool:
-        assert start_view_read(paths, pool).lit is None            # the twins are not even read
+        assert start_view_read(paths, pool, star_mask=False).lit is None   # the twins are not even read
 
 
-def test_without_the_mask_the_radius_is_measured_on_the_whole_frame(tmp_path, monkeypatch):
-    monkeypatch.setattr(Config.Tng, "STAR_MASK", False)
+def test_without_the_mask_the_radius_is_measured_on_the_whole_frame(tmp_path):
     properties = tmp_path / "properties.csv"
     properties.write_text("id,sfr,mass_stars,m_halo,reff\n42,1,1e10,1e12,2\n43,1,1e10,1e12,2\n")
     _galaxy(tmp_path / "atlas", "42", twins=True, box=4e-3)
     _galaxy(tmp_path / "atlas", "43", twins=False, box=4e-3)
     report = build_manifest(str(tmp_path / "atlas"), properties_path=str(properties),
-                            output_path=str(tmp_path / "manifest.json"))
+                            output_path=str(tmp_path / "manifest.json"), tng=TNGSettings())
     assert report["algorithm_version"] == algorithm_version(False) != algorithm_version(True)
     radius = {(e["subhalo_id"], e["orientation"]): e["native_re_px"] for e in report["entries"]}
     assert radius[("42", 1)] == pytest.approx(radius[("43", 1)])

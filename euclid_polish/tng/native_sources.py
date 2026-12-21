@@ -17,6 +17,7 @@ from euclid_polish.tng._image import (
 )
 from euclid_polish.tng._lru import LRUByteCache
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
+from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.tng.types import NativePhotometry, TNGView
 
 #: The side of a rotation crop over that of the square that encloses the light.
@@ -50,9 +51,12 @@ class NativeSources:
     ----------
     max_bytes : int
         Bound of the cache of native images.
+    tng : TNGSettings
+        Whether the views are star-masked, and whether their dust-free twins must be there.
     """
 
-    def __init__(self, max_bytes: int) -> None:
+    def __init__(self, max_bytes: int, tng: TNGSettings) -> None:
+        self.tng = tng
         self.images: LRUByteCache[TNGSurfaceBrightnessImage] = LRUByteCache(max_bytes)
         self.photometries: dict[tuple, NativePhotometry] = {}
         # Small, so they stay after the (large) image itself is evicted.
@@ -75,7 +79,7 @@ class NativeSources:
         if paths in self._prefetched:
             return
         pool = self._read_pool()
-        self._prefetched[paths] = start_view_read(paths, pool)
+        self._prefetched[paths] = start_view_read(paths, pool, star_mask=self.tng.star_mask)
         # Two reads can be useful: the current galaxy's, asked for one galaxy earlier, and the next one's.
         # Older guesses were wrong.
         while len(self._prefetched) > 2:
@@ -90,10 +94,10 @@ class NativeSources:
         read = self._prefetched.pop(paths, None)
         if read is None:
             self.prefetch_misses += 1
-            read = start_view_read(paths, self._read_pool())
+            read = start_view_read(paths, self._read_pool(), star_mask=self.tng.star_mask)
         else:
             self.prefetch_hits += 1
-        image = view.load_surface_brightness(read)
+        image = view.load_surface_brightness(read, tng=self.tng)
         self._remember(key, image)
         return NativeSource(key, image)
 

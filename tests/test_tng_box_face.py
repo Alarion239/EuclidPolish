@@ -12,6 +12,7 @@ from astropy.io import fits
 from euclid_polish.config import Config
 from euclid_polish.tng import box_face
 from euclid_polish.tng.atlas import TNGGalaxy, scan_complete_galaxies
+from euclid_polish.tng.settings import TNGSettings
 from scripts import run_pipeline
 
 
@@ -54,11 +55,11 @@ def test_the_distance_limit_sets_who_is_left_out(tmp_path, monkeypatch):
         box_face.cut_galaxies()
 
 
-def test_generation_logs_the_galaxies_it_leaves_out(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(Config.Tng, "REQUIRE_DUST_FREE", True)
+def test_generation_logs_the_galaxies_it_leaves_out(tmp_path, capsys):
     for gid in ("229934", "1"):
         _galaxy(tmp_path, gid)
     args = argparse.Namespace(tng_dir=str(tmp_path), galaxy_density_arcmin2=150.0, lens_density_arcmin2=0.0)
     run_pipeline._refresh_box_light_table(args, workers=1)
     assert "TNG periodic box: 1 galaxies left out as donors" in capsys.readouterr().out
-    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path)] == ["1"]
+    assert [g.subhalo_id for g in scan_complete_galaxies(tmp_path, tng=TNGSettings(require_dust_free=True))] == [
+        "1"]

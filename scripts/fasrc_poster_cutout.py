@@ -543,7 +543,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                    help="Object kind to generate (one random object).")
     p.add_argument("--seed", type=int, default=-1,
                    help="RNG seed; -1 (default) → fresh random object each run.")
-    p.add_argument("--image-size", type=int, default=Config.DEFAULT_IMAGE_SIZE,
+    p.add_argument("--image-size", type=int, default=SkySimulatorConfig.image_size,
                    help="HR field side in pixels (0.05\"/pix).")
     p.add_argument("--save", action="store_true",
                    help=f"Write {FITS_NAME} + {PNG_NAME} under "

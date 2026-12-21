@@ -19,6 +19,7 @@ from euclid_polish.settings import (
     _clear_process_value,
     _set_process_value,
     _settings_for,
+    read_flag,
 )
 
 #: Name of :class:`~euclid_polish.instrument.Band` in code that predates ``instrument.py``.
@@ -162,7 +163,7 @@ class Config(metaclass=_ConfigType):
 
     # Copies of the defaults of SkySimulatorConfig (euclid_polish/sky/generation/sky_config.py):
     # DEFAULT_IMAGE_SIZE, GALAXY_DENSITY_ARCMIN2 and DEFAULT_STAR_DENSITY_ARCMIN2. The scenes read
-    # SkySimulatorConfig.
+    # SkySimulatorConfig; training still reads DEFAULT_STAR_DENSITY_ARCMIN2 here.
     DEFAULT_IMAGE_SIZE           = 256      # HR pixels
     DEFAULT_PIXEL_SCALE          = EUCLID.hr_scale_arcsec     # arcsec / HR pixel
     # FWHM of the Gaussian PSF that blurs the training and evaluation target. It never changes the
@@ -662,14 +663,11 @@ class Config(metaclass=_ConfigType):
         DONE_MARKER: str   = ".done"
         # Word in that file when the dust-free twins are there too; only such galaxies go into the store.
         DUST_FREE_TAG: str = "with-nodust"
-        # True: a galaxy without dust-free twins is an error and not part of the atlas (generation jobs set
-        # it). False: its frames are used unmasked (local atlases, tests). The twins measure the dust box
-        # below and, with STAR_MASK, mask the frames.
-        REQUIRE_DUST_FREE: bool = _settings_for("tng_require_dust_free", explicit=False).tng_require_dust_free
-        # True: keep the dusty light only where a dust-free twin has light, plus a smooth glow around it
-        # (SCATTER_GLOW_*). False: use the dusty frames whole. Read at import; the renderer fingerprint and
-        # the version of the radius manifest follow it.
-        STAR_MASK: bool = _settings_for("tng_star_mask", explicit=False).tng_star_mask
+        # The two TNG switches as their variables gave them when this module was imported. The library
+        # reads them from TNGSettings (euclid_polish/tng/settings.py), which reads the variables when a
+        # scene configuration is made, so writing these names changes nothing in the library.
+        REQUIRE_DUST_FREE: bool = read_flag("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE")
+        STAR_MASK: bool = read_flag("EUCLID_POLISH_TNG_STAR_MASK")
         # Largest share of a donor's VIS light where no star is, in any direction: more means that SKIRT's
         # octree dust box shows (tng/box_light.py). The shares are bimodal, most below 0.5%.
         MAX_OUTSIDE_STAR_FRACTION: float = 0.01

@@ -51,7 +51,9 @@ from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.observability.stage_timer import StageTimer
+from euclid_polish.settings import get_settings
 from euclid_polish.sky.generation.phz_galaxy_prior import build_phz_galaxy_population_payload
+from euclid_polish.sky.generation.sky_config import default_radius_manifest_path
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
@@ -210,9 +212,9 @@ def _add_galaxy_options(ap: argparse.ArgumentParser) -> None:
                     default=None,
                     help="Calibration-only master density. Shared seeds make "
                          "lower densities exact nested source thinnings.")
-    ap.add_argument("--cosmos-prior", default=Config.COSMOS_POPULATION_PRIOR_PATH,
+    ap.add_argument("--cosmos-prior", default=get_settings().path("cosmos_population_prior_path"),
                     help="Joint COSMOS2025 population-prior NPZ.")
-    ap.add_argument("--tng-dir", default=Config.TNG_SKIRT_DIR,
+    ap.add_argument("--tng-dir", default=get_settings().path("tng_skirt_dir"),
                     help="Downloaded TNG SKIRT atlas directory.")
     ap.add_argument("--tng-properties", default="",
                     help="TNG stellar-properties CSV (required for strict generation).")
@@ -357,9 +359,7 @@ def _scene_config(args: argparse.Namespace) -> SkySimulatorConfig:
         galaxy_thinning_max_density_arcmin2=args.galaxy_thinning_max_density_arcmin2,
         tng_galaxy_dir=args.tng_dir,
         tng_properties_csv=args.tng_properties,
-        tng_radius_manifest_path=(
-            args.tng_radius_manifest
-            or os.path.join(Config.DATA_DIR, "_tng_infographics", "tng_radius_manifest.json")),
+        tng_radius_manifest_path=args.tng_radius_manifest or default_radius_manifest_path(),
         strict_population_artifacts=True,
         star_density_arcmin2=args.star_density_arcmin2,
         star_prior_payload=json.loads(args.star_prior_json) if args.star_prior_json else None,
@@ -507,7 +507,7 @@ def _sync_tng_atlas_from_store(args: argparse.Namespace, *, workers: int) -> Non
     store = Config.TNG_SKIRT_STORE_DIR
     if not store or not _uses_tng(args):
         return
-    work = args.tng_dir or Config.TNG_SKIRT_DIR
+    work = args.tng_dir or get_settings().path("tng_skirt_dir")
     result = sync_working_copy(store, work, workers=workers)
     if "note" in result:
         _log(f"  TNG atlas store: {result['note']}")
@@ -521,7 +521,7 @@ def _refresh_box_light_table(args: argparse.Namespace, *, workers: int) -> None:
     scanned: those are no donors (euclid_polish/tng/box_light.py)."""
     if not _uses_tng(args):
         return
-    work = args.tng_dir or Config.TNG_SKIRT_DIR
+    work = args.tng_dir or get_settings().path("tng_skirt_dir")
     if not os.path.isdir(work):
         return
     result = box_light.refresh(work, workers=workers)
@@ -550,6 +550,7 @@ def _ensure_generation_radius_manifest(
         properties_path=config.tng_properties_csv or None,
         manifest_path_value=config.tng_radius_manifest_path,
         workers=workers,
+        tng=config.tng,
     )
     if result.get("repaired"):
         _log(

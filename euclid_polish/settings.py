@@ -1,7 +1,8 @@
 """Machine settings: where the data, checkpoints and notebooks are, and a few switches of this machine.
 
 Science settings, the ones that change pixels or weights, are not here: they are arguments of the functions
-and classes that use them, and runs save them.
+and classes that use them, and runs save them. Two of them, the TNG switches of
+``euclid_polish.tng.settings.TNGSettings``, still have variables, which :func:`read_flag` reads.
 
 A setting comes from the first of these that gives it:
 
@@ -131,13 +132,6 @@ class Settings:
         Allow a Gaussian PSF for a band without a measured one, and training without rotation pools.
     disable_auto_ssh : bool
         The console does not connect to the cluster when it starts. The tests set it.
-    tng_require_dust_free : bool
-        A TNG galaxy counts only with its dust-free images. It changes pixels: ``Config.Tng`` reads it once,
-        when ``euclid_polish.config`` is imported, so only its variable sets it; :func:`settings_context`
-        refuses it.
-    tng_star_mask : bool
-        Keep the dusty TNG light only where there are stars. It changes pixels and is set like
-        ``tng_require_dust_free``.
     paths : mapping of str to str
         Data paths given explicitly, by name (:data:`DataPath`). The others follow the data folder.
 
@@ -160,8 +154,6 @@ class Settings:
     calibration_release: Release = "q1"
     allow_psf_fallback: bool = False
     disable_auto_ssh: bool = False
-    tng_require_dust_free: bool = False
-    tng_star_mask: bool = False
     paths: Mapping[DataPath, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -190,17 +182,13 @@ class Settings:
 #: The type of each field of :class:`Settings` but ``paths``.
 _FIELD_TYPES = {name: kind for name, kind in get_type_hints(Settings).items() if name != "paths"}
 
-#: Fields that only their variable sets. They change pixels, and ``Config.Tng`` reads them once, when
-#: ``euclid_polish.config`` is imported, so an explicit value would do nothing.
-_ENVIRONMENT_ONLY = ("tng_require_dust_free", "tng_star_mask")
-
 #: A folder or file: text, or a :class:`os.PathLike` that is stored as text.
 PathValue = str | os.PathLike[str]
 
 
 class SettingValues(TypedDict, total=False):
-    """The values that :func:`settings_context` takes, by name: the fields of :class:`Settings` but the TNG
-    switches, and the data paths (:data:`DataPath`)."""
+    """The values that :func:`settings_context` takes, by name: the fields of :class:`Settings` and the data
+    paths (:data:`DataPath`)."""
 
     data_dir: PathValue
     checkpoint_dir: PathValue
@@ -242,8 +230,7 @@ class SettingValues(TypedDict, total=False):
 
 
 #: Every name that :func:`settings_context` and ``Config`` can set: the fields and the data paths.
-SETTING_NAMES: tuple[str, ...] = (*(name for name in _FIELD_TYPES if name not in _ENVIRONMENT_ONLY),
-                                  *DATA_PATHS)
+SETTING_NAMES: tuple[str, ...] = (*_FIELD_TYPES, *DATA_PATHS)
 
 
 def _check(name: str, value: object) -> None:
@@ -274,10 +261,14 @@ class Variable:
 
     #: Name in the environment.
     name: str
-    #: Field of :class:`Settings` it sets; ``None`` for a variable that only the cluster's shell scripts read.
+    #: Field of :class:`Settings` it sets; ``None`` for a science switch or a variable that only the
+    #: cluster's shell scripts read.
     setting: str | None
     #: What it does, in one line.
     meaning: str
+    #: The field of a science setting that it gives the default of, as ``Class.field``, for a switch that
+    #: :func:`read_flag` reads where that class is made; ``None`` for the others.
+    science: str | None = None
 
 
 #: Every ``EUCLID_POLISH_*`` variable.
@@ -298,10 +289,10 @@ VARIABLES: tuple[Variable, ...] = (
              "Train and simulate without rotation pools or measured PSFs"),
     Variable("EUCLID_POLISH_DISABLE_AUTO_SSH", "disable_auto_ssh",
              "The console does not connect to the cluster at startup; the tests set it"),
-    Variable("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", "tng_require_dust_free",
-             "A TNG galaxy counts only with its dust-free images (read at import)"),
-    Variable("EUCLID_POLISH_TNG_STAR_MASK", "tng_star_mask",
-             "Keep dusty TNG light only where there are stars (read at import)"),
+    Variable("EUCLID_POLISH_TNG_REQUIRE_DUST_FREE", None,
+             "A TNG galaxy counts only with its dust-free images", science="TNGSettings.require_dust_free"),
+    Variable("EUCLID_POLISH_TNG_STAR_MASK", None,
+             "Keep dusty TNG light only where there are stars", science="TNGSettings.star_mask"),
     Variable("EUCLID_POLISH_REPO_PATH", None,
              "Checkout on the cluster for `scripts/fasrc_extract_cosmos_population.sbatch`"),
     Variable("EUCLID_POLISH_PYTHON", None,
@@ -401,9 +392,6 @@ def settings_context(**values: Unpack[SettingValues]) -> Iterator[Settings]:
 
 def _validated(name: str, value: object) -> object:
     """``value`` as setting ``name`` stores it: a path as text. Raises if the setting cannot take it."""
-    if name in _ENVIRONMENT_ONLY:
-        raise TypeError(f"{name} changes pixels and is read once from {variable_of(name)}, when "
-                        "euclid_polish.config is imported: set the variable before the import")
     if name not in SETTING_NAMES:
         raise TypeError(f"unknown setting {name!r}; known: {', '.join(SETTING_NAMES)}")
     value = os.fspath(value) if isinstance(value, os.PathLike) else value
@@ -458,15 +446,47 @@ def _environment(skip: Mapping[str, object], only: Collection[str] | None = None
     return values
 
 
+def read_flag(name: str) -> bool:
+    """The switch in the variable ``name`` now: off when it is not set.
+
+    Parameters
+    ----------
+    name : str
+        A variable of :data:`VARIABLES` whose setting is a flag.
+
+    Raises
+    ------
+    KeyError
+        If ``name`` is not declared in :data:`VARIABLES`.
+    ValueError
+        If the variable holds a word that is not a flag; the message names the variable.
+
+    Examples
+    --------
+    In a shell with ``export EUCLID_POLISH_TNG_STAR_MASK=1``:
+
+    >>> read_flag("EUCLID_POLISH_TNG_STAR_MASK")  # doctest: +SKIP
+    True
+    """
+    if not any(variable.name == name for variable in VARIABLES):
+        raise KeyError(f"{name} is not an EUCLID_POLISH_* variable of euclid_polish.settings")
+    return name in os.environ and _flag(name, os.environ[name])
+
+
+def _flag(name: str, raw: str) -> bool:
+    """The word ``raw`` of the variable ``name`` as a flag."""
+    if as_flag(raw) is None and raw.strip() not in ("", "1.0"):
+        raise ValueError(f"{name}={raw!r} is not a flag: use 1, true, yes, on (or 1.0) or 0, false, no, "
+                         "off or nothing")
+    return truthy(raw)
+
+
 def _read(name: str, setting: str) -> object:
     """The value of the set variable ``name``, as the type of its setting."""
     raw = os.environ[name]
     kind = _FIELD_TYPES[setting]
     if kind is bool:
-        if as_flag(raw) is None and raw.strip() not in ("", "1.0"):
-            raise ValueError(f"{name}={raw!r} is not a flag: use 1, true, yes, on (or 1.0) or 0, false, no, "
-                             "off or nothing")
-        return truthy(raw)
+        return _flag(name, raw)
     if get_origin(kind) is Literal:
         choice = raw.strip().lower() or Settings.__dataclass_fields__[setting].default
         if choice not in get_args(kind):
@@ -476,4 +496,4 @@ def _read(name: str, setting: str) -> object:
 
 
 __all__ = ["DATA_PATHS", "SETTING_NAMES", "VARIABLES", "DataPath", "PathValue", "Release", "SettingValues",
-           "Settings", "Variable", "get_settings", "settings_context"]
+           "Settings", "Variable", "get_settings", "read_flag", "settings_context"]
