@@ -5,9 +5,8 @@ export function cssVar(name: string, fallback: string): string {
   return v || fallback;
 }
 
-export type Fonts = { mono: string; sans: string };
+export type Fonts = { sans: string };
 export const fonts = (): Fonts => ({
-  mono: cssVar("--font-mono", "\"IBM Plex Mono\", ui-monospace, monospace"),
   sans: cssVar("--font-sans", "\"IBM Plex Sans\", system-ui, sans-serif"),
 });
 
@@ -17,6 +16,6 @@ export function measurer(): (text: string, font: string) => number {
     measureCtx = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   }
   const ctx = measureCtx;
-  if (!ctx) return (text) => text.length * 6.6;   // no canvas (tests / SSR): monospace estimate
+  if (!ctx) return (text) => text.length * 6.6;   // no canvas (tests / SSR): an estimate
   return (text, font) => { ctx.font = font; return ctx.measureText(text).width; };
 }
