@@ -14,6 +14,8 @@ EUCLID_POLISH_DISABLE_AUTO_SSH=1 python scripts/serve.py       # do not connect 
 
 - At startup it tries once to connect, for up to 30 seconds. Press Connect to try again.
 - It does not reload changed Python code. A banner says when a restart is needed.
+- Offline, every page works except the map of **Sky › Atlas**: it loads Aladin Lite from `cdn.jsdelivr.net`
+  and its images from the survey servers. Its panel (layers, selection, cards) still works.
 - **Security:** there is no login, so it only listens on the local machine, refuses foreign host names and
   cross-site requests, and asks for confirmation of every cluster job.
 - `euclid_polish_lab/web/API.md` lists the endpoints. A test keeps it complete.
