@@ -741,7 +741,7 @@ def _parse_args(argv=None) -> argparse.Namespace:
                         "in A B B A order (0: all in this process)")
     p.add_argument("--trainer-warmup", type=int, default=500,
                    help="trainer mode: steps left out of the timing (compile, pipeline fill)")
-    p.add_argument("--learning-rate", type=float, default=5e-4)
+    p.add_argument("--learning-rate", type=float, default=ScheduleSettings.lr_peak)
     p.add_argument("--records-dir", default=Config.RECORDS_DIR_V2)
     p.add_argument("--no-stage", action="store_true", help="read clean_train in place")
     p.add_argument("--star-prior-file", default=None,

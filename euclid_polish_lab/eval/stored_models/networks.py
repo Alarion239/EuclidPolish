@@ -8,6 +8,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.model import Model
+from euclid_polish.training.settings import setting_default
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.ensemble_registry import member_fingerprint
 from euclid_polish_lab.eval.stored_models import checkpoints, locations, milestones, model_specs
@@ -38,7 +39,7 @@ class StoredNetwork:
         self.folder = folder
         self.fingerprint = member_fingerprint(folder)
         self.model = Model(folder, scale=Config.DEFAULT_REBIN_FACTOR,
-                           num_res_blocks=num_res_blocks or Config.DEFAULT_NUM_RES_BLOCKS)
+                           num_res_blocks=num_res_blocks or setting_default("num_res_blocks"))
 
     def super_resolve(self, lr: np.ndarray) -> np.ndarray:
         """Super-resolve one cube.

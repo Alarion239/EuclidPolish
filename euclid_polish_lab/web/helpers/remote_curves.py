@@ -20,9 +20,9 @@ import time
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-from euclid_polish.config import Config
 from euclid_polish.io.tolerant import as_int, finite, truthy
 from euclid_polish.training.kinds import LOSSES, POLISH
+from euclid_polish.training.settings import setting_default
 from euclid_polish_lab.eval.stored_models.training_curves import series_from_records
 from euclid_polish_lab.web import fasrc_jobs
 from euclid_polish_lab.web.cluster import squeue
@@ -47,7 +47,7 @@ def _facets(params: dict[str, Any], index: int) -> dict[str, Any]:
     learned = settings["learn_output_knee"]
     return {
         "loss_norm": values.get("loss") or LOSSES[POLISH][0],
-        "blocks": settings["num_res_blocks"] or Config.DEFAULT_NUM_RES_BLOCKS,
+        "blocks": settings["num_res_blocks"] or setting_default("num_res_blocks"),
         "asinh_knee": finite(values.get("asinh_knee")),
         "asinh_knees": settings["asinh_knees"],
         "output_knee": None if learned else settings["output_knee"],

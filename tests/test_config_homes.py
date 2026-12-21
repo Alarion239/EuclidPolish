@@ -273,3 +273,53 @@ def test_no_library_module_reads_a_copy():
     readers = {f"{_module_name(path)}: {found[1]}" for path in _library_modules()
                for found in copy.finditer(path.read_text(encoding="utf-8"))}
     assert not sorted(readers)
+
+
+#: The copies whose home is a training setting, with that setting's name. Every program, the lab's and the
+#: scripts included, reads these defaults with ``setting_default``, so a training default is written once.
+SETTING_COPIES: dict[str, str] = {
+    "TRAIN_NISP_ARTEFACTS": "nisp_artefacts",
+    "TRAIN_GALAXY_BLUR_PROB": "galaxy_blur_prob",
+    "TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC": "galaxy_blur_fwhm_max",
+    "TRAIN_GALAXY_FLUX_SCALE_PROB": "galaxy_flux_scale_prob",
+    "TRAIN_SMOOTH_LIGHT_PROB": "smooth_light_prob",
+    "DEFAULT_NUM_RES_BLOCKS": "num_res_blocks",
+    "DEFAULT_TRAIN_STEPS": "steps",
+    "DEFAULT_BATCH_SIZE": "batch_size",
+    "DEFAULT_EVALUATE_EVERY": "evaluate_every",
+    "LR_PEAK": "lr_peak",
+    "LR_FINAL": "lr_final",
+    "LR_WARMUP_STEPS": "lr_warmup_steps",
+    "PLATEAU_LR_ENABLED": "plateau_lr_enabled",
+    "PLATEAU_LR_FACTOR": "plateau_lr_factor",
+    "PLATEAU_LR_PATIENCE": "plateau_lr_patience",
+    "PLATEAU_LR_MIN_DELTA": "plateau_lr_min_delta",
+    "PLATEAU_LR_MIN_DELTA_REL": "plateau_lr_min_delta_rel",
+    "PLATEAU_LR_COOLDOWN": "plateau_lr_cooldown",
+    "PLATEAU_LR_MIN_LR": "plateau_lr_min_lr",
+    "PLATEAU_LR_METRIC": "plateau_lr_metric",
+    "PLATEAU_ROLLBACK_MIN_GAP": "plateau_rollback_min_gap",
+    "PLATEAU_LR_RECOVERY": "plateau_lr_recovery",
+    "TRAIN_STEPS_PER_CALL": "steps_per_call",
+    "TRAIN_DEVICE_PREFETCH": "device_prefetch",
+}
+
+
+@pytest.mark.parametrize("name", sorted(SETTING_COPIES))
+def test_a_setting_copy_is_the_default_of_its_setting(name):
+    assert same(COPIES[name], settings.setting_default(SETTING_COPIES[name]))
+
+
+#: The files that may read these copies. run_pipeline.py starts its generation stage without the training
+#: package (tests/test_run_pipeline_lazy_imports.py), so its training flags take the copies.
+COPY_READERS = {"euclid_polish/config.py", "scripts/run_pipeline.py"}
+
+
+def test_no_program_reads_a_copy_of_a_training_setting():
+    copy = re.compile(r"\bConfig\s*\.\s*(" + "|".join(sorted(SETTING_COPIES, key=len, reverse=True)) + r")\b")
+    files = [path for folder in ("euclid_polish", "euclid_polish_lab", "scripts")
+             for path in sorted((REPOSITORY / folder).rglob("*.py"))
+             if str(path.relative_to(REPOSITORY)) not in COPY_READERS]
+    readers = {f"{path.relative_to(REPOSITORY)}: Config.{found[1]}, use setting_default({SETTING_COPIES[found[1]]!r})"
+               for path in files for found in copy.finditer(path.read_text(encoding="utf-8"))}
+    assert not sorted(readers)

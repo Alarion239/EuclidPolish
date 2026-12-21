@@ -13,6 +13,7 @@ from tqdm import tqdm
 
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import read_images, tfrecord_path
+from euclid_polish.training.settings import setting_default
 from euclid_polish_lab.cli.inference_ops import evaluate_production_sr
 from euclid_polish_lab.cli.menu.models import (
     ask_models_folder,
@@ -36,11 +37,11 @@ TRAIN_SCRIPT = Path(__file__).parents[3] / "scripts" / "train_ensemble.py"
 
 def train() -> None:
     """Train one new model on the observed records. The registry lists it once it has a checkpoint."""
-    depth = ask("Number of residual blocks (default {}): ", Config.DEFAULT_NUM_RES_BLOCKS)
+    depth = ask("Number of residual blocks (default {}): ", setting_default("num_res_blocks"))
     models = ask_models_folder()
-    answers = [depth, ask("Training steps (default {}): ", Config.DEFAULT_TRAIN_STEPS),
-               ask("Batch size (default {}): ", Config.DEFAULT_BATCH_SIZE),
-               ask("Evaluate every N steps (default {}): ", Config.DEFAULT_EVALUATE_EVERY)]
+    answers = [depth, ask("Training steps (default {}): ", setting_default("steps")),
+               ask("Batch size (default {}): ", setting_default("batch_size")),
+               ask("Evaluate every N steps (default {}): ", setting_default("evaluate_every"))]
     num_res_blocks, steps, batch_size, evaluate_every = (
         parsed(int, answer, "Invalid input: all values must be integers") for answer in answers)
 
