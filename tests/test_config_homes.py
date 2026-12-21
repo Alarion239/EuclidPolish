@@ -7,7 +7,8 @@ never imports. These rows keep both from drifting, and no module of the library 
 write to it would not reach the home.
 
 The defaults of the training settings that ``Config`` names are written once, in
-``euclid_polish/_training_defaults.py``: the fields of the settings and ``Config`` both name them there.
+``euclid_polish/_training_defaults.py``: the fields of the settings, ``Config``, the training observation
+recipe and the target blur name them there.
 """
 
 from __future__ import annotations
@@ -333,6 +334,33 @@ def test_each_training_default_is_written_once():
             wrong.append(f"training/settings.py: the absent value of {setting}")
         if not _names_the_home(config[name], "training_defaults", setting.upper()):
             wrong.append(f"config.py: Config.{name}")
+    assert wrong == []
+
+
+#: The settings whose defaults the training observation recipe, RECIPES["training"] of
+#: euclid_polish/forward/recipes.py, holds under the setting's name, for generation.
+RECIPE_SETTINGS = ("psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "blank_pixels")
+
+
+def _training_recipe() -> dict[str, ast.expr]:
+    """The entries of RECIPES["training"], key to value."""
+    recipes = _assigned(_parse("euclid_polish/forward/recipes.py").body)["RECIPES"]
+    named = next(node for node in ast.walk(recipes) if isinstance(node, ast.Dict))
+    training = next(value for key, value in zip(named.keys, named.values, strict=True)
+                    if isinstance(key, ast.Constant) and key.value == "training")
+    assert isinstance(training, ast.Call) and isinstance(training.args[0], ast.Dict)
+    return {key.value: value for key, value in zip(training.args[0].keys, training.args[0].values, strict=True)
+            if isinstance(key, ast.Constant)}
+
+
+def test_the_recipe_and_the_target_blur_name_the_home():
+    # They keep their names for generation and for the lab, and read the value in _training_defaults.py.
+    recipe = _training_recipe()
+    wrong = [f"forward/recipes.py: RECIPES['training'][{setting!r}]" for setting in RECIPE_SETTINGS
+             if not _names_the_home(recipe[setting], "defaults", setting.upper())]
+    blur = _assigned(_parse("euclid_polish/training/target_blur.py").body)["TARGET_PSF_FWHM_ARCSEC"]
+    if not _names_the_home(blur, "defaults", "TARGET_PSF_FWHM_ARCSEC"):
+        wrong.append("training/target_blur.py: TARGET_PSF_FWHM_ARCSEC")
     assert wrong == []
 
 
