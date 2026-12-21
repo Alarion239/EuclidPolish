@@ -33,7 +33,8 @@ PACKAGES = (LIBRARY, LAB)
 
 #: The units of the packages (their modules and subpackages), lowest layer first.
 LAYERS = (
-    ("_lazy", "_moved", "settings", "config", "instrument", "photometry", "io", "provenance", "observability"),
+    ("_lazy", "_moved", "_training_defaults", "settings", "config", "instrument", "photometry", "io", "provenance",
+     "observability"),
     ("image", "psf"),
     ("sky", "population", "tng", "catalog", "visualization", "noise_assessment"),
     ("forward",),

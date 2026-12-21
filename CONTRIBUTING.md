@@ -83,7 +83,7 @@ hold for the units of both packages. This table is `LAYERS` in `tests/test_layer
 
 | Layer | Units | Only in the lab |
 |---|---|---|
-| 0 | `_lazy`, `_moved`, `settings`, `config`, `instrument`, `photometry`, `io`, `provenance`, `observability` | |
+| 0 | `_lazy`, `_moved`, `_training_defaults`, `settings`, `config`, `instrument`, `photometry`, `io`, `provenance`, `observability` | |
 | 1 | `image`, `psf` | |
 | 2 | `sky`, `population`, `tng`, `catalog`, `visualization`, `noise_assessment` | `population`, `catalog`, `noise_assessment` |
 | 3 | `forward` | |

@@ -23,6 +23,7 @@ from functools import partial
 from types import MappingProxyType, NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
+from euclid_polish import _training_defaults as defaults
 from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
@@ -253,7 +254,7 @@ class NetworkSettings(Settings):
         If the settings describe neither kind.
     """
 
-    num_res_blocks: int = _setting(32, Whole(1), recorded=Recorded.ALWAYS)
+    num_res_blocks: int = _setting(defaults.NUM_RES_BLOCKS, Whole(1), recorded=Recorded.ALWAYS)
     asinh_knee: float | None = _setting(None, Optional(POSITIVE), recorded=Recorded.ALWAYS)
     asinh_knees: tuple[float, ...] | None = _setting(None, Optional(distinct_knees))
     output_knee: float | None = _setting(None, Optional(POSITIVE), recorded=Recorded.IN_OUTPUT_KNEE)
@@ -418,7 +419,7 @@ class ObservationSettings(Settings):
                                            Between(0, TRAIN_SATURATION_MASK_PROB_MAX), **_OF_THE_RUN)
     noise_texture_jitter: bool = _setting(False, flag)
     nisp_artefacts: str = _choice(
-        "off", nisp_artefacts.MODES, artefact_mode, absent="off",
+        defaults.NISP_ARTEFACTS, nisp_artefacts.MODES, artefact_mode, absent="off",
         recorded_with={"nisp_artefacts_input_version": nisp_artefacts.INPUT_VERSION})
     blank_pixels: str = _choice(_TRAINING["blank_pixels"], (*blank_pixel_releases(), "off"),
                                 blank_pixel_release, switch="forward_onthefly", absent="off")
@@ -463,14 +464,16 @@ class SceneSettings(Settings):
         target_blur.TARGET_PSF_FWHM_ARCSEC,
         Between(0, target_blur.TARGET_PSF_FWHM_MAX_ARCSEC, unit=" arcsec"),
         keyword="target_fwhm_arcsec", recorded=Recorded.ALWAYS, per_member=False)
-    galaxy_blur_prob: float = _setting(0.0, PROBABILITY)
+    galaxy_blur_prob: float = _setting(defaults.GALAXY_BLUR_PROB, PROBABILITY)
     galaxy_blur_fwhm_max: float = _setting(
-        0.4, Between(0, target_blur.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"),
+        defaults.GALAXY_BLUR_FWHM_MAX,
+        Between(0, target_blur.TARGET_PSF_FWHM_MAX_ARCSEC, above=True, unit=" arcsec"),
         switch="galaxy_blur_prob")
     galaxy_flux_scale_prob: float = _setting(
-        0.0, PROBABILITY, recorded_with={"galaxy_flux_scale_range": TRAIN_GALAXY_FLUX_SCALE_RANGE})
+        defaults.GALAXY_FLUX_SCALE_PROB, PROBABILITY,
+        recorded_with={"galaxy_flux_scale_range": TRAIN_GALAXY_FLUX_SCALE_RANGE})
     smooth_light_prob: float = _setting(
-        0.0, PROBABILITY,
+        defaults.SMOOTH_LIGHT_PROB, PROBABILITY,
         recorded_with={"smooth_light_re_arcsec": smooth_light.TRAIN_SMOOTH_LIGHT_RE_ARCSEC,
                        "smooth_light_level_sigma": smooth_light.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA})
 
@@ -515,31 +518,31 @@ class ScheduleSettings(Settings):
         Undo one cut at each new best PSNR.
     """
 
-    # Those of the lab's latest runs (members 290-293).
-    steps: int = _setting(1_000_000, Whole(1), origin_key="target_steps", per_member=False,
+    steps: int = _setting(defaults.STEPS, Whole(1), origin_key="target_steps", per_member=False,
                            **_OF_THE_RUN)
-    batch_size: int = _setting(4, Whole(1), per_member=False, **_OF_THE_RUN)
+    batch_size: int = _setting(defaults.BATCH_SIZE, Whole(1), per_member=False, **_OF_THE_RUN)
     # The absent values are those that continuing an old member took before the files recorded these
     # settings; docs/training.md#settings-of-the-whole-run gives the evidence.
-    evaluate_every: int = _run_wide(1000, Whole(1), absent=1000)
+    evaluate_every: int = _run_wide(defaults.EVALUATE_EVERY, Whole(1), absent=1000)
     milestones: tuple[int, ...] = _run_wide((), step_list, absent=())
-    # A short warmup: a long flat start at the peak keeps members on the skip-only plateau.
-    lr_peak: float = _run_wide(5e-4, POSITIVE, absent=5e-4)
-    lr_final: float = _run_wide(2e-5, NON_NEGATIVE, absent=2e-5)
-    lr_warmup_steps: int = _run_wide(2000, Whole(0), absent=2000)
-    # Off: with PSNR above ~60 dB the guard fires on validation noise.
-    plateau_lr_enabled: bool = _run_wide(False, flag, flag_takes_number=True, absent=False)
-    plateau_lr_factor: float = _run_wide(0.5, Between(0, 1, above=True), absent=0.5)
-    plateau_lr_patience: int = _run_wide(5000, Whole(0), absent=5000)
-    plateau_lr_min_delta: float = _run_wide(0.0, NON_NEGATIVE, absent=0.0)
-    # The relative term suits a loss; for "psnr_stretched" use min_delta ~0.05 dB and min_delta_rel 0.
-    plateau_lr_min_delta_rel: float = _run_wide(0.01, NON_NEGATIVE, absent=0.01)
-    plateau_lr_cooldown: int = _run_wide(2000, Whole(0), absent=2000)
-    plateau_lr_min_lr: float = _run_wide(1e-6, NON_NEGATIVE, absent=1e-6)
-    plateau_lr_metric: str = _run_wide("combined_loss", one_of(_PLATEAU_METRICS), choices=_PLATEAU_METRICS,
-                                       absent="combined_loss")
-    plateau_rollback_min_gap: float = _run_wide(0.2, NON_NEGATIVE, absent=0.2)
-    plateau_lr_recovery: bool = _run_wide(True, flag, flag_takes_number=True, absent=True)
+    lr_peak: float = _run_wide(defaults.LR_PEAK, POSITIVE, absent=5e-4)
+    lr_final: float = _run_wide(defaults.LR_FINAL, NON_NEGATIVE, absent=2e-5)
+    lr_warmup_steps: int = _run_wide(defaults.LR_WARMUP_STEPS, Whole(0), absent=2000)
+    plateau_lr_enabled: bool = _run_wide(defaults.PLATEAU_LR_ENABLED, flag, flag_takes_number=True,
+                                         absent=False)
+    plateau_lr_factor: float = _run_wide(defaults.PLATEAU_LR_FACTOR, Between(0, 1, above=True), absent=0.5)
+    plateau_lr_patience: int = _run_wide(defaults.PLATEAU_LR_PATIENCE, Whole(0), absent=5000)
+    plateau_lr_min_delta: float = _run_wide(defaults.PLATEAU_LR_MIN_DELTA, NON_NEGATIVE, absent=0.0)
+    plateau_lr_min_delta_rel: float = _run_wide(defaults.PLATEAU_LR_MIN_DELTA_REL, NON_NEGATIVE,
+                                                absent=0.01)
+    plateau_lr_cooldown: int = _run_wide(defaults.PLATEAU_LR_COOLDOWN, Whole(0), absent=2000)
+    plateau_lr_min_lr: float = _run_wide(defaults.PLATEAU_LR_MIN_LR, NON_NEGATIVE, absent=1e-6)
+    plateau_lr_metric: str = _run_wide(defaults.PLATEAU_LR_METRIC, one_of(_PLATEAU_METRICS),
+                                       choices=_PLATEAU_METRICS, absent="combined_loss")
+    plateau_rollback_min_gap: float = _run_wide(defaults.PLATEAU_ROLLBACK_MIN_GAP, NON_NEGATIVE,
+                                                absent=0.2)
+    plateau_lr_recovery: bool = _run_wide(defaults.PLATEAU_LR_RECOVERY, flag, flag_takes_number=True,
+                                          absent=True)
 
     def _check_together(self) -> None:
         bad = [step for step in self.milestones if step % self.evaluate_every]
@@ -572,9 +575,8 @@ class ExecutionSettings(Settings):
                          recorded=Recorded.ALWAYS)
     bf16: bool = _setting(False, flag, keyword="mixed_precision", origin_key="mixed_precision",
                           recorded=Recorded.ALWAYS)
-    # A Python loop per step leaves the GPU ~25% idle; 50 steps gain nothing over 25.
-    steps_per_call: int = _run_wide(25, Whole(1), absent=25)
-    device_prefetch: bool = _run_wide(True, flag, absent=True)
+    steps_per_call: int = _run_wide(defaults.STEPS_PER_CALL, Whole(1), absent=25)
+    device_prefetch: bool = _run_wide(defaults.DEVICE_PREFETCH, flag, absent=True)
 
 
 GROUPS: dict[str, type[Settings]] = {
