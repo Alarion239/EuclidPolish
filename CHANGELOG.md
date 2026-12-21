@@ -49,6 +49,16 @@ What behaves differently for code that already used the package:
   and the file name of `PSF.save` in `psf.core`, the extraction settings in `PSFExtractionConfig`, and the stars
   per region in `psf.star_clusters`. `Config.PSF_*` and `Config.DEFAULT_PSF_*` keep their values as copies, and a
   write to one no longer changes the library.
+- **The defaults of the simulated observation are written once beside their code**: the detector-artifact rates
+  in `ArtifactConfig` (which `forward.CosmicRays` and `HotPixels` follow), the noise-model name `NOISE_MODEL` and
+  the noise-texture range `NoiseTextureJitter` in `sky.observation.noise`, the blackout ramp and rectangle sizes
+  in `sky.observation.saturation`, the in-field bright-star cap in `sky.observation.bright_star_recipe`, the Sersic
+  sub-pixel and stamp tables in `sky.generation.profiles`, and the color constants in `visualization.color`.
+  `ObservationSimulatorConfig` takes its defaults from them and from `EUCLID`, with the same values, so stored
+  record settings do not change. The `Config` names (`CR_*`, `HOT_PIXEL_*`, `DEAD_PIXEL_*`, `STREAK_*`,
+  `NOISE_MODEL`, `NOISE_TEXTURE_JITTER_*`, `SATURATION_*`, `STAR_SATURATION_RECT_*`, `STAR_SATURATION_MAX_RECTS`,
+  `TRAIN_INFIELD_BRIGHT_MAG_MIN`, `SERSIC_*` and `Config.Color`) keep their values as copies, and a write to one
+  no longer changes these modules.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.

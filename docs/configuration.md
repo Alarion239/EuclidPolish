@@ -115,5 +115,9 @@ Euclid fact once: `EUCLID` and the constants beside it. The photometry conversio
 `EUCLID` or that module do not follow a write to such a `Config` name, while other code still reads `Config`,
 so writing an instrument name is not supported. Its PSF defaults are copies of their homes in `euclid_polish.psf`
 (`psf.core`, `psf.star_clusters` and `PSFExtractionConfig`): `tests/test_config_homes.py` keeps each equal to its
-home, and writing one changes nothing in the library. Its other science values are plain class attributes.
+home, and writing one changes nothing in the library. Its defaults of the simulated observation are copies
+too, of `ArtifactConfig`, `NoiseTextureJitter` and the constants of `sky.observation.noise`,
+`sky.observation.saturation`, `sky.observation.bright_star_recipe`, `sky.generation.profiles` and
+`visualization.color`. Writing one does not reach those modules, though training, the sky configuration and
+the console still read some of them from `Config`. Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.
