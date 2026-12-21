@@ -11,7 +11,7 @@ const SUMMARY: Summary = {
   corrupted: 4802, failed: 0, pending: 0, mag_min: 16.0002, mag_max: 19.0054,
 };
 
-describe("PSF › catalogue", () => {
+describe("PSF › catalog", () => {
   it("opens with the stars and the usable ones (valid in all four bands at one size)", () => {
     expect(catalogueHeadline(SUMMARY)).toEqual({ total: "43,401", usable: "17,917", size: 511 });
     expect(catalogueHeadline(null)).toBeNull();
@@ -40,8 +40,8 @@ describe("PSF › cutouts", () => {
     expect(bars[1].label).toBe("Y: 26,743 valid, 16,658 corrupted");
   });
 
-  it("marks the target star at the centre of the cutout", () => {
-    expect(starMarker(511, "12")).toEqual({ grid: { width: 511, height: 511 }, items: [{ key: "12", x: 255, y: 255, r: 14, kind: "star", title: "Star 12 (the catalogue target)" }] });
+  it("marks the target star at the center of the cutout", () => {
+    expect(starMarker(511, "12")).toEqual({ grid: { width: 511, height: 511 }, items: [{ key: "12", x: 255, y: 255, r: 14, kind: "star", title: "Star 12 (the catalog target)" }] });
     expect(starMarker(null, "12")).toBeNull();
     expect(starMarker(511, null)).toBeNull();
   });
@@ -79,7 +79,7 @@ describe("PSF › ePSF", () => {
     ]);
   });
 
-  it("maps the clusters on the sky coloured by their FWHM in one band", () => {
+  it("maps the clusters on the sky colored by their FWHM in one band", () => {
     const c = (index: number, ra: number, dec: number, f: number | null): PsfCluster =>
       ({ index, id: `c${index}`, ra, dec, n_stars: 400, fwhm_by_band: f == null ? {} : { VIS: f } } as PsfCluster);
     const { groups, domain } = clusterMapGroups([c(0, 10, 1, 0.16), c(1, 11, 2, 0.18), c(2, 12, 3, null), c(3, null as never, 3, 0.2)], "VIS");

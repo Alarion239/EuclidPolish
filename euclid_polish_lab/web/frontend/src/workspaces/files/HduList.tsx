@@ -56,7 +56,7 @@ const COLUMNS: DataColumn<HduRow>[] = [
   {
     id: "type", header: "Type", width: 84,
     cell: (r) => (
-      <Tooltip content={r.hdu?.reason ?? (r.group ? "the four band HDUs as one colour cube" : r.hdu?.kind ?? "")}>
+      <Tooltip content={r.hdu?.reason ?? (r.group ? "the four band HDUs as one color cube" : r.hdu?.kind ?? "")}>
         <span tabIndex={-1}><Badge size="sm" tone={TYPE_TONE[r.type] ?? "neutral"}>{r.type}</Badge></span>
       </Tooltip>
     ),

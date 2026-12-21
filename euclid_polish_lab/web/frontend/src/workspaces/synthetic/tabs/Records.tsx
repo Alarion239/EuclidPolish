@@ -209,7 +209,7 @@ function TruthControls({ truth, overlay, onOverlay, index, split }: {
       )}
       {index != null && res.loading && !data && <span className="dt-caption__note">Loading sources…</span>}
       {index != null && data && !data.present && (
-        <Tooltip content={`Sync the ${split} split with its sources file to see the truth catalogue`}>
+        <Tooltip content={`Sync the ${split} split with its sources file to see the truth catalog`}>
           <span tabIndex={0}><Badge size="sm" tone="warn">No sources_{split}.csv</Badge></span>
         </Tooltip>
       )}
@@ -559,7 +559,7 @@ export default function Records() {
         <GeneratePanel />
         <div className="rl-row">
           <SyncPopover busy={sync.busy} online={online} onStart={runSync} />
-          <span className="rl-faint">Pulls the chosen splits' records and truth catalogues to this machine.</span>
+          <span className="rl-faint">Pulls the chosen splits' records and truth catalogs to this machine.</span>
         </div>
         <GenerationKnobs config={config.data} />
       </Drawer>

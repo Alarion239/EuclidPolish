@@ -153,7 +153,7 @@ function RealisedNoise() {
       <Card>
         <CardHead title="Realised noise, synthetic vs real" />
         <CardBody>
-          <p className="rl-note">The field statistics have not been measured yet, so the realised noise of the synthetic and real LR fields
+          <p className="rl-note">The field statistics have not been measured yet, so the realized noise of the synthetic and real LR fields
             cannot be compared. <Link to="/synthetic/fields?view=stats">Measure them on Fields</Link>.</p>
         </CardBody>
       </Card>

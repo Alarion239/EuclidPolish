@@ -177,7 +177,7 @@ describe("TNG explorer", () => {
     expect(tngValue(rows[0], "re_kpc")).toBe(6);
   });
 
-  it("groups points by colour quantile and hides what a log axis cannot show", () => {
+  it("groups points by color quantile and hides what a log axis cannot show", () => {
     const { groups, hidden } = scatterGroups(rows, "mass_stars", "sfr", "re_kpc", { xlog: true, ylog: true, groups: 2 });
     expect(hidden).toBe(1);                               // SFR = 0 on a log axis
     const all = groups.flatMap((g) => g.ids);
@@ -202,7 +202,7 @@ describe("TNG explorer", () => {
     expect(h.log).toBe(true);
   });
 
-  it("handles whole catalogues (no argument-spread min/max: it overflows the stack past ~120k values)", () => {
+  it("handles whole catalogs (no argument-spread min/max: it overflows the stack past ~120k values)", () => {
     const many = Array.from({ length: 200_000 }, (_x, i) => 1 + (i % 1000));
     expect(() => axisDomain(many, false)).not.toThrow();
     const [lo, hi] = axisDomain(many, false);

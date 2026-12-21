@@ -21,7 +21,7 @@ export const CONTOUR_LEVELS = [0.1, 0.5, 0.8, 0.95, 0.99, 0.995, 0.999];
 
 export const SURVEY_GROUP: Record<BrightnessCurve["survey"], { title: string; sub: string }> = {
   euclid: { title: "Euclid MER", sub: "VIS · solid measurements" },
-  synthetic: { title: "Generated fields", sub: "selected source catalogues · point markers" },
+  synthetic: { title: "Generated fields", sub: "selected source catalogs · point markers" },
   cosmos: { title: "COSMOS2025", sub: "HST/ACS F814W · long dashes" },
   fit: { title: "Q1 curve fits", sub: "VIS · short-dashed local fits" },
   generation: { title: "Generation law", sub: "VIS · three-segment bright bridge/main/flat law" },

@@ -176,7 +176,7 @@ export function hduOptionLabel(h: Pick<HduSummary, "index" | "name" | "type">): 
 export function groupOptionLabel(g: Pick<BandGroup, "prefix" | "hdus">): string {
   const head = String(g.prefix ?? "").replace(/[_\- ]+$/, "");
   const span = g.hdus.length ? ` (HDUs ${Math.min(...g.hdus)}–${Math.max(...g.hdus)})` : "";
-  return `${head ? `${head} colour` : "Colour"}${span}`;
+  return `${head ? `${head} color` : "Color"}${span}`;
 }
 
 /** A label split for a middle ellipsis: the head (which gives way, CSS
@@ -482,7 +482,7 @@ export function fileFactsLine(s: InspectResponse, modified: string): string {
   const g = s.band_groups.length;
   return [
     formatBytes(s.file.size),
-    `${formatCount(n)} HDU${n === 1 ? "" : "s"}${g ? ` + ${g} colour group${g === 1 ? "" : "s"}` : ""}`,
+    `${formatCount(n)} HDU${n === 1 ? "" : "s"}${g ? ` + ${g} color group${g === 1 ? "" : "s"}` : ""}`,
     s.file.compressed ? "compressed" : "",
     `modified ${modified}`,
     s.stamp ? `PROVID ${s.stamp.id}` : "",

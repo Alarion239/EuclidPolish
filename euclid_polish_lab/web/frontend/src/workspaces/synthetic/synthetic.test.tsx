@@ -162,7 +162,7 @@ describe("status", () => {
       .map((li) => li.querySelector(".syn-row__name")?.textContent);
     expect(names("Must be ready to generate")).toEqual(["Galaxies", "Stars"]);
     expect(names("Change what is drawn")).toEqual(["Noise", "PSF", "TNG radii", "Saturation rule"]);
-    expect(names("Used by the realism checks")).toEqual(["Training catalogue", "Galaxy plots", "Field statistics"]);
+    expect(names("Used by the realism checks")).toEqual(["Training catalog", "Galaxy plots", "Field statistics"]);
     await waitFor(() => expect(screen.getByText("generated 5.03 vs prior 5.08 stars arcmin⁻²")).toBeTruthy());
     expect(screen.getByText("generated 151 vs prior 152 galaxies arcmin⁻²")).toBeTruthy();
     expect(screen.getByText(/^blackout 20% → 90% of cores from 5× to 20× the well$/)).toBeTruthy();
@@ -241,7 +241,7 @@ describe("shared header", () => {
     const syncs = screen.getAllByRole("button", { name: /Sync training catalog/ });
     expect(syncs).toHaveLength(1);
     fireEvent.click(syncs[0]);
-    await answer(/Sync training catalog/, "Sync training catalogue");
+    await answer(/Sync training catalog/, "Sync training catalog");
     await waitFor(() => expect(posts("/api/population-comparison/sync-training-catalog")).toHaveLength(1));
     expect(posts("/api/population-comparison/sync-training-catalog")[0].form).toEqual({ rebuild: "1" });
   });
@@ -301,7 +301,7 @@ describe("noise", () => {
     noJobs();
   });
 
-  it("compares the realised background σ, synthetic vs real, as the tab's one summary line", async () => {
+  it("compares the realized background σ, synthetic vs real, as the tab's one summary line", async () => {
     const Noise = await tab("Noise");
     const { container } = show(<Noise />, "/synthetic/noise");
     expect(await screen.findByText("Realised noise, synthetic vs real")).toBeTruthy();
@@ -388,19 +388,19 @@ describe("noise", () => {
 /* ── galaxies ─────────────────────────────────────────────────────────── */
 
 describe("galaxies", () => {
-  it("distributions: trust boxes above the wide brightness panel, then size, colours and shape, each with a caption", async () => {
+  it("distributions: trust boxes above the wide brightness panel, then size, colors and shape, each with a caption", async () => {
     expect([...PARAMETER_ORDER]).toEqual(["magnitude", "radius", "color_vis_y", "color_y_j", "color_j_h"]);
     const Galaxies = await tab("Galaxies");
     const { container } = show(<Galaxies />, "/synthetic/galaxies");
     expect(await screen.findByLabelText("Apparent brightness")).toBeTruthy();
     const panels = [...container.querySelectorAll(".rl-plot-grid > .rl-panel")].map((p) => p.getAttribute("aria-label"));
-    expect(panels).toEqual(["Apparent brightness", "Angular size", "VIS − Y colour", "Y − J colour", "J − H colour", "Normalized half-light shape"]);
+    expect(panels).toEqual(["Apparent brightness", "Angular size", "VIS − Y color", "Y − J color", "J − H color", "Normalized half-light shape"]);
     const brightness = screen.getByRole("article", { name: "Apparent brightness" });
     const trust = brightness.querySelector(".rl-trust")!;
     expect(trust.compareDocumentPosition(brightness.querySelector(".plot")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(brightness).getByText(/^Q1: PHZ-weighted MER brackets over the 63\.1 deg² deep fields · generated: 5,489 galaxies in 200 test \+ validate scenes \(36\.4 arcmin²\)/)).toBeTruthy();
     expect(within(screen.getByRole("article", { name: "Angular size" })).getByText(/4,802 half-light radii measured on their clean images/)).toBeTruthy();
-    expect(screen.getByText(/^Q1: raw forced-photometry colours, measurement noise included/)).toBeTruthy();
+    expect(screen.getByText(/^Q1: raw forced-photometry colors, measurement noise included/)).toBeTruthy();
     expect(within(screen.getByRole("article", { name: "Normalized half-light shape" })).getByText(/integrates to one over log radius/)).toBeTruthy();
     // The explanations stay in each panel's popover.
     expect(screen.queryByText(/fixed joins VIS/)).toBeNull();
@@ -444,14 +444,14 @@ describe("galaxies", () => {
     expect(radiusYLabel(radius, shapes)).toBe("normalized probability / dex (log scale)");
   });
 
-  it("relations: the radius and FWHM laws with their slope and scatter at 2 significant figures; the colour forest moved to the Prior", async () => {
+  it("relations: the radius and FWHM laws with their slope and scatter at 2 significant figures; the color forest moved to the Prior", async () => {
     const Galaxies = await tab("Galaxies");
     show(<Galaxies />, "/synthetic/galaxies?view=relations");
     expect(await screen.findByText("Joint brightness–radius relation")).toBeTruthy();
     expect(screen.getByText(/^Slope −0\.15 dex\/mag, scatter 0\.23 dex at fixed magnitude, fitted to [\d,]+ aggregate Q1 radii$/)).toBeTruthy();
     expect(screen.getByText("VIS magnitude–MER aperture FWHM relation")).toBeTruthy();
-    expect(screen.queryByText("Colour-forest fit diagnostic")).toBeNull();
-    expect(screen.queryByText("Empirical colour model")).toBeNull();
+    expect(screen.queryByText("Color-forest fit diagnostic")).toBeNull();
+    expect(screen.queryByText("Empirical color model")).toBeNull();
   });
 
   it("joint: the corner plot's sample sizes are read on hover, not printed in every cell", async () => {
@@ -474,16 +474,16 @@ describe("galaxies", () => {
     // The magnitude × radius map states its numbers in its caption.
     expect(screen.getByText(/^Q1 shading: .* objects arcmin⁻² inside the map · .* · contours enclose /)).toBeTruthy();
     // The model draws are forward noised, so their contour widths compare with the raw Q1 colors.
-    expect(screen.getByText(/upper triangle · 6,000 model draws inside VIS 18\.00–26\.00, colours with Q1 measurement noise/)).toBeTruthy();
+    expect(screen.getByText(/upper triangle · 6,000 model draws inside VIS 18\.00–26\.00, colors with Q1 measurement noise/)).toBeTruthy();
   });
 
-  it("joint: a corner built before forward noising says its model colours are deconvolved", async () => {
+  it("joint: a corner built before forward noising says its model colors are deconvolved", async () => {
     const base = galaxyPayload();
     routes["GET /api/galaxy-distributions?include_training=0"] = () => ({
       body: { ...base, corner: { ...base.corner, model_noise: undefined } } });
     const Galaxies = await tab("Galaxies");
     show(<Galaxies />, "/synthetic/galaxies?view=joint");
-    expect(await screen.findByText(/model draws inside VIS .*, deconvolved colours \(an older build: rebuild the plots to add Q1 noise\)/)).toBeTruthy();
+    expect(await screen.findByText(/model draws inside VIS .*, deconvolved colors \(an older build: rebuild the plots to add Q1 noise\)/)).toBeTruthy();
   });
 
   it("draws the magnitude × radius maps: gray Q1, blue dashed generated, red solid model", () => {
@@ -494,7 +494,7 @@ describe("galaxies", () => {
     expect(jointColor("q1", "maps")).toBe(C.cross);
   });
 
-  it("Prior drawer: the density against the generated fields, the laws as facts, the colour-forest diagnostic, Fit and Activate", async () => {
+  it("Prior drawer: the density against the generated fields, the laws as facts, the color-forest diagnostic, Fit and Activate", async () => {
     const Galaxies = await tab("Galaxies");
     const { container } = show(<Galaxies />, "/synthetic/galaxies");
     fireEvent.click(await screen.findByRole("button", { name: "Prior" }));
@@ -505,10 +505,10 @@ describe("galaxies", () => {
       return el!;
     });
     expect(summary.textContent).toBe("Prior 152 galaxies arcmin⁻² at scene depth (VIS 14–29); the generated fields hold 151 · not active");
-    expect(factRows("Model laws")).toEqual(["Radius slope−0.15dex/mag", "Radius scatter0.23dex", "Colour forest83,583Q1 rows"]);
+    expect(factRows("Model laws")).toEqual(["Radius slope−0.15dex/mag", "Radius scatter0.23dex", "Color forest83,583Q1 rows"]);
     expect(screen.getByText("SFR is known for 33% of the weight; Rₑ resolved for 97.5%.")).toBeTruthy();
     expect(screen.getByText("Brightness law and fingerprints").closest("details")?.open).toBe(false);
-    expect(screen.getByText("Colour-forest fit diagnostic")).toBeTruthy();
+    expect(screen.getByText("Color-forest fit diagnostic")).toBeTruthy();
     // The cached Q1 checkpoints are incomplete (400 of 560): the refit waits for the query.
     expect((screen.getByRole("button", { name: "Fit galaxy prior from cached data" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Activate galaxy prior" }));
@@ -588,7 +588,7 @@ describe("galaxies", () => {
 /* ── stars ────────────────────────────────────────────────────────────── */
 
 describe("stars", () => {
-  it("one view: the verdict, the legend with sample sizes, the wide VIS panel and six colour PDFs, then the caption", async () => {
+  it("one view: the verdict, the legend with sample sizes, the wide VIS panel and six color PDFs, then the caption", async () => {
     const Stars = await tab("Stars");
     const { container } = show(<Stars />, "/synthetic/stars");
     expect(await screen.findByText("Stellar density in VIS")).toBeTruthy();
@@ -598,15 +598,15 @@ describe("stars", () => {
     // 6,040 stars / 1,201.5 arcmin² = 5.03 against the 5.084 prior: −1.1%, inside the 5% tolerance.
     expect(summaries[0].textContent).toBe("Generated 5.03 vs prior 5.08 stars arcmin⁻² (−1.1%), trusted window VIS 18.0–23.0");
     expect(summaries[0].querySelector("[data-tone=warn]")).toBeNull();
-    for (const label of ["Q1 PHZ stars · ≈403k", "Q1 point sources · ≈520k", "Q1 point sources (colours) · 3,456",
+    for (const label of ["Q1 PHZ stars · ≈403k", "Q1 point sources · ≈520k", "Q1 point sources (colors) · 3,456",
       "generated stars (test + validate) · 6,040 in 1,201 arcmin²"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
     expect(container.querySelectorAll(".rl-panel")).toHaveLength(7);
-    expect(screen.getByText(/^Q1 footprint 63\.1 deg² · colours from the Q1 point sources in 3 fixed Q1 fields/)).toBeTruthy();
+    expect(screen.getByText(/^Q1 footprint 63\.1 deg² · colors from the Q1 point sources in 3 fixed Q1 fields/)).toBeTruthy();
     // The model's color draws are forward noised with the Q1 flux errors.
-    expect(screen.getByRole("button", { name: "model (VIS law · colour draws with Q1 noise)" })).toBeTruthy();
-    expect(screen.getByText(/the model's colour draws and the generated stars are compared over the Q1 colour sample's VIS 17\.1–21\.3 with Q1 measurement noise \(flux errors borrowed from 3,456 Q1 stars at the same VIS\)$/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "model (VIS law · color draws with Q1 noise)" })).toBeTruthy();
+    expect(screen.getByText(/the model's color draws and the generated stars are compared over the Q1 color sample's VIS 17\.1–21\.3 with Q1 measurement noise \(flux errors borrowed from 3,456 Q1 stars at the same VIS\)$/)).toBeTruthy();
     expect(screen.getByText(/training toggle adds the train split to the generated stars only/)).toBeTruthy();
     for (const gone of [/4,156/, /5,963/, /403,069/, /519,611/, /Gaia field area/]) expect(screen.queryByText(gone)).toBeNull();
     noJobs();
@@ -623,20 +623,20 @@ describe("stars", () => {
     expect(container.querySelector(".ui-summary [data-tone=warn]")?.textContent).toBe("−18%");
   });
 
-  it("the deleted colours / gaia views fall back to the one view; the old prior view opens the Prior drawer", async () => {
+  it("the deleted colors / gaia views fall back to the one view; the old prior view opens the Prior drawer", async () => {
     const Stars = await tab("Stars");
     const { unmount } = show(<Stars />, "/synthetic/stars?view=colours");
     expect(await screen.findByText("Stellar density in VIS")).toBeTruthy();
     await waitFor(() => expect(params().get("view")).toBeNull());
-    expect(screen.queryByText("Gaia colour versus fitted Euclid distributions")).toBeNull();
-    expect(screen.queryByText("Gaia colour–magnitude diagram")).toBeNull();
+    expect(screen.queryByText("Gaia color versus fitted Euclid distributions")).toBeNull();
+    expect(screen.queryByText("Gaia color–magnitude diagram")).toBeNull();
     unmount();
     show(<Stars />, "/synthetic/stars?view=prior");
     await waitFor(() => expect(params().get("prior")).toBe("1"));
     expect(params().get("view")).toBeNull();
   });
 
-  it("Prior drawer: the fit sample in one sentence, Fit and Activate behind confirmations, the colour fields collapsed", async () => {
+  it("Prior drawer: the fit sample in one sentence, Fit and Activate behind confirmations, the color fields collapsed", async () => {
     const Stars = await tab("Stars");
     const { container } = show(<Stars />, "/synthetic/stars?prior=1");
     fireEvent.click(await screen.findByRole("button", { name: "Activate stellar prior" }));
@@ -646,9 +646,9 @@ describe("stars", () => {
     await answer(/Fit the stellar prior/, "Fit");
     await waitFor(() => expect(posts("/api/star-distribution/fit")).toHaveLength(1));
     const drawer = container.querySelector("#syn-drawer-prior") as HTMLElement;
-    expect(drawer.querySelector(".syn-sentence")?.textContent).toBe("Colours fitted on 2,398 Q1 point sources with S/N ≥ 5 in all bands, of 3,462 in the fixed-field sample");
+    expect(drawer.querySelector(".syn-sentence")?.textContent).toBe("Colors fitted on 2,398 Q1 point sources with S/N ≥ 5 in all bands, of 3,462 in the fixed-field sample");
     expect(container.querySelectorAll(".ui-summary")).toHaveLength(1);        // the page keeps ONE summary line
-    const details = within(drawer).getByText("Inputs: the fixed colour fields").closest("details")!;
+    const details = within(drawer).getByText("Inputs: the fixed color fields").closest("details")!;
     expect(details.open).toBe(false);
     expect(within(details).getAllByRole("row")).toHaveLength(4);             // header + the three fixed fields
     const onSky = within(details).getAllByRole("link", { name: "On sky" }).map((a) => a.getAttribute("href") ?? "");
@@ -750,7 +750,7 @@ describe("fields", () => {
     expect(chips.getByRole("button", { name: "real Euclid LR · 176 fields / 44 pointings" })).toBeTruthy();
     fireEvent.click(chips.getByRole("button", { name: "VIS" }));
     await waitFor(() => expect(params().get("hide")).toBe("VIS"));
-    expect(screen.getByText("Each field: 255 × 255 px at 0.1″, 0.181 arcmin² (the centre of each 256-px tile)").className).toContain("ui-caption");
+    expect(screen.getByText("Each field: 255 × 255 px at 0.1″, 0.181 arcmin² (the center of each 256-px tile)").className).toContain("ui-caption");
     const scores = within(screen.getByRole("table", { name: "Scale-spectrum similarity per NISP band" }));
     expect(scores.getAllByRole("row").map((r) => r.querySelector("td")?.textContent ?? "")).toEqual(["", "Y", "J", "H"]);
     expect(container.querySelectorAll(".ui-summary")).toHaveLength(1);
@@ -794,7 +794,7 @@ describe("fields", () => {
     expect(await screen.findByText("Brightness distribution")).toBeTruthy();
     // The chips show what the last result measured; the caption says what a new measurement compares.
     expect(screen.getByRole("button", { name: "real Euclid LR · 220 fields / 44 pointings" })).toBeTruthy();
-    expect(screen.getByText(/a new measurement compares 176, leaving out the 44 centre tiles, which were placed to avoid bright stars\./)).toBeTruthy();
+    expect(screen.getByText(/a new measurement compares 176, leaving out the 44 center tiles, which were placed to avoid bright stars\./)).toBeTruthy();
     noJobs();
     fireEvent.click(screen.getByRole("button", { name: "Measure" }));
     await answer(/Measure the field statistics/, "Measure");
@@ -815,7 +815,7 @@ describe("fields", () => {
   it("Real reference drawer: the archive fields and pointings, the confirmed sync and archive_field_sample", async () => {
     const Fields = await tab("Fields");
     show(<Fields />, "/synthetic/fields?ref=1");
-    expect(await screen.findByText(/^44 independent parent pointings · 176 four-band samples \(44 star-avoiding centre tiles left out\) · Q1_R1\. Per field: EDF-F 36 · EDF-N 64 · EDF-S 76\.$/)).toBeTruthy();
+    expect(await screen.findByText(/^44 independent parent pointings · 176 four-band samples \(44 star-avoiding center tiles left out\) · Q1_R1\. Per field: EDF-F 36 · EDF-N 64 · EDF-S 76\.$/)).toBeTruthy();
     expect(screen.getByTestId("step-archive_field_sample")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sync archive fields from FASRC" }));
     await answer(/Sync the archive fields/, "Sync");

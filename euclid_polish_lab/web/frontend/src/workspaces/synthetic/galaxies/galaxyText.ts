@@ -52,7 +52,7 @@ export function marginalCaptions(api: GalaxyPayload): MarginalCaptions {
         + (measured ? ` and ${formatCount(measured)} half-light radii measured on their clean images` : ""),
       "per arcmin² per dex",
     ].join(" · "),
-    colours: "Q1: raw forced-photometry colours, measurement noise included; generated: the deconvolved draws, "
+    colours: "Q1: raw forced-photometry colors, measurement noise included; generated: the deconvolved draws, "
       + "so their scatter sits below Q1 at fixed depth · per arcmin² per magnitude",
     shape: "Each curve integrates to one over log radius; the dashed curve is the full faint extension the generator draws",
   };
@@ -62,5 +62,5 @@ export function marginalCaptions(api: GalaxyPayload): MarginalCaptions {
  *  flux-ratio errors (forward noised, so contour widths compare with the raw
  *  Q1 colors) or, on a cache built before that, deconvolved. */
 export function modelColourWording(noise?: { applied: boolean } | null): string {
-  return noise?.applied ? "colours with Q1 measurement noise" : "deconvolved colours (an older build: rebuild the plots to add Q1 noise)";
+  return noise?.applied ? "colors with Q1 measurement noise" : "deconvolved colors (an older build: rebuild the plots to add Q1 noise)";
 }

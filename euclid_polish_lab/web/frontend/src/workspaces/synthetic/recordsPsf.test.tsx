@@ -381,7 +381,7 @@ describe("Records", () => {
 
 /* ── PSF ───────────────────────────────────────────────────────────────── */
 
-describe("PSF › catalogue", () => {
+describe("PSF › catalog", () => {
   it("opens with the stars and the usable ones, then the filters, the table and the magnitude histogram with its windows", async () => {
     const { container } = show(<Psf />, "/synthetic/psf?cut=nav");
     await waitFor(() => expect(container.querySelector(".ui-summary")?.textContent)
@@ -398,7 +398,7 @@ describe("PSF › catalogue", () => {
     expect(jobPosts()).toEqual([]);
   });
 
-  it("handles a catalogue beyond the argument-spread limit (~120k stars)", async () => {
+  it("handles a catalog beyond the argument-spread limit (~120k stars)", async () => {
     const rows = Array.from({ length: 130_000 }, (_x, i) => [i + 1, 10, 10, 16 + (i % 300) / 100, 1, 0.1, "EDF-N", V, V, V, V, 1]);
     routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, rows, summary: { ...STARS.summary, total: rows.length } } });
     show(<Psf />, "/synthetic/psf");
@@ -425,10 +425,10 @@ describe("PSF › catalogue", () => {
     await waitFor(() => expect(loc()).toBe("/synthetic/psf?view=cutouts"));
   });
 
-  it("an unsynchronised mirror points at the cluster steps with one button, never a local copy", async () => {
+  it("an unsynchronized mirror points at the cluster steps with one button, never a local copy", async () => {
     routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, present: false, rows: [], summary: null, band_stats: [] } });
     show(<Psf />, "/synthetic/psf");
-    expect(await screen.findByText("The FASRC star catalog is not synchronised")).toBeTruthy();
+    expect(await screen.findByText("The FASRC star catalog is not synchronized")).toBeTruthy();
     // Only the drawer's own heading keeps that name: no second button above the empty state.
     expect(screen.queryAllByRole("button", { name: /^How this is produced/ })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Show the cluster steps" }));
@@ -457,10 +457,10 @@ describe("PSF › cutouts", () => {
     for (const b of ["VIS", "Y_E", "J_E", "H_E"]) routes[`GET /api/cutouts/${b}/list.json?page=1&per_page=96`] = () => page(b);
   });
 
-  it("marks the target star, keeps its catalogue magnitude apart from the whole cutout's, and opens gallery stars", async () => {
+  it("marks the target star, keeps its catalog magnitude apart from the whole cutout's, and opens gallery stars", async () => {
     show(<Psf />, "/synthetic/psf?view=cutouts");
     const marks = await screen.findByRole("group", { name: "markers on every tier" });
-    const target = within(marks).getByRole("button", { name: "Star 1 (the catalogue target)" });
+    const target = within(marks).getByRole("button", { name: "Star 1 (the catalog target)" });
     expect([target.getAttribute("data-x"), target.getAttribute("data-y")]).toEqual(["255", "255"]);
     const current = await screen.findByRole("group", { name: "Star 1" });
     expect(within(current).getByText("star VIS 17.50 AB")).toBeTruthy();
@@ -527,7 +527,7 @@ describe("PSF › ePSF", () => {
     // Each synced band's file opens in the FITS inspector.
     fireEvent.click(screen.getByRole("button", { name: "Open the VIS ePSF file in the FITS inspector" }));
     expect(useInspector.getState().current).toMatchObject({ kind: "fits", id: "data/_fasrc_cache/x/euclid_psf_VIS.fits" });
-    expect(screen.getByRole("figure", { name: "PSF clusters on the sky coloured by their VIS FWHM" })).toBeTruthy();
+    expect(screen.getByRole("figure", { name: "PSF clusters on the sky colored by their VIS FWHM" })).toBeTruthy();
     // the RA/Dec list became the map; the table is one click away
     expect(screen.queryByRole("grid", { name: "PSF clusters" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Clusters as a table/ }));
@@ -553,7 +553,7 @@ describe("PSF › How this is produced", () => {
     routes["GET /api/jobs/p1"] = () => ({ body: RUNNING_JOB("p1", "PSFs: sync ePSFs from FASRC") });
     show(<Psf />, "/synthetic/psf?how=1");
     for (const h of ["1 · Star catalog", "2 · Cutouts", "3 · ePSFs"]) expect(await screen.findByRole("heading", { name: h })).toBeTruthy();
-    for (const name of [/Query the catalogue/, /Verify the photometry scale/, /Download the star cutouts/, /Extract the ePSFs/, /Pre-rotate the kernel pools/]) {
+    for (const name of [/Query the catalog/, /Verify the photometry scale/, /Download the star cutouts/, /Extract the ePSFs/, /Pre-rotate the kernel pools/]) {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
     fireEvent.click(screen.getByRole("button", { name: "Pull stars.csv" }));
@@ -592,7 +592,7 @@ describe("Galaxies › templates", () => {
   it("captions the atlas once, draws SFR = 0 on a floor strip and lists the galaxies", async () => {
     show(<Galaxies />, "/synthetic/galaxies?view=templates");
     expect(await screen.findByText("TNG50-1 atlas: 3 galaxies (3 with measured Rₑ)")).toBeTruthy();
-    expect(await screen.findByRole("figure", { name: /SFR against Stellar mass, coloured by Measured VIS Rₑ/ })).toBeTruthy();
+    expect(await screen.findByRole("figure", { name: /SFR against Stellar mass, colored by Measured VIS Rₑ/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "SFR = 0: 1" })).toBeTruthy();         // the quenched galaxy, not dropped
     expect(screen.getByRole("figure", { name: "Distribution of Stellar mass" })).toBeTruthy();   // the explorer's marginal
     const grid = screen.getByRole("grid", { name: "TNG galaxies" });

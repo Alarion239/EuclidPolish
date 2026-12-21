@@ -163,7 +163,7 @@ export function BrightnessPanel({ parameter, caption }: { parameter: Parameter; 
       })),
     }];
   });
-  let plot: ReactNode = <EmptyState compact icon="activity" title="Select at least one catalogue measurement" />;
+  let plot: ReactNode = <EmptyState compact icon="activity" title="Select at least one catalog measurement" />;
   let summary: ReactNode = null;
   let trustAbout: ReactNode = null;
   if (series.length && xs.length) {
@@ -226,7 +226,7 @@ export function BrightnessPanel({ parameter, caption }: { parameter: Parameter; 
 /* ─── radius ────────────────────────────────────────────────────────────── */
 
 const RADIUS_GROUP: Record<"half_light" | "rendered_half_light", { title: string; hint: string }> = {
-  half_light: { title: "Half-light radius", hint: "catalogue and requested geometry" },
+  half_light: { title: "Half-light radius", hint: "catalog and requested geometry" },
   rendered_half_light: { title: "Rendered image half-light", hint: "measured on clean generated images" },
 };
 

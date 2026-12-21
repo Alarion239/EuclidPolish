@@ -97,21 +97,21 @@ function Explorer({ rows }: { rows: TngRow[] }) {
         <Switch size="sm" checked={xlog} onChange={setXlog}>log</Switch>
         <Field label="Y"><Select size="sm" value={y} onChange={setY} options={PROP_OPTIONS} /></Field>
         <Switch size="sm" checked={ylog} onChange={setYlog}>log</Switch>
-        <Field label="Colour"><Select size="sm" value={c} onChange={setC} options={PROP_OPTIONS} /></Field>
+        <Field label="Color"><Select size="sm" value={c} onChange={setC} options={PROP_OPTIONS} /></Field>
       </div>
       {xs.length || strip ? (
         <Plot xDomain={xDom} yDomain={yDom} xScale={xlog ? "log" : "linear"} yScale={ylog ? "log" : "linear"}
           xTicks={ticksFor(xDom, xlog)} yTicks={ticksFor(yDom, ylog)} xLabel={axisLabel(x)} yLabel={axisLabel(y)}
           series={series} bands={bands} aspect={0.5} legend="auto" exportName={`tng_${y}_vs_${x}`}
           xFormat={sig2} yFormat={sig2}
-          aria-label={`${tngPropMeta(y).label} against ${meta.label}, coloured by ${tngPropMeta(c).label}`}
+          aria-label={`${tngPropMeta(y).label} against ${meta.label}, colored by ${tngPropMeta(c).label}`}
           onPlotClick={(pt) => {
             const id = nearestPoint(clickable, pt, { xlog, ylog, xSpan: span(xDom, xlog), ySpan: span(yDom, ylog) });
             if (id != null) openInspector({ kind: "tng", id: String(id) });
           }} />
       ) : <EmptyState compact icon="activity" title="No galaxy has both values" />}
       <Caption>
-        {`Colour: ${tngPropMeta(c).label} quintiles · click a galaxy to inspect it`
+        {`Color: ${tngPropMeta(c).label} quintiles · click a galaxy to inspect it`
           + (off > 0 ? ` · ${off} galaxies lack a value on these axes` : "")}
       </Caption>
       {hist.counts.length ? (

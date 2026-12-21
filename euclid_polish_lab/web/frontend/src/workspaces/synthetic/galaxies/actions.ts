@@ -24,7 +24,7 @@ export const fitGalaxies = () => runJob({
   url: GALAXY_URL.fit, label: "Fit galaxy prior from cached data",
   question: {
     title: "Fit the galaxy prior from the cached data?", confirmLabel: "Fit",
-    message: "Refits the brightness and size laws and the colour + SFR forest from the cached Q1 brackets and cones "
+    message: "Refits the brightness and size laws and the color + SFR forest from the cached Q1 brackets and cones "
       + "(no archive query), then rebuilds the plots. The fit becomes a candidate; the active prior changes only when you activate it.",
   },
 });
@@ -33,7 +33,7 @@ export const requeryCones = () => runJob({
   url: GALAXY_URL.cones, label: "Re-query population cones",
   question: {
     title: "Re-query the 24 population cones?", confirmLabel: "Re-query",
-    message: "Needed after a catalogue schema change: the colour+SFR fit refuses a stale cache. Queries the Euclid archive.",
+    message: "Needed after a catalog schema change: the color+SFR fit refuses a stale cache. Queries the Euclid archive.",
   },
 });
 

@@ -154,9 +154,9 @@ export function Cutouts({ data }: { data: StarsPayload }) {
     void api.current?.goToId(String(id)).then((ok) => { if (!ok) openInspector({ kind: "star", id: String(id) }); });
   };
   usePageActions([
-    { id: "cutouts-details", label: "Show the current star's catalogue card", group: "PSF", disabled: !current,
+    { id: "cutouts-details", label: "Show the current star's catalog card", group: "PSF", disabled: !current,
       run: () => { if (current) openInspector({ kind: "star", id: current }); } },
-    { id: "cutouts-catalog", label: "Open the usable stars in the catalogue", group: "PSF", run: () => navigate("/synthetic/psf?cut=nav") },
+    { id: "cutouts-catalog", label: "Open the usable stars in the catalog", group: "PSF", run: () => navigate("/synthetic/psf?cut=nav") },
   ]);
   const syncedAt = t?.catalog.present ? t.catalog.mtime : null;
   const stale = syncedAt != null && Date.now() / 1000 - syncedAt > STALE_S;
@@ -164,9 +164,9 @@ export function Cutouts({ data }: { data: StarsPayload }) {
   const onViewerState = (s: ViewerState) => { setCurrent(s.id); };
   if (t && !t.catalog.present) {
     return (
-      <EmptyState icon="database" title="No synchronised star catalog"
+      <EmptyState icon="database" title="No synchronized star catalog"
         action={<Button asChild variant="primary"><Link to="/synthetic/psf?how=1">How this is produced</Link></Button>}>
-        The navigator reads the FASRC catalogue mirror: pull stars.csv first.
+        The navigator reads the FASRC catalog mirror: pull stars.csv first.
       </EmptyState>
     );
   }
@@ -178,7 +178,7 @@ export function Cutouts({ data }: { data: StarsPayload }) {
             <strong>Star {current}</strong>
             {star?.field && <Badge size="sm">{star.field}</Badge>}
             {star && (
-              <Tooltip content="The catalogue's VIS PSF magnitude of this star. The viewer's own magnitude is the whole cutout's, neighbours and sky included.">
+              <Tooltip content="The catalog's VIS PSF magnitude of this star. The viewer's own magnitude is the whole cutout's, neighbors and sky included.">
                 <span tabIndex={0} className="dt-star__mag mono">{`star VIS ${formatNumber(star.mag, { digits: 2 })} AB`}</span>
               </Tooltip>
             )}
@@ -192,8 +192,8 @@ export function Cutouts({ data }: { data: StarsPayload }) {
             <span tabIndex={0}><Badge size="sm" tone="warn" dot>Cached only</Badge></span>
           </Tooltip>
         )}
-        {stale && <Freshness at={syncedAt} label="catalogue synced" stale={STALE_S} />}
-        <LinkButton to="/synthetic/psf?cut=nav" icon="table" label="Catalogue" hint="The usable stars in the catalogue" />
+        {stale && <Freshness at={syncedAt} label="catalog synced" stale={STALE_S} />}
+        <LinkButton to="/synthetic/psf?cut=nav" icon="table" label="Catalog" hint="The usable stars in the catalog" />
       </Toolbar>
       {totals.error && !t && <Callout tone="bad" title="Totals did not load"><span className="dt-pre">{totals.error.message}</span></Callout>}
       <div className="dt-vsplit">

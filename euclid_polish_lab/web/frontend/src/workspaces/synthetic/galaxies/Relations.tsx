@@ -80,16 +80,16 @@ export function FwhmRelation({ candidate }: { candidate: GalaxyCandidate }) {
   return (
     <Card>
       <CardHead title="VIS magnitude–MER aperture FWHM relation"
-        sub="Q1 catalogue-FWHM means per magnitude bin vs the active empirical model (synthetic aperture photometry)"
+        sub="Q1 catalog-FWHM means per magnitude bin vs the active empirical model (synthetic aperture photometry)"
         right={<Info label="About the FWHM relation">
-          <p>Rings are weighted mean MER catalogue FWHM values in populated Q1 magnitude bins; the bars span the
+          <p>Rings are weighted mean MER catalog FWHM values in populated Q1 magnitude bins; the bars span the
             weighted 16th–84th percentiles. The line is the mean of the active empirical FWHM | VIS 2FWHM model.</p>
           <p>Not a separate regression: the model keeps the measured magnitude-bin histograms and uses the nearest
             populated bin where direct Q1 support is absent ({relation.out_of_support_policy}).</p>
         </Info>} />
       <CardBody>
         <Plot xDomain={xDomain} yDomain={yDomain} xTicks={linearTicks(xDomain, { count: 7 })}
-          yTicks={linearTicks(yDomain, { count: 6 })} xLabel={MAG_LABEL} yLabel="MER catalogue FWHM (arcsec)"
+          yTicks={linearTicks(yDomain, { count: 6 })} xLabel={MAG_LABEL} yLabel="MER catalog FWHM (arcsec)"
           series={series} legend="auto" aspect={0.4} exportName="galaxy-fwhm-relation"
           aria-label="VIS magnitude–MER aperture FWHM relation" />
         <Caption>Bars only where Q1 populates the bin; elsewhere the model uses the nearest populated bin.</Caption>
@@ -112,22 +112,22 @@ export function ColorModel({ candidate }: { candidate: GalaxyCandidate }) {
   const floor = candidate.color_sfr_model?.vis_snr_floor ?? 5;
   return (
     <Card>
-      <CardHead title="Colour-forest fit diagnostic"
-        sub="the forest's median colours and the observed vs noise flux-ratio variance by magnitude"
-        right={<Info label="About the colour model">
-          <p>Generated colours resample real Q1 rows from the query point's forest leaves; the drawn row's ratio is
+      <CardHead title="Color-forest fit diagnostic"
+        sub="the forest's median colors and the observed vs noise flux-ratio variance by magnitude"
+        right={<Info label="About the color model">
+          <p>Generated colors resample real Q1 rows from the query point's forest leaves; the drawn row's ratio is
             then sampled from its Gaussian posterior with intrinsic variance = observed − noise (floored at zero).</p>
-          <p>Where the dashed noise curve approaches the solid observed curve, the catalogue constrains only the median
-            colour relation. Colour rows need VIS 2FWHM S/N ≥ {floor}; fainter magnitudes reuse the deepest leaves.</p>
+          <p>Where the dashed noise curve approaches the solid observed curve, the catalog constrains only the median
+            color relation. Color rows need VIS 2FWHM S/N ≥ {floor}; fainter magnitudes reuse the deepest leaves.</p>
         </Info>} />
       <CardBody>
         <div className="rl-grid rl-grid--2">
           <figure className="rl-fig">
-            <figcaption className="rl-fig__head"><strong>Median colour</strong><small>model mean VIS − Y, Y − J, J − H</small></figcaption>
+            <figcaption className="rl-fig__head"><strong>Median color</strong><small>model mean VIS − Y, Y − J, J − H</small></figcaption>
             <Plot xDomain={trendX} yDomain={trendY} xTicks={linearTicks(trendX, { count: 6 })}
-              yTicks={linearTicks(trendY, { count: 6 })} xLabel={MAG_LABEL} yLabel="median colour (AB mag)"
+              yTicks={linearTicks(trendY, { count: 6 })} xLabel={MAG_LABEL} yLabel="median color (AB mag)"
               series={trend} legend="auto" aspect={0.62} exportName="galaxy-color-trend" syncKey="galaxy-colors"
-              aria-label="Median colour trend" />
+              aria-label="Median color trend" />
           </figure>
           <figure className="rl-fig">
             <figcaption className="rl-fig__head"><strong>Flux-ratio variance</strong><small>observed (solid) vs reported noise (dashed)</small></figcaption>

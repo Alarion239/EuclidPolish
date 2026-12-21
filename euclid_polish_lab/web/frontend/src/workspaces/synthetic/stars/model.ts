@@ -56,7 +56,7 @@ export function densitySeries(parameter: StarDensityParameter, trainingIncluded:
     : { x: parameter.x, y: positiveOrNull(parameter.euclid), color: densityColor.fourBand(), width: 2.2, name: "Euclid four-band",
       key: DENSITY_KEYS.fourBand });
   out.push({ x: parameter.x, y: positiveOrNull(parameter.model), color: densityColor.model(), width: 2.2, dash: [6, 4],
-    name: "Q1-normalized law / colour draw", key: DENSITY_KEYS.model });
+    name: "Q1-normalized law / color draw", key: DENSITY_KEYS.model });
   out.push({ x: parameter.x, y: positiveOrNull(parameter.synthetic), color: densityColor.synthetic(), width: 1.8,
     marker: "filled", dots: true, markerEvery: 2,
     name: `generated ${trainingIncluded ? "train + test + validation" : "test + validation"} stars`, key: DENSITY_KEYS.synthetic });
@@ -125,7 +125,7 @@ export function normalisedPdf(x: readonly number[], y: readonly (number | null |
 export const STAR_LEGEND = {
   pointSources: "Q1 point sources",
   q1: "Q1 PHZ stars",
-  fourBand: "Q1 point sources (colours)",
+  fourBand: "Q1 point sources (colors)",
   synthetic: "generated stars",
   gaia: "Gaia G (AB) counts",
   gaiaFit: "Gaia fit (comparison)",
@@ -134,17 +134,17 @@ export const STAR_LEGEND = {
 /** The model curve's legend name: the VIS law, and whether its color draws
  *  carry Q1 measurement noise (forward noised) or are intrinsic. */
 export function starModelLabel(noise?: ModelNoise | null): string {
-  return noise?.applied ? "model (VIS law · colour draws with Q1 noise)" : "model (VIS law · intrinsic colour draws)";
+  return noise?.applied ? "model (VIS law · color draws with Q1 noise)" : "model (VIS law · intrinsic color draws)";
 }
 
 /** The caption clause on the color panels' model draws and generated stars. */
 export function modelNoiseNote(noise?: ModelNoise | null): string {
   if (noise?.applied) {
-    const window = noise.vis_window ? ` over the Q1 colour sample's VIS ${noise.vis_window[0].toFixed(1)}–${noise.vis_window[1].toFixed(1)}` : "";
-    return `the model's colour draws and the generated stars are compared${window} with Q1 measurement noise `
+    const window = noise.vis_window ? ` over the Q1 color sample's VIS ${noise.vis_window[0].toFixed(1)}–${noise.vis_window[1].toFixed(1)}` : "";
+    return `the model's color draws and the generated stars are compared${window} with Q1 measurement noise `
       + `(flux errors borrowed from ${noise.donors != null ? `${formatCount(noise.donors)} ` : ""}Q1 stars at the same VIS)`;
   }
-  return `the model's colour draws carry no measurement noise${noise?.detail ? ` (${noise.detail})` : ""}`;
+  return `the model's color draws carry no measurement noise${noise?.detail ? ` (${noise.detail})` : ""}`;
 }
 
 /** One color panel's curves as unit-area PDFs: the Q1 point sources'

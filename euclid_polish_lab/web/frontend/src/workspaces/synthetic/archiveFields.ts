@@ -49,7 +49,7 @@ export function archiveOverview(status?: ArchiveAvailability): string {
   const compared = status.comparison_sample_count ?? status.sample_count;
   const excluded = status.sample_count - compared;
   const note = excluded > 0
-    ? ` (${excluded.toLocaleString()} star-avoiding centre tiles left out)`
+    ? ` (${excluded.toLocaleString()} star-avoiding center tiles left out)`
     : "";
   return `${status.parent_count.toLocaleString()} independent parent pointings · `
     + `${compared.toLocaleString()} four-band samples${note}${release}`;

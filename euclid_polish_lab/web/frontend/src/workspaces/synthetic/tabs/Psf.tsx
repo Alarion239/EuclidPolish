@@ -44,7 +44,7 @@ import "../synthetic.css";
 const PSF_CONFIG_GROUPS: readonly GroupId[] = ["cutouts", "psf"];
 
 export const PSF_VIEWS = [
-  { value: "catalogue", label: "Catalogue" },
+  { value: "catalogue", label: "Catalog" },
   { value: "cutouts", label: "Cutouts" },
   { value: "epsf", label: "ePSF" },
 ] as const;
@@ -64,7 +64,7 @@ function HowDrawer() {
       await Promise.all([invalidate("/api/catalog/"), invalidate("/api/star-cutouts/"), invalidate("/api/status")]);
       toast.success("Star catalog pulled from FASRC");
     } catch (e) {
-      toast.error(isFasrcOffline(e) ? "FASRC not connected" : "Catalogue pull failed",
+      toast.error(isFasrcOffline(e) ? "FASRC not connected" : "Catalog pull failed",
         { description: e instanceof Error ? e.message : String(e) });
     } finally { setPulling(false); }
   };
@@ -86,7 +86,7 @@ function HowDrawer() {
           {gated("Pull stars.csv", "Re-pull stars.csv from FASRC (confirmed)",
             <Button size="sm" icon="download" loading={pulling} disabled={!online} onClick={() => void pullCatalogue()}>Pull stars.csv</Button>)}
         </div>
-        <Section title="Query the catalogue" sub="euclid_query" collapsible defaultOpen={false}>
+        <Section title="Query the catalog" sub="euclid_query" collapsible defaultOpen={false}>
           <StepById stepId="euclid_query" embedded />
         </Section>
         <Section title="Verify the photometry scale" sub="euclid_verify_photometry" collapsible defaultOpen={false}>
@@ -138,7 +138,7 @@ export default function PsfTab() {
   const head = catalogueHeadline(stars.data?.summary);
   usePageActions([
     ...PSF_VIEWS.map((v) => ({ id: `psf-view-${v.value}`, label: `PSF: ${v.label}`, group: "PSF", run: () => setView(v.value) })),
-    { id: "psf-how", label: "PSF: how this is produced (catalogue, cutouts, ePSF steps)", group: "PSF",
+    { id: "psf-how", label: "PSF: how this is produced (catalog, cutouts, ePSF steps)", group: "PSF",
       keywords: ["euclid_query", "download_euclid_cutouts", "extract_euclid_psf", "psf_rotation_pool", "sync"], run: how.reveal },
   ]);
   return (
@@ -152,7 +152,7 @@ export default function PsfTab() {
       <WorkspaceActions>
         <ConfigKnobsLink groups={PSF_CONFIG_GROUPS} className="syn-config-link" />
         {/* While the page is empty, its one button is the empty state's. */}
-        {!empty && <DrawerButton flag="how" icon="database" hint="The catalogue query, the cutout download, the ePSF extraction and the syncs">How this is produced</DrawerButton>}
+        {!empty && <DrawerButton flag="how" icon="database" hint="The catalog query, the cutout download, the ePSF extraction and the syncs">How this is produced</DrawerButton>}
       </WorkspaceActions>
       <div className="syn-switch">
         <Segmented size="sm" aria-label="PSF view" value={view} onChange={setView} options={[...PSF_VIEWS]} />
@@ -164,7 +164,7 @@ export default function PsfTab() {
       ) : (
         <LoadState loading={stars.loading && !stars.data} error={stars.error} onRetry={() => void stars.reload()} lines={6}>
           {empty ? (
-            <EmptyState icon="database" title="The FASRC star catalog is not synchronised"
+            <EmptyState icon="database" title="The FASRC star catalog is not synchronized"
               action={<div className="syn-switch">
                 <Button variant="primary" onClick={how.reveal}>Show the cluster steps</Button>
                 {!online && <FasrcConnectButton />}

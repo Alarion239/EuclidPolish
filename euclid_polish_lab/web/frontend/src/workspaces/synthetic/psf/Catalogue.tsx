@@ -142,14 +142,14 @@ export function Catalogue({ data }: { data: StarsPayload }) {
   const clear = () => { setField("all"); setCutouts("any"); setBand("any"); setBstate("any"); setMagRaw(""); setMagDraft(null); };
 
   usePageActions([
-    { id: "catalog-usable", label: "PSF catalogue: the usable stars (valid in all 4 bands)", group: "PSF", run: () => setCutouts("nav") },
-    { id: "catalog-none", label: "PSF catalogue: stars without any valid cutout", group: "PSF", run: () => setCutouts("none") },
-    { id: "catalog-clear", label: "PSF catalogue: clear the filters", group: "PSF", disabled: !filtered, run: clear },
+    { id: "catalog-usable", label: "PSF catalog: the usable stars (valid in all 4 bands)", group: "PSF", run: () => setCutouts("nav") },
+    { id: "catalog-none", label: "PSF catalog: stars without any valid cutout", group: "PSF", run: () => setCutouts("none") },
+    { id: "catalog-clear", label: "PSF catalog: clear the filters", group: "PSF", disabled: !filtered, run: clear },
   ]);
 
   return (
     <div className="rl-stack">
-      <Toolbar label="Catalogue filters">
+      <Toolbar label="Catalog filters">
         <Select size="sm" value={FIELDS.includes(field as (typeof FIELDS)[number]) ? field : "all"} onChange={setField} aria-label="Deep field"
           options={FIELDS.map((f) => ({
             value: f,
@@ -171,7 +171,7 @@ export function Catalogue({ data }: { data: StarsPayload }) {
         {filtered && <ToolbarText>{`${formatCount(shown.length)} of ${formatCount(all.length)} shown`}</ToolbarText>}
         {filtered && <Button size="sm" variant="ghost" icon="reset" onClick={clear}>Clear</Button>}
         <ToolbarSpacer />
-        {stale && <Freshness at={data.mtime} label="catalogue synced" stale={STALE_S} />}
+        {stale && <Freshness at={data.mtime} label="catalog synced" stale={STALE_S} />}
         <SkyButton layers={["stars", "q1-tiles:0.3"]} label="Stars on sky" />
       </Toolbar>
       <DataTable rows={shown} columns={COLUMNS} rowKey={(s) => String(s.id)} urlKey="cat" height={480}
@@ -187,7 +187,7 @@ export function Catalogue({ data }: { data: StarsPayload }) {
             Clear {selected.length}
           </Button>
         )}
-        empty={all.length ? "No star matches the filters" : "The catalogue is empty"} />
+        empty={all.length ? "No star matches the filters" : "The catalog is empty"} />
       <MagHistogram all={all} shown={shown} usable={usable} filtered={filtered} caption={magnitudeWindowCaption(last)} />
     </div>
   );

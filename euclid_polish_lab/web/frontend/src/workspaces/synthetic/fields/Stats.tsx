@@ -118,7 +118,7 @@ function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: To
       <FigureCard title="Brightness distribution"
         sub={noise ? "one point per stored bin · circles synthetic, diamonds real · log counts"
           : "filled bars synthetic, hatched outlines real · the 0 e⁻ bin is hidden"}
-        info={"Every histogram uses the same 255×255 centre crop at the native 0.1″ pixel scale. The stored bins are wide and linear in e⁻, "
+        info={"Every histogram uses the same 255×255 center crop at the native 0.1″ pixel scale. The stored bins are wide and linear in e⁻, "
           + "and the exact-zero (first) bin is blanked to expose the signal wings. The CSV of the noise view holds drawn positions; switch to e⁻ for the stored values."}>
         <BoundedPlot boundsLabel="Brightness distribution" xDomain={histX} yDomain={histY} yScale={noise ? "log" : "linear"}
           xTicks={noise ? noiseTicks(histX) : linearTicks(histX, { count: 6 })}
@@ -253,7 +253,7 @@ function ScaleScores({ fields, bands }: { fields: FieldComparison; bands: Band[]
 export function geometryText(g: Comparison["geometry"]): string {
   const side = g.analysis_size || g.tile_size;
   const area = (side * g.pixel_scale_arcsec / 60) ** 2;
-  const tile = g.analysis_size && g.analysis_size !== g.tile_size ? ` (the centre of each ${g.tile_size}-px tile)` : "";
+  const tile = g.analysis_size && g.analysis_size !== g.tile_size ? ` (the center of each ${g.tile_size}-px tile)` : "";
   return `Each field: ${side} × ${side} px at ${formatNumber(g.pixel_scale_arcsec, { sig: 3 })}″, ${formatNumber(area, { sig: 3 })} arcmin²${tile}`;
 }
 
@@ -353,7 +353,7 @@ export function Detection({ detection, t }: { detection?: SourceDetection; t: To
               ["truth match radius", `${s.truth_match_radius_lr_pixels} LR px`],
             ]} />
             <p>Negative islands are detections on the inverted image: a symmetric noise field yields as many as its false positives.
-              Completeness matches synthetic detections one-to-one to the truth galaxies of the source catalogue.</p>
+              Completeness matches synthetic detections one-to-one to the truth galaxies of the source catalog.</p>
           </Info>} />
         <CardBody><div className="rl-scroll-x"><Table columns={columns} rows={SAMPLES.map((sample) => ({ sample }))} rowKey={(r) => r.sample} /></div></CardBody>
       </Card>

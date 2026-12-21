@@ -187,7 +187,7 @@ export default function GalaxiesTab() {
               : view === "relations" ? <Relations candidate={api.calibration.candidate} />
                 : view === "joint" ? <Joint api={api} />
                   : <Templates />}
-            <Drawer flag="prior" title="Prior" sub="Q1 counts and radii set the laws; colours and SFR are resampled from real Q1 rows">
+            <Drawer flag="prior" title="Prior" sub="Q1 counts and radii set the laws; colors and SFR are resampled from real Q1 rows">
               <PriorPanel api={api} />
             </Drawer>
             <Drawer flag="how" title="How this is produced" sub="the Q1 MER + PHZ brackets and the TNG50-1 templates">

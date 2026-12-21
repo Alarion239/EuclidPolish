@@ -17,7 +17,7 @@ const hdu = (over: Partial<HduSummary>): HduSummary => ({
 });
 
 const group: BandGroup = {
-  id: "b:LR_", prefix: "LR_", label: "LR · 4-band colour", hdus: [1, 2, 3, 4],
+  id: "b:LR_", prefix: "LR_", label: "LR · 4-band color", hdus: [1, 2, 3, 4],
   bands: ["VIS", "Y_E", "J_E", "H_E"], shape: [8, 8], wcs: null, bunit: "electron",
 };
 
@@ -51,8 +51,8 @@ describe("labels", () => {
     expect(hduOptionLabel(hdu({ index: 6, name: "SR_Y_E" }))).toBe("SR Y (HDU 6)");
     expect(hduOptionLabel(hdu({ index: 2, name: "CAT", type: "table" }))).toBe("CAT (HDU 2, table)");
     expect(hduOptionLabel(hdu({ index: 3, name: "" }))).toBe("HDU 3");
-    expect(groupOptionLabel(group)).toBe("LR colour (HDUs 1–4)");
-    expect(groupOptionLabel({ ...group, prefix: "" })).toBe("Colour (HDUs 1–4)");
+    expect(groupOptionLabel(group)).toBe("LR color (HDUs 1–4)");
+    expect(groupOptionLabel({ ...group, prefix: "" })).toBe("Color (HDUs 1–4)");
   });
   it("splits a crumb for a middle ellipsis (the head gives way, the tail stays)", () => {
     expect(middleSplit("Poster (repo)")).toEqual(["Poster ", "(repo)"]);
@@ -80,7 +80,7 @@ describe("planes", () => {
 });
 
 describe("HDU selection", () => {
-  it("defaults to a colour group, else the first viewable image, a table, then 0", () => {
+  it("defaults to a color group, else the first viewable image, a table, then 0", () => {
     expect(defaultHduKey(summary([hdu({ type: "empty", viewable: false }), hdu({ index: 1 })]))).toBe("1");
     expect(defaultHduKey(summary([hdu({ type: "empty", viewable: false })], [group]))).toBe("b:LR_");
     expect(defaultHduKey(summary([hdu({ type: "empty", viewable: false }), hdu({ index: 1, name: "LR_VIS" })], [group]))).toBe("b:LR_");
@@ -224,7 +224,7 @@ describe("sky + table helpers", () => {
     expect(pageLabel(0, 200, 0)).toBe("0 rows");
   });
 
-  it("turns histogram edges into bar centres", () => {
+  it("turns histogram edges into bar centers", () => {
     expect(histogramSeries({ edges: [0, 1, 2], counts: [3, 4], below: 0, above: 0 })).toEqual({ x: [0.5, 1.5], y: [3, 4] });
   });
 });
@@ -298,8 +298,8 @@ describe("layout + labels", () => {
 });
 
 describe("the first view of a results FITS", () => {
-  const sr: BandGroup = { ...group, id: "b:SR_", prefix: "SR_", label: "SR · 4-band colour", hdus: [5, 6, 7, 8] };
-  it("compares the LR and SR colour composites side by side when the file has both", () => {
+  const sr: BandGroup = { ...group, id: "b:SR_", prefix: "SR_", label: "SR · 4-band color", hdus: [5, 6, 7, 8] };
+  it("compares the LR and SR color composites side by side when the file has both", () => {
     const s = summary([hdu({ type: "empty", viewable: false })], [group, sr]);
     expect(compareTiers(s, hduByKey(s, "b:LR_")!)).toEqual(["b:LR_", "b:SR_"]);
     expect(compareTiers(s, hduByKey(s, "b:SR_")!)).toEqual(["b:LR_", "b:SR_"]);
@@ -310,7 +310,7 @@ describe("the first view of a results FITS", () => {
     const two = summary([hdu({ index: 1 })], [group, sr]);
     expect(compareTiers(two, hduByKey(two, "1")!)).toBeUndefined();     // an HDU picked by hand
   });
-  it("draws the two colour composites in colour (Lupton), not the console's VIS greyscale", () => {
+  it("draws the two color composites in color (Lupton), not the console's VIS grayscale", () => {
     expect(compareDisplay(["b:LR_", "b:SR_"])).toEqual({ color: "lupton" });
     expect(compareDisplay(undefined)).toBeUndefined();          // a lone HDU follows the Display panel
     expect(compareDisplay([])).toBeUndefined();
@@ -334,7 +334,7 @@ describe("per-frame statistics (Files)", () => {
   const y = hdu({ index: 2, name: "LR_Y_E", shape: [8, 8] });
   const s = summary([cube, vis, y, hdu({ index: 3, name: "LR_J_E" }), hdu({ index: 4, name: "LR_H_E" })], [group]);
 
-  it("names one frame per shown tier, and one row per band of a colour frame", () => {
+  it("names one frame per shown tier, and one row per band of a color frame", () => {
     const sel = hduByKey(s, "1")!;
     expect(frameTargets(s, sel, ["h1", "h2"], { stacked: false, plane: 0 })).toEqual([
       { key: "h1", label: "LR VIS", hdu: 1, plane: 0 },
@@ -342,10 +342,10 @@ describe("per-frame statistics (Files)", () => {
     ]);
     // a color group: VIS, Y, J and H each get a row (the band chip is the histogram's only)
     expect(frameTargets(s, hduByKey(s, "b:LR_")!, ["b:LR_"], { stacked: true, plane: 0 })).toEqual([
-      { key: "b:LR_#0", label: "LR colour · VIS", hdu: 1, plane: 0 },
-      { key: "b:LR_#1", label: "LR colour · Y", hdu: 2, plane: 0 },
-      { key: "b:LR_#2", label: "LR colour · J", hdu: 3, plane: 0 },
-      { key: "b:LR_#3", label: "LR colour · H", hdu: 4, plane: 0 },
+      { key: "b:LR_#0", label: "LR color · VIS", hdu: 1, plane: 0 },
+      { key: "b:LR_#1", label: "LR color · Y", hdu: 2, plane: 0 },
+      { key: "b:LR_#2", label: "LR color · J", hdu: 3, plane: 0 },
+      { key: "b:LR_#3", label: "LR color · H", hdu: 4, plane: 0 },
     ]);
     // a band cube drawn in color: a row per plane; one plane at a time: the plane shown
     const csel = hduByKey(s, "0")!;
@@ -384,7 +384,7 @@ describe("per-frame statistics (Files)", () => {
 
   it("writes the file's facts as one line", () => {
     const f = { ...s, file: { ...s.file, size: 20480, compressed: true }, stamp: { id: "aaaaaaaa", produced_by: null, parents: [], schema_version: 3 } };
-    expect(fileFactsLine(f, "2 d ago")).toBe("20 KiB · 5 HDUs + 1 colour group · compressed · modified 2 d ago · PROVID aaaaaaaa");
+    expect(fileFactsLine(f, "2 d ago")).toBe("20 KiB · 5 HDUs + 1 color group · compressed · modified 2 d ago · PROVID aaaaaaaa");
     expect(fileFactsLine(summary([hdu({})]), "now")).toBe("1 B · 1 HDU · modified now");
   });
 });

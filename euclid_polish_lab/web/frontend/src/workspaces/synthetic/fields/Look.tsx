@@ -41,7 +41,7 @@ const COLOURS = [
   { value: "VIS", label: "VIS", title: "VIS (key Q)" }, { value: "Y_E", label: "Y", title: "NISP Y (key W)" },
   { value: "J_E", label: "J", title: "NISP J (key E)" }, { value: "H_E", label: "H", title: "NISP H (key R)" },
   { value: "lupton", label: "Lupton", title: "Four-band Lupton RGB (key T): shows NISP-only blackouts" },
-  { value: "temp", label: "Temp", title: "Per-pixel blackbody colour (key Y)" },
+  { value: "temp", label: "Temp", title: "Per-pixel blackbody color (key Y)" },
   { value: "vivid", label: "Vivid", title: "H / (Y+J)/2 / VIS, each band stretched on its own (key U)" },
 ];
 export const ARCHIVE_SYNC_URL = "/api/archive-fields/sync";
@@ -142,7 +142,7 @@ export function Look({ onReference, statsRealFields }: { onReference: () => void
 
   usePageActions([
     { id: "visual-lock", label: lock ? "Unlock the synthetic–real transfer" : "Lock the synthetic–real transfer", group: "Fields", run: () => setLock(!lock) },
-    { id: "visual-lupton", label: "Synthetic vs real: Lupton colour", group: "Fields", run: () => setColor("lupton") },
+    { id: "visual-lupton", label: "Synthetic vs real: Lupton color", group: "Fields", run: () => setColor("lupton") },
     { id: "visual-vis", label: "Synthetic vs real: VIS", group: "Fields", run: () => setColor("VIS") },
     { id: "visual-reset", label: "Reset the shared transfer", group: "Fields", run: resetTransfer },
     { id: "visual-inspect", label: "Inspect the current archive field", group: "Fields", disabled: !object, run: inspectCurrent },
@@ -171,7 +171,7 @@ export function Look({ onReference, statsRealFields }: { onReference: () => void
     <div className="rl-page">
       <div className="rl-vis">
         <div className="rl-vis__bar" role="toolbar" aria-label="Shared display of both lanes">
-          <Segmented size="sm" aria-label="Colour of both lanes" value={COLOURS.some((c) => c.value === color) ? color : "lupton"}
+          <Segmented size="sm" aria-label="Color of both lanes" value={COLOURS.some((c) => c.value === color) ? color : "lupton"}
             onChange={setColor} options={COLOURS} />
           {/* Wide: knee and brightness in the row. Narrow: one "Display" menu
               holds them, so the row stays one or two lines. */}
@@ -197,7 +197,7 @@ export function Look({ onReference, statsRealFields }: { onReference: () => void
             <IconButton size="sm" icon="reset" label="Reset the shared transfer (Lupton, default knee)" onClick={resetTransfer} disabled={isDefault} />
             <Info label="About the synthetic–real view">
               <p>The LR data the model actually receives: a real multipoint archive sample and a synthetic dirty record
-                (detector artifacts and warped PSFs included), rendered by the same colour transfer.</p>
+                (detector artifacts and warped PSFs included), rendered by the same color transfer.</p>
               <p>Lupton shows all four bands: NISP-only saturation blackouts are invisible in a single VIS channel.</p>
               <p className="rl-subhead">In either viewer</p>
               <ul className="rl-info__defs">
@@ -240,7 +240,7 @@ export function Look({ onReference, statsRealFields }: { onReference: () => void
             {archiveCount > 0 && statsRealFields != null && statsRealFields !== archiveCount && (
               <Caption>{`The last field statistics compared ${formatCount(statsRealFields)} real fields (an older schema); `
                 + `a new measurement compares these ${formatCount(archiveCount)}${statsRealFields > archiveCount
-                  ? `, leaving out the ${formatCount(statsRealFields - archiveCount)} centre tiles, which were placed to avoid bright stars` : ""}.`}</Caption>
+                  ? `, leaving out the ${formatCount(statsRealFields - archiveCount)} center tiles, which were placed to avoid bright stars` : ""}.`}</Caption>
             )}
           </section>
           <section className="rl-vis__lane" aria-label="Synthetic LR">

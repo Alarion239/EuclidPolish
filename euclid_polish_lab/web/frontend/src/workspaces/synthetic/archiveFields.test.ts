@@ -20,7 +20,7 @@ const READY: ArchiveAvailability = {
 describe("archive fields", () => {
   it("summarizes independent archive pointings without calling tiles fields", () => {
     expect(archiveOverview(READY)).toBe(
-      "44 independent parent pointings · 176 four-band samples (44 star-avoiding centre tiles left out) · Q1_R1");
+      "44 independent parent pointings · 176 four-band samples (44 star-avoiding center tiles left out) · Q1_R1");
     expect(archiveFieldBreakdown(READY)).toBe("EDF-F 76 · EDF-N 64 · EDF-S 36");
     const legacy = { ...READY, comparison_sample_count: undefined, comparison_fields: undefined };
     expect(archiveOverview(legacy)).toBe("44 independent parent pointings · 220 four-band samples · Q1_R1");

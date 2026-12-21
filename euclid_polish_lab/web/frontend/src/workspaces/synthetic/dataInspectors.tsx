@@ -29,7 +29,7 @@ export function StarInspector({ id }: InspectorProps) {
   if (!star) {
     return (
       <LoadState loading={false} error={stars.error} onRetry={() => void stars.reload()}>
-        <EmptyState compact icon="info" title={`Star ${id} is not in the synchronised catalogue`} />
+        <EmptyState compact icon="info" title={`Star ${id} is not in the synchronized catalog`} />
       </LoadState>
     );
   }
@@ -181,7 +181,7 @@ export function TngInspector({ id }: InspectorProps) {
         ["sSFR", `${sci(tngValue(row, "ssfr"))} /yr`],
         ["M★", `${sci(row.mass_stars)} M☉`],
         ["M halo (bound)", `${sci(row.m_halo)} M☉`],
-        ["r½ (catalogue)", `${formatNumber(row.reff, { digits: 3 })} kpc`],
+        ["r½ (catalog)", `${formatNumber(row.reff, { digits: 3 })} kpc`],
         ["Rₑ measured", row.re_kpc != null ? `${formatNumber(row.re_kpc, { digits: 3 })} kpc (mean of ${row.n_orient})` : "—"],
       ]} />
       {views.length > 0 && (

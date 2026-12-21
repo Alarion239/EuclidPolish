@@ -306,7 +306,7 @@ export default function Storage() {
             <div className="sys-maint">
               <div>
                 <strong>Sync the evaluation results from FASRC</strong>
-                <p className="sys-note">The catalogue evaluation's reconstructions (data/eval_results), with rsync --delete-after.</p>
+                <p className="sys-note">The catalog evaluation's reconstructions (data/eval_results), with rsync --delete-after.</p>
               </div>
               <Button size="sm" disabled={!connected} onClick={() => void syncEvaluation()}>Sync from FASRC…</Button>
               <div>

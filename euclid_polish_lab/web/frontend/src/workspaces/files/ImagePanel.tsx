@@ -190,7 +190,7 @@ export function ImagePanel({ fits, summary, sel, unit, head, facts }: {
           <Segmented size="sm" aria-label="Planes as" value={stack === "planes" ? "planes" : "bands"}
             onChange={(v) => setStack(v)}
             options={[
-              { value: "bands", label: "Colour", title: `The ${hdu?.bands?.length} planes as one colour cube${hdu?.bands_assumed ? " (bands assumed VIS, Y, J, H)" : ""}` },
+              { value: "bands", label: "Color", title: `The ${hdu?.bands?.length} planes as one color cube${hdu?.bands_assumed ? " (bands assumed VIS, Y, J, H)" : ""}` },
               { value: "planes", label: "Planes", title: "One plane at a time" },
             ]} />
         )}

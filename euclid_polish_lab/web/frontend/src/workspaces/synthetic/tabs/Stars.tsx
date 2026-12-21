@@ -87,8 +87,8 @@ function Density({ distribution }: { distribution: StarDistribution }) {
   const fields = distribution.gaia_sampling?.field_count ?? distribution.gaia_sampling?.fields?.length;
   const caption = [
     q1Area ? `Q1 footprint ${formatNumber(q1Area / 3600, { digits: 1 })} deg²` : null,
-    `colours from ${hasColours ? "the" : formatCount(comparison.euclid_color_count)} Q1 point sources in ${fields ? `${fields} fixed Q1 fields` : "the fixed Q1 fields"}`,
-    `the colour panels are unit-area PDFs; ${modelNoiseNote(comparison.model_color_noise)}`,
+    `colors from ${hasColours ? "the" : formatCount(comparison.euclid_color_count)} Q1 point sources in ${fields ? `${fields} fixed Q1 fields` : "the fixed Q1 fields"}`,
+    `the color panels are unit-area PDFs; ${modelNoiseNote(comparison.model_color_noise)}`,
   ].filter(Boolean).join(" · ");
   const yDomain = densityDomain(vis);
   return (
@@ -103,7 +103,7 @@ function Density({ distribution }: { distribution: StarDistribution }) {
       <Legend items={items} {...legend.legendProps} />
       <Caption>The training toggle adds the train split to the generated stars only; the Q1 and model curves do not change.</Caption>
       <div className="rl-plot-grid rl-plot-grid--3">
-        <Panel wide title="Stellar density in VIS" sub="Q1 footprint normalisation · the shaded window is where the Q1 counts were fitted">
+        <Panel wide title="Stellar density in VIS" sub="Q1 footprint normalization · the shaded window is where the Q1 counts were fitted">
           <Plot xDomain={vis.x_domain} yDomain={yDomain} yScale="log"
             xTicks={linearTicks(vis.x_domain, { count: 8 })} yTicks={ticksFor(yDomain, "log")}
             xLabel={vis.x_label} yLabel="stars / arcmin² / mag (log scale)"
@@ -123,7 +123,7 @@ function Density({ distribution }: { distribution: StarDistribution }) {
                 xTicks={linearTicks(parameter.x_domain, { count: 5 })} yTicks={linearTicks(y, { count: 4 })}
                 xLabel={parameter.x_label} yLabel="probability density (per mag)" series={series}
                 aspect={0.66} syncKey="star-colour-pdf" exportName={`star-colour-${key}`}
-                aria-label={`Colour distribution ${parameter.label}`} {...legend.plotProps} />
+                aria-label={`Color distribution ${parameter.label}`} {...legend.plotProps} />
             </Panel>
           );
         })}
@@ -163,16 +163,16 @@ function PriorDrawer({ api }: { api: StarPayload }) {
   const candidate = api.calibration.candidate;
   const sampling = d?.gaia_sampling;
   return (
-    <Drawer flag="prior" title="Prior" sub="Q1 counts set the magnitude law; Q1 point sources supply the colours">
+    <Drawer flag="prior" title="Prior" sub="Q1 counts set the magnitude law; Q1 point sources supply the colors">
       {d ? (
         <p className="syn-sentence">
-          Colours fitted on <Num>{formatCount(d.color_rows_used)}</Num> Q1 point sources with S/N ≥ 5 in all bands,
+          Colors fitted on <Num>{formatCount(d.color_rows_used)}</Num> Q1 point sources with S/N ≥ 5 in all bands,
           of <Num>{formatCount(d.color_sample_rows)}</Num> in the fixed-field sample
         </p>
       ) : (
         <p className="rl-note">{api.color_sample.cached
-          ? "The Euclid colour sample is cached; fit the prior to derive the colours."
-          : "No Euclid colour sample is cached yet: run the stellar query (How this is produced) first."}</p>
+          ? "The Euclid color sample is cached; fit the prior to derive the colors."
+          : "No Euclid color sample is cached yet: run the stellar query (How this is produced) first."}</p>
       )}
       {candidate?.warnings?.[0] && <p className="rl-note"><strong>Fit note:</strong> {candidate.warnings[0]}</p>}
       <div className="rl-row">
@@ -192,7 +192,7 @@ function PriorDrawer({ api }: { api: StarPayload }) {
       <JobProgress job={fit.job} error={fit.error} />
       <JobProgress job={activate.job} error={activate.error} />
       {sampling?.fields?.length ? (
-        <Details summary="Inputs: the fixed colour fields" className="rl-details">
+        <Details summary="Inputs: the fixed color fields" className="rl-details">
           <Caption>{`${formatCount(sampling.fields.length)} fixed Q1 fields, r = ${sampling.radius_arcmin.toFixed(0)}′ each`}</Caption>
           <Table columns={FIELD_COLUMNS} rows={sampling.fields} rowKey={(f) => f.name ?? `${f.ra},${f.dec}`} />
         </Details>
@@ -206,7 +206,7 @@ function HowDrawer({ api }: { api: StarPayload }) {
   const q1 = api.q1_counts;
   const login = !api.authenticated;
   return (
-    <Drawer flag="how" title="How this is produced" sub="the Q1 stellar counts, the Euclid colour sample and the Gaia comparison counts">
+    <Drawer flag="how" title="How this is produced" sub="the Q1 stellar counts, the Euclid color sample and the Gaia comparison counts">
       {q1 ? (
         <FactsList title="Query result" facts={[
           { label: "Objects selected", value: formatApprox(q1.selected_point_sources), hint: q1.selection },
@@ -227,7 +227,7 @@ function HowDrawer({ api }: { api: StarPayload }) {
         {login && <Button asChild size="sm" variant="ghost"><Link to="/system/connections">Log in to the Euclid archive</Link></Button>}
         <Info label="About the stellar query">
           <p>0.1-mag VIS PSF bins of point-like objects, summed as Σ POINT_LIKE_PROB and Σ PHZ_STAR_PROB over the Q1
-            footprint. The fixed-field colour query uses the same point-like threshold and needs no Gaia match;
+            footprint. The fixed-field color query uses the same point-like threshold and needs no Gaia match;
             Gaia DR3 cones over the same fields give the comparison counts.</p>
         </Info>
       </div>
@@ -288,7 +288,7 @@ export default function StarsTab() {
             {distribution ? <Density distribution={distribution} /> : (
               <EmptyState icon="activity" title="No stellar distribution yet"
                 action={<Button size="sm" onClick={how.reveal}>How this is produced</Button>}>
-                Query the stellar MER + PHZ and Gaia data, then fit the cached colours.
+                Query the stellar MER + PHZ and Gaia data, then fit the cached colors.
               </EmptyState>
             )}
             <PriorDrawer api={api} />

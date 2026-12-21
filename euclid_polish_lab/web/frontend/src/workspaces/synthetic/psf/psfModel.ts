@@ -60,7 +60,7 @@ export function starMarker(size: number | null | undefined, id: string | null | 
   const c = (size - 1) / 2;
   return {
     grid: { width: size, height: size },
-    items: [{ key: id, x: Math.floor(c), y: Math.floor(c), r: 14, kind: "star", title: `Star ${id} (the catalogue target)` }],
+    items: [{ key: id, x: Math.floor(c), y: Math.floor(c), r: 14, kind: "star", title: `Star ${id} (the catalog target)` }],
   };
 }
 

@@ -39,7 +39,7 @@ function ledgerSentence(api: GalaxyPayload, key: SourceKey): string {
   }
   if (key === "synthetic") {
     const label = api.training_included ? "Generated train + test + validate" : "Generated test + validate";
-    if (!s.available) return `${label}: no source catalogues yet.`;
+    if (!s.available) return `${label}: no source catalogs yet.`;
     const fields = s.fields ? ` (${formatCount(s.fields)}\u00a0fields)` : "";
     const radii = s.measured_radius_rows ? `, ${formatCount(s.measured_radius_rows)}\u00a0radii measured on clean images` : "";
     return `${label}: ${formatCount(s.rows)}\u00a0galaxies over ${area(s.area_arcmin2)}\u00a0arcmin² of scenes${fields}${radii}.`;
@@ -127,7 +127,7 @@ export function QueryPanel({ api }: { api: GalaxyPayload }) {
           <p>Exact 0.1-mag bins are queried at 0.5-mag spacing first, then revisited at offsets of
             0.1–0.4 mag. Each F₁–F₄ result and each aggregate Sérsic-Rₑ result is stored immediately and
             skipped on later runs. The galaxy density fit uses aggregate brackets, not a downloaded object
-            catalogue.</p>
+            catalog.</p>
           <p>Selection: <code>POINT_LIKE_FLAG IS NULL</code> and <code>PHZ_GAL_PROB ≥ 0.5</code>; galaxies only, never the
             star caches (Stars has its own query).</p>
         </Info>
@@ -143,7 +143,7 @@ export function QueryPanel({ api }: { api: GalaxyPayload }) {
             </Button>
           </span>
         </Tooltip>
-        <Tooltip content={login ? "Log in to the Euclid archive first" : "Needed after a catalogue schema change (confirmed)"}>
+        <Tooltip content={login ? "Log in to the Euclid archive first" : "Needed after a catalog schema change (confirmed)"}>
           <span tabIndex={login ? 0 : -1}>
             <Button variant="ghost" loading={cones.busy} disabled={login || query.busy} onClick={() => void requeryCones()}>
               Re-query population cones
@@ -218,8 +218,8 @@ export function PriorPanel({ api }: { api: GalaxyPayload }) {
             hint: "d log₁₀ Rₑ / d VIS of the straight truncated-Gaussian size law" },
           { label: "Radius scatter", value: formatNumber(c.radius_law.scatter_dex, { sig: 2 }), unit: "dex",
             hint: "Intrinsic scatter of log₁₀ Rₑ at fixed magnitude" },
-          c.color_sfr_model && { label: "Colour forest", value: formatCount(c.color_sfr_model.row_count), unit: "Q1 rows",
-            hint: "Q1 rows the conditional colour + SFR forest resamples" },
+          c.color_sfr_model && { label: "Color forest", value: formatCount(c.color_sfr_model.row_count), unit: "Q1 rows",
+            hint: "Q1 rows the conditional color + SFR forest resamples" },
         ]} />
       )}
       {coverage && <p className="rl-note">{coverage}</p>}
@@ -231,12 +231,12 @@ export function PriorPanel({ api }: { api: GalaxyPayload }) {
             then a flat faint plateau through VIS {magRange(c.generation.vis_magnitude_max)}.
           </p>
           <p className="rl-mono">model {c.fingerprint}</p>
-          {c.color_sfr_model && <p className="rl-mono">colour model {c.color_sfr_model.calibration_fingerprint}</p>}
+          {c.color_sfr_model && <p className="rl-mono">color model {c.color_sfr_model.calibration_fingerprint}</p>}
         </Details>
       )}
       {c && <ColorModel candidate={c} />}
       <div className="rl-row">
-        <Tooltip content={fitReady ? "Refit the laws and the colour forest from the cached Q1 brackets (confirmed; no archive query)"
+        <Tooltip content={fitReady ? "Refit the laws and the color forest from the cached Q1 brackets (confirmed; no archive query)"
           : "The Q1 brackets are not all cached: run the query (How this is produced) first"}>
           <span tabIndex={fitReady ? -1 : 0}>
             <Button loading={fit.busy} disabled={!fitReady || query.busy} onClick={() => void fitGalaxies()}>

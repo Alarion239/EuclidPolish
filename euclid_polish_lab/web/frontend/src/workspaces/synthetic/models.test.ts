@@ -14,7 +14,7 @@ import { FIELDS, galaxyPayload, starPayload } from "./testFixtures";
 const distribution = starPayload().distribution!;
 
 describe("stars model", () => {
-  it("gives the colour panels' four-band curve its own hue, apart from the VIS Q1 PHZ curve", () => {
+  it("gives the color panels' four-band curve its own hue, apart from the VIS Q1 PHZ curve", () => {
     expect(starModel.densityColor.fourBand()).not.toBe(starModel.densityColor.q1());
   });
 
@@ -48,7 +48,7 @@ describe("stars model", () => {
     expect(fitGuides({ ...distribution.density_comparison!.parameters.vis, fit_ranges: { q1: [18, null] } })).toEqual([]);
   });
 
-  it("draws a colour panel without the deleted Gaia projection", () => {
+  it("draws a color panel without the deleted Gaia projection", () => {
     // No panel carries a Gaia series (the native counts and the projection were deleted).
     const colour = distribution.density_comparison!.parameters.vis_j;
     expect("gaia" in colour).toBe(false);
@@ -70,7 +70,7 @@ describe("stars model", () => {
     expect(densityDelta({ ...comparison, synthetic_area_arcmin2: 0 })).toBeNull();
   });
 
-  it("no longer exports the Gaia colour and CMD view builders", () => {
+  it("no longer exports the Gaia color and CMD view builders", () => {
     for (const name of ["COLOR_ORDER", "PROJECTION_ORDER", "correlationSeries", "cmdSeries", "projectionSeries", "brightUp", "clamp"]) {
       expect(Object.keys(starModel)).not.toContain(name);
     }
@@ -79,7 +79,7 @@ describe("stars model", () => {
 });
 
 describe("pixels model", () => {
-  it("draws every band in its band colour, synthetic solid and real dashed", () => {
+  it("draws every band in its band color, synthetic solid and real dashed", () => {
     const series = quantileSeries(FIELDS, visibleFrom([]));
     expect(series).toHaveLength(8);
     expect(series[0]).toMatchObject({ key: "VIS:synthetic", color: bandColor("VIS") });

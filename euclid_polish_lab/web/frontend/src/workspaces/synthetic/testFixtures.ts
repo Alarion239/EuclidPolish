@@ -49,9 +49,9 @@ export const OVERVIEW: OverviewPayload = {
     { id: "saturation", label: "Saturation rule", state: "ok", title: "Saturation rule", detail: null, group: "generation",
       to: "/system/config", action: null, records: null,
       facts: { base_probability: 0.2, bright_probability: 0.9, ramp_well_ratios: [5, 20], wells_e: { VIS: 709920, Y: 7798, J: 4571, H: 9550 } } },
-    { id: "training-catalog", label: "Training catalogue", state: "unknown", title: "Training catalogue not synced", group: "generation",
+    { id: "training-catalog", label: "Training catalog", state: "unknown", title: "Training catalog not synced", group: "generation",
       detail: "Optional: sources_train.csv adds the training split to the censuses.", to: "/synthetic/galaxies",
-      action: action("Sync training catalogue", "/api/population-comparison/sync-training-catalog", { self_connects: true, params: { rebuild: "1" } }),
+      action: action("Sync training catalog", "/api/population-comparison/sync-training-catalog", { self_connects: true, params: { rebuild: "1" } }),
       facts: { cached: false, population_fields: 200, population_fields_with_training: 200 }, records: null },
     { id: "galaxy-plots", label: "Galaxy plots", state: "ok", title: "Galaxy plots current", detail: null, group: "diagnostic",
       to: "/synthetic/galaxies", action: null, facts: { present: true, stale: false, built_at: "2026-09-26T10:00:00+00:00" }, records: null },
@@ -64,7 +64,7 @@ export const OVERVIEW: OverviewPayload = {
   authenticated: true,
   training: {
     available: false, population_fields: 200, population_fields_with_training: 200,
-    sync: action("Sync training catalogue", "/api/population-comparison/sync-training-catalog", {
+    sync: action("Sync training catalog", "/api/population-comparison/sync-training-catalog", {
       confirm: "Pull sources_train.csv from FASRC and rebuild the galaxy plots?", self_connects: true, params: { rebuild: "1" },
     }),
   },
@@ -115,7 +115,7 @@ const logRe = [-1.5, -1, -0.5, 0, 0.5];
 const reCurve = (definition: string, scale = 1) => ({
   x: logRe, density: logRe.map((l) => scale * Math.exp(-((l + 0.5) ** 2))), weighted_count: 800, definition,
 });
-const colorCurve = () => ({ x: [-0.5, 0, 0.5, 1], density: [0.1, 1, 0.8, 0.05], weighted_count: 500, definition: "2FWHM colours" });
+const colorCurve = () => ({ x: [-0.5, 0, 0.5, 1], density: [0.1, 1, 0.8, 0.05], weighted_count: 500, definition: "2FWHM colors" });
 const contour = (fraction: number, r = 1) => ({
   mass_fraction: fraction,
   paths: [{ x: [0, r, 0, -r, 0].map((v) => 21 + v), y: [r, 0, -r, 0, r].map((v) => -0.5 + 0.2 * v) }],
@@ -180,7 +180,7 @@ export function galaxyPayload(patch: Partial<GalaxyPayload> = {}): GalaxyPayload
     sources: {
       euclid: { available: true, rows: 140085, area_arcmin2: 1884.96, phz_pdf_rows: 132147, phz_pdf_source: "phz", schema_version: 7,
         detail: "MER + PHZ cache, schema v7" },
-      synthetic: { available: true, rows: 5489, area_arcmin2: 36.41, measured_radius_rows: 4802, fields: 200, detail: "test + validation source catalogues" },
+      synthetic: { available: true, rows: 5489, area_arcmin2: 36.41, measured_radius_rows: 4802, fields: 200, detail: "test + validation source catalogs" },
       fit: { available: true, fingerprint: "f".repeat(64), is_active: false, validated: true, detail: "fitted candidate" },
     },
     q1_counts: {
@@ -250,11 +250,11 @@ export function galaxyPayload(patch: Partial<GalaxyPayload> = {}): GalaxyPayload
           euclid_kron: { ...reCurve("kron"), label: "Euclid · Kron radius", source: "euclid", radius_type: "kron", units: "arcsec" },
         },
       },
-      color_vis_y: { label: "VIS − Y colour", x_label: "VIS − Y colour (AB mag, 2FWHM apertures)", density_unit: "galaxies / arcmin² / mag", note: "",
+      color_vis_y: { label: "VIS − Y color", x_label: "VIS − Y color (AB mag, 2FWHM apertures)", density_unit: "galaxies / arcmin² / mag", note: "",
         series: { euclid: colorCurve(), synthetic: colorCurve(), fit: colorCurve() } },
-      color_y_j: { label: "Y − J colour", x_label: "Y − J colour (AB mag)", density_unit: "galaxies / arcmin² / mag", note: "",
+      color_y_j: { label: "Y − J color", x_label: "Y − J color (AB mag)", density_unit: "galaxies / arcmin² / mag", note: "",
         series: { euclid: colorCurve(), synthetic: colorCurve() } },
-      color_j_h: { label: "J − H colour", x_label: "J − H colour (AB mag)", density_unit: "galaxies / arcmin² / mag", note: "",
+      color_j_h: { label: "J − H color", x_label: "J − H color (AB mag)", density_unit: "galaxies / arcmin² / mag", note: "",
         series: { euclid: colorCurve(), synthetic: colorCurve() } },
     },
     joint_maps: JOINT_MAPS,

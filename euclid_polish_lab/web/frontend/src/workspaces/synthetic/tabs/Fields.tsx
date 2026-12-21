@@ -76,7 +76,7 @@ function ReferenceDrawer() {
   const stale = !!info?.valid && !!info.complete && !info.current;
   return (
     <Drawer flag="ref" title="Real reference" sub="the multipoint Euclid archive fields the synthetic fields are compared with"
-      right={stale ? <Badge tone="warn" dot>source changed</Badge> : info && !info.ready ? <Badge tone="warn" dot>not synchronised</Badge> : undefined}>
+      right={stale ? <Badge tone="warn" dot>source changed</Badge> : info && !info.ready ? <Badge tone="warn" dot>not synchronized</Badge> : undefined}>
       <p className="rl-note">
         {info?.ready ? `${archiveOverview(info)}. Per field: ${archiveFieldBreakdown(info)}.` : archiveOverview(info)}
       </p>
@@ -189,13 +189,13 @@ export default function FieldsTab() {
               ? <Button variant="primary" loading={build.busy} onClick={measure}>Measure</Button>
               : <Button onClick={ref.reveal}>Real reference</Button>}>
             {realReady ? cache?.reason ?? "Streams every field once; the sources stay unchanged."
-              : payload.availability.real.unavailable_reason ?? "Generate and synchronise the four-band archive fields first."}
+              : payload.availability.real.unavailable_reason ?? "Generate and synchronize the four-band archive fields first."}
           </EmptyState>
         ) : comparison && (
           view === "stats" ? (
             <div className="rl-stack">
               <PixelFigures comparison={comparison} t={t} onRealField={onRealField} />
-              <Caption>The realised background σ per band, and the background vs robust noise per field, are on{" "}
+              <Caption>The realized background σ per band, and the background vs robust noise per field, are on{" "}
                 <Link to="/synthetic/noise">Synthetic › Noise</Link>.</Caption>
               <BandLedger fields={comparison.fields} />
               <GeometryCaption comparison={comparison} />
@@ -212,7 +212,7 @@ export default function FieldsTab() {
         <Caption>
           {`This result compared ${formatCount(comparison.samples.real.fields)} real fields; a new measurement compares `
             + `${formatCount(payload.availability.real.compared_fields)}${comparison.samples.real.fields > payload.availability.real.compared_fields
-              ? `, leaving out the ${formatCount(comparison.samples.real.fields - payload.availability.real.compared_fields)} centre tiles, which were placed to avoid bright stars`
+              ? `, leaving out the ${formatCount(comparison.samples.real.fields - payload.availability.real.compared_fields)} center tiles, which were placed to avoid bright stars`
               : ""}.`}
         </Caption>
       )}

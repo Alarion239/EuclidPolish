@@ -122,7 +122,7 @@ export function CornerPlot({ data, active, onPick }: {
     <div className="rl-corner">
       <div className="rl-corner__frame">
         <svg viewBox={`0 0 ${width} ${height}`} role="group"
-          aria-label="Corner plot of VIS magnitude, SFR, radius and three colours: Euclid Q1 below the diagonal (lower triangle), model draws above (upper triangle)">
+          aria-label="Corner plot of VIS magnitude, SFR, radius and three colors: Euclid Q1 below the diagonal (lower triangle), model draws above (upper triangle)">
           <defs>
             {positions.map(([row, col]) => (
               <clipPath key={`${row}-${col}`} id={`${clipPrefix}-${row}-${col}`}>
@@ -167,7 +167,7 @@ export function CornerPlot({ data, active, onPick }: {
         </svg>
       </div>
       <div className="rl-defs">
-        <span><Swatch color={color.q1} />lower triangle · {formatCount(data.q1_rows)} Euclid Q1 colour-model rows, raw colours</span>
+        <span><Swatch color={color.q1} />lower triangle · {formatCount(data.q1_rows)} Euclid Q1 color-model rows, raw colors</span>
         <span><Swatch color={color.model} />upper triangle · {formatCount(data.model_draws)} model draws
           {data.vis_range ? ` inside VIS ${data.vis_range[0].toFixed(2)}–${data.vis_range[1].toFixed(2)}` : ""}, {modelColourWording(data.model_noise)}</span>
         <span>contours enclose {fractions.map((f) => Math.round(100 * f)).join(" / ")}% · click a cell to explore it</span>
@@ -328,7 +328,7 @@ export function PairExplorer({ variables, revision }: { variables?: CornerVariab
         aria-label={`Joint ${view.x.label} × ${view.y.label}: Euclid Q1 and model contours`} />
       <p className="rl-faint" aria-live="polite">{loadingNew ? "Loading the selected pair…" : probeText(view, probe, xAxis.log10, yAxis.log10)}</p>
       <div className="rl-defs">
-        <span><Swatch color={jointColor("q1")} />Euclid Q1 (solid): {formatCount(view.q1?.rows ?? 0)} rows in window, raw colours</span>
+        <span><Swatch color={jointColor("q1")} />Euclid Q1 (solid): {formatCount(view.q1?.rows ?? 0)} rows in window, raw colors</span>
         <span><Swatch color={jointColor("model")} dash />Model draws (dashed): {formatCount(view.model?.rows ?? 0)} in window
           {view.vis_range ? ` (VIS ${view.vis_range[0].toFixed(2)}–${view.vis_range[1].toFixed(2)})` : ""}, {modelColourWording(view.model_noise)}</span>
       </div>
@@ -377,9 +377,9 @@ export function JointMapsView({ data }: { data?: JointMaps }) {
 export function JointHelp() {
   return (
     <Info label="About the joint views">
-      <p>The corner plot pairs VIS brightness, SFR, size and the three NISP/VIS colours: Euclid Q1 rows below the
+      <p>The corner plot pairs VIS brightness, SFR, size and the three NISP/VIS colors: Euclid Q1 rows below the
         diagonal, fitted-model draws above it, both samples at unit area on the diagonal.</p>
-      <p>Contours enclose the labelled share of each sample's in-window mass; the explorer's shading is that sample's
+      <p>Contours enclose the labeled share of each sample's in-window mass; the explorer's shading is that sample's
         smoothed density relative to its peak.</p>
     </Info>
   );

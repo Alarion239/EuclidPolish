@@ -128,14 +128,14 @@ function ClusterMap({ clusters, onPick }: { clusters: PsfCluster[]; onPick: (c: 
       </figcaption>
       <Plot xDomain={xDom} yDomain={yDom} xLabel="RA (deg)" yLabel="Dec (deg)" series={series}
         aspect={0.5} legend="auto" exportName={`psf-cluster-fwhm-${bandShort(b)}`}
-        aria-label={`PSF clusters on the sky coloured by their ${bandShort(b)} FWHM`}
+        aria-label={`PSF clusters on the sky colored by their ${bandShort(b)} FWHM`}
         onPlotClick={(pt) => {
           const id = nearestPoint(groups, pt, { xlog: false, ylog: false, xSpan: xDom[1] - xDom[0], ySpan: yDom[1] - yDom[0] });
           const c = id != null ? byIndex.get(Number(id)) : undefined;
           if (c) onPick(c);
         }} />
       <Caption>
-        {`${clusters.length} spatial clusters, each one ePSF · colour: ${bandShort(b)} FWHM quintiles`
+        {`${clusters.length} spatial clusters, each one ePSF · color: ${bandShort(b)} FWHM quintiles`
           + (domain ? ` (${domain[0].toFixed(3)}–${domain[1].toFixed(3)}″)` : "") + " · click a cluster to show it"}
       </Caption>
     </figure>

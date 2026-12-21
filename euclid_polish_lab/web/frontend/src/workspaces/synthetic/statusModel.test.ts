@@ -35,7 +35,7 @@ describe("row verdicts", () => {
     expect(rowVerdict(item("star-prior"), { stars: far })?.tone).toBe("warn");
   });
 
-  it("noise: the realised background σ ratio over every band, worst band named, else the measured positions", () => {
+  it("noise: the realized background σ ratio over every band, worst band named, else the measured positions", () => {
     expect(rowVerdict(item("noise-model"))).toEqual({ text: "294 measured Q1 positions" });
     // fixture robust σ ratios VIS 0.91 · Y 0.95 · J 0.97 · H 0.98 (all inside 10%)
     expect(rowVerdict(item("noise-model"), { pixels: pixelsPayload() })).toEqual({
@@ -106,7 +106,7 @@ describe("last field statistics", () => {
     expect(rowVerdict(item("comparison-cache"), { pixels: old })?.text).toBe("VIS overlap 0.97, power within 25% in every band (last result)");
   });
 
-  it("realised background noise per band, and the ratios in one line", () => {
+  it("realized background noise per band, and the ratios in one line", () => {
     const rows = backgroundNoise(FIELDS);
     expect(rows.map((r) => r.band)).toEqual(["VIS", "Y_E", "J_E", "H_E"]);
     expect(rows[0].synthetic).toBe(1.5);

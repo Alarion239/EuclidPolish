@@ -12,7 +12,7 @@ describe("chart kit", () => {
     expect(physicalLogAxisLabel("log₁₀ density")).toBe("density (log scale)");
   });
 
-  it("takes domains of whole catalogues without spreading them into Math.min / Math.max (RangeError past ~120k)", () => {
+  it("takes domains of whole catalogs without spreading them into Math.min / Math.max (RangeError past ~120k)", () => {
     const big = Array.from({ length: 200_000 }, (_, i) => 1 + (i % 1000));
     expect(logDomain(big)).toEqual([1, 10 ** 3]);
     expect(countHistogram(big.map((v) => v % 7)).edges.at(-1)).toBe(7);
@@ -32,7 +32,7 @@ describe("chart kit", () => {
     expect(contourStyle(0.1).width).toBeGreaterThan(contourStyle(0.999).width);
   });
 
-  it("builds contour series labelled once, on the longest path, with the source dash", () => {
+  it("builds contour series labeled once, on the longest path, with the source dash", () => {
     const contours = [
       { mass_fraction: 0.5, paths: [{ x: [0, 1], y: [0, 1] }, { x: [0, 1, 2], y: [0, 1, 2] }] },
       { mass_fraction: 0.95, paths: [{ x: [0, 1], y: [1, 0] }] },
@@ -85,7 +85,7 @@ describe("chart kit", () => {
     expect(nearestIndex2d([1, 100], [1, 1], { x: 90, y: 1 }, { x: 2, y: 1 }, { xLog: true })).toBe(1);
   });
 
-  it("parses token colours and blends heat tints opaquely over the surface", () => {
+  it("parses token colors and blends heat tints opaquely over the surface", () => {
     expect(parseRgb("#2563eb")).toEqual([37, 99, 235]);
     expect(parseRgb("#fff")).toEqual([255, 255, 255]);
     expect(parseRgb("rgb(10, 20, 30)")).toEqual([10, 20, 30]);
@@ -117,7 +117,7 @@ describe("chart kit", () => {
     expect(wide.fraction.reduce((a, b) => a + b, 0)).toBeCloseTo(1);
   });
 
-  it("reads every colour from tokens (no literals)", () => {
+  it("reads every color from tokens (no literals)", () => {
     for (const s of ["euclid", "synthetic", "cosmos", "fit", "generation"] as const) {
       expect(typeof surveyColor(s)).toBe("string");
     }

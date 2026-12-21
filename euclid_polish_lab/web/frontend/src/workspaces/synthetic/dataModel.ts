@@ -336,7 +336,7 @@ export const TNG_PROPS: { key: TngProp; label: string; unit: string; log: boolea
   { key: "sfr", label: "SFR", unit: "M☉/yr", log: true },
   { key: "ssfr", label: "sSFR", unit: "1/yr", log: true },
   { key: "m_halo", label: "Halo (bound) mass", unit: "M☉", log: true },
-  { key: "reff", label: "Half-mass radius (catalogue)", unit: "kpc", log: true },
+  { key: "reff", label: "Half-mass radius (catalog)", unit: "kpc", log: true },
   { key: "re_kpc", label: "Measured VIS Rₑ", unit: "kpc", log: true },
 ];
 export const tngPropMeta = (key: string) => TNG_PROPS.find((p) => p.key === key) ?? TNG_PROPS[0];
