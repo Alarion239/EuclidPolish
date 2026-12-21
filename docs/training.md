@@ -229,8 +229,8 @@ says so in its output; `train` then returns the best network it had.
 records them after its other keys.
 
 The files that runs of the script wrote before 21 December 2026 lack them. Such a file reads with the `absent`
-value of each setting, a literal next to its field in `euclid_polish/training/settings.py` and apart from its
-default, so a later change of a default does not reach an old member. `euclid-polish info` names the settings
+value of each setting, a literal of its own next to its field in `euclid_polish/training/settings.py`,
+separate from its default, so a later change of a default does not reach an old member. `euclid-polish info` names the settings
 that a file lacks.
 
 A continued member takes each of these settings from its own `origin.json`, unless the command line names it.

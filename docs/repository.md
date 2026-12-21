@@ -25,7 +25,7 @@ What `import euclid_polish` needs: the core dependencies and the extras `tensorf
 | `visualization/` | Color composites and reconstruction figures |
 | `io/` | Checksums, readers of FITS images and header values, `.npz` files, readers of values that may be missing |
 | `cli/` | `app.py` is the `euclid-polish` command |
-| `_lazy.py`, `_moved.py`, `_training_defaults.py` | Lazy package exports; the old import paths of moved modules; the defaults of the training settings that `Config` names |
+| `_lazy.py`, `_moved.py`, `_training_defaults.py` | Lazy package exports; the old import paths of moved modules; the defaults of the 24 training settings whose values `Config` also names (depth, NISP artefacts, scene augmentations, schedule, execution steps) |
 
 ## This group's research code: `euclid_polish_lab/`
 

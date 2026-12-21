@@ -129,9 +129,11 @@ too, of `ArtifactConfig`, `NoiseTextureJitter` and the constants of `sky.observa
 `SkySimulatorConfig`, the constants of `sky.generation.lens_population` and `sky.generation.tng_lenses`, the
 keywords of `tng.redshift` and `TNG_SB_TRUNCATE_MAG_ARCSEC2` of `tng.renderer`. Its defaults of the training
 settings groups (the steps, the batch, the validation interval, the learning rate, the settings of the plateau
-guard, the execution, the depth and the augmentation probabilities) are computed from
+guard, the execution, the depth, the NISP artefacts and the scene augmentations) are computed from
 `euclid_polish._training_defaults`, the same values that the settings take; a write to one changes only
-`Config`. Its other training defaults are copies of the recipe `RECIPES["training"]` of
+`Config`, and the flag defaults of `scripts/run_pipeline.py` for the four names that it reads
+(`DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`, `DEFAULT_NUM_RES_BLOCKS`). Its other
+training defaults are copies of the recipe `RECIPES["training"]` of
 `euclid_polish.forward`, of the constants of `training.settings`, and of the constants beside the code that
 uses them: `training.target_blur`, `training.smooth_light`, `training.data`, `training.steps`, `SpikeLimits`,
 `Penalties`, `training.trainer`, `training.run_setup`, `training.models.common` and the in-field switch of
