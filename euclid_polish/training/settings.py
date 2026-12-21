@@ -23,7 +23,7 @@ from functools import partial
 from types import MappingProxyType, NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
-from euclid_polish.forward.euclid import RECIPES
+from euclid_polish.forward.euclid import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.training import smooth_light, target_blur
@@ -79,8 +79,6 @@ LEARNED_KNEE_BOUNDS_E = (0.01, 1.0e4)
 #: Electrons. Where a new learned output knee starts. Training moves it down from larger values and has not
 #: converged at the end of any run, so a start far above costs steps.
 DEFAULT_OUTPUT_KNEE_E = 0.1
-#: Largest ``saturation_mask_prob`` that training accepts: real fields keep most saturated cores.
-TRAIN_SATURATION_MASK_PROB_MAX = 0.5
 #: Range of the factor s ~ LogUniform(range) that ``galaxy_flux_scale_prob`` multiplies the galaxies by, so
 #: that their cores saturate and blank like real bright nuclei.
 TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)

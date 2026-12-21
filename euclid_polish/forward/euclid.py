@@ -58,6 +58,10 @@ RECIPES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "clean": MappingProxyType({"add_noise": False, "add_artifacts": False, "add_saturation": False}),
 })
 
+#: Largest ``saturation_mask_prob`` that training and its record sets accept: real fields keep most
+#: saturated cores, so intact bright cores must stay common.
+TRAIN_SATURATION_MASK_PROB_MAX = 0.5
+
 _FIELDS = tuple(field.name for field in dataclasses.fields(ObservationSimulatorConfig))
 
 

@@ -191,8 +191,8 @@ class Config(metaclass=_ConfigType):
     # =====================================================================
 
     # Copies of the training observation recipe, RECIPES["training"] of euclid_polish/forward/euclid.py:
-    # the PSF warp, the saturation blackout, the blank pixels and the bright-star switches. The other names
-    # copy TRAIN_SATURATION_MASK_PROB_MAX and TRAIN_GALAXY_FLUX_SCALE_RANGE of
+    # the PSF warp, the saturation blackout, the blank pixels and the bright-star switches, and of the
+    # TRAIN_SATURATION_MASK_PROB_MAX beside it. The other names copy TRAIN_GALAXY_FLUX_SCALE_RANGE of
     # euclid_polish/training/settings.py, the defaults of ObservationSettings and SceneSettings there, the
     # smooth-light draw of euclid_polish/training/smooth_light.py, the in-field switch of OnTheFlyForward
     # (euclid_polish/training/forward_onthefly.py) and the cap of sky/observation/bright_star_recipe.py. The

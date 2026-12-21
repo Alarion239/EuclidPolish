@@ -43,6 +43,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.forward import RECIPES, observation_config
+from euclid_polish.forward.euclid import TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.forward.record_sets.files import SPLITS
 from euclid_polish.forward.record_sets.parallel import make_records
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest, resolve_seed
@@ -61,11 +62,6 @@ from euclid_polish.sky.observation.observation_simulator import ObservationSimul
 from euclid_polish.tng import box_face, box_light
 from euclid_polish.tng.atlas_store import sync_working_copy
 from euclid_polish.tng.radius_manifest import ensure_manifest
-from euclid_polish.training.settings import (
-    TRAIN_SATURATION_MASK_PROB_MAX,
-    NetworkSettings,
-    ScheduleSettings,
-)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -172,10 +168,12 @@ def _add_size_options(ap: argparse.ArgumentParser) -> None:
 
 def _add_network_options(ap: argparse.ArgumentParser) -> None:
     """The network of the training step."""
-    ap.add_argument("--steps",          type=int, default=ScheduleSettings.steps)
-    ap.add_argument("--batch-size",     type=int, default=ScheduleSettings.batch_size)
-    ap.add_argument("--evaluate-every", type=int, default=ScheduleSettings.evaluate_every)
-    ap.add_argument("--num-res-blocks", type=int, default=NetworkSettings.num_res_blocks)
+    # Generation starts without the training package (tests/test_run_pipeline_lazy_imports.py), so these read
+    # the Config copies of ScheduleSettings and NetworkSettings.
+    ap.add_argument("--steps",          type=int, default=Config.DEFAULT_TRAIN_STEPS)
+    ap.add_argument("--batch-size",     type=int, default=Config.DEFAULT_BATCH_SIZE)
+    ap.add_argument("--evaluate-every", type=int, default=Config.DEFAULT_EVALUATE_EVERY)
+    ap.add_argument("--num-res-blocks", type=int, default=Config.DEFAULT_NUM_RES_BLOCKS)
 
 
 def _add_worker_options(ap: argparse.ArgumentParser) -> None:

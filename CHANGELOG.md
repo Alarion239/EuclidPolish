@@ -87,10 +87,10 @@ What behaves differently for code that already used the package:
   `Config.COSMOS2025_CATALOG_PATH`. `sky_config.default_radius_manifest_path()` gives the manifest of the data
   folder.
 - **The training defaults are written once beside their code.** The observation of live training and generation
-  is the recipe `forward.RECIPES["training"]`, and `ObservationSettings`, `OnTheFlyForward` and the flags of
-  `scripts/run_pipeline.py` take it from there. The network, scene, schedule and execution defaults are the
-  fields of the groups in `training.settings`, beside `TRAIN_SATURATION_MASK_PROB_MAX` and
-  `TRAIN_GALAXY_FLUX_SCALE_RANGE`; `Model`, `Trainer`, `TrainingRecipe.polish()` and `euclid_polish()`, the
+  is the recipe `forward.RECIPES["training"]`, with `TRAIN_SATURATION_MASK_PROB_MAX` beside it, and
+  `ObservationSettings`, `OnTheFlyForward` and the observation flags of `scripts/run_pipeline.py` take it from
+  there. The network, scene, schedule and execution defaults are the fields of the groups in
+  `training.settings`, beside `TRAIN_GALAXY_FLUX_SCALE_RANGE`; `Model`, `Trainer`, `TrainingRecipe.polish()` and `euclid_polish()`, the
   inference loaders and the ensemble tools take theirs from the groups. The target blur and its limit
   (`TARGET_PSF_FWHM_ARCSEC`, `TARGET_PSF_FWHM_MAX_ARCSEC`) live in `training.target_blur`, the smooth-light draw
   in `training.smooth_light`, the record crop and prefetch sizes in `training.data`, `GRAD_CLIP_NORM` in

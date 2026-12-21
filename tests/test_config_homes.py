@@ -17,7 +17,7 @@ import pytest
 
 from euclid_polish import instrument
 from euclid_polish.config import Config
-from euclid_polish.forward.euclid import RECIPES
+from euclid_polish.forward.euclid import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
@@ -193,8 +193,8 @@ COPIES: dict[str, Any] = {
     "TRAIN_NISP_PSF_TAPER": TRAINING["nisp_psf_taper"],
     "TRAIN_OFF_FIELD_STARS": TRAINING["off_field_stars"],
     "TRAIN_BRIGHT_STAR_TRAILS": TRAINING["bright_star_trails"],
+    "TRAIN_SATURATION_MASK_PROB_MAX": TRAIN_SATURATION_MASK_PROB_MAX,
     # euclid_polish.training.settings
-    "TRAIN_SATURATION_MASK_PROB_MAX": settings.TRAIN_SATURATION_MASK_PROB_MAX,
     "TRAIN_GALAXY_FLUX_SCALE_RANGE": settings.TRAIN_GALAXY_FLUX_SCALE_RANGE,
     "TRAIN_NISP_ARTEFACTS": ObservationSettings.nisp_artefacts,
     "TRAIN_GALAXY_BLUR_PROB": SceneSettings.galaxy_blur_prob,
