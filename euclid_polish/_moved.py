@@ -4,7 +4,9 @@ A module that moves keeps its old dotted path. :class:`MovedFinder` sits first o
 answers an import of an old path with the module itself, so the old and the new name give the same object: a
 monkeypatch, a private name and a pickle that names the old path all reach the moved code. A package that no
 longer exports a name looks it up in :data:`MOVED_NAMES` through :func:`moved_attribute`. Each old name warns
-once with a ``DeprecationWarning`` that gives the new one.
+once with a ``DeprecationWarning`` that gives the new one. The warning of an old module path names the line
+of an import statement. An import through :func:`importlib.import_module`, a pickle or a patch string names
+a line of importlib instead, where the default warning filters hide it.
 
 The two tables are the only place that lists moves. A move adds one row.
 """
