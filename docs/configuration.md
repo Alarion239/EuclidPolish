@@ -111,6 +111,7 @@ at every call: `DATA_DIR` is `data_dir`, `DEFAULT_CHECKPOINT_DIR` `checkpoint_di
 the name in the table above. Writing one (also with `monkeypatch.setattr` or `mock.patch.object`) sets it for the
 whole process, and deleting it forgets the written value. Its instrument names (pixel scales, bands, zeropoints,
 exposure times, read noise, wells, the PSNR peak) are computed from `euclid_polish.instrument`, which holds each
-Euclid fact once: `EUCLID` and the constants beside it. The library's defaults name that module, so a write to
-such a `Config` name does not reach them. Its other science values are plain class attributes.
+Euclid fact once: `EUCLID` and the constants beside it. The photometry conversions and the defaults that name
+`EUCLID` or that module do not follow a write to such a `Config` name, while other code still reads `Config`,
+so writing an instrument name is not supported. Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.
