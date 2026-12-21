@@ -32,6 +32,7 @@ import {
 import {
   PROV_SUMMARY_URL, provRecordsUrl, type ProvRecordsResp, type ProvRow, type ProvSummary,
 } from "../api";
+import { modelName } from "../../shared/modelName";
 import { ModelsCell } from "../provenance/ModelsCell";
 import { ProvDetail, StageBadge, useLoop } from "../provenance/ProvDetail";
 import "../system.css";
@@ -100,10 +101,10 @@ export default function Provenance() {
   const columns = useMemo<DataColumn<ProvRow>[]>(() => [
     { id: "id", header: "Id", width: 96, cell: (r) => <code className="mono">{r.id}</code> },
     { id: "kind", header: "Kind", width: 150, cell: (r) => <span className="sys-small">{r.kind}</span> },
-    { id: "label", header: "Label", cell: (r) => <span className="sys-ellipsis" title={r.path ?? r.label}>{r.label}</span> },
+    { id: "label", header: "Label", cell: (r) => <span className="sys-ellipsis" title={r.path ?? r.label}>{modelName(r.label)}</span> },
     { id: "verdict", header: "Stage verdict", width: 150, accessor: (r) => stageOfKind(r.kind, stages)?.state ?? "",
       cell: (r) => <StageBadge stage={stageOfKind(r.kind, stages)} /> },
-    { id: "models", header: "Model", width: 110, priority: 1, accessor: (r) => r.models.map((m) => m.member ?? m.id).join(" ") || r.member || "",
+    { id: "models", header: "Model", width: 210, priority: 1, accessor: (r) => r.models.map((m) => m.member ?? m.id).join(" ") || r.member || "",
       cell: (r) => <ModelsCell production={production}
         names={r.models.length ? r.models.map((m) => m.member ?? m.id) : r.member ? [r.member] : []} /> },
     { id: "created_at", header: "Created", width: 104, accessor: (r) => r.created_at ?? "",
