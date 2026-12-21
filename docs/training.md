@@ -69,8 +69,10 @@ recipe = recipe.replace(num_res_blocks=8, loss="l1")   # any setting, by its own
 recipe.network.num_res_blocks                          # 8
 ```
 
-- `small()` is POLISH with 4 blocks. In a [test](decisions/training.md#the-small-recipe) it kept
-  the flux of faint and middling sources to a few percent, but bright stars came out up to twice too bright.
+- `small()` is POLISH with 4 blocks, the L2 loss and crops of 96 pixels. It also sets its own schedule:
+  `lr_peak` 1e-3, `lr_warmup_steps` a twentieth and `evaluate_every` a tenth of its steps. In a
+  [test](decisions/training.md#the-small-recipe) it kept the flux of faint and middling sources to a few
+  percent, but bright stars came out up to twice too bright.
 - `polish()` and `euclid_polish()` are the [two models](#the-two-models) at full size. They need a GPU, and
   `euclid_polish()` needs crops of at least 128 HR pixels.
 - `production()` is the recipe of this group's Euclid network ([production training](production_training.md)):
@@ -202,11 +204,17 @@ Every one of these folders can be given to `load_model`. A PSNR in the log is th
 cannot be compared between networks with different knees.
 
 While it trains, `train` prints one line per validation, such as
-`Step 800/2000: loss = 0.0440, PSNR(str/raw) = 51.896/87.092 dB, |g| avg/max = 1.05/2.33`: the training loss
-since the last validation, the validation PSNR of the stretched images and of the images in electrons, and the
-mean and the largest gradient norm since the last validation. The progress bar shows the two PSNRs as `PSNRs`
-and `PSNRr`. The stretched PSNR and the loss decide which checkpoints are kept; the PSNR in electrons is on
-another scale and is only for comparing a run with itself. A resumed run first prints the stretched PSNR of the
+
+```text
+[2026-12-21 14:32:03] Step 1000/1000: loss = 0.1207, PSNR(str/raw) = 40.997/88.819 dB, |g| avg/max = 0.717/2.09 (3.47s), host RSS 1.9 GB
+```
+
+It gives the time, the training loss since the last validation, the validation PSNR of the stretched images
+and of the images in electrons, the mean and the largest gradient norm since the last validation, the seconds
+since the last validation and the memory of the process; a run with penalties adds their state. The progress
+bar shows the two PSNRs as `PSNRs` and `PSNRr`. The stretched PSNR and the combined validation loss, which
+this line does not print, decide which checkpoints are kept; the PSNR in electrons is on another scale and is
+only for comparing a run with itself. A resumed run first prints the stretched PSNR of the
 restored checkpoint, the bar that a new checkpoint must beat.
 
 Two guards watch a run. Gradients are clipped. After a spike in the gradient the trainer goes back to the best

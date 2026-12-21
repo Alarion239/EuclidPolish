@@ -23,10 +23,11 @@ No trained network is distributed with the package. Train one ([training](traini
 `load_model(source)` returns a `SuperResolver`. `source` is
 
 - a folder: a training run, its `final/`, `loss_best/` or `milestones/step_<N>/`, or a portable copy;
-- the name of a model under `ckpt/ensemble/`, such as `"member_279"`;
+- the name of a model under `ckpt/ensemble/`, such as `"member_279"`; each folder there holds one network;
 - `"production"`, the default: the model that `ckpt/ensemble_registry.json` names. Its number changes over
   time, so record the folder with your results.
 
+A source that is no folder, in place or under `ckpt/ensemble/`, raises `FileNotFoundError`, which names both.
 It only reads. A folder without a checkpoint raises an error; it never gives a network with random weights.
 `model.spec.kind` says which of the [two models](training.md#the-two-models) it is, POLISH or EuclidPOLISH; both
 are used in the same way. An old checkpoint of another kind raises an error that names the last commit that can

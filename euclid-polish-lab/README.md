@@ -34,8 +34,10 @@ python -m euclid_polish_lab.web --port 9777 --debug                 # another po
 EUCLID_POLISH_DISABLE_AUTO_SSH=1 python -m euclid_polish_lab.web    # without the cluster
 ```
 
-The console prints its address when it is ready; open it in a browser. It listens only on this machine. Stop it
-with Ctrl-C. Its data folders (`data/`, `ckpt/`, `tracking/`) are relative to the current folder unless the
+The console prints its address when it is ready; open it in a browser. The first start on a machine takes
+about half a minute, because Matplotlib builds its font cache; later starts take a few seconds. It listens only
+on this machine. Stop it with Ctrl-C. Without the cluster, the console's cluster status says that auto-connect
+is disabled by `EUCLID_POLISH_DISABLE_AUTO_SSH` and calls this test mode. Its data folders (`data/`, `ckpt/`, `tracking/`) are relative to the current folder unless the
 `EUCLID_POLISH_*` variables of [Configuration](../docs/configuration.md#environment-variables) move them.
 From a checkout, `python scripts/serve.py` starts the same console.
 
