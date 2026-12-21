@@ -10,13 +10,25 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.sky.observation.noise import background_sigma_e
 
 #: The field center lies within this many r_e (elliptical radius) of the
 #: galaxy center, so the level drawn there is a plausible isophote.
 MAX_CENTER_RE = 2.5
 MAX_CENTER_TRIES = 50
+
+# The draw of one smooth galaxy: effective radius (arcsec) and level log-uniform, Sersic index and axis
+# ratio uniform, between these bounds.
+TRAIN_SMOOTH_LIGHT_RE_ARCSEC = (2.0, 100.0)
+TRAIN_SMOOTH_LIGHT_SERSIC_N = (0.5, 4.0)
+TRAIN_SMOOTH_LIGHT_AXIS_RATIO = (0.2, 1.0)
+# VIS level at the field center, in units of the VIS LR pixel noise.
+TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA = (0.3, 30.0)
+# NISP follows the color of the scene's own galaxies, or these electron ratios to VIS if there are none,
+# shifted by N(0, jitter) mag in common and by N(0, jitter / 2) per band.
+TRAIN_SMOOTH_LIGHT_COLOUR = (1.0, 0.105, 0.145, 0.146)
+TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG = 0.25
 
 
 def _radius(y, x, cy, cx, theta, q):
@@ -45,8 +57,8 @@ def field_colour(field: np.ndarray) -> np.ndarray | None:
 
 
 def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
-                 pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
-                 scale: int = Config.DEFAULT_REBIN_FACTOR,
+                 pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
+                 scale: int = EUCLID.rebin,
                  colour: np.ndarray | None = None) -> np.ndarray:
     """A ``(h, w, 4)`` e- map (HR grid) of one smooth Sersic galaxy.
 
@@ -60,10 +72,10 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
     common plus N(0, jitter / 2) per band.
     """
     h, w = int(shape[0]), int(shape[1])
-    lo, hi = Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC
+    lo, hi = TRAIN_SMOOTH_LIGHT_RE_ARCSEC
     re = float(np.exp(rng.uniform(np.log(lo), np.log(hi)))) / pixel_scale_arcsec   # HR px
-    n = float(rng.uniform(*Config.TRAIN_SMOOTH_LIGHT_SERSIC_N))
-    q = float(rng.uniform(*Config.TRAIN_SMOOTH_LIGHT_AXIS_RATIO))
+    n = float(rng.uniform(*TRAIN_SMOOTH_LIGHT_SERSIC_N))
+    q = float(rng.uniform(*TRAIN_SMOOTH_LIGHT_AXIS_RATIO))
     theta = float(rng.uniform(0.0, np.pi))
     cy = cx = 0.0
     for _ in range(MAX_CENTER_TRIES):   # the field center within MAX_CENTER_RE r_e
@@ -73,12 +85,12 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
             break
     else:
         cy, cx = (h - 1) / 2.0, (w - 1) / 2.0
-    lo, hi = Config.TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA
+    lo, hi = TRAIN_SMOOTH_LIGHT_LEVEL_SIGMA
     level = float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
-    jitter = float(Config.TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG)
+    jitter = float(TRAIN_SMOOTH_LIGHT_COLOUR_JITTER_MAG)
     dm = rng.normal(0.0, jitter) + rng.normal(0.0, jitter / 2.0, 4)
     dm[0] = 0.0
-    base = np.asarray(colour if colour is not None else Config.TRAIN_SMOOTH_LIGHT_COLOUR, np.float64)
+    base = np.asarray(colour if colour is not None else TRAIN_SMOOTH_LIGHT_COLOUR, np.float64)
     ratio = base * 10.0 ** (-0.4 * dm)
 
     b = sersic_b(n)
@@ -88,5 +100,5 @@ def smooth_light(shape: tuple[int, int], rng: np.random.Generator, *,
     expo = -b * ((_radius(y, x, cy, cx, theta, q) / re) ** (1.0 / n)
                  - (_radius((h - 1) / 2.0, (w - 1) / 2.0, cy, cx, theta, q) / re) ** (1.0 / n))
     prof = np.exp(np.minimum(expo, 30.0))
-    vis_hr = level * background_sigma_e(Config.BANDS[0]) / float(scale * scale)
+    vis_hr = level * background_sigma_e(EUCLID.bands[0]) / float(scale * scale)
     return (prof[..., None] * (vis_hr * ratio)[None, None, :]).astype(np.float32)

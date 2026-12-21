@@ -7,12 +7,17 @@ import math
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 
 # Finite support for the otherwise infinite Gaussian. The discrete radius is
 # the nearest whole pixel to 7 sigma (with a one-pixel minimum for non-zero
 # blur), matching scipy.ndimage's truncate convention.
 TARGET_GAUSSIAN_RADIUS_SIGMA = 7.0
+# FWHM (arcsec) of the Gaussian that blurs the training and evaluation target. It never changes the PSF of
+# the observed image. SceneSettings.target_psf_fwhm_arcsec takes it from here.
+TARGET_PSF_FWHM_ARCSEC = 0.066
+# Largest target FWHM (arcsec) that training and the viewer accept.
+TARGET_PSF_FWHM_MAX_ARCSEC = 2.0
 
 
 def validate_target_fwhm_arcsec(value: float) -> float:
@@ -20,18 +25,18 @@ def validate_target_fwhm_arcsec(value: float) -> float:
     fwhm = float(value)
     if (
         not math.isfinite(fwhm) or fwhm < 0.0
-        or fwhm > Config.TARGET_PSF_FWHM_MAX_ARCSEC
+        or fwhm > TARGET_PSF_FWHM_MAX_ARCSEC
     ):
         raise ValueError(
             "target_psf_fwhm_arcsec must be finite and in [0, "
-            f"{Config.TARGET_PSF_FWHM_MAX_ARCSEC:g}]"
+            f"{TARGET_PSF_FWHM_MAX_ARCSEC:g}]"
         )
     return fwhm
 
 
 def target_sigma_pixels(
-    fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
-    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
+    fwhm_arcsec: float = TARGET_PSF_FWHM_ARCSEC,
+    pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
 ) -> float:
     """Convert a target FWHM in arcseconds to Gaussian sigma in pixels."""
     fwhm = validate_target_fwhm_arcsec(fwhm_arcsec)
@@ -42,8 +47,8 @@ def target_sigma_pixels(
 
 
 def target_kernel_radius_pixels(
-    fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
-    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
+    fwhm_arcsec: float = TARGET_PSF_FWHM_ARCSEC,
+    pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
 ) -> int:
     """Discrete Gaussian support radius corresponding to 7 sigma."""
     sigma = target_sigma_pixels(fwhm_arcsec, pixel_scale_arcsec)
@@ -54,9 +59,9 @@ def target_kernel_radius_pixels(
 
 def blur_target_array(
     data: np.ndarray,
-    fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+    fwhm_arcsec: float = TARGET_PSF_FWHM_ARCSEC,
     *,
-    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
+    pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
 ) -> np.ndarray:
     """Apply a per-channel, normalized Gaussian target PSF.
 

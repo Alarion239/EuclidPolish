@@ -11,12 +11,12 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.config import Config
 from euclid_polish.forward.base import Observation, ObservationModel, check_scene
 from euclid_polish.image import Image, Role
 from euclid_polish.psf.model import PSFModel
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.settings import get_settings
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -37,15 +37,22 @@ from euclid_polish.sky.observation.parts import Artifact, NoiseModel
 #:     PSF and pixels only: no noise, no artifacts, no saturation.
 RECIPES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
     "training": MappingProxyType({
-        "psf_warp_prob": Config.TRAIN_PSF_WARP_PROB,
-        "psf_warp_alpha_max": Config.TRAIN_PSF_WARP_ALPHA_MAX,
-        "psf_warp_sigma": Config.TRAIN_PSF_WARP_SIGMA,
-        "saturation_mask_prob": Config.TRAIN_SATURATION_MASK_PROB,
-        "blank_pixels": Config.TRAIN_BLANK_PIXELS,
-        "bright_star_far_field": Config.TRAIN_BRIGHT_STAR_FAR_FIELD,
-        "nisp_psf_taper": Config.TRAIN_NISP_PSF_TAPER,
-        "off_field_stars": Config.TRAIN_OFF_FIELD_STARS,
-        "bright_star_trails": Config.TRAIN_BRIGHT_STAR_TRAILS,
+        # Elastic warp of the PSF: displacement amplitude ~ Uniform(0, alpha_max) HR pixels, smoothed over
+        # sigma HR pixels. One warped PSF serves all sources of an exposure; the target is never deformed.
+        "psf_warp_prob": 1.0,
+        "psf_warp_alpha_max": 20.0,
+        "psf_warp_sigma": 3.0,
+        # Real fields keep most cores just above the well, so training shows both cases.
+        "saturation_mask_prob": 0.2,
+        # The blank pixels of the DR1 mosaics with the refitted persistence light (a tenth of the faint
+        # halo, a quarter more bright neighbors), see sky/observation/blank_pixels.py. A continued member
+        # keeps the release its origin.json names.
+        "blank_pixels": "dr1_light2",
+        # The bright-star model is off (sky/observation/bright_star_recipe.py).
+        "bright_star_far_field": False,
+        "nisp_psf_taper": False,
+        "off_field_stars": False,
+        "bright_star_trails": False,
     }),
     "legacy": MappingProxyType({}),
     "clean": MappingProxyType({"add_noise": False, "add_artifacts": False, "add_saturation": False}),
@@ -87,7 +94,7 @@ def observation_config(recipe: str = "training", **overrides: Any) -> Observatio
 
 
 def _measured_psf_sets(hr_scale_arcsec: float) -> dict[str, PSFSet]:
-    folder = os.path.abspath(Config.EUCLID_PSF_DIR)
+    folder = os.path.abspath(get_settings().path("euclid_psf_dir"))
     try:
         return load_all_band_psf_sets(
             psf_dir=folder, target_pixel_scale=hr_scale_arcsec, require_empirical=True)
@@ -106,9 +113,10 @@ class EuclidForwardModel(ObservationModel):
     Parameters
     ----------
     psf : dict, PSF, PSFSet, path, callable or PSFModel, optional
-        Anything :func:`~euclid_polish.psf.as_psf_model` takes. None loads the measured PSFs from
-        ``Config.EUCLID_PSF_DIR``. A :class:`~euclid_polish.psf.PSFModel` brings its own roll and warp;
-        every other form is warped as the recipe says.
+        Anything :func:`~euclid_polish.psf.as_psf_model` takes. None loads the measured PSFs from the
+        folder ``euclid_psf_dir`` of the settings, read when the model is made. A
+        :class:`~euclid_polish.psf.PSFModel` brings its own roll and warp; every other form is warped as the
+        recipe says.
     recipe : str, optional
         A name in :data:`RECIPES`.
     noise : NoiseModel, optional
