@@ -3,7 +3,7 @@ import { bannerKey, buildChanged, distUpdated, documentEntry, type VersionInfo }
 
 const V: VersionInfo = {
   boot_commit: "a", boot_short: "a", head_commit: "b", head_short: "b", behind: true, dirty: false,
-  changed_files: ["euclid_polish/web/app.py"], changed_count: 1,
+  changed_files: ["euclid_polish_lab/web/app.py"], changed_count: 1,
   started_at: "2026-09-27T01:00:00Z", pid: 7, dist: { built_at: null, index_hash: "h1" },
 };
 
@@ -25,7 +25,7 @@ describe("bannerKey (what a dismissal of the restart banner is tied to)", () => 
     const k = bannerKey(V);
     expect(bannerKey({ ...V })).toBe(k);
     expect(bannerKey({ ...V, started_at: "2026-09-27T02:00:00Z" })).not.toBe(k);
-    expect(bannerKey({ ...V, changed_files: ["euclid_polish/web/app.py", "euclid_polish/jobs.py"], changed_count: 2 })).not.toBe(k);
+    expect(bannerKey({ ...V, changed_files: ["euclid_polish_lab/web/app.py", "euclid_polish/jobs.py"], changed_count: 2 })).not.toBe(k);
     expect(bannerKey({ ...V, changed_count: 9 })).not.toBe(k);
   });
 

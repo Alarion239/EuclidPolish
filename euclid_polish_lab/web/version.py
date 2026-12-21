@@ -4,9 +4,10 @@ The server has no auto-reloader, so after an edit, ``git pull`` or checkout
 it keeps running the backend code it loaded at boot. ``behind`` answers the
 one question that needs a restart: **did a backend Python file this process
 loaded change on disk since it was loaded?** :class:`BackendSources` records
-every ``euclid_polish/**/*.py`` module in ``sys.modules`` at boot (stat +
-content hash; ``web/frontend`` and ``web/static`` excluded — a new SPA build
-never needs a restart) and compares them with the files on disk, at most once
+every ``.py`` module of the library (``euclid_polish``) and of the lab
+(``euclid_polish_lab``) in ``sys.modules`` at boot (stat + content hash;
+``web/frontend`` and ``web/static`` excluded — a new SPA build never needs a
+restart) and compares them with the files on disk, at most once
 per :data:`CHANGED_TTL_S`. A new mtime with the same bytes (a checkout, a
 stash pop, ``touch``) is not a change; a deleted loaded file is.
 
@@ -50,16 +51,17 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
 _WEB_DIR = Path(__file__).resolve().parent
-PACKAGE_ROOT = _WEB_DIR.parent
 REPO_ROOT = _WEB_DIR.parents[1]
+#: The packages whose loaded files the server runs: the library and the lab, side by side.
+PACKAGE_ROOTS = (REPO_ROOT / "euclid_polish", _WEB_DIR.parent)
 DIST_INDEX = _WEB_DIR / "static" / "dist" / "index.html"
 
-#: Trees under the package whose files never need a server restart.
+#: Trees under a package whose files never need a server restart.
 EXCLUDED_DIRS = ("web/frontend", "web/static")
 #: The file check is reused for this long (the SPA polls every 60 s).
 CHANGED_TTL_S = 10.0
@@ -134,14 +136,15 @@ def _short(sha: str | None) -> str | None:
 
 
 class _BackendFilter:
-    """``.py`` under ``root`` and outside :data:`EXCLUDED_DIRS`, by string
-    prefix on resolved paths (pathlib's ``is_relative_to`` over the ~7000
-    entries of ``sys.modules`` costs ~0.3 s; this ~2 ms)."""
+    """``.py`` under one of ``roots`` and outside :data:`EXCLUDED_DIRS`, by
+    string prefix on resolved paths (pathlib's ``is_relative_to`` over the
+    ~7000 entries of ``sys.modules`` costs ~0.3 s; this ~2 ms)."""
 
-    def __init__(self, root: Path) -> None:
-        base = os.path.realpath(root)
-        self.prefix = base + os.sep
-        self.excluded = tuple(os.path.join(base, *d.split("/")) + os.sep for d in EXCLUDED_DIRS)
+    def __init__(self, roots: Sequence[Path]) -> None:
+        bases = [os.path.realpath(root) for root in roots]
+        self.prefix = tuple(base + os.sep for base in bases)
+        self.excluded = tuple(os.path.join(base, *d.split("/")) + os.sep
+                              for base in bases for d in EXCLUDED_DIRS)
         self._real: dict[str, str] = {}
 
     def resolve(self, raw: str) -> str:
@@ -155,10 +158,11 @@ class _BackendFilter:
                 and not real.startswith(self.excluded))
 
 
-def loaded_backend_files(root: Path = PACKAGE_ROOT, _filter: _BackendFilter | None = None) -> list[Path]:
-    """The ``.py`` files under ``root`` of the modules in ``sys.modules``
+def loaded_backend_files(roots: Sequence[Path] = PACKAGE_ROOTS,
+                         _filter: _BackendFilter | None = None) -> list[Path]:
+    """The ``.py`` files under ``roots`` of the modules in ``sys.modules``
     (``web/frontend`` and ``web/static`` excluded), resolved."""
-    flt = _filter or _BackendFilter(root)
+    flt = _filter or _BackendFilter(roots)
     out: list[Path] = []
     for module in list(sys.modules.values()):
         raw = getattr(module, "__file__", None)
@@ -213,17 +217,17 @@ class BackendSources:
 
     def __init__(
         self,
-        root: Path = PACKAGE_ROOT,
+        roots: Sequence[Path] = PACKAGE_ROOTS,
         *,
         rel_to: Path | None = None,
         loaded: Callable[[], Iterable[Path]] | None = None,
         clock: Callable[[], float] = time.monotonic,
         ttl: float = CHANGED_TTL_S,
     ) -> None:
-        self.root = Path(root).resolve()
-        self.rel_to = Path(rel_to).resolve() if rel_to is not None else self.root.parent
-        self._filter = _BackendFilter(self.root)
-        self._loaded = loaded or (lambda: loaded_backend_files(self.root, self._filter))
+        self.roots = tuple(Path(root).resolve() for root in roots)
+        self.rel_to = Path(rel_to).resolve() if rel_to is not None else self.roots[0].parent
+        self._filter = _BackendFilter(self.roots)
+        self._loaded = loaded or (lambda: loaded_backend_files(self.roots, self._filter))
         self._clock = clock
         self._ttl = ttl
         self._lock = threading.Lock()
@@ -312,7 +316,7 @@ class VersionTracker:
         self.started_at = time.time()
         self.pid = os.getpid()
         self.sources = sources if sources is not None else BackendSources(
-            self.repo / PACKAGE_ROOT.name, rel_to=self.repo)
+            [self.repo / root.name for root in PACKAGE_ROOTS], rel_to=self.repo)
 
     def payload(self) -> dict[str, Any]:
         head = git_head(self.repo)
@@ -346,7 +350,7 @@ __all__ = [
     "DIST_INDEX",
     "EXCLUDED_DIRS",
     "MAX_CHANGED_LISTED",
-    "PACKAGE_ROOT",
+    "PACKAGE_ROOTS",
     "REPO_ROOT",
     "BackendSources",
     "VersionTracker",

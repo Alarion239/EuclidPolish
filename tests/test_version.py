@@ -61,16 +61,19 @@ class Clock:
 
 @pytest.fixture
 def pkg(repo):
-    """A tiny backend package inside the repo: two loaded modules, one the
+    """A tiny library and lab inside the repo: three loaded modules, one the
     server never imported, and the frontend/static trees."""
-    root = repo / "euclid_polish"
+    library = repo / "euclid_polish"
+    root = repo / "euclid_polish_lab"
     (root / "web" / "routes").mkdir(parents=True)
     (root / "web" / "frontend").mkdir()
     (root / "web" / "static").mkdir()
+    library.mkdir()
     files = {
         "app": root / "web" / "app.py",
         "route": root / "web" / "routes" / "real.py",
-        "unused": root / "training.py",
+        "inference": library / "inference.py",
+        "unused": library / "training.py",
         "frontend": root / "web" / "frontend" / "tool.py",
         "static": root / "web" / "static" / "gen.py",
     }
@@ -82,10 +85,13 @@ def pkg(repo):
     return files
 
 
+def _roots(repo):
+    return [repo / "euclid_polish", repo / "euclid_polish_lab"]
+
+
 def _sources(repo, files, clock, *names):
     loaded = [files[n] for n in names]
-    return BackendSources(repo / "euclid_polish", rel_to=repo,
-                          loaded=lambda: list(loaded), clock=clock)
+    return BackendSources(_roots(repo), rel_to=repo, loaded=lambda: list(loaded), clock=clock)
 
 
 def _edit(path: Path, text: str) -> None:
@@ -141,7 +147,7 @@ def test_a_loaded_backend_file_edited_after_boot_is_behind(repo, dist_index, pkg
     clock.now += 60
     payload = tracker.payload()
     assert payload["behind"] is True
-    assert payload["changed_files"] == ["euclid_polish/web/routes/real.py"]
+    assert payload["changed_files"] == ["euclid_polish_lab/web/routes/real.py"]
     assert payload["changed_count"] == 1
     # Uncommitted or committed makes no difference: the running code is older.
     _git(repo, "commit", "-q", "-am", "route edit")
@@ -155,7 +161,7 @@ def test_changed_files_are_newest_first_and_capped(repo, pkg):
     many = [root / f"mod{i:02d}.py" for i in range(12)]
     for path in many:
         path.write_text("X = 0\n")
-    sources = BackendSources(root, rel_to=repo, loaded=lambda: list(many), clock=clock)
+    sources = BackendSources([root], rel_to=repo, loaded=lambda: list(many), clock=clock)
     for i, path in enumerate(many):
         path.write_text(f"X = {i + 1}\n")
         os.utime(path, ns=(0, 1_800_000_000_000_000_000 + i * 1_000_000_000))
@@ -192,7 +198,7 @@ def test_same_content_with_a_new_mtime_is_not_a_change(repo, pkg):
     # Edited, then edited back: the loaded code is what is on disk again.
     _edit(pkg["app"], "# app\nVALUE = 5\n")
     clock.now += 60
-    assert sources.changed() == ["euclid_polish/web/app.py"]
+    assert sources.changed() == ["euclid_polish_lab/web/app.py"]
     _edit(pkg["app"], original)
     clock.now += 60
     assert sources.changed() == []
@@ -203,7 +209,18 @@ def test_a_deleted_loaded_file_is_a_change(repo, pkg):
     sources = _sources(repo, pkg, clock, "app", "route")
     pkg["route"].unlink()
     clock.now += 60
-    assert sources.changed() == ["euclid_polish/web/routes/real.py"]
+    assert sources.changed() == ["euclid_polish_lab/web/routes/real.py"]
+
+
+def test_a_changed_library_file_and_a_changed_lab_file_are_both_reported(repo, pkg):
+    clock = Clock()
+    sources = _sources(repo, pkg, clock, "app", "route", "inference")
+    _edit(pkg["inference"], "# inference\nVALUE = 4\n")
+    clock.now += 60
+    assert sources.changed() == ["euclid_polish/inference.py"]
+    _edit(pkg["route"], "# route\nVALUE = 4\n")
+    clock.now += 60
+    assert sorted(sources.changed()) == ["euclid_polish/inference.py", "euclid_polish_lab/web/routes/real.py"]
 
 
 def test_a_module_first_seen_after_boot_is_baselined_then(repo, pkg):
@@ -211,13 +228,13 @@ def test_a_module_first_seen_after_boot_is_baselined_then(repo, pkg):
     that time; only later edits count."""
     clock = Clock()
     loaded = [pkg["app"]]
-    sources = BackendSources(repo / "euclid_polish", rel_to=repo, loaded=lambda: list(loaded), clock=clock)
+    sources = BackendSources(_roots(repo), rel_to=repo, loaded=lambda: list(loaded), clock=clock)
     loaded.append(pkg["route"])
     clock.now += 60
     assert sources.changed() == []
     _edit(pkg["route"], "# route\nVALUE = 7\n")
     clock.now += 60
-    assert sources.changed() == ["euclid_polish/web/routes/real.py"]
+    assert sources.changed() == ["euclid_polish_lab/web/routes/real.py"]
 
 
 def test_the_file_check_is_cached_for_a_few_seconds(repo, pkg):
@@ -229,13 +246,13 @@ def test_the_file_check_is_cached_for_a_few_seconds(repo, pkg):
         calls.append(clock.now)
         return list(loaded)
 
-    sources = BackendSources(repo / "euclid_polish", rel_to=repo, loaded=listing, clock=clock)
+    sources = BackendSources(_roots(repo), rel_to=repo, loaded=listing, clock=clock)
     boot_calls = len(calls)
     _edit(pkg["app"], "# app\nVALUE = 8\n")
-    assert sources.changed() == ["euclid_polish/web/app.py"]
+    assert sources.changed() == ["euclid_polish_lab/web/app.py"]
     first = len(calls)
     clock.now += version.CHANGED_TTL_S / 2
-    assert sources.changed() == ["euclid_polish/web/app.py"]
+    assert sources.changed() == ["euclid_polish_lab/web/app.py"]
     assert len(calls) == first                  # served from the cache
     clock.now += version.CHANGED_TTL_S
     sources.changed()
@@ -244,15 +261,18 @@ def test_the_file_check_is_cached_for_a_few_seconds(repo, pkg):
 
 
 def test_default_sources_are_the_backend_modules_in_sys_modules():
-    files = version.loaded_backend_files(version.PACKAGE_ROOT)
+    library, lab = version.PACKAGE_ROOTS
+    files = version.loaded_backend_files()
     assert files, "the web package itself is imported"
     as_text = {str(p) for p in files}
     assert str(Path(version.__file__).resolve()) in as_text
+    # The console runs library code too, and a change there needs a restart as well.
+    assert str(Path(sys.modules["euclid_polish.config"].__file__).resolve()) in as_text
     for path in files:
         assert path.suffix == ".py"
-        assert path.is_relative_to(version.PACKAGE_ROOT)
-        assert not path.is_relative_to(version.PACKAGE_ROOT / "web" / "frontend")
-        assert not path.is_relative_to(version.PACKAGE_ROOT / "web" / "static")
+        assert path.is_relative_to(library) or path.is_relative_to(lab)
+        assert not path.is_relative_to(lab / "web" / "frontend")
+        assert not path.is_relative_to(lab / "web" / "static")
     # Nothing outside the package (the standard library, site-packages).
     assert str(Path(sys.modules["json"].__file__).resolve()) not in as_text
 
@@ -339,7 +359,8 @@ def test_process_tracker_is_shared_and_points_at_this_checkout():
     assert tracker.dist_index == (
         Path(version.__file__).resolve().parent / "static" / "dist" / "index.html"
     )
-    assert tracker.sources.root == Path(version.__file__).resolve().parents[1]
+    repo = Path(version.__file__).resolve().parents[2]
+    assert tracker.sources.roots == (repo / "euclid_polish", repo / "euclid_polish_lab")
 
 
 def test_version_route_serves_the_contract():
@@ -365,7 +386,7 @@ def test_changed_digest_names_the_whole_changed_set(repo, pkg):
     many = [root / f"mod{i:02d}.py" for i in range(12)]
     for path in many:
         path.write_text("X = 0\n")
-    sources = BackendSources(root, rel_to=repo, loaded=lambda: list(many), clock=clock)
+    sources = BackendSources([root], rel_to=repo, loaded=lambda: list(many), clock=clock)
     tracker = VersionTracker(repo=repo, dist_index=repo / "none.html", sources=sources)
     assert tracker.payload()["changed_digest"] is None
     for i, path in enumerate(many):
@@ -400,19 +421,19 @@ def test_a_module_edited_between_its_import_and_first_scan_is_changed(repo, pkg,
     monkeypatch.setattr(sys, "dont_write_bytecode", False)
     clock = Clock()
     loaded = [pkg["app"]]
-    sources = BackendSources(repo / "euclid_polish", rel_to=repo, loaded=lambda: list(loaded), clock=clock)
+    sources = BackendSources(_roots(repo), rel_to=repo, loaded=lambda: list(loaded), clock=clock)
     py_compile.compile(str(pkg["route"]), doraise=True)      # "imported" now
     _edit(pkg["route"], "# route\nVALUE = 70\n")             # edited before the next scan
     loaded.append(pkg["route"])
     clock.now += 60
-    assert sources.changed() == ["euclid_polish/web/routes/real.py"]
+    assert sources.changed() == ["euclid_polish_lab/web/routes/real.py"]
 
 
 def test_a_first_seen_module_whose_pyc_matches_is_baselined(repo, pkg, monkeypatch):
     monkeypatch.setattr(sys, "dont_write_bytecode", False)
     clock = Clock()
     loaded = [pkg["app"]]
-    sources = BackendSources(repo / "euclid_polish", rel_to=repo, loaded=lambda: list(loaded), clock=clock)
+    sources = BackendSources(_roots(repo), rel_to=repo, loaded=lambda: list(loaded), clock=clock)
     py_compile.compile(str(pkg["route"]), doraise=True)
     loaded.append(pkg["route"])
     clock.now += 60
@@ -424,7 +445,7 @@ def test_the_pyc_stamp_is_ignored_when_python_writes_no_bytecode(repo, pkg, monk
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
     clock = Clock()
     loaded = [pkg["app"]]
-    sources = BackendSources(repo / "euclid_polish", rel_to=repo, loaded=lambda: list(loaded), clock=clock)
+    sources = BackendSources(_roots(repo), rel_to=repo, loaded=lambda: list(loaded), clock=clock)
     py_compile.compile(str(pkg["route"]), doraise=True)
     _edit(pkg["route"], "# route\nVALUE = 71\n")
     loaded.append(pkg["route"])

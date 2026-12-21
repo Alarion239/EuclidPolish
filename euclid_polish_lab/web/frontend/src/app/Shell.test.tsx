@@ -310,19 +310,19 @@ describe("Shell", () => {
   it("asks for a restart only when a loaded backend file changed, and lists the files", async () => {
     routes["GET /api/version"] = () => ({ body: {
       boot_commit: "a1", boot_short: "a1", head_commit: "b2", head_short: "b2", behind: true, dirty: false,
-      changed_files: ["euclid_polish/web/routes/real.py", "euclid_polish/web/helpers/viewer_data.py"],
+      changed_files: ["euclid_polish_lab/web/routes/real.py", "euclid_polish_lab/web/helpers/viewer_data.py"],
       changed_count: 3, started_at: "2026-09-26T20:58:25Z", pid: 185, dist: null,
     } });
     mount();
     const title = await screen.findByText("Backend code changed — restart the server to use it.");
     const banner = title.closest(".ui-callout") as HTMLElement;
-    expect(within(banner).queryByText("euclid_polish/web/routes/real.py")).toBeNull();   // collapsed
+    expect(within(banner).queryByText("euclid_polish_lab/web/routes/real.py")).toBeNull();   // collapsed
     const details = within(banner).getByRole("button", { name: "Details" });
     expect(details.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(details);
     expect(details.getAttribute("aria-expanded")).toBe("true");
-    expect(within(banner).getByText("euclid_polish/web/routes/real.py")).toBeTruthy();
-    expect(within(banner).getByText("euclid_polish/web/helpers/viewer_data.py")).toBeTruthy();
+    expect(within(banner).getByText("euclid_polish_lab/web/routes/real.py")).toBeTruthy();
+    expect(within(banner).getByText("euclid_polish_lab/web/helpers/viewer_data.py")).toBeTruthy();
     expect(within(banner).getByText("and 1 more.")).toBeTruthy();
     expect(within(banner).getByRole("link", { name: "Server details" }).getAttribute("href")).toBe("/system/code");
     const rail = screen.getByRole("navigation", { name: "Workspaces" });
