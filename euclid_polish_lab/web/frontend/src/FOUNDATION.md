@@ -303,7 +303,8 @@ transferFor(effective, "jwst");                                    // {knee, gai
   - `invert`: `false`
   - `nanColor`: `#404040` (neutral dark gray; a saved state before v3 that holds the default of its version,
     `#ff00ff` or `#5b6475`, gets it too)
-  - `matchSurfaceBrightness`: `false` (opt-in: scale e⁻ tiers by (ref / pixscale)² before the stretch)
+  - `matchSurfaceBrightness`: `null` (not chosen: e⁻ tiers are scaled by (ref / pixscale)² before the stretch
+    on real sky, `meta.real_sky`, and not elsewhere; a state before v4 that holds `false` becomes `null`)
   - `linked`: `true`
   - `wheel`: `zoom-when-focused`
 - It persists to `"ep-display"`. The option lists are exported as `COLOR_MODES`, `STRETCHES`,
@@ -1867,7 +1868,11 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 - **Tier labels come from the backend in plain words** (API.md "Labels"): the chip is the part
   before " · " — "LR VIS · HDU 1", "SR 279", "JWST (native)". The pixel readout names each tier
   once (`viewer/barModel.ts readoutTierNames`: two tiers that would both read "Universal" keep
-  "Universal 257" and "Universal 279").
+  "EuclidPOLISH 279" whole, and a milestone's chip is "257 @ 4M", the tier's `short_label`).
+- **Freezing a crop** docks one named crop per tier under the frames (`viewer/Lens.tsx FrozenStrip`: Save crop,
+  Export, Unfreeze); floating popups are for hovering only. A save that cannot happen, or that the server
+  refuses, is said at once (readout status and toast, `viewer/SaveToasts.tsx`); a saved crop's toast opens
+  Figures › Sheet. One crop holds up to eight tiers, several models among them.
 
 ### 11.11 Figures: page notes
 
@@ -1878,14 +1883,16 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   re-draws from the cached outputs (`api.ts plateExportUrl`; a legacy run keeps its PNG); the
   poster scene is wrapped for print at it (`posterExportUrl`). The stellar plate draws no Gaia
   counts (the paper's `build_figures.py` asks for them). The NEXUS model defaults to production;
-  Render stays disabled, naming the tiles, while production has not run on some ("Run in Sky ›
-  Compare").
+  Render stays disabled, naming the tiles, while it has not run on some ("Run in Sky ›
+  Compare"). Every page names a model by `figures/names.ts` (the model behind `production`, never the role).
 - **Sheet**: the saved-crop pool (table or gallery, `?pool=`), the rows —
   recipes product × band, VIS · Y_E · J_E · H_E (one band in gray), VIS + H_E (VIS azure, H_E amber)
   or native — and the live A4 preview with its legend. A cell a column lacks does not blank the
   sheet: the preview, the full-size view and the downloads ask for `missing=blank`
   (`api.ts gridUrl(…, missing)`) and the server draws a gray "Not available" cell in place;
-  `gridStatus` refuses only when no cell is available. The limits are named only once reached.
+  `gridStatus` refuses only when no cell is available. The limits are named only once reached. A crop with
+  several models adds one row product per model, "SR · EuclidPOLISH 279" (`sr@<spec>:<mode>`); "SR" is the
+  crop's first SR. Downloads sit on the description line; an empty pool links to where a first crop is made.
 - **Studies** (`?study=<id>`; `studies/`): saved comparisons of models (API.md "Model studies"). The list
   (an incomplete study says so; confirmed delete) and one study: what was frozen (summary line, facts, the
   sidecar note, provenance in Details), the selection (models, group by, color by, named selections
@@ -2013,8 +2020,9 @@ api.zoomBy(1.5); api.setTool("lens"); api.setFocus(true);   // one integer-pixel
   overrides (`setView`, the `display` prop, `?v.<k>.c`) stay per-viewer; the viewer's link toggle
   copies the current settings into its own override. The default is the locked absolute asinh
   transfer, held to recorded outputs by golden tests; stretches, colormaps, black
-  point, invert and `matchSurfaceBrightness` (each e⁻ tier × (ref / pixscale)² before the
-  stretch, ref = the coarsest shown; off by default, off = bit-identical) are opt-in; NaN pixels
+  point and invert are opt-in. `matchSurfaceBrightness` (each e⁻ tier × (ref / pixscale)² before the
+  stretch, ref = the coarsest shown; off = bit-identical) is on for real sky until the user chooses, with a
+  switch on the Display row; readouts and exports stay in e⁻ per native pixel. NaN pixels
   take `nanColor` (a neutral dark gray by default). The per-viewer link switch reads "Use the
   page-wide display settings".
 - **Color keys and linking**: while linked, a viewer's Q–Y keys and color chips set the Display panel color, so

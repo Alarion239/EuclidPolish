@@ -172,8 +172,8 @@
   position: sticky; top: var(--fig-sticky-top, 8px);
   display: flex; flex-direction: column; gap: var(--s1); min-width: 0;
 }
-.fig-grid__previewhead { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 28px; }
-.fig-grid__previewhead .fig-grid__status { flex: 1 1 0; }
+.fig-grid__previewhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-width: 0; min-height: 28px; }
+.fig-grid__previewhead .fig-grid__status { flex: 1 1 14em; }
 .fig-grid__status { font-size: var(--fs-xs); color: var(--text-dim); }
 .fig-grid__status[data-tone="bad"] { color: var(--bad); }
 .fig-grid__status[data-tone="good"] { color: var(--good); }

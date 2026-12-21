@@ -13,7 +13,7 @@ import { LENS_CANVAS, currentViewport, lensSide, receptiveFieldLabels, type Sele
 import type { LensPlacement } from "./types";
 
 /** The CSS width of a crop in the strip (viewer.css .cv-strip__crop). */
-const STRIP_CROP_PX = 220;
+const STRIP_CROP_PX = 200;
 
 /** The crop of `selection` on one tier, drawn into a canvas. */
 function CropCanvas({ tier, selection, className }: { tier: string; selection: Selection; className: string }) {
