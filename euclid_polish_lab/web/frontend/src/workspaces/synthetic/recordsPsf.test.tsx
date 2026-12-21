@@ -325,7 +325,7 @@ describe("Records", () => {
     const bar = await screen.findByRole("toolbar", { name: "Records" });
     fireEvent.click(within(bar).getByRole("button", { name: "Generate and sync" }));
     await waitFor(() => expect(loc()).toContain("gen=1"));
-    const knobs = within(await screen.findByRole("heading", { name: "Generation knobs" }).then((h) => h.closest(".ui-facts") as HTMLElement));
+    const knobs = within(await screen.findByRole("heading", { name: "Generation settings" }).then((h) => h.closest(".ui-facts") as HTMLElement));
     const facts = knobs.getAllByRole("group").map((r) => r.textContent);
     expect(facts).toContain("Galaxy density152arcmin⁻²");                 // rounded, never 151.5032…
     expect(facts).toContain("Star densityset by the active stellar prior");

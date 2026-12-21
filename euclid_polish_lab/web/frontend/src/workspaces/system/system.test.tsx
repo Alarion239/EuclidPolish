@@ -380,7 +380,7 @@ describe("System › Lineage", () => {
     fireEvent.click(await within(grid).findByText("77777777"));
     expect(await screen.findByText("Real SR: 449 stale")).toBeTruthy();
     expect(screen.getByText("Open the tab that fixes it").getAttribute("href")).toBe("/sky/targets");
-    expect(screen.getByText("33333333 (member_01)")).toBeTruthy();
+    expect(screen.getByText("33333333 (EuclidPOLISH 1)")).toBeTruthy();
     expect(screen.getByText("Open the FITS in Files").getAttribute("href")).toBe("/files?fits=data%2Fx%2FSR.fits");
     expect(screen.queryByText(/Model check/)).toBeNull();
     expect(screen.queryByText(/carry no model id/)).toBeNull();

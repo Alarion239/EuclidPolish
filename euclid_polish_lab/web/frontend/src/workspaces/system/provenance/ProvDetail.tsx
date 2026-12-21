@@ -15,6 +15,7 @@ import {
 } from "../../../ui";
 import { LOOP_URL, provRecordUrl, type LoopResp, type ProvRecordResp, type ProvRef } from "../api";
 import { stageOfKind, type LoopStageSlice } from "../model";
+import { modelName } from "../../shared/modelName";
 
 export const STAGE_TONE: Record<string, Tone> = { current: "good", stale: "warn", blocked: "bad", unknown: "neutral", loading: "neutral" };
 
@@ -43,7 +44,7 @@ function RefList({ refs, onSelect, depth = false }: { refs: ProvRef[]; onSelect?
           <button type="button" className="sys-linkbtn mono" disabled={!r.exists}
             onClick={() => (onSelect ? onSelect(r.id) : openInspector({ kind: "prov", id: r.id }))}>{r.id}</button>
           <span className="sys-dim">{r.kind ?? "not in the local store"}</span>
-          {r.member && <Badge size="sm">{r.member}</Badge>}
+          {r.member && <Badge size="sm">{modelName(r.member)}</Badge>}
           {r.role !== "child" && !depth && <span className="sys-dim sys-small">{r.role.replace("_", " ")}</span>}
           {r.label && r.label !== r.kind && <span className="sys-ellipsis sys-small">{r.label}</span>}
         </li>
@@ -79,7 +80,7 @@ export function ProvDetail({ id, onSelect }: { id: string; onSelect?: (id: strin
         e.ra != null && e.dec != null ? ["position", formatRaDec(e.ra, e.dec, { mode: "both" })] : null,
         ["sidecar", <span className="mono sys-small sys-break">{e.file}</span>],
         e.verdict ? ["model id", d.models.length
-          ? <span className="mono sys-small">{d.models.map((m) => `${m.id}${m.member ? ` (${m.member})` : ""}`).join(", ")}</span>
+          ? <span className="mono sys-small">{d.models.map((m) => `${m.id}${m.member ? ` (${modelName(m.member)})` : ""}`).join(", ")}</span>
           : <span className="sys-dim">none recorded</span>] : null,
       ]} />
       {(d.inspect_path || (e.ra != null && e.dec != null)) && (

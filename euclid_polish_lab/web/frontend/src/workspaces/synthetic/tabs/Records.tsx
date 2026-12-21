@@ -418,7 +418,7 @@ function GenerationKnobs({ config }: { config: ConfigPayload | null | undefined 
   ];
   return (
     <div className="rl-stack">
-      <FactsList title="Generation knobs" facts={facts} />
+      <FactsList title="Generation settings" facts={facts} />
       <div className="rl-row"><EditInConfig /></div>
     </div>
   );
@@ -517,7 +517,7 @@ export default function Records() {
             <p><b>Blurred HR</b>: the HR truth convolved to the LR PSF (what a perfect LR would show).</p>
             <p><b>Clean</b>: the starless target; <b>SR</b>: the production model's output, once generated with the button under the viewer.</p>
           </Info>
-          <DrawerButton flag="gen" icon="server" hint="The synthetic_generate step, the sync from FASRC and the generation knobs">Generate and sync</DrawerButton>
+          <DrawerButton flag="gen" icon="server" hint="The synthetic_generate step, the sync from FASRC and the generation settings">Generate and sync</DrawerButton>
         </BarActions>
       </DataBar>
       {status.error && !s && (
@@ -555,7 +555,7 @@ export default function Records() {
       <JobStrip job={sync} />
       {viewable && <SourcesTable truth={truth} split={split} index={index} />}
       {s && !absent && <Census split={split} index={index} lensPrior={lensPrior} onGo={(i) => api.current?.goTo(i)} />}
-      <Drawer flag="gen" title="Generate and sync" sub="synthetic_generate on FASRC, the local copy, the knobs">
+      <Drawer flag="gen" title="Generate and sync" sub="synthetic_generate on FASRC, the local copy, the settings">
         <GeneratePanel />
         <div className="rl-row">
           <SyncPopover busy={sync.busy} online={online} onStart={runSync} />

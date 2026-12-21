@@ -32,6 +32,7 @@ import {
 import {
   PROV_SUMMARY_URL, provRecordsUrl, type ProvRecordsResp, type ProvRow, type ProvSummary,
 } from "../api";
+import { ModelsCell } from "../provenance/ModelsCell";
 import { ProvDetail, StageBadge, useLoop } from "../provenance/ProvDetail";
 import "../system.css";
 
@@ -58,6 +59,8 @@ export default function Provenance() {
   const [rebuilding, setRebuilding] = useState(false);
   const s = summary.data;
   const stages = loop.data?.stages;
+  const models = useResource<{ production?: { name?: string | null } | null }>("/api/models", [], { ttl: 5 * 60_000 });
+  const production = models.data?.production?.name ?? null;
   const verdicts = useMemo(() => lineageVerdicts(s?.counts.kinds ?? {}, stages), [s, stages]);
   // A verdict narrows the server's kind filter to that verdict's kinds; null:
   // no record can match, so nothing is requested. Until the Loop answers, a
@@ -101,14 +104,15 @@ export default function Provenance() {
     { id: "verdict", header: "Stage verdict", width: 150, accessor: (r) => stageOfKind(r.kind, stages)?.state ?? "",
       cell: (r) => <StageBadge stage={stageOfKind(r.kind, stages)} /> },
     { id: "models", header: "Model", width: 110, priority: 1, accessor: (r) => r.models.map((m) => m.member ?? m.id).join(" ") || r.member || "",
-      cell: (r) => <span className="mono sys-small">{r.models.map((m) => m.member ?? m.id).join(", ") || r.member || "—"}</span> },
+      cell: (r) => <ModelsCell production={production}
+        names={r.models.length ? r.models.map((m) => m.member ?? m.id) : r.member ? [r.member] : []} /> },
     { id: "created_at", header: "Created", width: 104, accessor: (r) => r.created_at ?? "",
       cell: (r) => <span className="sys-dim sys-small" title={formatDateTime(r.created_at)}>{formatRelative(r.created_at)}</span> },
     { id: "git", header: "Commit", width: 84, priority: 2, cell: (r) => <code className="mono sys-small">{r.git ?? "—"}</code> },
     { id: "links", header: "Up / down", numeric: true, width: 84, priority: 3, accessor: (r) => r.n_upstream + r.n_downstream,
       cell: (r) => <span className="mono sys-small">{r.n_upstream} / {r.n_downstream}</span> },
     { id: "source", header: "Source", hidden: true },
-  ], [stages]);
+  ], [stages, production]);
 
   const d = records.data;
   return (
