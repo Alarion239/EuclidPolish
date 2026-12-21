@@ -113,5 +113,7 @@ whole process, and deleting it forgets the written value. Its instrument names (
 exposure times, read noise, wells, the PSNR peak) are computed from `euclid_polish.instrument`, which holds each
 Euclid fact once: `EUCLID` and the constants beside it. The photometry conversions and the defaults that name
 `EUCLID` or that module do not follow a write to such a `Config` name, while other code still reads `Config`,
-so writing an instrument name is not supported. Its other science values are plain class attributes.
+so writing an instrument name is not supported. Its PSF defaults are copies of their homes in `euclid_polish.psf`
+(`psf.core`, `psf.star_clusters` and `PSFExtractionConfig`): `tests/test_config_homes.py` keeps each equal to its
+home, and writing one changes nothing in the library. Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.
