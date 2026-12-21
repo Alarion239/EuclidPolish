@@ -7,6 +7,7 @@ drifting.
 
 from __future__ import annotations
 
+import functools
 import inspect
 from typing import Any
 
@@ -21,6 +22,7 @@ from euclid_polish.psf.psf_extractor import PSFExtractionConfig
 from euclid_polish.sky.generation import profiles
 from euclid_polish.sky.observation import bright_star_recipe, noise, saturation
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
+from euclid_polish.visualization import color
 from tests._homes import same
 
 VIS = EUCLID["VIS"]
@@ -113,9 +115,14 @@ HOMES: dict[str, Any] = {
     "SERSIC_STAMP_RADIUS_R_E_MID_N": profiles.SERSIC_STAMP_RADIUS_R_E_MID_N,
     "SERSIC_STAMP_RADIUS_R_E_HIGH_N": profiles.SERSIC_STAMP_RADIUS_R_E_HIGH_N,
     "SERSIC_STAMP_RADIUS_MIN_PIX": profiles.SERSIC_STAMP_RADIUS_MIN_PIX,
+    # euclid_polish.visualization.color
+    "Color.SOLAR_AB_MAG": color.SOLAR_AB_MAG,
+    "Color.RGB_SCHEMES": color.RGB_SCHEMES,
+    "Color.PIVOT_WAVELENGTH_UM": color.PIVOT_WAVELENGTH_UM,
 }
 
 
 @pytest.mark.parametrize("name", sorted(HOMES))
 def test_config_name_equals_its_home(name):
-    assert same(getattr(Config, name), HOMES[name])
+    # A dotted name reaches into a nested group such as Config.Color.
+    assert same(functools.reduce(getattr, name.split("."), Config), HOMES[name])

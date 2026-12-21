@@ -701,10 +701,8 @@ class Config(metaclass=_ConfigType):
 
     @dataclass(frozen=True)
     class Color:
-        """Constants of the color images (euclid_polish/visualization/color.py).
-
-        Solar absolute AB magnitudes are from Willmer 2018 (ApJS 236:47), in the nearest bandpass. An RGB
-        scheme names the bands ``(R, G, B)``.
+        """Copies of the constants of the color images in euclid_polish/visualization/color.py, where they
+        are explained; the library reads color.py.
         """
         SOLAR_AB_MAG: ClassVar[dict[str, float]] = {
             "VIS": 4.52,   # HST F814W proxy
@@ -717,10 +715,6 @@ class Config(metaclass=_ConfigType):
             "nisp_only": ("H_E", "J_E", "Y_E"),   # NIR-only, VIS-free
             "h_y_vis":   ("H_E", "Y_E", "VIS"),   # wider green-channel spacing
         }
-        # Wavelengths (µm) where the "eye" colors sample a Planck spectrum. Despite the name they are not
-        # pivots: NISP values are band centers, midway between the 50% cut-on and cut-off (Schirmer+ 2022),
-        # and VIS is from Cropper+ 2024. The pivots (SVO total-system curves) are 3-6 nm bluer: 0.710,
-        # 1.079, 1.362 and 1.765.
         PIVOT_WAVELENGTH_UM: ClassVar[dict[str, float]] = {
             "VIS": 0.715,
             "Y_E": 1.081,

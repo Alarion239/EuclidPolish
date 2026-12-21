@@ -34,11 +34,31 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import ab_mag_to_electrons
 
-# Calibration constants (solar AB mags + default RGB band picks) now live
-# in Config.Color — see Config.Color.SOLAR_AB_MAG / Config.Color.RGB_SCHEMES.
+# Solar absolute AB magnitudes from Willmer 2018 (ApJS 236:47), in the nearest bandpass.
+SOLAR_AB_MAG: dict[str, float] = {
+    "VIS": 4.52,   # HST F814W proxy
+    "Y_E": 4.92,   # 2MASS Y proxy
+    "J_E": 5.10,   # 2MASS J
+    "H_E": 5.12,   # 2MASS H
+}
+# An RGB scheme names the bands (R, G, B).
+RGB_SCHEMES: dict[str, tuple[str, str, str]] = {
+    "vis_nisp":  ("H_E", "J_E", "VIS"),   # spans full Euclid range
+    "nisp_only": ("H_E", "J_E", "Y_E"),   # NIR-only, VIS-free
+    "h_y_vis":   ("H_E", "Y_E", "VIS"),   # wider green-channel spacing
+}
+# Wavelengths (µm) where the "eye" colors sample a Planck spectrum. Despite the name they are not pivots:
+# NISP values are band centers, midway between the 50% cut-on and cut-off (Schirmer+ 2022), and VIS is
+# from Cropper+ 2024. The pivots (SVO total-system curves) are 3-6 nm bluer: 0.710, 1.079, 1.362 and 1.765.
+PIVOT_WAVELENGTH_UM: dict[str, float] = {
+    "VIS": 0.715,
+    "Y_E": 1.081,
+    "J_E": 1.367,
+    "H_E": 1.771,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -55,7 +75,7 @@ def _ab_flux_norm(band_name: str) -> float:
     historical ``1 / (t_total_s · 10^(0.4·zp_rate))`` — same anchor, now
     routed through the canonical conversion.)
     """
-    return 1.0 / float(ab_mag_to_electrons(0.0, Config.get_band(band_name)))
+    return 1.0 / float(ab_mag_to_electrons(0.0, EUCLID[band_name]))
 
 
 def _solar_balance(band_name: str) -> float:
@@ -68,12 +88,12 @@ def _solar_balance(band_name: str) -> float:
     by construction and any redder/bluer source's color is measured
     relative to sun.
     """
-    return 1.0 / (10 ** (-0.4 * Config.Color.SOLAR_AB_MAG[band_name]))
+    return 1.0 / (10 ** (-0.4 * SOLAR_AB_MAG[band_name]))
 
 
 def calibrate(
     cube: np.ndarray,
-    band_names: tuple[str, ...] = Config.LR_INPUT_BAND_NAMES,
+    band_names: tuple[str, ...] = EUCLID.band_names,
     reference: str = "solar",
 ) -> np.ndarray:
     """Apply per-band flux calibration to a ``(H, W, C)`` LR cube.
@@ -158,7 +178,7 @@ def lupton_rgb_from_channels(
 
 def calibrated_rgb_panel(
     cube: np.ndarray,
-    band_names: tuple[str, ...] = Config.LR_INPUT_BAND_NAMES,
+    band_names: tuple[str, ...] = EUCLID.band_names,
     scheme: str = "vis_nisp",
     reference: str = "solar",
     stretch: str = "asinh",
@@ -183,10 +203,10 @@ def calibrated_rgb_panel(
         raise ValueError(f"stretch must be 'linear' or 'asinh'; got {stretch!r}")
     if cube.ndim != 3:
         raise ValueError(f"cube must be 3-D; got shape {cube.shape}")
-    if scheme not in Config.Color.RGB_SCHEMES:
-        raise ValueError(f"scheme must be one of {list(Config.Color.RGB_SCHEMES)}; got {scheme!r}")
+    if scheme not in RGB_SCHEMES:
+        raise ValueError(f"scheme must be one of {list(RGB_SCHEMES)}; got {scheme!r}")
     idx = {name: i for i, name in enumerate(band_names)}
-    rgb_names = Config.Color.RGB_SCHEMES[scheme]
+    rgb_names = RGB_SCHEMES[scheme]
     try:
         chans = [cube[..., idx[n]].astype(np.float64, copy=True) for n in rgb_names]
     except KeyError as exc:
@@ -327,13 +347,13 @@ def _eye_t_grid(n: int = 96) -> np.ndarray:
 
 def fit_color_temperature(
     cube_calibrated: np.ndarray,
-    band_names: tuple[str, ...] = Config.LR_INPUT_BAND_NAMES,
+    band_names: tuple[str, ...] = EUCLID.band_names,
     t_grid_n: int = 96,
 ) -> np.ndarray:
     """Per-pixel blackbody color temperature (K) from AB-calibrated fluxes.
 
     For each grid temperature the model SED is the Planck f_ν sampled at
-    the bands' pivot wavelengths (``Config.Color.PIVOT_WAVELENGTH_UM``),
+    the bands' pivot wavelengths (:data:`PIVOT_WAVELENGTH_UM`),
     unit-normalised; the per-pixel best T maximises the projection
     ``f · P̂(T)`` (equivalent to least squares over a free positive
     amplitude). Noise-dominated pixels with no positive projection get
@@ -343,7 +363,7 @@ def fit_color_temperature(
     two (H, W) running maps, so memory stays flat for large cutouts.
     """
     cube = np.asarray(cube_calibrated, dtype=np.float64)
-    lam = np.array([Config.Color.PIVOT_WAVELENGTH_UM[n] for n in band_names])
+    lam = np.array([PIVOT_WAVELENGTH_UM[n] for n in band_names])
     ts = _eye_t_grid(t_grid_n)
     best_score = np.full(cube.shape[:-1], -np.inf)
     best_t = np.full(cube.shape[:-1], 6500.0)
@@ -359,7 +379,7 @@ def fit_color_temperature(
 
 def eye_rgb(
     cube: np.ndarray,
-    band_names: tuple[str, ...] = Config.LR_INPUT_BAND_NAMES,
+    band_names: tuple[str, ...] = EUCLID.band_names,
     *,
     stretch: str = "asinh",
     asinh_scale_e: float = 1000.0,
@@ -450,7 +470,7 @@ def planck_color_strip(
 
 def lupton_rgb(
     cube: np.ndarray,
-    band_names: tuple[str, ...] = Config.LR_INPUT_BAND_NAMES,
+    band_names: tuple[str, ...] = EUCLID.band_names,
     scheme: str = "vis_nisp",
     reference: str = "solar",
     *,
@@ -480,12 +500,12 @@ def lupton_rgb(
             f"band_names length ({len(band_names)}) doesn't match cube "
             f"channel count ({cube.shape[-1]})"
         )
-    if scheme not in Config.Color.RGB_SCHEMES:
+    if scheme not in RGB_SCHEMES:
         raise ValueError(
-            f"scheme must be one of {list(Config.Color.RGB_SCHEMES)}; got {scheme!r}"
+            f"scheme must be one of {list(RGB_SCHEMES)}; got {scheme!r}"
         )
     calibrated = calibrate(cube, band_names=band_names, reference=reference)
-    rgb_bands = Config.Color.RGB_SCHEMES[scheme]
+    rgb_bands = RGB_SCHEMES[scheme]
     idx = {name: i for i, name in enumerate(band_names)}
     try:
         r = calibrated[..., idx[rgb_bands[0]]]
