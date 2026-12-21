@@ -72,5 +72,11 @@ euclid_polish.visualization.joint_population_fit
 euclid_polish.visualization.cosmos_population
 euclid_polish.visualization.imageset_plot
 
+# The cluster's training runs, the training-log plots and the grid detector of the battery.
+euclid_polish.training.members
+euclid_polish.training.staging
+euclid_polish.training.log_plot
+euclid_polish.training.grid_penalty
+
 # The `prov` command.
 euclid_polish.provenance.cli
