@@ -12,14 +12,14 @@ from typing import Any, NamedTuple
 import tensorflow as tf
 from tqdm import tqdm
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.training.models.output_knee import learned_output_knees
 from euclid_polish.training.steps import GRAD_CLIP_NORM
 from euclid_polish.training.window import Window
 
 #: PSNR of every Euclid band. They do not decide which checkpoint is kept.
 PER_BAND_PSNR_COLUMNS = tuple(
-    f"psnr_{name.lower()}" for name in Config.HR_TARGET_BAND_NAMES
+    f"psnr_{name.lower()}" for name in EUCLID.band_names
 )
 #: Prefix of these columns for an instrument with other bands.
 OTHER_BAND_PSNR_PREFIX = "psnr_band_"
@@ -77,7 +77,7 @@ class ScoreReader:
         self.band_names = tuple(band_names)
         # The console reads the four columns of Euclid, so they are there even if the network has fewer bands.
         # Other bands have columns under their own names, with a prefix that keeps them apart from "psnr_raw".
-        euclid = set(self.band_names) <= set(Config.HR_TARGET_BAND_NAMES)
+        euclid = set(self.band_names) <= set(EUCLID.band_names)
         self._column_of = {name: f"psnr_{name.lower()}" if euclid else OTHER_BAND_PSNR_PREFIX + name
                            for name in self.band_names}
         self._psnr_columns = PER_BAND_PSNR_COLUMNS if euclid else tuple(self._column_of.values())

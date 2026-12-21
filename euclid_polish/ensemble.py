@@ -12,7 +12,6 @@ from typing import Any
 import numpy as np
 
 from euclid_polish import ensemble_registry
-from euclid_polish.config import Config
 
 # The console and analysis scripts import these three functions from here.
 from euclid_polish.ensemble_registry import default_ensemble_dir as default_ensemble_dir
@@ -21,6 +20,7 @@ from euclid_polish.ensemble_registry import member_fingerprints as member_finger
 from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.instrument import EUCLID, PSNR_PEAK_STRETCHED
 from euclid_polish.model import Model
 from euclid_polish.training.kinds import check_retired
 from euclid_polish.training.members import MemberTrainSpec
@@ -31,6 +31,7 @@ from euclid_polish.training.recipe import (
     ExecutionSettings,
     TrainingRecipe,
 )
+from euclid_polish.training.settings import NetworkSettings, SceneSettings, ScheduleSettings
 from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
@@ -114,7 +115,7 @@ class EnsembleModel:
 
     def __init__(self, base_dir: str, *, labels: Sequence[str] | None = None,
                  include_universal: bool = False, starless: bool = False,
-                 num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS) -> None:
+                 num_res_blocks: int = NetworkSettings.num_res_blocks) -> None:
         check_retired("starless", starless)
         if include_universal and labels is None:
             raise ValueError("include_universal needs explicit labels")
@@ -169,9 +170,9 @@ def train_members(
     hr_path: str,
     specs: Sequence[MemberTrainSpec],
     *,
-    scale: int = Config.DEFAULT_REBIN_FACTOR,
-    num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS,
-    batch_size: int = Config.DEFAULT_BATCH_SIZE,
+    scale: int = EUCLID.rebin,
+    num_res_blocks: int = NetworkSettings.num_res_blocks,
+    batch_size: int = ScheduleSettings.batch_size,
     on_member: Callable[[int, int, Model], None] | None = None,
     on_diverged: Callable[[int, int, int], None] | None = None,
     **train_kwargs: Any,
@@ -260,9 +261,9 @@ def evaluate_member_on_records(
     *,
     subset: str | None = None,
     num_images: int = 100,
-    scale: int = Config.DEFAULT_REBIN_FACTOR,
-    num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS,
-    target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+    scale: int = EUCLID.rebin,
+    num_res_blocks: int = NetworkSettings.num_res_blocks,
+    target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, Any]:
     """PSNR of one network on synthetic records, in the asinh space of the training metric.
@@ -298,7 +299,7 @@ def evaluate_member_on_records(
         for target in ImageSet.read(tfrecord_path(records_dir, f"hr_{split}"),
                                     num_images=num_images)
     }
-    knee = float(Config.STRETCH_SCALE_E)
+    knee = float(EUCLID["VIS"].asinh_stretch_scale_e)
     scores: list[float] = []
     for i, lr in enumerate(inputs):
         if lr.index not in targets:
@@ -306,7 +307,7 @@ def evaluate_member_on_records(
         sr = model.upsample_array(np.asarray(lr.data, np.float32))
         truth = np.asarray(targets[lr.index], np.float32)
         scores.append(_psnr(np.arcsinh(sr / knee), np.arcsinh(truth / knee),
-                            float(Config.PSNR_PEAK_STRETCHED)))
+                            float(PSNR_PEAK_STRETCHED)))
         if on_progress is not None:
             on_progress(i + 1, len(inputs), f"field {lr.index}")
     return {"subset": split, "n_scored": len(scores),

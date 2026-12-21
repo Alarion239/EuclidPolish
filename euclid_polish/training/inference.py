@@ -15,7 +15,6 @@ import numpy as np
 import tensorflow as tf
 from tf_keras.models import Model
 
-from euclid_polish.config import Config
 from euclid_polish.image.wcs import scaled_wcs_header  # noqa: F401  # scripts of the user import it from here
 from euclid_polish.training.augmentation import (
     asinh_stretch,
@@ -23,6 +22,7 @@ from euclid_polish.training.augmentation import (
     inverse_asinh_stretch,
 )
 from euclid_polish.training.kinds import check_retired, network_kind
+from euclid_polish.training.models.common import SINH_STRETCH_CLIP
 from euclid_polish.training.models.output_knee import (
     KNEE_BOUNDS_NAME,
     KNEE_MAX_E,
@@ -34,6 +34,7 @@ from euclid_polish.training.models.output_knee import (
 )
 from euclid_polish.training.models.wdsr import SKIP_KERNEL_SIZE, wdsr
 from euclid_polish.training.origin import ORIGIN_FILENAME, read_origin
+from euclid_polish.training.settings import NetworkSettings
 from euclid_polish.visualization.reconstruction import (
     plot_reconstruction,  # noqa: F401  # scripts of the user import it from here
 )
@@ -248,7 +249,7 @@ def infer_checkpoint_nchan_out(checkpoint_dir: str, scale: int, nchan_in: int) -
 
 
 def load_model_from_checkpoint(checkpoint_dir: str, scale: int,
-                               num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS) -> Model:
+                               num_res_blocks: int = NetworkSettings.num_res_blocks) -> Model:
     """Build the network of a checkpoint folder and restore its weights.
 
     Depth, channels and the bounds of the learned knees come from the checkpoint, because a network of
@@ -363,6 +364,6 @@ def reconstruct(
 
     stretched = _run(model, asinh_stretch(tf.constant(lr), knee))
     # A guard against an untrained network: sinh(20) is about 2.4e8, above any real source, and finite.
-    stretched = np.clip(stretched, -Config.SINH_STRETCH_CLIP, Config.SINH_STRETCH_CLIP)
+    stretched = np.clip(stretched, -SINH_STRETCH_CLIP, SINH_STRETCH_CLIP)
     sr = inverse_asinh_stretch(tf.constant(stretched), knee).numpy().astype(np.float32)
     return lr[..., 0], sr[..., 0] if sr.shape[-1] == 1 else sr

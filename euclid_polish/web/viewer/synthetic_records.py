@@ -7,10 +7,9 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io.fasrc_cache import records_local_dir
-from euclid_polish.training.target_blur import blur_target_array
+from euclid_polish.training.target_blur import TARGET_PSF_FWHM_ARCSEC, blur_target_array
 from euclid_polish.web.helpers import sky_records
 from euclid_polish.web.helpers.status import record_count
 from euclid_polish.web.viewer.collection import Collection, Params, Served, ViewerError
@@ -35,7 +34,7 @@ _RECORD_TIERS = [
 _BHR_TIER = {
     "key": "bhr", "label": "BHR (blurred HR)", "unit": "e-",
     "hint": "the HR truth convolved with the Gaussian target PSF (Target PSF FWHM, "
-            f"{Config.TARGET_PSF_FWHM_ARCSEC:g}″ by default): the SR supervision target",
+            f"{TARGET_PSF_FWHM_ARCSEC:g}″ by default): the SR supervision target",
 }
 _SR_TIER = {
     "key": "sr", "label": "SR", "unit": "e-",

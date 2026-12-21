@@ -8,27 +8,32 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import mjy_per_sr_to_electrons_factor
-from euclid_polish.training.target_blur import validate_target_fwhm_arcsec
+from euclid_polish.training.target_blur import (
+    TARGET_PSF_FWHM_ARCSEC,
+    TARGET_PSF_FWHM_MAX_ARCSEC,
+    validate_target_fwhm_arcsec,
+)
 from euclid_polish.visualization.color import PIVOT_WAVELENGTH_UM, RGB_SCHEMES, SOLAR_AB_MAG
 from euclid_polish.web.viewer.collection import Params, ViewerError
 
 #: Band names in the channel order of every four-band cube.
-BAND_NAMES: tuple[str, ...] = tuple(Config.LR_INPUT_BAND_NAMES)
+BAND_NAMES: tuple[str, ...] = tuple(EUCLID.band_names)
 #: Electrons at the knee of the viewer's asinh stretch.
-ASINH_KNEE_E = float(Config.STRETCH_SCALE_E)
+ASINH_KNEE_E = float(EUCLID["VIS"].asinh_stretch_scale_e)
 #: Pixel scales (arcsec) of the LR grid (VIS) and of the SR grid.
-LR_PIXEL_SCALE = float(Config.VIS_PIXEL_SCALE_ARCSEC)
-SR_PIXEL_SCALE = float(Config.DEFAULT_PIXEL_SCALE)
+LR_PIXEL_SCALE = float(EUCLID.lr_scale_arcsec)
+SR_PIXEL_SCALE = float(EUCLID.hr_scale_arcsec)
 BHR_FWHM_PARAM = "bhr_fwhm_arcsec"
-BHR_FWHM_MAX_ARCSEC = float(Config.TARGET_PSF_FWHM_MAX_ARCSEC)
+BHR_FWHM_MAX_ARCSEC = float(TARGET_PSF_FWHM_MAX_ARCSEC)
 
 
 def bhr_fwhm_arcsec(params: Params) -> float:
     """The FWHM of the blur that turns HR into BHR: the viewer's slider, else that of the training target."""
     raw = params.get(BHR_FWHM_PARAM)
     try:
-        fwhm = validate_target_fwhm_arcsec(Config.TARGET_PSF_FWHM_ARCSEC if raw is None else float(raw))
+        fwhm = validate_target_fwhm_arcsec(TARGET_PSF_FWHM_ARCSEC if raw is None else float(raw))
     except (TypeError, ValueError) as exc:
         raise ViewerError(400, f"invalid {BHR_FWHM_PARAM}") from exc
     if fwhm > BHR_FWHM_MAX_ARCSEC:

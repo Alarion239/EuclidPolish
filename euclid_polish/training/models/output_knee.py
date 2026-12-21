@@ -23,7 +23,7 @@ import tensorflow as tf
 from tf_keras.initializers import Constant
 from tf_keras.layers import Layer
 
-from euclid_polish.config import Config
+from euclid_polish.training.models.common import SINH_STRETCH_CLIP
 from euclid_polish.training.settings import DEFAULT_OUTPUT_KNEE_E, LEARNED_KNEE_BOUNDS_E
 
 #: Attribute name of the trainable weight: the checkpoint key
@@ -79,7 +79,7 @@ def middle_knee(min_e: float, max_e: float) -> float:
 class LearnedOutputKnee(Layer):
     """``x_b = k_b · sinh(clip(y_b, ±c))`` with one trainable knee
     ``k_b`` per band, bounded to ``(min_e, max_e)`` electrons. ``c`` is
-    :attr:`Config.SINH_STRETCH_CLIP`."""
+    :data:`~euclid_polish.training.models.common.SINH_STRETCH_CLIP`."""
 
     def __init__(self, init_knee_e: float = DEFAULT_OUTPUT_KNEE_E,
                  min_e: float = KNEE_MIN_E, max_e: float = KNEE_MAX_E, **kwargs):
@@ -111,7 +111,7 @@ class LearnedOutputKnee(Layer):
 
     def call(self, y):
         k = tf.cast(self.knees(), y.dtype)
-        clip = Config.SINH_STRETCH_CLIP      # keeps the output finite
+        clip = SINH_STRETCH_CLIP      # keeps the output finite
         return k * tf.sinh(tf.clip_by_value(y, -clip, clip))
 
     def get_config(self):

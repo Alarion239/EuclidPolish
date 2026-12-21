@@ -6,13 +6,17 @@ from collections.abc import Sequence
 import tensorflow as tf
 from tf_keras.initializers import GlorotUniform, Initializer
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID, PSNR_PEAK_E, PSNR_PEAK_STRETCHED
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 
 # Peaks of the PSNR: a star of magnitude 17 in electrons, and stretched at the default knee.
-_PSNR_PEAK_STRETCHED = tf.constant(Config.PSNR_PEAK_STRETCHED, dtype=tf.float32)
-_PSNR_PEAK_E = tf.constant(Config.PSNR_PEAK_E, dtype=tf.float32)
+_PSNR_PEAK_STRETCHED = tf.constant(PSNR_PEAK_STRETCHED, dtype=tf.float32)
+_PSNR_PEAK_E = tf.constant(PSNR_PEAK_E, dtype=tf.float32)
 _LN10 = tf.constant(math.log(10.0), dtype=tf.float32)
+
+#: Limit of a stretched value before the inverse stretch, so that a runaway output cannot overflow:
+#: sinh(20) times a knee of 100 e- is about 2.4e10 e-.
+SINH_STRETCH_CLIP = 20.0
 
 
 # ---------------------------------------------------------------------------
@@ -21,7 +25,7 @@ _LN10 = tf.constant(math.log(10.0), dtype=tf.float32)
 
 def _to_electrons(stretched: tf.Tensor, knee: float) -> tf.Tensor:
     """Undo the stretch at ``knee`` electrons, clipped so that the result is finite."""
-    clip = Config.SINH_STRETCH_CLIP
+    clip = SINH_STRETCH_CLIP
     return tf.sinh(tf.clip_by_value(stretched, -clip, clip)) * tf.constant(knee, dtype=tf.float32)
 
 
@@ -59,7 +63,7 @@ def evaluate(model: tf.keras.Model, dataset: tf.data.Dataset, knees: Sequence[fl
     """
     if knees:
         return _evaluate_multi_knee(model, dataset, knees)
-    knee = Config.STRETCH_SCALE_E if knee is None else knee
+    knee = EUCLID["VIS"].asinh_stretch_scale_e if knee is None else knee
     stretched, raw, errors, per_band = [], [], [], []
     for lr, hr in dataset:
         sr = model(lr)
@@ -91,8 +95,8 @@ def _evaluate_multi_knee(model: tf.keras.Model, dataset: tf.data.Dataset,
       channels.
     """
     n_knees = len(knees)
-    peaks = tf.constant([math.asinh(Config.PSNR_PEAK_E / knee) for knee in knees], dtype=tf.float32)
-    nearest = min(range(n_knees), key=lambda i: abs(math.log(knees[i] / Config.STRETCH_SCALE_E)))
+    peaks = tf.constant([math.asinh(PSNR_PEAK_E / knee) for knee in knees], dtype=tf.float32)
+    nearest = min(range(n_knees), key=lambda i: abs(math.log(knees[i] / EUCLID["VIS"].asinh_stretch_scale_e)))
     channels, errors, raw = [], [], []
     for lr, hr in dataset:
         sr = asinh_stretch_multi_knee(model(lr), knees)

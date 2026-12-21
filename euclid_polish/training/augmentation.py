@@ -11,7 +11,7 @@ from collections.abc import Sequence
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.training.target_blur import (
     target_kernel_radius_pixels,
     target_sigma_pixels,
@@ -23,7 +23,7 @@ from euclid_polish.training.target_blur import (
 # ---------------------------------------------------------------------------
 
 # Electrons per band, in channel order.
-_BAND_KNEES_E = np.array([band.asinh_stretch_scale_e for band in Config.BANDS], dtype=np.float32)
+_BAND_KNEES_E = np.array([band.asinh_stretch_scale_e for band in EUCLID.bands], dtype=np.float32)
 
 
 def _knee_of(x: tf.Tensor, knee: float | None) -> tf.Tensor:
@@ -50,7 +50,7 @@ def blur_target_tf(
     x: tf.Tensor,
     fwhm_arcsec: float,
     *,
-    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE,
+    pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec,
 ) -> tf.Tensor:
     """Apply the target Gaussian PSF to an ``(H, W, C)`` HR tensor.
 

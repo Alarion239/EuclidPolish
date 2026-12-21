@@ -18,7 +18,6 @@ from typing import Any, Self
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.config import Config
 from euclid_polish.image import Image, ImageSet, Role
 from euclid_polish.inference.checkpoint import latest_checkpoint, read_model_spec
 from euclid_polish.instrument import EUCLID, NETWORK_SCALE_RTOL, Instrument
@@ -29,7 +28,7 @@ from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training import run_setup
 from euclid_polish.training.augmentation import stretch_pair
-from euclid_polish.training.data import TrainingData, validation_path
+from euclid_polish.training.data import TRAIN_PREFETCH_BATCHES, TrainingData, validation_path
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.inference import (
     infer_checkpoint_output_knee_start,
@@ -129,7 +128,7 @@ class Model:
         checkpoint_dir: str,
         *,
         scale: int | None = None,
-        num_res_blocks: int = Config.DEFAULT_NUM_RES_BLOCKS,
+        num_res_blocks: int = NetworkSettings.num_res_blocks,
         seed: int | None = None,
         deterministic: bool = False,
         init_weights_from: str | None = None,
@@ -249,7 +248,7 @@ class Model:
         learned = spec.output == "electrons"
         first, *more = spec.knees_e
         # Unset, the knee is that of the table of the Euclid bands.
-        by_table = first == Config.STRETCH_SCALE_E and spec.bands_in == EUCLID.band_names
+        by_table = first == EUCLID["VIS"].asinh_stretch_scale_e and spec.bands_in == EUCLID.band_names
         return NetworkSettings(
             num_res_blocks=spec.num_res_blocks, asinh_knee=None if more or by_table else first,
             asinh_knees=spec.knees_e if more else None,
@@ -296,7 +295,7 @@ class Model:
             and the clean scenes of ``hr_path`` are observed anew on every visit.
         steps, batch_size : int, optional
             Steps the network shall have when the run ends, and examples per step. Default:
-            ``Config.DEFAULT_TRAIN_STEPS`` and ``Config.DEFAULT_BATCH_SIZE``.
+            those of :class:`~euclid_polish.training.settings.ScheduleSettings`.
         recipe : TrainingRecipe, optional
             All settings in one object, in place of keywords. Its network settings must be those of this
             model: build it with ``Model(folder, **recipe.model_kwargs())``.
@@ -400,7 +399,7 @@ class Model:
         own = {"seed": self._seed, **{name: getattr(self._network, name) for name in
                                       ("num_res_blocks", "asinh_knee", "asinh_knees", "learn_output_knee")}}
         if self._network.kind == POLISH and own["asinh_knee"] is None:
-            own["asinh_knee"] = Config.STRETCH_SCALE_E
+            own["asinh_knee"] = EUCLID["VIS"].asinh_stretch_scale_e
         wrong = [f"{name}={value!r} (the model has {own[name]!r})"
                  for name, value in recipe.model_kwargs().items()
                  if name in own and value is not None and value != own[name]]
@@ -458,7 +457,7 @@ class Model:
             batches = data.validation_dataset(batch_size=settings.batch_size)
             run_setup.check_batches(batches, grid, f"{type(data).__name__}.validation_dataset")
             return batches.map(self.batch_stretch(), num_parallel_calls=tf.data.AUTOTUNE).prefetch(
-                Config.TRAIN_PREFETCH_BATCHES)
+                TRAIN_PREFETCH_BATCHES)
 
         return train, valid, hr_crop
 
