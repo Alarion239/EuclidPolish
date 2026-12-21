@@ -8,7 +8,7 @@ import time
 import warnings
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, NamedTuple, Protocol
@@ -111,7 +111,7 @@ class FieldMeasurements:
     ``pool`` is a :class:`~euclid_polish.settings.ContextThreadPool`, so that
     the measures run in the context of the caller."""
 
-    def __init__(self, pool: ThreadPoolExecutor, fwhm: float) -> None:
+    def __init__(self, pool: ContextThreadPool, fwhm: float) -> None:
         self._pool = pool
         self._fwhm = fwhm
         self._pending: deque[tuple[int, Future]] = deque()

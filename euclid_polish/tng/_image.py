@@ -113,8 +113,9 @@ def start_view_read(
     serially, its ~80 MB left the CPU idle on network storage. The files are
     read concurrently, and a renderer can start them before it needs them.
     The twins are read only for the star mask (``TNGSettings.star_mask``).
-    ``pool`` is a :class:`~euclid_polish.settings.ContextThreadPool`, so
-    that the reads run in the context of the caller.
+    Pass a :class:`~euclid_polish.settings.ContextThreadPool` as ``pool`` so
+    that the reads run in the caller's context; another executor runs them in
+    the context of its own threads.
     """
     paths = tuple(Path(path) for path in dusty_paths)
     twins = tuple(dust_free_twin(path) for path in paths)
