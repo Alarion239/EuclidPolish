@@ -22,32 +22,74 @@ from sklearn.neighbors import KNeighborsRegressor
 
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.population.color_sfr_rows import (
+    COLOR_SFR_PATHOLOGICAL_LOGSSFR,
     COLOR_SFR_SELECTION,
+    COLOR_SFR_VIS_SNR_FLOOR,
     COLOR_SFR_WEIGHT_POLICY,
     ColorSFRRows,
     read_color_sfr_rows,
 )
 from euclid_polish.sky.generation.priors._codec import array_sha256, encode_array
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (
-    COLOR_SFR_ASINH_SOFTENING,
     COLOR_SFR_FEATURE_NAMES,
-    COLOR_SFR_FIT_SEED,
-    COLOR_SFR_FOREST_TREES,
-    COLOR_SFR_MAX_FEATURES,
-    COLOR_SFR_MIN_LEAF_WEIGHT,
     COLOR_SFR_MODEL_KIND,
-    COLOR_SFR_MODEL_VERSION,
-    COLOR_SFR_PATHOLOGICAL_LOGSSFR,
     COLOR_SFR_RATIO_FLOOR,
-    COLOR_SFR_SPLIT_CENSOR_LOGSFR,
-    COLOR_SFR_VIS_SNR_FLOOR,
     QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     ConditionalColorSFRSampler,
     robust_band_moments,
-    weighted_mid_quantiles,
 )
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
+
+#: Version of a fitted model. In version 2 the rows carry the VIS S/N and the
+#: deconvolution is joint over the three ratios (full 3×3 intrinsic and noise
+#: covariances). Version 1 deconvolves every band on its own.
+COLOR_SFR_MODEL_VERSION = 2
+#: Ensemble size; every tree contributes its leaf population to a draw.
+COLOR_SFR_FOREST_TREES = 50
+#: Minimum effective galaxy weight per leaf (sets the smoothing scale).
+#: Chosen by 5-fold CV of the neighborhood's CRPS on held-out Q1 rows
+#: (scripts/tune_color_sfr_forest.py): 200 doubles the skill of 25 (+0.013 ± 0.001
+#: paired), whose small leaves predicted the VIS ≥ 25 rows worse than the
+#: unconditional distribution; 400 ties overall but loses at the bright end,
+#: larger leaves lose everywhere.
+COLOR_SFR_MIN_LEAF_WEIGHT = 200.0
+#: Fraction of the inputs considered at each split: 0.67 → two of the three
+#: (sklearn takes int(0.67·3) = 2). Same CV: a hair better than all three.
+COLOR_SFR_MAX_FEATURES = 0.67
+#: Log SFR is censored from below at this value in the SPLIT TARGET only
+#: (PHZ reports an unphysical tail to ≈ −246 that would otherwise dominate
+#: the target's standard deviation); sampled SFRs stay the raw PHZ values.
+COLOR_SFR_SPLIT_CENSOR_LOGSFR = -5.0
+#: Seeded forest growth so refits on identical inputs are identical.
+COLOR_SFR_FIT_SEED = 20260913
+#: asinh softening (ratio units) for the split-criterion color transform.
+COLOR_SFR_ASINH_SOFTENING = 0.1
+
+
+def weighted_mid_quantiles(
+    values: np.ndarray, weights: np.ndarray,
+) -> np.ndarray:
+    """Weighted, tie-aware empirical CDF midpoints in ``(0, 1)``.
+
+    Equal values share one midpoint, so a point mass at a fit-grid floor
+    (censored low SFRs) automatically becomes one shared bottom rank.
+    """
+    v = np.asarray(values, dtype=np.float64)
+    w = np.asarray(weights, dtype=np.float64)
+    if (
+        v.ndim != 1 or not v.size or w.shape != v.shape
+        or not np.isfinite(v).all() or not np.isfinite(w).all()
+        or np.any(w <= 0.0)
+    ):
+        raise ValueError(
+            "weighted quantiles require finite values and positive weights"
+        )
+    unique, inverse = np.unique(v, return_inverse=True)
+    mass = np.bincount(inverse, weights=w, minlength=unique.size)
+    cumulative = np.cumsum(mass)
+    mid = (cumulative - 0.5 * mass) / cumulative[-1]
+    return mid[inverse]
 
 
 def color_sfr_split_problem(

@@ -20,8 +20,6 @@ import numpy as np
 
 from euclid_polish.photometry import uJy_to_ab_mag
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (
-    COLOR_SFR_PATHOLOGICAL_LOGSSFR,
-    COLOR_SFR_VIS_SNR_FLOOR,
     QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     SFR_CLASS_STAR_FORMING,
@@ -29,6 +27,14 @@ from euclid_polish.sky.generation.priors.conditional_color_sfr import (
 )
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 from euclid_polish.sky.observation.calibration_release import active_release
+
+#: Color-training rows need this VIS 2FWHM S/N: below it the VIS flux sits
+#: in the ratio DENOMINATOR at its own noise level, so the measured ratios
+#: blow up non-Gaussianly and carry no color information. Fainter generated
+#: magnitudes terminal-pool at the deepest rows above this floor.
+COLOR_SFR_VIS_SNR_FLOOR = 5.0
+#: log10 sSFR at or above which the PHZ physical fit is pathological.
+COLOR_SFR_PATHOLOGICAL_LOGSSFR = -8.2
 
 _RATIO_COLUMNS = ("y", "j", "h")
 COLOR_SFR_SELECTION = (

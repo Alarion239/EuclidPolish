@@ -35,6 +35,9 @@ MOVED_NAMES: Mapping[tuple[str, str], str] = {
     # The ledger of the console's cluster jobs is lab code; the package re-exported it.
     ("euclid_polish.observability", "JobLog"): "euclid_polish.observability.job_log",
     ("euclid_polish.observability", "JobRecord"): "euclid_polish.observability.job_log",
+    # The fit settings of the color+SFR forest are lab code; scripts read the censor of the split target here.
+    ("euclid_polish.sky.generation.priors.conditional_color_sfr", "COLOR_SFR_SPLIT_CENSOR_LOGSFR"):
+        "euclid_polish.population.conditional_color_sfr_fit",
     # The prompt helpers of the interactive menu are lab code; the package re-exported them.
     **{("euclid_polish.cli", name): "euclid_polish.cli.utils" for name in (
         "build_command_args", "print_cancelled", "print_error", "print_header", "print_success",

@@ -9,7 +9,7 @@ import numpy as np
 from scipy import sparse
 
 from euclid_polish.population.color_sfr_rows import ColorSFRRows
-from euclid_polish.sky.generation.priors.conditional_color_sfr import (
+from euclid_polish.population.conditional_color_sfr_fit import (
     COLOR_SFR_ASINH_SOFTENING,
     COLOR_SFR_SPLIT_CENSOR_LOGSFR,
 )

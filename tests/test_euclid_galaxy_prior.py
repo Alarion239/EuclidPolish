@@ -18,6 +18,7 @@ from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_gal
 from euclid_polish.population.calibration.galaxy_prior_fit import (
     fit_linear_conditional_radius_law_from_binned_counts,
 )
+from euclid_polish.population.conditional_color_sfr_fit import COLOR_SFR_MODEL_VERSION, weighted_mid_quantiles
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     JointGalaxyPopulationPrior,
 )
@@ -25,9 +26,7 @@ from euclid_polish.sky.generation.field_geometry import FieldGeometry
 from euclid_polish.sky.generation.priors._codec import array_sha256, encode_array
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     COLOR_SFR_MODEL_KIND,
-    COLOR_SFR_MODEL_VERSION,
     ConditionalColorSFRSampler,
-    weighted_mid_quantiles,
 )
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     BRIGHT_BRIDGE_JOIN_MAGNITUDES,

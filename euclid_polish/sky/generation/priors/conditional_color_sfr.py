@@ -44,47 +44,18 @@ from typing import Any
 
 import numpy as np
 
+from euclid_polish._moved import moved_attribute
 from euclid_polish.sky.generation.priors._codec import decode_array
 
-#: Version of a fitted model. In version 2 the rows carry the VIS S/N and the
-#: deconvolution is joint over the three ratios (full 3×3 intrinsic and noise
-#: covariances). Version 1 deconvolves every band on its own. It stays
+#: Versions of a fitted model that the sampler reads. Version 1 stays
 #: readable because population calibrations with such a model are archived:
 #: scenes of the records made with them can only be repeated with it.
-COLOR_SFR_MODEL_VERSION = 2
 COLOR_SFR_SUPPORTED_VERSIONS = (1, 2)
 COLOR_SFR_MODEL_KIND = "conditional_color_sfr_forest"
-#: Ensemble size; every tree contributes its leaf population to a draw.
-COLOR_SFR_FOREST_TREES = 50
-#: Minimum effective galaxy weight per leaf (sets the smoothing scale).
-#: Chosen by 5-fold CV of the neighborhood's CRPS on held-out Q1 rows
-#: (scripts/tune_color_sfr_forest.py): 200 doubles the skill of 25 (+0.013 ± 0.001
-#: paired), whose small leaves predicted the VIS ≥ 25 rows worse than the
-#: unconditional distribution; 400 ties overall but loses at the bright end,
-#: larger leaves lose everywhere.
-COLOR_SFR_MIN_LEAF_WEIGHT = 200.0
-#: Fraction of the inputs considered at each split: 0.67 → two of the three
-#: (sklearn takes int(0.67·3) = 2). Same CV: a hair better than all three.
-COLOR_SFR_MAX_FEATURES = 0.67
-#: Log SFR is censored from below at this value in the SPLIT TARGET only
-#: (PHZ reports an unphysical tail to ≈ −246 that would otherwise dominate
-#: the target's standard deviation); sampled SFRs stay the raw PHZ values.
-COLOR_SFR_SPLIT_CENSOR_LOGSFR = -5.0
-#: Seeded forest growth so refits on identical inputs are identical.
-COLOR_SFR_FIT_SEED = 20260913
-#: asinh softening (ratio units) for the split-criterion color transform.
-COLOR_SFR_ASINH_SOFTENING = 0.1
 #: Posterior color draws are floored at this NISP/VIS flux ratio.
 COLOR_SFR_RATIO_FLOOR = 1e-4
-#: Color-training rows need this VIS 2FWHM S/N: below it the VIS flux sits
-#: in the ratio DENOMINATOR at its own noise level, so the measured ratios
-#: blow up non-Gaussianly and carry no color information. Fainter generated
-#: magnitudes terminal-pool at the deepest rows above this floor.
-COLOR_SFR_VIS_SNR_FLOOR = 5.0
 #: Galaxies with a lower log10(SFR / stellar mass / yr) are quenched, for the colors and for the TNG donors.
 QUENCHED_BELOW_LOGSSFR = -11.0
-#: log10 sSFR at or above which the PHZ physical fit is pathological.
-COLOR_SFR_PATHOLOGICAL_LOGSSFR = -8.2
 
 COLOR_SFR_FEATURE_NAMES = ("vis_2fwhm_mag", "log10_re_arcsec", "re_resolved")
 SFR_CLASS_QUENCHED = 0
@@ -99,31 +70,6 @@ _SFR_CLASS_CODES = {
     "quenched": SFR_CLASS_QUENCHED,
     "star_forming": SFR_CLASS_STAR_FORMING,
 }
-
-
-def weighted_mid_quantiles(
-    values: np.ndarray, weights: np.ndarray,
-) -> np.ndarray:
-    """Weighted, tie-aware empirical CDF midpoints in ``(0, 1)``.
-
-    Equal values share one midpoint, so a point mass at a fit-grid floor
-    (censored low SFRs) automatically becomes one shared bottom rank.
-    """
-    v = np.asarray(values, dtype=np.float64)
-    w = np.asarray(weights, dtype=np.float64)
-    if (
-        v.ndim != 1 or not v.size or w.shape != v.shape
-        or not np.isfinite(v).all() or not np.isfinite(w).all()
-        or np.any(w <= 0.0)
-    ):
-        raise ValueError(
-            "weighted quantiles require finite values and positive weights"
-        )
-    unique, inverse = np.unique(v, return_inverse=True)
-    mass = np.bincount(inverse, weights=w, minlength=unique.size)
-    cumulative = np.cumsum(mass)
-    mid = (cumulative - 0.5 * mass) / cumulative[-1]
-    return mid[inverse]
 
 
 def weighted_quantile(
@@ -651,3 +597,7 @@ class ConditionalColorSFRSampler:
                 np.maximum(location, self.ratio_floor)
             )
         return result
+
+
+def __getattr__(name: str) -> object:
+    return moved_attribute(__name__, name)
