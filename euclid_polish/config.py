@@ -226,7 +226,8 @@ class Config(metaclass=_ConfigType):
     # The target shows them as huge point sources, hence the limit at VIS 9 (about one brighter star
     # per 700 fields).
     TRAIN_INFIELD_BRIGHT_STARS = False
-    # Copy of the cap in sky/observation/bright_star_recipe.py; the library reads bright_star_recipe.
+    # Copy of the cap in sky/observation/bright_star_recipe.py; the sky configuration and training still
+    # read this copy.
     TRAIN_INFIELD_BRIGHT_MAG_MIN = 9.0  # AB mag
     # Blank VIS bleed and NISP persistence trails of bright stars. Needs TRAIN_BLANK_PIXELS.
     TRAIN_BRIGHT_STAR_TRAILS = False
@@ -299,7 +300,8 @@ class Config(metaclass=_ConfigType):
     SIM_VIS_ZEROPOINT_E          = BAND_VIS.sim_zeropoint_e          # AB mag of 1 e⁻ over the stack
     SKY_E_PER_S_PER_ARCSEC2      = BAND_VIS.sky_e_per_s_per_arcsec2  # e⁻/s/arcsec²
 
-    # Copy of euclid_polish.sky.observation.noise.NOISE_MODEL, the name of the mosaic noise model.
+    # Copy of euclid_polish.sky.observation.noise.NOISE_MODEL, the name of the mosaic noise model; training
+    # still reads this copy.
     NOISE_MODEL = "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6"
 
     # Band order of the network input and of the target: the model maps band k to band k.
@@ -541,8 +543,8 @@ class Config(metaclass=_ConfigType):
     # about the VIS stack's 1 sigma per arcsec² (deep stacks reach ~29.5, Borlaff+ 2022). <= 0 disables.
     TNG_SB_TRUNCATE_MAG_ARCSEC2 = 28.0  # AB mag/arcsec²
 
-    # Copies of the defaults of NoiseTextureJitter (euclid_polish/sky/observation/noise.py); the library
-    # reads NoiseTextureJitter.
+    # Copies of the defaults of NoiseTextureJitter (euclid_polish/sky/observation/noise.py); training still
+    # reads these copies.
     NOISE_TEXTURE_JITTER_EXPOSURES = (2, 6)
     NOISE_TEXTURE_JITTER_WHITE_MAX = 0.0
     # Random tilt of a stamp's spectrum, exp(ε·ln(λ_b/λ_H)) with ε ~ N(0, SIGMA0 + SIGMA_SLOPE·ln(1+z)):
