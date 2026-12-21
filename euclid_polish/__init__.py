@@ -29,6 +29,12 @@ VIS, Y_E, J_E, H_E; the observed grid is 0.10 arcsec per pixel and the restored 
 >>> data = ep.SimulatedPairs(ep.SersicScenes(), forward, validation=8)  # doctest: +SKIP
 >>> model = ep.train(data, "runs/mine", recipe=ep.TrainingRecipe.small(steps=2_000))  # doctest: +SKIP
 
+**Say where this machine keeps its data**: in ``EUCLID_POLISH_*`` variables, or in code
+
+>>> with ep.settings_context(data_dir="/scratch/data"):
+...     ep.get_settings().path("euclid_psf_dir")
+'/scratch/data/euclid_psf'
+
 The guides are in ``docs/index.md`` of the repository, runnable scripts in ``examples/``.
 
 Every name loads on first use: ``import euclid_polish`` imports neither TensorFlow nor Matplotlib.
@@ -36,7 +42,9 @@ Every name loads on first use: ``import euclid_polish`` imports neither TensorFl
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import warnings
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
 from euclid_polish._lazy import attach
 
@@ -59,6 +67,9 @@ if TYPE_CHECKING:
     from euclid_polish.psf import PSFSet as PSFSet
     from euclid_polish.psf.model import PSFModel as PSFModel
     from euclid_polish.psf.model import as_psf_model as as_psf_model
+    from euclid_polish.settings import Settings as Settings
+    from euclid_polish.settings import get_settings as get_settings
+    from euclid_polish.settings import settings_context as settings_context
     from euclid_polish.sky.generation.sersic_scenes import SersicScenes as SersicScenes
     from euclid_polish.training.api import train as train
     from euclid_polish.training.data import ArrayPairs as ArrayPairs
@@ -69,7 +80,7 @@ if TYPE_CHECKING:
 # The build reads this line without importing the package, so it stays a plain string.
 __version__ = "0.2.0.dev0"
 
-__getattr__, __dir__, __all__ = attach(__name__, {
+_getattr, __dir__, __all__ = attach(__name__, {
     "inference": ["load_model", "SuperResolver", "ModelSpec"],
     "image": ["Image"],
     "image.euclid": ["read_euclid_cutouts"],
@@ -81,5 +92,16 @@ __getattr__, __dir__, __all__ = attach(__name__, {
     "training.recipe": ["TrainingRecipe"],
     "training.api": ["train"],
     "training.data": ["ArrayPairs", "RecordPairs", "SimulatedPairs"],
+    "settings": ["Settings", "get_settings", "settings_context"],
     "config": ["Config"],
 })
+
+
+def __getattr__(name: str) -> Any:
+    """A public name, imported on first use. ``Config`` warns at every use and is not kept on the package."""
+    if name == "Config":
+        warnings.warn("euclid_polish.Config is deprecated: use euclid_polish.get_settings() for folders and "
+                      "switches of this machine, and the settings that each class takes for science values",
+                      DeprecationWarning, stacklevel=2)
+        return import_module("euclid_polish.config").Config
+    return _getattr(name)

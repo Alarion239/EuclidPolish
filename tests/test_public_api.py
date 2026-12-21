@@ -6,6 +6,7 @@ import importlib
 import json
 import subprocess
 import sys
+import warnings
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -41,6 +42,9 @@ PUBLIC = {
     "ArrayPairs": "euclid_polish.training.data",
     "RecordPairs": "euclid_polish.training.data",
     "SimulatedPairs": "euclid_polish.training.data",
+    "Settings": "euclid_polish.settings",
+    "get_settings": "euclid_polish.settings",
+    "settings_context": "euclid_polish.settings",
     "Config": "euclid_polish.config",
 }
 
@@ -64,6 +68,7 @@ def test_top_level_names_are_exactly_the_documented_ones():
     assert set(PUBLIC) <= set(dir(ep))
 
 
+@pytest.mark.filterwarnings("ignore:euclid_polish.Config is deprecated:DeprecationWarning")
 @pytest.mark.parametrize("name", PUBLIC)
 def test_top_level_name_resolves(name):
     module = PUBLIC[name]
@@ -86,6 +91,23 @@ def test_each_package_exports_its_public_names(package, names):
     assert set(names) <= set(module.__all__)
     for name in names:
         assert getattr(module, name) is getattr(ep, name, getattr(module, name))
+
+
+def test_config_of_the_package_warns_at_every_use():
+    from euclid_polish import config
+
+    for _ in range(2):
+        with pytest.warns(DeprecationWarning, match=r"use euclid_polish\.get_settings\(\)") as caught:
+            assert ep.Config is config.Config
+        assert len(caught) == 1 and caught[0].filename == __file__
+    assert "Config" not in vars(ep)
+
+
+def test_config_of_its_module_does_not_warn():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        from euclid_polish.config import Config
+        assert Config.DATA_DIR
 
 
 def test_import_is_light():

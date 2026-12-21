@@ -217,7 +217,8 @@ def _forward(args: argparse.Namespace, **settings: Any) -> Any:
     except FileNotFoundError as error:
         if psf is not None:
             raise
-        raise FileNotFoundError(f"the measured Euclid PSFs are not in {ep.Config.EUCLID_PSF_DIR}; give "
+        folder = ep.get_settings().path("euclid_psf_dir")
+        raise FileNotFoundError(f"the measured Euclid PSFs are not in {folder}; give "
                                 "--psf BAND=FILE for every band, or --psf gaussian") from error
 
 
