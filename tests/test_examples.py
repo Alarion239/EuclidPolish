@@ -7,6 +7,7 @@ archive cutouts under the names that the pages use. ``TrainingRecipe.small`` is 
 from __future__ import annotations
 
 import ast
+import dataclasses
 import importlib.util
 import re
 import shlex
@@ -14,7 +15,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 import numpy as np
 import pytest
@@ -22,6 +23,8 @@ from astropy.io import fits
 
 import euclid_polish as ep
 from euclid_polish.cli import app
+from euclid_polish.config import Config
+from euclid_polish.settings import DATA_PATHS, VARIABLES, Settings
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.settings import FACTS, Facts
 from scripts import train_ensemble
@@ -114,7 +117,7 @@ def tiny_model(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.mark.slow
 @pytest.mark.tensorflow
 @pytest.mark.parametrize("name", ["README.md", "docs/inference.md", "docs/training.md", "docs/extending.md",
-                                  "docs/forward_model.md"])
+                                  "docs/forward_model.md", "docs/configuration.md"])
 def test_python_blocks_run(name: str, anywhere: Path, tiny_model: Path,
                            monkeypatch: pytest.MonkeyPatch) -> None:
     (anywhere / "path" / "to").mkdir(parents=True)
@@ -181,6 +184,47 @@ def test_settings_table_says_what_none_stands_for() -> None:
             case ((_, *_), *_) as windows:
                 assert numbers[name] == [min(low for _, low, _, _ in windows),
                                          max(high for _, _, high, _ in windows)], name
+
+
+def variables_table() -> str:
+    """The table of the environment variables in ``docs/configuration.md``, from the code."""
+    fields = {item.name: item for item in dataclasses.fields(Settings)}
+    kinds = get_type_hints(Settings)
+    rows = ["| Variable | Setting | Type | Default | Meaning |", "|---|---|---|---|---|"]
+    for variable in VARIABLES:
+        if variable.setting is None:
+            cells = ["—", "text", "set in the script"]
+        else:
+            kind = kinds[variable.setting]
+            shown = (" or ".join(f"`{value!r}`" for value in get_args(kind)) if get_origin(kind) is Literal
+                     else " or ".join(f"`{part}`" for part in str(fields[variable.setting].type).split(" | ")))
+            cells = [f"`{variable.setting}`", shown, f"`{fields[variable.setting].default!r}`"]
+        rows.append(f"| `{variable.name}` | {' | '.join(cells)} | {variable.meaning} |")
+    return "\n".join(rows)
+
+
+def data_paths_table() -> str:
+    """The table of the data paths in ``docs/configuration.md``, from the code."""
+    rows = ["| Data path | `Config` name | Default |", "|---|---|---|"]
+    for name, (parent, parts) in DATA_PATHS.items():
+        rows.append(f"| `{name}` | `{name.upper()}` | `<{parent or 'data_dir'}>/{'/'.join(parts)}` |")
+    return "\n".join(rows)
+
+
+def test_configuration_tables_match_the_settings() -> None:
+    text = page("docs/configuration.md")
+    assert variables_table() in text
+    assert data_paths_table() in text
+
+
+def test_config_names_the_data_paths_as_the_table_says() -> None:
+    settings = Settings(data_dir="/d")
+    with pytest.MonkeyPatch.context() as patch:
+        for name in DATA_PATHS:
+            patch.delattr(Config, name.upper())
+        patch.setattr(Config, "DATA_DIR", "/d")
+        assert {name: getattr(Config, name.upper()) for name in DATA_PATHS} == {
+            name: settings.path(name) for name in DATA_PATHS}
 
 
 def test_contributing_names_the_facts_of_a_training_setting() -> None:

@@ -47,20 +47,8 @@ Large data is never in git.
 | `tracking/` | The lab notebook: campaigns and frozen studies |
 | `.timetravel/` | Sandboxes of old commits |
 
-| Environment variable | Default | Effect |
-|---|---|---|
-| `EUCLID_POLISH_DATA_DIR` | `./data` | Root of every data path in `Config` |
-| `EUCLID_POLISH_CKPT_DIR` | `./ckpt/wdsr` | Its **parent** holds `ensemble/` and `ensemble_registry.json` |
-| `EUCLID_POLISH_TRACKING_DIR` | `./tracking` | Lab notebook |
-| `EUCLID_POLISH_TIMETRAVEL_DIR` | `./.timetravel` | Sandboxes |
-| `EUCLID_POLISH_TNG_STORE_DIR` | unset | Permanent compressed copy of the TNG atlas, from which missing files are restored |
-| `EUCLID_POLISH_TNG_REQUIRE_DUST_FREE` | unset | `1`: a TNG galaxy counts only with its dust-free images |
-| `EUCLID_POLISH_TNG_STAR_MASK` | unset | `1`: keep dusty light only where there are stars |
-| `EUCLID_POLISH_CALIBRATION_RELEASE` | Q1 | `dr1`: fit the population on DR1, with outputs in a folder of their own |
-| `EUCLID_POLISH_ALLOW_PSF_FALLBACK` | unset | `1`: train without rotation pools or measured PSFs |
-| `EUCLID_POLISH_DISABLE_AUTO_SSH` | unset | `1`: the console does not connect to the cluster at startup; the tests set it |
-| `EUCLID_POLISH_RESULTS_DIR` | `data/viewer_results` | Results saved from the image viewers |
-| `EUCLID_POLISH_EVENTS_PATH` | set by the job | File that a running job writes its progress to |
+The `EUCLID_POLISH_*` environment variables move these folders and set a few switches; they are listed in
+[Configuration](configuration.md#environment-variables).
 
 On the cluster, the code and the conda environment are on holylabs, data and checkpoints on netscratch.
 Netscratch deletes old files, so keep a second copy of PSFs and calibrations.

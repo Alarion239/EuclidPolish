@@ -13,6 +13,23 @@ be replaced. The production pixels are unchanged; golden tests now pin them.
 
 What behaves differently for code that already used the package:
 
+- **Machine settings are read at every call.** `Config.DATA_DIR`, `DEFAULT_CHECKPOINT_DIR`, `TRACKING_DIR`,
+  `TIMETRAVEL_DIR`, `TNG_SKIRT_STORE_DIR` and the data paths read their `EUCLID_POLISH_*` variable when they are
+  used, not when `euclid_polish.config` is imported, so a variable set later counts. The viewer results already
+  read `EUCLID_POLISH_DATA_DIR` at every call and `Config` read it at import; both now read it at every call.
+- **Writing `Config.DATA_DIR` moves every data path that was not written**, such as `EUCLID_PSF_DIR` or
+  `RECORDS_DIR_V2`; it used to move none. A data path written explicitly stays.
+- **A value written to `Config` wins over the variable everywhere.** The viewer results used to follow
+  `EUCLID_POLISH_DATA_DIR` over a written `Config.DATA_DIR`. With `EUCLID_POLISH_DATA_DIR` set but empty, they
+  are now in `viewer_results` of the working folder, like every other data path, instead of in `Config.DATA_DIR`.
+  A folder written as a `Path` reads back as text.
+- **A switch with another word than a flag is an error that names the variable.** `EUCLID_POLISH_DISABLE_AUTO_SSH`,
+  `_ALLOW_PSF_FALLBACK`, `_TNG_REQUIRE_DUST_FREE` and `_TNG_STAR_MASK` take `1`, `true`, `yes`, `on`, `0`,
+  `false`, `no`, `off` or nothing; any other word used to mean off. An unknown `EUCLID_POLISH_CALIBRATION_RELEASE`
+  now raises at the first read of any machine setting, also when `euclid_polish.config` is imported, instead of
+  only in the population calibration.
+- `euclid_polish.Config` (and `ep.Config`) warns that it is deprecated. `euclid_polish.config.Config` does not.
+
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
   Saved results, studies and checkpoints still open. `EnsembleModel` loads networks by name.
@@ -176,6 +193,10 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
 ### Added
 
+- **Machine settings:** `Settings`, `get_settings()` and `settings_context()` (`euclid_polish.settings`) hold
+  the folders of data, checkpoints and notebooks and the switches of this machine, in one documented order:
+  explicit value, `EUCLID_POLISH_*` variable, default. `settings_context` holds for one thread or task and nests.
+  Every variable is declared there and listed in `docs/configuration.md`.
 - **Package:** `pip install` with a light core and the extras `tensorflow`, `simulate`, `calibrate`, `eval`,
   `web` and `all`. `import euclid_polish as ep` gives the public names without importing TensorFlow or
   Matplotlib. A missing optional dependency names the extra to install. Type information is shipped

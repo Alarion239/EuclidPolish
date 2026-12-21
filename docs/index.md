@@ -9,6 +9,7 @@ Read these in order. Each is one or two pages.
 3. [Forward model](forward_model.md): simulate what a telescope delivers; the Euclid stages one by one.
 4. [Training](training.md): train a network, every setting, resuming, what a run folder holds.
 5. [Extending](extending.md): your own PSF, noise, artifact, scenes, training data or instrument.
+6. [Configuration](configuration.md): where this machine keeps its data, and the environment variables.
 
 The [examples](../examples) are short scripts that run without any data file.
 
