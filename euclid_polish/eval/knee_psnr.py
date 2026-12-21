@@ -14,7 +14,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import PSNR_PEAK_E
 
 #: Knees (electrons) the curves are evaluated at: a 1-2-3-5 grid from noise
 #: level (0.1 e⁻) to bright star cores (10⁴ e⁻). The integral spans the grid.
@@ -24,7 +24,7 @@ KNEE_GRID_E = (0.1, 0.2, 0.3, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0, 50.0,
 
 def knee_psnr(pred_e: np.ndarray, truth_e: np.ndarray, *,
               knees: Sequence[float] = KNEE_GRID_E,
-              peak_e: float = float(Config.PSNR_PEAK_E),
+              peak_e: float = PSNR_PEAK_E,
               truth_asinh: Sequence[np.ndarray] | None = None) -> np.ndarray:
     """PSNR (dB) of ``pred_e`` against ``truth_e`` at every knee.
 

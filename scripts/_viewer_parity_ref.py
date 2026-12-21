@@ -44,11 +44,12 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from euclid_polish.config import Config  # noqa: E402
+from euclid_polish.instrument import EUCLID  # noqa: E402
 from euclid_polish.photometry import electrons_to_ab_mag  # noqa: E402
 from euclid_polish.visualization import color as C  # noqa: E402
 from euclid_polish.web.helpers.viewer_data import color_constants  # noqa: E402
 
-BANDS = list(Config.LR_INPUT_BAND_NAMES)
+BANDS = list(EUCLID.band_names)
 GOLDEN = REPO / "euclid_polish" / "web" / "frontend" / "src" / "viewer" / "__fixtures__" / "color_golden.json"
 # The pre-rework engine is no longer in the tree; it is read from git.
 ENGINE_COMMIT = "0ad56d9"

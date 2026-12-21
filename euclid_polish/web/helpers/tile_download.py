@@ -13,18 +13,18 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.catalog import downloaded_fits, q1_cutouts
-from euclid_polish.config import Config
 from euclid_polish.eval.jwst_fields import registration
 from euclid_polish.eval.jwst_fields.band_cube import in_electrons
 from euclid_polish.eval.jwst_fields.sky_image import Progress, SkyImage, no_progress
 from euclid_polish.eval.real_tiles import cached_tiles, fits_images, headers, listing, tile_entry
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import archive_values
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 
 #: Pixels downloaded beyond each edge of the tile, for the registration.
 TILE_PADDING = 8
-TILE_SIZE_ARCSEC = cached_tiles.TILE_SIDE * float(Config.VIS_PIXEL_SCALE_ARCSEC)
+TILE_SIZE_ARCSEC = cached_tiles.TILE_SIDE * EUCLID.lr_scale_arcsec
 
 
 def _vis_grid(path: Path, ra: float, dec: float, side: int) -> SkyImage:

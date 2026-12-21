@@ -7,13 +7,13 @@ import numpy as np
 import tensorflow as tf
 from numpy.lib.stride_tricks import sliding_window_view
 
-from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.eval.battery.common import Battery, ModelInfo
 from euclid_polish.eval.battery.reobservation import block_noise_factors, core_kernel
+from euclid_polish.instrument import EUCLID
 from euclid_polish.training.forward_onthefly import member_psf_sets
 
-BANDS = [Config.get_band(n) for n in Config.HR_TARGET_BAND_NAMES]
+BANDS = list(EUCLID.bands)
 SCALES = (1, 2, 4, 8)
 TRIM = 10                       # LR px the VALID 41-px HR re-observation kernel trims
 KERNEL_HALF = 10                # the fitted LR kernels are 21 × 21

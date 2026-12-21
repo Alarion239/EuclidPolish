@@ -16,12 +16,13 @@ from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr
 from euclid_polish.eval.stored_models import locations, model_details, score_store, training_curves
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import tolerant
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
 from euclid_polish.training.kinds import LOSSES, POLISH
 from euclid_polish.training.origin import checkpoint_exists
 
-BAND_NAMES = tuple(Config.HR_TARGET_BAND_NAMES)
+BAND_NAMES = EUCLID.band_names
 #: SLURM states of a job that is still going (the model may still grow).
 LIVE_JOB_STATES = {"PENDING", "RUNNING", "CONFIGURING", "COMPLETING",
                    "REQUEUED", "RESIZING", "SUSPENDED"}

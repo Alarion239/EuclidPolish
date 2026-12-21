@@ -20,12 +20,13 @@ from astropy.wcs import WCS
 
 from euclid_polish.config import Config
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fits_values
 from euclid_polish.io.tolerant import read_json
 
 #: SR grid magnification of every network.
-SR_FACTOR = int(Config.DEFAULT_REBIN_FACTOR)
+SR_FACTOR = EUCLID.rebin
 
 
 def _write_sidecar(path: Path, payload: Mapping[str, Any]) -> None:

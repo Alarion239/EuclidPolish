@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import checksums
 
 MANIFEST_KIND = "euclid_archive_fields"
@@ -24,7 +24,7 @@ TILE_SIZE = 256
 SOURCE_SAMPLE_COUNT = 44
 POSITIONS_PER_PARENT = 5
 SAMPLE_COUNT = SOURCE_SAMPLE_COUNT * POSITIONS_PER_PARENT
-BAND_NAMES: tuple[str, ...] = tuple(Config.LR_INPUT_BAND_NAMES)
+BAND_NAMES: tuple[str, ...] = EUCLID.band_names
 _Q1_FIELDS = frozenset({"EDF-N", "EDF-S", "EDF-F"})
 COMPLETE_STATUSES = frozenset({"written", "cached", "complete", "completed"})
 _ALLOWED_STATUSES = COMPLETE_STATUSES | frozenset({"planned", "failed"})

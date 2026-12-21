@@ -41,13 +41,14 @@ from euclid_polish.eval.stored_models import (
 )
 from euclid_polish.eval.stored_models.networks import StoredNetwork, load_network
 from euclid_polish.image import Image
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic
 from euclid_polish.io.npz import write_npz
 from euclid_polish.io.tolerant import read_json
 
 #: Bump when a measurement changes: stored results of another version are redone.
 VERSION = 1
-BANDS = tuple(Config.LR_INPUT_BAND_NAMES)              # (VIS, Y_E, J_E, H_E)
+BANDS = EUCLID.band_names              # (VIS, Y_E, J_E, H_E)
 SHORT = ("VIS", "Y", "J", "H")
 JWST_OVERLAP = os.path.join(Config.DATA_DIR, "jwst_euclid_overlap")
 #: Per-tile Euclid input + JWST on the SR grid.

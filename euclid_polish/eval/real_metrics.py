@@ -42,7 +42,7 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import maximum_filter
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 
 METRICS_VERSION = 1
 BRIGHT_PERCENTILE = 99.0
@@ -128,7 +128,7 @@ def _peaks(lr_s: np.ndarray, sigma: float, radius: int) -> list[tuple[int, int, 
 
 
 def band_metrics(lr: np.ndarray, sr: np.ndarray, band: str, *,
-                 factor: int, lr_pixel_arcsec: float = Config.VIS_PIXEL_SCALE_ARCSEC
+                 factor: int, lr_pixel_arcsec: float = EUCLID.lr_scale_arcsec
                  ) -> tuple[dict[str, Any], list[list[float]]]:
     """Metrics of one band (2-D ``lr``/``sr``) + the per-peak rows
     ``[x, y, peak_e, cpf, R]`` (LR pixels, 0-based)."""
@@ -202,8 +202,8 @@ def band_metrics(lr: np.ndarray, sr: np.ndarray, band: str, *,
 
 
 def tile_metrics(lr: np.ndarray, sr: np.ndarray,
-                 band_names: Sequence[str] = Config.LR_INPUT_BAND_NAMES, *,
-                 lr_pixel_arcsec: float = Config.VIS_PIXEL_SCALE_ARCSEC) -> dict[str, Any]:
+                 band_names: Sequence[str] = EUCLID.band_names, *,
+                 lr_pixel_arcsec: float = EUCLID.lr_scale_arcsec) -> dict[str, Any]:
     """Every band's metrics for one (tile, model): ``{version, factor, bands,
     per_band{band: {...}}, peaks{band: [[x, y, peak_e, cpf, R], …]},
     peak_R{band: [R, …]}, summary}``. ``peaks`` reports the brightest

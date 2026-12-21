@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from euclid_polish.config import Config
 from euclid_polish.instrument import EUCLID
 
 BANDS = EUCLID.band_names
 TILE_SIZE = 256
 #: The analysis uses an odd number of pixels, so that the frequency grid of the transform is symmetric.
 ANALYSIS_SIZE = 255
-PIXEL_SCALE_ARCSEC = float(Config.VIS_PIXEL_SCALE_ARCSEC)
+PIXEL_SCALE_ARCSEC = EUCLID.lr_scale_arcsec
 FIELD_AREA_ARCMIN2 = (TILE_SIZE * PIXEL_SCALE_ARCSEC / 60.0) ** 2
 
 

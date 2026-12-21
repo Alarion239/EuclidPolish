@@ -44,6 +44,7 @@ from euclid_polish.config import Config
 from euclid_polish.eval import tile_experiments
 from euclid_polish.eval.real_tiles import listing, nexus, tile_entry, tile_results
 from euclid_polish.eval.stored_models import locations, model_list, model_specs
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import fs_stamp
 from euclid_polish.io.tolerant import finite, read_json
 from euclid_polish.population.census.files import euclid_catalog_meta_path
@@ -53,7 +54,7 @@ from euclid_polish.web.helpers.noise_levels import rows_by_tile
 from euclid_polish.web.helpers.psf_inventory import cached_psf_clusters_json
 from euclid_polish.web.helpers.star_mirror import cached_catalog_dir
 
-BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
+BAND_NAMES = EUCLID.band_names
 #: Star-row validity bits (valid cutout in the band at any size).
 STAR_FLAG_BITS = {band: 1 << index for index, band in enumerate(BAND_NAMES)}
 

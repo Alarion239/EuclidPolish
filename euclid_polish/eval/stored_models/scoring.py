@@ -16,7 +16,6 @@ from typing import Any, NamedTuple, Protocol
 import numpy as np
 
 from euclid_polish import ensemble_registry
-from euclid_polish.config import Config
 from euclid_polish.ensemble_registry import member_fingerprint
 from euclid_polish.eval.knee_psnr import KNEE_GRID_E, integrated_psnr, knee_psnr, stretched_truth
 from euclid_polish.eval.model_spectra import SpectraAccumulator, field_sums
@@ -31,12 +30,13 @@ from euclid_polish.eval.stored_models import (
 from euclid_polish.image import Image
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic as atomic_files
 from euclid_polish.io import fasrc_cache
 from euclid_polish.training.inference import checkpoint_step, infer_checkpoint_learned_output_knee
 from euclid_polish.training.target_blur import blur_target_array
 
-BAND_NAMES = tuple(Config.HR_TARGET_BAND_NAMES)
+BAND_NAMES = EUCLID.band_names
 #: Threads that score fields while the network runs the next one.
 WORKERS = 6
 

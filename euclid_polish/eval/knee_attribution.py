@@ -41,7 +41,7 @@ from typing import Any
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee
 from euclid_polish.training.kinds import EUCLID_POLISH
 
@@ -54,7 +54,7 @@ TRUTH_CLASSES: tuple[str, ...] = ("saturated", "star core", "star wing", "galaxy
 REAL_CLASSES: tuple[str, ...] = PRED_CLASSES + ("blank",)
 #: The edges of PRED_CLASSES in electrons, about (2.0, 10.0, 52.1, 362.7), from their asinh(x / 100) values.
 BRIGHTNESS_EDGES_E: tuple[float, ...] = tuple(
-    float(Config.STRETCH_SCALE_E * math.sinh(edge)) for edge in (0.02, 0.1, 0.5, 2.0))
+    float(EUCLID["VIS"].asinh_stretch_scale_e * math.sinh(edge)) for edge in (0.02, 0.1, 0.5, 2.0))
 #: Truth above this (and up to the first edge) is "faint", below it "sky".
 FAINT_FLOOR_E = 0.01
 #: Brightness-curve bins: half-decade edges from 1e-3 to 1e7 e⁻ (21 edges).

@@ -9,11 +9,11 @@ from typing import Any
 import numpy as np
 from astropy.io import fits
 
-from euclid_polish.config import Config
 from euclid_polish.eval.json_values import json_values
+from euclid_polish.instrument import EUCLID
 from euclid_polish.sky.observation.q1_fields import q1_field_for
 
-BAND_NAMES = tuple(Config.LR_INPUT_BAND_NAMES)
+BAND_NAMES = EUCLID.band_names
 
 TILE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
 
@@ -36,7 +36,7 @@ class TileEntry:
     ra: float | None
     dec: float | None
     shape: tuple[int, int] | None = None
-    pixscale: float = float(Config.VIS_PIXEL_SCALE_ARCSEC)
+    pixscale: float = EUCLID.lr_scale_arcsec
     bands: tuple[str, ...] = BAND_NAMES
     has_jwst: bool = False
     polygon: list[list[float]] | None = None

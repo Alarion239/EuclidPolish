@@ -7,10 +7,10 @@ from typing import Any
 
 from astropy.io import fits
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io.tolerant import comma_list
 
-BAND_NAMES: tuple[str, ...] = tuple(Config.LR_INPUT_BAND_NAMES)
+BAND_NAMES: tuple[str, ...] = EUCLID.band_names
 _BAND_SUFFIX = re.compile(r"^(?P<prefix>.*?)(?P<band>VIS|Y_E|J_E|H_E)$", re.IGNORECASE)
 #: Bare NISP letters (``Y``, ``LR_J``, ``NISP_H``, ``LR_NIR_Y``): upper case
 #: and the whole name or after a separator, so ``DEPTH`` is no band.

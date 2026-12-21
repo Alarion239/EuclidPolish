@@ -17,10 +17,10 @@ from astropy.wcs import WCS
 from scipy.ndimage import zoom
 
 from euclid_polish.catalog.jwst_overlap import overlap_root
-from euclid_polish.config import Config
 from euclid_polish.eval import jwst_resolution as jr
 from euclid_polish.eval.real_tiles import listing, tile_entry
 from euclid_polish.eval.stored_models import model_list, networks
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic, fits_plane
 from euclid_polish.io.npz import write_npz
 from euclid_polish.training.inference import scaled_wcs_header
@@ -28,7 +28,7 @@ from euclid_polish.training.inference import scaled_wcs_header
 _LOGGER = logging.getLogger(__name__)
 
 JWST_PIXEL_ARCSEC = 0.03
-BANDS = tuple(Config.LR_INPUT_BAND_NAMES)              # (VIS, Y_E, J_E, H_E)
+BANDS = EUCLID.band_names              # (VIS, Y_E, J_E, H_E)
 #: The band whose JWST partner (F200W) the field ships per tile.
 FIELD_TILE_BAND = "H_E"
 #: The early-release wide epoch-1 pointing 01 mosaics (they cover the field).

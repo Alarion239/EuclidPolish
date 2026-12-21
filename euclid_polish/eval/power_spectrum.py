@@ -27,6 +27,7 @@ from euclid_polish.eval.record_sr import sr_count, sr_path
 from euclid_polish.eval.subsets import eval_subset
 from euclid_polish.image.records import records_fingerprint
 from euclid_polish.image.tfio import read_images, tfrecord_path
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io import atomic
 from euclid_polish.io.tolerant import finite_list
 from euclid_polish.training.target_blur import blur_target_array
@@ -37,7 +38,7 @@ BAND_COLORS: dict[str, str] = {
 }
 
 #: Sampling limit of the LR grid in cycles per arcsec; structure beyond it is super-resolution.
-LR_NYQUIST_CYC_ARCSEC = 1.0 / (2.0 * Config.VIS_PIXEL_SCALE_ARCSEC)
+LR_NYQUIST_CYC_ARCSEC = 1.0 / (2.0 * EUCLID.lr_scale_arcsec)
 
 #: The record kind that the SR is scored against: the sky with its stars.
 SPECTRUM_TARGET_KIND = "hr"

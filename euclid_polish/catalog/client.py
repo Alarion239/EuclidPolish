@@ -28,6 +28,7 @@ from euclid_polish.catalog.validator import FitsValidator
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.euclid import read_euclid_cutouts
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io.archive_values import number_of
 from euclid_polish.photometry import ab_mag_to_uJy, uJy_to_ab_mag
 from euclid_polish.provenance.defaults import mint_id
@@ -200,7 +201,7 @@ class EuclidCatalog:
 
     def fetch(
         self, ra: float, dec: float, size: int,
-        *, bands: Sequence[str] = Config.LR_INPUT_BAND_NAMES,
+        *, bands: Sequence[str] = EUCLID.band_names,
         store=None,
     ) -> Image:
         """Download a cutout at one position, one plane per band, in electrons.
@@ -212,7 +213,7 @@ class EuclidCatalog:
         size : int
             Cutout side in VIS pixels of 0.10 arcsec.
         bands : sequence of str
-            Band names (default ``Config.LR_INPUT_BAND_NAMES``).
+            Band names (default ``EUCLID.band_names``).
         store : ProvStore, optional
             Provenance store that mints the id; defaults to ``default_store()``.
 

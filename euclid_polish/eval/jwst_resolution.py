@@ -47,18 +47,19 @@ from skimage.registration import phase_cross_correlation
 
 from euclid_polish.config import Config
 from euclid_polish.image.taper import round_hann
+from euclid_polish.instrument import AB_ZP_UJY, JWST_PARTNER_FILTER
 
 WINDOW = 128
 BORDER = 32
 SR_PIXEL_ARCSEC = 0.05
 #: The NIRCam filter compared with each Euclid band (the nearest bandpass).
-JWST_FILTER = Config.JWST_PARTNER_FILTER
+JWST_FILTER = JWST_PARTNER_FILTER
 #: Euclid PSF FWHM (″) per band, roughly — JWST is blurred to it to register
 #: against the input.
 EUCLID_FWHM_ARCSEC = {"VIS": 0.18, "Y_E": 0.45, "J_E": 0.45, "H_E": 0.45}
 EUCLID_H_FWHM_ARCSEC = EUCLID_FWHM_ARCSEC["H_E"]
 #: AB magnitude of 1 MJy/sr over one 0.05″ SR pixel (1e12 µJy/sr × pixel sr).
-_MJYSR_PIXEL_AB = Config.AB_ZP_UJY - 2.5 * math.log10(1e12 * (SR_PIXEL_ARCSEC / 206264.806) ** 2)
+_MJYSR_PIXEL_AB = AB_ZP_UJY - 2.5 * math.log10(1e12 * (SR_PIXEL_ARCSEC / 206264.806) ** 2)
 
 
 def mjysr_to_e(band: str) -> float:

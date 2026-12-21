@@ -23,12 +23,12 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import uniform_filter
 
-from euclid_polish.config import Config
 from euclid_polish.eval import knee_attribution as ka
 from euclid_polish.eval import knee_pixel_types as kt
+from euclid_polish.instrument import EUCLID
 from euclid_polish.web.helpers import knee_attribution_runs as runs
 
-BANDS = tuple(Config.LR_INPUT_BAND_NAMES)
+BANDS = EUCLID.band_names
 #: The two kinds of field of a run.
 KINDS = ("synthetic", "real")
 #: HR pixels per LR pixel along one side.

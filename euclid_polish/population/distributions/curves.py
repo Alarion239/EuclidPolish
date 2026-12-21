@@ -7,11 +7,11 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 
 MAG_EDGES = np.arange(14.0, 30.0001, 0.25)
 RADIUS_MAX_VIS_PIXELS = 100.0
-RADIUS_MAX_ARCSEC = RADIUS_MAX_VIS_PIXELS * float(Config.VIS_PIXEL_SCALE_ARCSEC)
+RADIUS_MAX_ARCSEC = RADIUS_MAX_VIS_PIXELS * EUCLID.lr_scale_arcsec
 LOG_RADIUS_EDGES = np.arange(-2.4, np.log10(RADIUS_MAX_ARCSEC) + 0.0001, 0.10)
 COLOR_EDGES = np.arange(-2.0, 4.0001, 0.1)
 

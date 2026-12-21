@@ -28,6 +28,7 @@ from euclid_polish.catalog import archives
 from euclid_polish.catalog.validator import FitsValidator, angular_separation_arcsec
 from euclid_polish.config import Config
 from euclid_polish.image.saturation_hole import CORE_SIDE_PX
+from euclid_polish.instrument import EUCLID
 
 #: Matches ``star_<id>_<size>.fits``; ``:04d`` is a *minimum* width so IDs ≥ 10000
 #: render with 5+ digits — ``\d+`` matches any digit count.
@@ -102,7 +103,7 @@ class DownloadConfig:
     band: str = "VIS"
     instrument: str = "VIS"
     filter_name: str | None = None
-    pixel_scale_arcsec: float = Config.VIS_PIXEL_SCALE_ARCSEC
+    pixel_scale_arcsec: float = EUCLID.lr_scale_arcsec
     # A cutout is rejected when its star is saturated by the check of the PSF
     # extractor (image/saturation_hole.py) on a square of this side. 0 disables.
     saturation_core_size: int = CORE_SIDE_PX
