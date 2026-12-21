@@ -39,6 +39,7 @@ Rules that apply everywhere:
 | `app/tabFit.ts` | `fitTabs`: the stable leading run + active slot of a workspace strip, the rest in "More" (pure) |
 | `app/displaySections.ts` | `registerDisplaySection` (the Display panel's extension point) |
 | `app/shellStore.ts` | `useShellUi`: open/closed palette, ? sheet, Display panel, job tray, rail drawer |
+| `app/fasrcConnection.tsx` | The one FASRC connect control: `FasrcPanel` (the pill's popover), `FasrcConnectButton` (job tray, Home), `ConnectionBar`, `fasrcState` |
 | `app/status.ts` | `useVersion` (C3), `useFasrcStatus` (C4), `useSystemAlerts`, `bannerKey`, `buildKey`, `useConsoleBuild` / `useConsoleUpdate` |
 | `app/inspectorWidth.ts` | The docked inspector's opening width (`defaultInspectorWidth`, `dockedInspectorWidth`, `useWindowWidth`; §10.4) |
 | `app/ErrorBoundary.tsx`, `NotFound.tsx`, `useStageScroll.ts` | Per-tab error boundary, 404 page, stage scroll management |
@@ -53,7 +54,7 @@ Rules that apply everywhere:
 | `colors.ts` | Canvas color readers: `C.*`, `categorical`, `LOSS_COLOR`, `bandColor`, `statusColor`, `viridis` |
 | `theme/` | `tokens.css` (the token contract), `base.css` (element styles, `.muted`, `.eyebrow` — a sentence-case small label —, `.sr-only`), `index.css` (entry point); `tokens.test.ts` and `chrome.test.ts` (§8) |
 | `ui/` | UI kit v2 on Radix (§9): controls, overlays, `confirm`, `toast`, display primitives, `Toolbar`, `DataTable`, `LogView`, `JsonTree`, `JobProgress`, `Icon`, download/clipboard helpers, `UiProvider` |
-| `charts/` | `Plot` v2, `Legend`, `useLegend` (§9.4); the pure maths is in `plotModel.ts` |
+| `charts/` | `Plot` v2, `Legend`, `useLegend`, `modelColor` (§9.4); the pure maths is in `plotModel.ts`, the canvas drawing in `paint.ts`, `paintSeries.ts`, `labels.ts`, `chartText.ts` |
 | `viewer/` | Viewer engine v2 (§12): `<ImageViewer>`, `ViewerApi`, the color core, WCS, cube transport; `viewer/README.md` |
 | `workspaces/<id>/` | One folder per workspace: `index.tsx` + lazy `tabs/<Tab>.tsx` (§11); `workspaces/shared/` the pieces several use (§11.6) |
 | `fasrc.tsx` | The public facade of the FASRC step card and SLURM monitor (§11.5) |
@@ -630,6 +631,12 @@ content.
 <ContextMenu items={[{ label: "Copy coordinates", onSelect: copy }]}><div>…target…</div></ContextMenu>
 ```
 
+Opening a `Popover` focuses the panel itself (a panel that starts with a text field, the
+field), so a first icon button never opens its tooltip and one Escape closes the panel.
+
+**Fields.** An editable `.ui-input` / `.ui-select` / `.ui-textarea` sits on `--surface-1` with a
+`--border-field` edge (3:1); the grey `--surface-3` fill means disabled.
+
 A `Tooltip` or `Popover` trigger must be ONE element that forwards refs. Kit controls and DOM
 elements do. `Dialog` takes `trigger` for uncontrolled use.
 
@@ -1020,12 +1027,10 @@ ticks with their grid lines, labeled by `xFormat` / `yFormat`: 4–6 on a nice l
 (`fitLinearTicks`), or on a log axis 1-2-5 steps over a few decades and decades beyond (`logTicks`,
 at most 6). The count is sized to the plot (`thinnedViewTicks`, pure): generated ticks are thinned
 (down to 2) until neighboring x labels sit their own width + 12 px apart and y ticks 22 px apart,
-so a small chart (an inspector's 228 × 137 px plot) never overprints its labels; the caller's own
-ticks are never thinned. Pass `[]` for an axis without numbers. When zoomed, the caller's ticks are kept if at
+so a small chart never overprints its labels; the caller's own ticks are kept (only labels that
+would collide are not written). Pass `[]` for an axis without numbers. When zoomed, the caller's ticks are kept if at
 least 3 remain in view; otherwise they are generated the same way (`viewTicks`, one path). An
-uncontrolled zoom resets when `xDomain`/`yDomain` change. Tick labels are data (mono); the
-title, axis labels, in-plot band / guide / series labels and the color-bar label are words (the
-UI face).
+uncontrolled zoom resets when `xDomain`/`yDomain` change.
 
 The plot redraws only when the drawn inputs change. The inputs are compared structurally, and
 handlers are ignored, so `series={[{ x: data.x, y: data.y, color: C.main }]}` rebuilt on every
@@ -1039,8 +1044,8 @@ render costs nothing. Two function-valued inputs are drawn:
 
 The plot also redraws on a resize (one `ResizeObserver` for the plot's life), on a theme flip
 (`useResolvedTheme`) and on a zoom, visibility or emphasis change. Hover never repaints the
-canvas: the crosshair, marker, zoom box and tooltip are DOM overlays. Fonts are read from
-`--font-mono` / `--font-sans`.
+canvas: the crosshair, marker, zoom box and tooltip are DOM overlays. The font is read from
+`--font-sans`.
 
 The chart is a keyboard-focusable `role="figure"` named by `aria-label ?? title`, with a
 visually hidden text summary (series count and axis ranges). The canvas is `aria-hidden`.
@@ -1057,6 +1062,17 @@ const lg = useLegend();
 
 A legend item's `key` defaults to its `label` and matches `Series.key ?? name ?? label`.
 Hovering or focusing an entry dims the other series.
+
+**Text and size.** Ticks are 12 px sans; a power of ten in a tick label ("10⁻³") is drawn as
+"10" with a raised exponent. Band and guide labels are 11 px, painted after the series on a
+surface-colored backing, in the guide's or band's color when that reads at 3:1 and in
+`--text-dim` otherwise; they move apart, and a band label wider than its band is left out.
+Tick labels that would print on each other are left out (their grid lines stay). Without
+`height` a plot is at least 220 px high. `Series.pointLabels` (by index) writes text beside
+points, names the point in the readout and adds a `label` column to the CSV.
+
+**Model colors.** `modelColor(id, ids)` is the categorical color of a model: its place in the
+natural order of the ids, so charts listing the same models agree.
 
 The pure maths is in `charts/plotModel.ts`, unit-tested: `axis`, `zoomDomain`, `panDomain`,
 `clampView`, `nearestPoint`, `readoutAt`, `tooltipReadout`, `drawable`, `stepDrawable`, `viewTicks`,
@@ -1160,8 +1176,10 @@ crumb ellipsizes — the inspected entity first, the tab last — with the full 
 tooltip; below 1200 px the search button is an icon + ⌘K, below 900 px an icon and the entity
 crumb goes; the FASRC / server chips keep their words down to 600 px): menu (narrow
 only), breadcrumbs (workspace › tab › the inspected entity's title, e.g. "Models ›
-Universal"), the ⌘K search button, the FASRC badge (`/api/fasrc/status`; offline shows the real
-`last_error` in its tooltip; links to System › Connections) — or, while the local server is
+Universal"), the ⌘K search button, the FASRC pill (`/api/fasrc/status`; "FASRC offline" in words,
+warn tone; a phone shows "offline"). Its popover gives the state, when this browser last saw
+it connected, the real `last_error`, Connect / Disconnect and "Connection settings"; it never
+connects without the click — or, while the local server is
 not answering (`useServerHealth().down`, §4.2), the calm "Server not responding — retrying"
 chip in its place (a warn line under the bar marks everything below as possibly stale; it asks
 `/api/version` again every 5 s while the tab is visible, a click retries now, a polite live
@@ -1390,7 +1408,8 @@ usePageActions([
 - The tray button shows `useJobsFeed().runningCount` (running local + live SLURM). Its popover
   lists local jobs (running first, the newest 8) and live SLURM jobs, with progress, ETA,
   cancel (SLURM cancels ask with `confirm()`), and a click on a job opens its log in the
-  inspector. FASRC offline (the C4 503) reads "FASRC offline", never an error.
+  inspector. FASRC offline (the C4 503) reads "FASRC offline", never an error: the cluster's jobs
+  are then "unknown", with the same Connect button and a link to Connections.
 - `useJobToasts()` (the shell) toasts every local job this session saw running when it ends:
   success, error (first line of the error, 10 s) or cancelled, each with a "Log" action.
 - `useSlurmToasts()` (the shell) toasts every SLURM job this session saw live when it leaves the
