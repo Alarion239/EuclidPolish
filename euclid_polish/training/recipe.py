@@ -38,9 +38,6 @@ from euclid_polish.training.settings import (
     check_setting,
 )
 
-#: The settings that a ``--member-spec`` entry may hold; the others are set for the whole run.
-MEMBER_SPEC_KEYS = tuple(name for name, facts in FACTS.items() if facts.per_member)
-
 #: The settings that :class:`~euclid_polish.model.Model` takes; ``Model.train`` takes all others.
 MODEL_SETTINGS = (*(name for name, group in GROUP_OF.items() if group == "network"), "seed", "deterministic")
 

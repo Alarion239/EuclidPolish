@@ -15,8 +15,11 @@ from dataclasses import fields
 from typing import Any
 
 from euclid_polish.training.kinds import check_retired, loss_for, without_retired
-from euclid_polish.training.recipe import MEMBER_SPEC_KEYS, TrainingRecipe
+from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.settings import FACTS, NetworkSettings, check_setting, setting_type
+
+#: The settings that a ``--member-spec`` entry may hold; the others are set for the whole run.
+MEMBER_SPEC_KEYS = tuple(name for name, facts in FACTS.items() if facts.per_member)
 
 # Settings that are true or false, but that a --member-spec entry may write as 1 or 0.
 _BOOLS_THAT_MAY_BE_NUMBERS = ("forward_onthefly", "icnr")

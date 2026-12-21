@@ -15,7 +15,7 @@ from euclid_polish.inference.checkpoint import read_model_spec
 from euclid_polish.instrument import EUCLID
 from euclid_polish.model import Model
 from euclid_polish.sky.observation import nisp_artefacts
-from euclid_polish.training import isotropy, kinds, recipe, settings
+from euclid_polish.training import isotropy, kinds, recipe, setting_text, settings
 from euclid_polish.training.members import NETWORK_SETTINGS, MemberTrainSpec
 from euclid_polish.training.models import output_knee
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
@@ -217,7 +217,7 @@ def test_a_member_spec_holds_every_setting_of_the_recipe():
     """The job of a member and the recipe cannot drift apart: each field is a setting, and back."""
     fields = {item.name for item in dataclasses.fields(MemberTrainSpec)}
     job = {"name", "target_steps", "op", "run_steps", "init_from", "forked_from"}
-    settings = {*recipe.MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec"}
+    settings = {*setting_text.MEMBER_SPEC_KEYS, "target_psf_fwhm_arcsec"}
     assert fields - job == settings
     for changes in RECIPES.values():
         chosen = TrainingRecipe().replace(**{"seed": 5, **changes})
