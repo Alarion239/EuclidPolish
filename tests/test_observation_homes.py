@@ -23,6 +23,7 @@ from euclid_polish.forward.artifacts import CosmicRays, HotPixels
 from euclid_polish.sky.generation import profiles
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
+from euclid_polish.sky.observation.field_variations import DepthVariation
 from euclid_polish.sky.observation.noise import NoiseTextureJitter
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
 from euclid_polish.sky.observation.saturation import StarSaturationModel, apply_saturation_masking
@@ -106,3 +107,13 @@ def test_fixture_covers_every_pinned_group():
 def test_unknown_rgb_scheme_names_the_known_ones():
     with pytest.raises(ValueError, match="'vis_nisp', 'nisp_only', 'h_y_vis'"):
         color.lupton_rgb(color_cube(), scheme="no_such_scheme")
+
+
+def test_observation_config_repeats_the_noise_homes():
+    """The noise defaults of ObservationSimulatorConfig equal those of NoiseTextureJitter and DepthVariation."""
+    config, depth = ObservationSimulatorConfig(), DepthVariation()
+    assert config.noise_texture_white_max == NoiseTextureJitter().white_max
+    assert (config.noise_global_scale_min, config.noise_global_scale_max) == depth.global_scale
+    assert config.noise_region_probability == depth.region_probability
+    assert (config.noise_region_fraction_min, config.noise_region_fraction_max) == depth.region_fraction
+    assert (config.noise_region_step_min, config.noise_region_step_max) == depth.region_step

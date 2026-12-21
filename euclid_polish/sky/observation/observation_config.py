@@ -109,7 +109,7 @@ class ObservationSimulatorConfig:
     noise_model: str = NOISE_MODEL
     draw_mer_noise_levels: bool = True
     noise_texture_exposures: tuple[int, int] | None = None
-    noise_texture_white_max: float = 0.0
+    noise_texture_white_max: float = NoiseTextureJitter.white_max
     randomize_psf: bool = True
     psf_unrotated_prob: float = 1.0
     psf_warp_prob: float = 0.0
@@ -135,13 +135,13 @@ class ObservationSimulatorConfig:
     off_field_min_peak_sigma: float = 0.05
     bright_star_trails: bool = False
     add_noise_variation: bool = True
-    noise_global_scale_min: float = 0.99
-    noise_global_scale_max: float = 1.01
-    noise_region_probability: float = 0.10
-    noise_region_fraction_min: float = 0.25
-    noise_region_fraction_max: float = 0.50
-    noise_region_step_min: float = 1.10
-    noise_region_step_max: float = 1.45
+    noise_global_scale_min: float = DepthVariation.global_scale[0]
+    noise_global_scale_max: float = DepthVariation.global_scale[1]
+    noise_region_probability: float = DepthVariation.region_probability
+    noise_region_fraction_min: float = DepthVariation.region_fraction[0]
+    noise_region_fraction_max: float = DepthVariation.region_fraction[1]
+    noise_region_step_min: float = DepthVariation.region_step[0]
+    noise_region_step_max: float = DepthVariation.region_step[1]
 
     def __post_init__(self) -> None:
         if self.blank_pixels == "off":
