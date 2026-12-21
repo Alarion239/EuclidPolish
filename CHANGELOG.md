@@ -58,8 +58,7 @@ What behaves differently for code that already used the package:
   record settings do not change. The `Config` names (`CR_*`, `HOT_PIXEL_*`, `DEAD_PIXEL_*`, `STREAK_*`,
   `NOISE_MODEL`, `NOISE_TEXTURE_JITTER_*`, `SATURATION_*`, `STAR_SATURATION_RECT_*`, `STAR_SATURATION_MAX_RECTS`,
   `TRAIN_INFIELD_BRIGHT_MAG_MIN`, `SERSIC_*` and `Config.Color`) keep their values as copies, and a write to one
-  no longer changes these modules or the console. Training still reads `NOISE_MODEL`, so a new noise-model name
-  goes into `sky.observation.noise` and the copy together. `ArtifactConfig` is now frozen: pass its fields when
+  no longer changes these modules, the console or training. `ArtifactConfig` is now frozen: pass its fields when
   you make it. An unknown band in the saturation model and the color functions still raises `ValueError`, now
   with the text of `EUCLID[name]`.
 - **The TNG switches are `TNGSettings`, not machine settings.** `euclid_polish.tng.TNGSettings(star_mask,
@@ -80,13 +79,32 @@ What behaves differently for code that already used the package:
   `tng.renderer`. `TNG_MODEL_BANDS` is `EUCLID.band_names`. The values are unchanged. The `Config` names
   (`DEFAULT_IMAGE_SIZE`, `GALAXY_DENSITY_ARCMIN2`, `DEFAULT_STAR_DENSITY_ARCMIN2`, `LENS_*`, `TNG_COMPACT_*`,
   `TNG_DRIFT_*`, `TNG_SB_TRUNCATE_MAG_ARCSEC2`) keep their values as copies, and a write to one no longer changes
-  scene generation. Training still reads `DEFAULT_STAR_DENSITY_ARCMIN2` from `Config`.
+  scene generation or the stars of live training.
 - **The scene's data paths are read when an object is made.** `SkySimulatorConfig.tng_galaxy_dir` and
   `tng_radius_manifest_path`, `Cosmos2025Catalog`, `open_cosmos2025`, `ensure_prefiltered_catalog` and the
   photometric fit of `CosmosTngPrior` follow `settings_context` and `Config` writes; they used to keep the paths
   of the import. Their errors name the data path `cosmos2025_catalog_path` instead of
   `Config.COSMOS2025_CATALOG_PATH`. `sky_config.default_radius_manifest_path()` gives the manifest of the data
   folder.
+- **The training defaults are written once beside their code.** The observation of live training and generation
+  is the recipe `forward.RECIPES["training"]`, and `ObservationSettings`, `OnTheFlyForward` and the flags of
+  `scripts/run_pipeline.py` take it from there. The network, scene, schedule and execution defaults are the
+  fields of the groups in `training.settings`, beside `TRAIN_SATURATION_MASK_PROB_MAX` and
+  `TRAIN_GALAXY_FLUX_SCALE_RANGE`; `Model`, `Trainer`, `TrainingRecipe.polish()` and `euclid_polish()`, the
+  inference loaders and the ensemble tools take theirs from the groups. The target blur and its limit
+  (`TARGET_PSF_FWHM_ARCSEC`, `TARGET_PSF_FWHM_MAX_ARCSEC`) live in `training.target_blur`, the smooth-light draw
+  in `training.smooth_light`, the record crop and prefetch sizes in `training.data`, `GRAD_CLIP_NORM` in
+  `training.steps`, the spike limits in `SpikeLimits`, the non-negativity weight in `Penalties`,
+  `SINH_STRETCH_CLIP` in `training.models.common`, `DEFAULT_VALIDATE_IMAGES` in `training.trainer` and
+  `PLATEAU_ROLLBACK_MIN_EVALS` in `training.run_setup`. Values, `origin.json`, flags and help are unchanged. The
+  `Config` names (`TRAIN_*`, `TARGET_PSF_FWHM_*`, `GRAD_*`, `LR_*`, `PLATEAU_*`, `NONNEG_SR_WEIGHT`,
+  `SINH_STRETCH_CLIP`, `DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`,
+  `DEFAULT_VALIDATE_IMAGES`, `DEFAULT_NUM_RES_BLOCKS` and `DEFAULT_HR_CROP_SIZE`) keep their values as copies,
+  and a write to one no longer changes the library; the lab's menu, evaluations and console still read
+  some of them.
+- **The PSF folder of live training is read when it is called.** `member_psf_sets` without `psf_dir` uses the
+  setting `euclid_psf_dir` now, so a `settings_context` or a write to `Config.EUCLID_PSF_DIR` reaches it; it used
+  to keep the folder of the import.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.

@@ -122,10 +122,13 @@ so writing an instrument name is not supported. Its PSF defaults are copies of t
 home, and writing one changes nothing in the library. Its defaults of the simulated observation are copies
 too, of `ArtifactConfig`, `NoiseTextureJitter` and the constants of `sky.observation.noise`,
 `sky.observation.saturation`, `sky.observation.bright_star_recipe`, `sky.generation.profiles` and
-`visualization.color`. Writing one does not reach those modules, though training still reads `NOISE_MODEL`,
-`NOISE_TEXTURE_JITTER_*` and `TRAIN_INFIELD_BRIGHT_MAG_MIN` from `Config`. Its scene, lens and TNG redshift
-defaults are copies of the fields of `SkySimulatorConfig`, the constants of `sky.generation.lens_population` and
-`sky.generation.tng_lenses`, the keywords of `tng.redshift` and `TNG_SB_TRUNCATE_MAG_ARCSEC2` of `tng.renderer`;
-writing one changes nothing in scene generation, though training still reads `DEFAULT_STAR_DENSITY_ARCMIN2`.
-Its other science values are plain class attributes.
+`visualization.color`. Its scene, lens and TNG redshift defaults are copies of the fields of
+`SkySimulatorConfig`, the constants of `sky.generation.lens_population` and `sky.generation.tng_lenses`, the
+keywords of `tng.redshift` and `TNG_SB_TRUNCATE_MAG_ARCSEC2` of `tng.renderer`. Its training defaults are
+copies of the recipe `RECIPES["training"]` of `euclid_polish.forward`, of the settings groups and constants of
+`training.settings`, and of the constants beside the code that uses them: `training.target_blur`,
+`training.smooth_light`, `training.data`, `training.steps`, `SpikeLimits`, `Penalties`, `training.trainer`,
+`training.run_setup`, `training.models.common` and the in-field switch of `OnTheFlyForward`. Writing a copy
+changes nothing in the library: no library module reads one, and a test checks that. Its other science values
+are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.
