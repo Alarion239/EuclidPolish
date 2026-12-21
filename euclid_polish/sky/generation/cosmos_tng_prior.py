@@ -43,6 +43,7 @@ from euclid_polish.population.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )
+from euclid_polish.settings import get_settings
 
 MORPHOLOGY_MIN_EFFECTIVE_DONORS = 64
 MORPHOLOGY_BALANCE_POWER = 0.5
@@ -462,19 +463,23 @@ class GalaxyPrior(ABC):
 
 
 class CosmosTngPrior(GalaxyPrior):
-    """Memory-resident COSMOS physical/brightness sampler."""
+    """Memory-resident COSMOS physical/brightness sampler.
+
+    Without ``photometric_transfer``, the F814W→VIS transfer is read from ``photometric_fit_path``, by
+    default the data path ``joint_galaxy_population_fit_path`` of the settings when the prior is made.
+    """
 
     def __init__(
         self,
         path: str | Path,
         *,
-        photometric_fit_path: str | Path = (
-            Config.JOINT_GALAXY_POPULATION_FIT_PATH
-        ),
+        photometric_fit_path: str | Path | None = None,
         photometric_transfer: F814WToVisTransfer | None = None,
         mag_min: float | None = None,
         mag_max: float | None = None,
     ):
+        if photometric_fit_path is None:
+            photometric_fit_path = get_settings().path("joint_galaxy_population_fit_path")
         self.path = str(path)
         with np.load(self.path, allow_pickle=False) as data:
             keys = set(data.files)

@@ -36,6 +36,7 @@ from scipy.special import gammainc, gammaincinv
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
+from euclid_polish.settings import get_settings
 
 #: Filtered per-galaxy arrays a :class:`Cosmos2025Catalog` needs to sample.
 #: Persisting these post-quality-cut arrays gives a few-MB ``.npz`` that loads
@@ -294,7 +295,8 @@ class Cosmos2025Catalog(CosmosCatalog):
     Parameters
     ----------
     path : str, optional
-        The master FITS file.
+        The master FITS file; by default the data path ``cosmos2025_catalog_path`` of the settings when the
+        catalog is made.
     max_bd_chi2 : float, optional
         Largest reduced chi-squared of the fit of bulge and disk.
     max_mag : float, optional
@@ -313,16 +315,17 @@ class Cosmos2025Catalog(CosmosCatalog):
 
     def __init__(
         self,
-        path: str = Config.COSMOS2025_CATALOG_PATH,
+        path: str | None = None,
         *,
         max_bd_chi2: float = 10.0,
         max_mag: float = 25.0,
         verbose: bool = True,
     ):
+        path = get_settings().path("cosmos2025_catalog_path") if path is None else path
         if not os.path.isfile(path):
             raise FileNotFoundError(
                 f"COSMOS2025 catalog not found at {path}. "
-                f"Set Config.COSMOS2025_CATALOG_PATH to its location."
+                f"Pass its path or set the data path cosmos2025_catalog_path."
             )
         self.path = path
         self.max_bd_chi2 = float(max_bd_chi2)
@@ -431,13 +434,13 @@ def ensure_prefiltered_catalog(
     the source FITS is newer. If ``fits_path`` is already a ``.npz`` it is
     returned unchanged.
     """
-    p = fits_path or Config.COSMOS2025_CATALOG_PATH
+    p = fits_path or get_settings().path("cosmos2025_catalog_path")
     if str(p).endswith(".npz"):
         return p
     if not os.path.isfile(p):
         raise FileNotFoundError(
             f"COSMOS2025 catalog not found at {p}. Place the master catalog "
-            f"there (Shuntov+ 2025) or set Config.COSMOS2025_CATALOG_PATH.")
+            f"there (Shuntov+ 2025) or set the data path cosmos2025_catalog_path.")
     npz = _filtered_cache_path(p, max_mag, max_bd_chi2, cache_dir)
     if os.path.isfile(npz) and os.path.getmtime(npz) >= os.path.getmtime(p):
         return npz                                  # fresh cache → reuse
@@ -472,7 +475,7 @@ def open_cosmos2025(
 ) -> CosmosCatalog:
     """Open the COSMOS2025 catalog. The catalog is mandatory.
 
-    If ``path`` (or :attr:`Config.COSMOS2025_CATALOG_PATH`) does not exist
+    If ``path`` (or the data path ``cosmos2025_catalog_path`` of the settings) does not exist
     on disk, this raises :class:`FileNotFoundError` rather than falling
     back to a synthetic catalog — the pipeline relies on real photometry
     and morphology and must not be run without it.
@@ -480,12 +483,12 @@ def open_cosmos2025(
     A ``.npz`` path is read as a pre-filtered catalog
     (:meth:`Cosmos2025Catalog.from_filtered_npz`) — the fast path workers use.
     """
-    p = path or Config.COSMOS2025_CATALOG_PATH
+    p = path or get_settings().path("cosmos2025_catalog_path")
     if not os.path.isfile(p):
         raise FileNotFoundError(
             f"COSMOS2025 catalog not found at {p}. Place the master "
             f"catalog there (Shuntov+ 2025, arXiv:2506.03243) or set "
-            f"Config.COSMOS2025_CATALOG_PATH to its location."
+            f"the data path cosmos2025_catalog_path to its location."
         )
     if str(p).endswith(".npz"):
         return Cosmos2025Catalog.from_filtered_npz(
