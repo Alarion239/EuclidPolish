@@ -1,8 +1,11 @@
 """Golden cases of real training: the weights after a few optimizer steps of POLISH and of EuclidPOLISH.
 
 Each case trains a small network on CPU, from TFRecords written to an empty folder, with the settings of
-``TrainingRecipe.polish`` or ``TrainingRecipe.euclid_polish``. Only the depth, the crop, the batch, the
-number of steps and the compiled bfloat16 step are changed, so that a case takes seconds. The reference keeps
+``TrainingRecipe.polish`` or ``TrainingRecipe.euclid_polish``. Both cases use 2 residual blocks, batch 2,
+seed 11 and 10 steps, so that a case takes seconds. EuclidPOLISH also differs from its named recipe in what
+replaces data/ and in its compiled step: the live forward model (``forward_onthefly``) draws from the two
+fixture PSFs of tests/golden (``psf_subset=2``) and the fixture star prior, the real-sky equivariance penalty
+reads synthetic noise tiles, the HR crop is 128 px, and XLA and bfloat16 are off. The reference keeps
 the numbers of every printed validation line, the last step, every trainable variable (name, shape, and the
 sum, the sum of squares and the sum of absolute values of its weights and of their change during the run) and
 the next draw of every global generator. A changed default, loss term, penalty, schedule or data order changes
@@ -17,6 +20,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import platform
 import random
 import re
@@ -96,7 +100,8 @@ def fixed_order() -> Iterator[None]:
     """
     dataset_map = tf.data.Dataset.map
 
-    def ordered_map(self, function, num_parallel_calls=None, **kwargs):
+    def ordered_map(self: tf.data.Dataset, function: Callable[..., Any], num_parallel_calls: int | None = None,
+                    **kwargs: Any) -> tf.data.Dataset:
         return dataset_map(self, function, **kwargs)
 
     with mock.patch.object(tf.data.Dataset, "map", ordered_map), \
@@ -172,8 +177,15 @@ def run(case: str, folder: Path) -> dict[str, Any]:
 
 
 def environment() -> dict[str, Any]:
-    """What decides the last bits of the result: the machine, the libraries and whether numba compiles."""
-    return {"system": platform.system(), "machine": platform.machine(), "python": platform.python_version(),
+    """What decides the last bits of the result: the machine, its thread pools, the libraries and numba."""
+    return {"system": platform.system(), "machine": platform.machine(),
+            # Eigen splits its sums over TensorFlow's thread pools, as large as the CPU count unless set.
+            "cpus": os.cpu_count(),
+            "intra_op_threads": tf.config.threading.get_intra_op_parallelism_threads(),
+            "inter_op_threads": tf.config.threading.get_inter_op_parallelism_threads(),
+            "tf_num_intraop_threads": os.environ.get("TF_NUM_INTRAOP_THREADS"),
+            "tf_num_interop_threads": os.environ.get("TF_NUM_INTEROP_THREADS"),
+            "python": platform.python_version(),
             "numpy": np.__version__, "scipy": scipy.__version__, "numba": numba.__version__,
             # numba sets its config attributes at run time, which its stubs do not know.
             "numba_jit": not numba.config.DISABLE_JIT,  # pyright: ignore[reportAttributeAccessIssue]

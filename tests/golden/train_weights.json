@@ -1,5 +1,8 @@
 {
  "environment": {
+  "cpus": 10,
+  "inter_op_threads": 0,
+  "intra_op_threads": 0,
   "machine": "arm64",
   "numba": "0.65.1",
   "numba_jit": true,
@@ -8,7 +11,9 @@
   "scipy": "1.17.1",
   "system": "Darwin",
   "tensorflow": "2.19.1",
-  "tf_keras": "2.19.0"
+  "tf_keras": "2.19.0",
+  "tf_num_interop_threads": null,
+  "tf_num_intraop_threads": null
  },
  "euclid_polish": {
   "final_step": 10,

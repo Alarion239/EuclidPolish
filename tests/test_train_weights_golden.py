@@ -1,15 +1,17 @@
 """A few real training steps of POLISH and of EuclidPOLISH give the same weights, losses and generator states.
 
-On the machine and libraries that wrote the reference, the result must be bit-identical, so that any change
-of an operation shows. Elsewhere, processors round differently, and so does Python when numba is off, as in
-CI. On the writing machine, numba off moves the EuclidPOLISH weights by up to 4e-4 of their sum of absolute
-values (1.8e-3 with two crops per field) and its printed loss by 5e-5; one TensorFlow thread instead of ten
-moves them by 7e-5 and 4e-5. Its loss is that sensitive because the stretch at the smallest knee, 0.001 e-,
-is steep where a prediction crosses the negative floor. POLISH moves by 2e-7. The tolerances lie above these
-and below the effect of most changed settings: a loss floor of 0.9 instead of 1 moves the EuclidPOLISH weights
-by 3.6e-2 and its printed loss by 6e-3, a peak learning rate 10% lower by 0.18 and 5e-2, an equivariance
-weight 10% lower by 1.3e-2 and 5e-3, an isotropy tolerance of 0.04 instead of 0.05 its printed penalty by 8%.
-An isotropy weight 10% lower moves the weights by 1.2e-3 only, which only the bit-identical comparison sees.
+With the machine, CPU count, TensorFlow thread settings and libraries that wrote the reference, the result
+must be bit-identical, so that any change of an operation shows. Elsewhere, processors round differently,
+TensorFlow splits its sums over another number of threads, and Python rounds differently when numba is off, as
+in CI. On the writing machine, numba off moves the EuclidPOLISH weights by up to 4e-4 of their sum of absolute
+values (1.8e-3 with two crops per field) and its printed loss by 5e-5; one or eight TensorFlow threads instead
+of ten move them by 3e-5 to 7e-5 and 8e-5. Its loss is that sensitive because the stretch at the smallest
+knee, 0.001 e-, is steep where a prediction crosses the negative floor. POLISH moves by 2e-7. The tolerances
+lie above these and below the effect of most changed settings: a loss floor of 0.9 instead of 1 moves the
+EuclidPOLISH weights by 3.6e-2 and its printed loss by 6e-3, a peak learning rate 10% lower by 0.18 and 5e-2,
+an equivariance weight 10% lower by 1.3e-2 and 5e-3, an isotropy tolerance of 0.04 instead of 0.05 its printed
+penalty by 8%. An isotropy weight 10% lower moves the weights by 1.2e-3 only, which only the bit-identical
+comparison sees.
 """
 
 from __future__ import annotations
