@@ -37,7 +37,36 @@ import numpy as np
 from scipy.special import gamma as gamma_fn
 from scipy.special import gammaincinv
 
-from euclid_polish.config import Config
+# A pixel is integrated with csub x csub sub-pixels. The full stamp uses csub = 1, accurate to 1% in the
+# wings; a core stamp of this radius uses the csub of the tables below. 3 R_e hold ~95% of the flux of an
+# n = 4 profile; a smaller core is faster and less accurate.
+SERSIC_CORE_RADIUS_R_E = 3.0           # units of R_e
+
+# At or below this csub one pass over the stamp is cheap enough. Must be odd.
+SERSIC_CSUB_FAST_PATH_THRESHOLD = 3
+
+# (n_max, csub): the first row with n <= n_max applies. Values must be odd.
+SERSIC_CSUB_BASE_BY_N = (
+    (1.2,  1),   # disks
+    (2.0,  3),
+    (3.5,  9),
+    (5.0, 15),
+    (1e9, 21),   # n > 5: extreme outliers
+)
+# (r_e_pix_max, n_min, increment) for compact sources steeper than n_min, after the base value.
+SERSIC_CSUB_COMPACTNESS_BUMPS = (
+    (2.0, 1.2, "x2_plus_1"),  # very compact + non-disk → double base + 1
+    (6.0, 3.0, 6),             # compact-ish bulge → +6
+    (10.0, 2.0, 2),            # moderately compact → +2
+)
+# Upper bound of csub, against memory blow-ups.
+SERSIC_CSUB_MAX_CAP = 41
+
+# Radius of the stamp: beyond it the profile counts as zero. Steeper profiles have longer wings.
+SERSIC_STAMP_RADIUS_R_E_LOW_N    = 8.0    # n ≤ 1.5
+SERSIC_STAMP_RADIUS_R_E_MID_N    = 12.0   # 1.5 < n ≤ 3
+SERSIC_STAMP_RADIUS_R_E_HIGH_N   = 18.0   # n > 3
+SERSIC_STAMP_RADIUS_MIN_PIX      = 8.0    # pixels, whatever R_e is
 
 # ---------------------------------------------------------------------------
 # Sersic geometry helpers
@@ -109,52 +138,52 @@ def _ellipse_radius_grid(
 
 
 def _default_csub(n: float, r_e_pix: float) -> int:
-    """Auto-select sub-pixel sampling factor from :class:`Config` knobs.
+    """Auto-select sub-pixel sampling factor from the module tables.
 
-    Looks up ``base`` from ``Config.SERSIC_CSUB_BASE_BY_N`` (a tuple of
+    Looks up ``base`` from :data:`SERSIC_CSUB_BASE_BY_N` (a tuple of
     ``(n_max, csub)`` rules — first match wins), then applies a
-    compactness bump from ``Config.SERSIC_CSUB_COMPACTNESS_BUMPS`` if the
+    compactness bump from :data:`SERSIC_CSUB_COMPACTNESS_BUMPS` if the
     source is compact + high-n enough that a single pixel near the
     centroid spans many e-folds of intensity. The final csub is forced
     odd (so the center sub-pixel coincides with the pixel center) and
-    capped at ``Config.SERSIC_CSUB_MAX_CAP``.
+    capped at :data:`SERSIC_CSUB_MAX_CAP`.
 
     Accuracy is better than 1% for n ≤ 4 and r_e_pix ≥ 2 — the regime of
     physical relevance for COSMOS galaxies on the 0.05″ HR grid.
     """
     # 1. Base csub by n.
     base = None
-    for n_max, csub_base in Config.SERSIC_CSUB_BASE_BY_N:
+    for n_max, csub_base in SERSIC_CSUB_BASE_BY_N:
         if n <= n_max:
             base = int(csub_base)
             break
     if base is None:
-        base = int(Config.SERSIC_CSUB_BASE_BY_N[-1][1])
+        base = int(SERSIC_CSUB_BASE_BY_N[-1][1])
 
     # 2. Compactness bumps. Rules are ordered most-compact-first; the
     #    first matching rule wins.
-    for r_e_pix_max, n_min, bump in Config.SERSIC_CSUB_COMPACTNESS_BUMPS:
+    for r_e_pix_max, n_min, bump in SERSIC_CSUB_COMPACTNESS_BUMPS:
         if r_e_pix < r_e_pix_max and n > n_min:
             base = base * 2 + 1 if bump == "x2_plus_1" else base + int(bump)
             break
 
-    base = min(int(Config.SERSIC_CSUB_MAX_CAP), max(1, base))
+    base = min(int(SERSIC_CSUB_MAX_CAP), max(1, base))
     return base if base % 2 == 1 else base + 1
 
 
 def _default_stamp_radius(r_e_pix: float, n: float) -> float:
     """Half-side, in pixels, beyond which the Sersic is negligible.
 
-    Multipliers in :class:`Config` (``SERSIC_STAMP_RADIUS_R_E_*``).
-    Returned value is clamped to at least ``SERSIC_STAMP_RADIUS_MIN_PIX``.
+    Multipliers in ``SERSIC_STAMP_RADIUS_R_E_*``.
+    Returned value is clamped to at least :data:`SERSIC_STAMP_RADIUS_MIN_PIX`.
     """
     if n <= 1.5:
-        mult = Config.SERSIC_STAMP_RADIUS_R_E_LOW_N
+        mult = SERSIC_STAMP_RADIUS_R_E_LOW_N
     elif n <= 3.0:
-        mult = Config.SERSIC_STAMP_RADIUS_R_E_MID_N
+        mult = SERSIC_STAMP_RADIUS_R_E_MID_N
     else:
-        mult = Config.SERSIC_STAMP_RADIUS_R_E_HIGH_N
-    return max(float(Config.SERSIC_STAMP_RADIUS_MIN_PIX), mult * r_e_pix)
+        mult = SERSIC_STAMP_RADIUS_R_E_HIGH_N
+    return max(float(SERSIC_STAMP_RADIUS_MIN_PIX), mult * r_e_pix)
 
 
 def draw_sersic(
@@ -309,7 +338,7 @@ def compute_sersic_stamp(
     }
 
     # Fast path: low requested csub → uniform single-pass evaluation.
-    if csub <= int(Config.SERSIC_CSUB_FAST_PATH_THRESHOLD):
+    if csub <= int(SERSIC_CSUB_FAST_PATH_THRESHOLD):
         stamp = _eval_sersic_region(
             i_lo=i_lo, i_hi=i_hi, j_lo=j_lo, j_hi=j_hi, csub=csub, **common,
         )
@@ -318,7 +347,7 @@ def compute_sersic_stamp(
     # Two-tier path: csub=1 over the full stamp + high csub over a small
     # core. The core radius covers the strongly non-linear region (where
     # the pixel-centre sample disagrees with the pixel-integrated value).
-    core_radius_pix = max(4.0, float(Config.SERSIC_CORE_RADIUS_R_E) * r_e_pix)
+    core_radius_pix = max(4.0, float(SERSIC_CORE_RADIUS_R_E) * r_e_pix)
     core_i_lo = max(i_lo, int(math.floor(y0 - core_radius_pix)))
     core_i_hi = min(i_hi, int(math.ceil (y0 + core_radius_pix + 1)))
     core_j_lo = max(j_lo, int(math.floor(x0 - core_radius_pix)))

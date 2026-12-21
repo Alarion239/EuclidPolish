@@ -18,7 +18,8 @@ from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
 from euclid_polish.psf.psf_extractor import PSFExtractionConfig
-from euclid_polish.sky.observation import noise, saturation
+from euclid_polish.sky.generation import profiles
+from euclid_polish.sky.observation import bright_star_recipe, noise, saturation
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
 from tests._homes import same
 
@@ -100,6 +101,18 @@ HOMES: dict[str, Any] = {
     "STAR_SATURATION_RECT_MIN_PX": SATURATION_SHAPE["rect_min_px"].default,
     "STAR_SATURATION_RECT_MAX_PX": SATURATION_SHAPE["rect_max_px"].default,
     "STAR_SATURATION_MAX_RECTS": SATURATION_SHAPE["max_rects"].default,
+    # euclid_polish.sky.observation.bright_star_recipe
+    "TRAIN_INFIELD_BRIGHT_MAG_MIN": bright_star_recipe.TRAIN_INFIELD_BRIGHT_MAG_MIN,
+    # euclid_polish.sky.generation.profiles
+    "SERSIC_CORE_RADIUS_R_E": profiles.SERSIC_CORE_RADIUS_R_E,
+    "SERSIC_CSUB_FAST_PATH_THRESHOLD": profiles.SERSIC_CSUB_FAST_PATH_THRESHOLD,
+    "SERSIC_CSUB_BASE_BY_N": profiles.SERSIC_CSUB_BASE_BY_N,
+    "SERSIC_CSUB_COMPACTNESS_BUMPS": profiles.SERSIC_CSUB_COMPACTNESS_BUMPS,
+    "SERSIC_CSUB_MAX_CAP": profiles.SERSIC_CSUB_MAX_CAP,
+    "SERSIC_STAMP_RADIUS_R_E_LOW_N": profiles.SERSIC_STAMP_RADIUS_R_E_LOW_N,
+    "SERSIC_STAMP_RADIUS_R_E_MID_N": profiles.SERSIC_STAMP_RADIUS_R_E_MID_N,
+    "SERSIC_STAMP_RADIUS_R_E_HIGH_N": profiles.SERSIC_STAMP_RADIUS_R_E_HIGH_N,
+    "SERSIC_STAMP_RADIUS_MIN_PIX": profiles.SERSIC_STAMP_RADIUS_MIN_PIX,
 }
 
 

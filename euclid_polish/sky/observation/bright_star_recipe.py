@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from euclid_polish.config import Config
+#: Brightest VIS magnitude (AB) of the in-field bright stars when a recipe does not give one. The target
+#: shows them as huge point sources, hence VIS 9: about one brighter star per 700 fields.
+TRAIN_INFIELD_BRIGHT_MAG_MIN = 9.0
 
 #: Pieces of a ``bright_stars`` recipe, in canonical order.
 RECIPE_PIECES = ("far", "nisp_taper", "off_field", "trails", "infield")
@@ -79,11 +81,11 @@ def parse_bright_star_recipe(recipe: str | None) -> dict:
 def bright_star_kwargs(recipe: str | None) -> dict:
     """Return the switches of :func:`parse_bright_star_recipe` with the brightest star always set.
 
-    Without a magnitude in the recipe it is ``Config.TRAIN_INFIELD_BRIGHT_MAG_MIN``.
+    Without a magnitude in the recipe it is :data:`TRAIN_INFIELD_BRIGHT_MAG_MIN`.
     """
     kw = parse_bright_star_recipe(recipe)
     if kw["infield_bright_mag_min"] is None:
-        kw["infield_bright_mag_min"] = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN
+        kw["infield_bright_mag_min"] = TRAIN_INFIELD_BRIGHT_MAG_MIN
     return kw
 
 

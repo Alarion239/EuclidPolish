@@ -226,6 +226,7 @@ class Config(metaclass=_ConfigType):
     # The target shows them as huge point sources, hence the limit at VIS 9 (about one brighter star
     # per 700 fields).
     TRAIN_INFIELD_BRIGHT_STARS = False
+    # Copy of the cap in sky/observation/bright_star_recipe.py; the library reads bright_star_recipe.
     TRAIN_INFIELD_BRIGHT_MAG_MIN = 9.0  # AB mag
     # Blank VIS bleed and NISP persistence trails of bright stars. Needs TRAIN_BLANK_PIXELS.
     TRAIN_BRIGHT_STAR_TRAILS = False
@@ -349,35 +350,26 @@ class Config(metaclass=_ConfigType):
     STAR_MAG_FAINT               = 25.0
 
     # =====================================================================
-    # Sersic rendering (euclid_polish.sky.profiles)
+    # Sersic rendering (euclid_polish.sky.generation.profiles)
     # =====================================================================
 
-    # A pixel is integrated with csub x csub sub-pixels. The full stamp uses csub = 1, accurate to 1% in
-    # the wings; a core stamp of this radius uses the csub of the tables below. 3 R_e hold ~95% of the
-    # flux of an n = 4 profile; a smaller core is faster and less accurate.
+    # Copies of the sub-pixel and stamp tables in euclid_polish/sky/generation/profiles.py, where they are
+    # explained; the library reads profiles.
     SERSIC_CORE_RADIUS_R_E  = 3.0           # units of R_e
-
-    # At or below this csub one pass over the stamp is cheap enough. Must be odd.
     SERSIC_CSUB_FAST_PATH_THRESHOLD = 3
-
-    # (n_max, csub): the first row with n <= n_max applies. Values must be odd.
     SERSIC_CSUB_BASE_BY_N = (
-        (1.2,  1),   # disks
+        (1.2,  1),
         (2.0,  3),
         (3.5,  9),
         (5.0, 15),
-        (1e9, 21),   # n > 5: extreme outliers
+        (1e9, 21),
     )
-    # (r_e_pix_max, n_min, increment) for compact sources steeper than n_min, after the base value.
     SERSIC_CSUB_COMPACTNESS_BUMPS = (
-        (2.0, 1.2, "x2_plus_1"),  # very compact + non-disk → double base + 1
-        (6.0, 3.0, 6),             # compact-ish bulge → +6
-        (10.0, 2.0, 2),            # moderately compact → +2
+        (2.0, 1.2, "x2_plus_1"),
+        (6.0, 3.0, 6),
+        (10.0, 2.0, 2),
     )
-    # Upper bound of csub, against memory blow-ups.
     SERSIC_CSUB_MAX_CAP = 41
-
-    # Radius of the stamp: beyond it the profile counts as zero. Steeper profiles have longer wings.
     SERSIC_STAMP_RADIUS_R_E_LOW_N    = 8.0    # n ≤ 1.5
     SERSIC_STAMP_RADIUS_R_E_MID_N    = 12.0   # 1.5 < n ≤ 3
     SERSIC_STAMP_RADIUS_R_E_HIGH_N   = 18.0   # n > 3
