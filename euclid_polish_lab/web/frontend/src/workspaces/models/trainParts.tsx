@@ -6,14 +6,15 @@ import { useJobsFeed } from "../../api/jobs";
 import { openInspector } from "../../app/inspector";
 import { pagePath } from "../../app/nav";
 import { LOSS_COLOR } from "../../colors";
-import { Button, Caption, Checkbox, Field, IconButton, Input, Select } from "../../ui";
+import { Badge, Button, Caption, Checkbox, Field, IconButton, Input, Select } from "../../ui";
 import { ParamField } from "../runs/steps/ParamField";
 import { useTrainingJobs } from "./api";
-import { memberNumber, runningBatches } from "./model";
+import { runningBatches } from "./model";
 import {
   MODEL_KINDS, rowFields, settingLabel, settingText,
   type ModelKind, type ModelRow, type SettingField, type StartModel, type TrainMode, type TrainSchema, type Values,
 } from "./trainModel";
+import { nameOf } from "./trainSummary";
 
 /** The controls of some settings; one that differs from the recipe is marked. */
 export function SettingFields({ fields, values, recipe, onChange }: {
@@ -30,14 +31,16 @@ export function SettingFields({ fields, values, recipe, onChange }: {
 }
 
 /** One new model: which network, then its own settings. */
-export function ModelRowEditor({ schema, row, i, mode, fixedKind, onKind, onChange, onRemove, onDuplicate, canRemove }: {
+export function ModelRowEditor({ schema, row, i, mode, fixedKind, baseline, onKind, onChange, onRemove, onDuplicate, canRemove }: {
   schema: TrainSchema; row: ModelRow; i: number; mode: TrainMode;
   /** The source of a fork decides the network (not known: null). */
   fixedKind: boolean;
+  /** The values of the cloned job: a field that differs from them is marked. */
+  baseline?: Values;
   onKind: (k: ModelKind) => void; onChange: (p: Partial<ModelRow>) => void; onRemove: () => void; onDuplicate: () => void; canRemove: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const recipe = row.kind ? schema.recipes[row.kind].values : row.values;
+  const recipe = baseline ?? (row.kind ? schema.recipes[row.kind].values : row.values);
   const fields = rowFields(schema, row, mode);
   const penalties = fields.filter((f) => f.group === "penalties");
   const set = (p: Values) => onChange({ values: { ...row.values, ...p } });
@@ -70,7 +73,9 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, onKind, onChan
   );
 }
 
-export function ContinuePicker({ rows, picked, onChange }: { rows: StartModel[]; picked: string[]; onChange: (v: string[]) => void }) {
+export function ContinuePicker({ rows, picked, production, onChange }: {
+  rows: StartModel[]; picked: string[]; production?: string | null; onChange: (v: string[]) => void;
+}) {
   const set = new Set(picked);
   const timeouts = rows.filter((m) => m.timeout).map((m) => m.name);
   return (
@@ -85,11 +90,12 @@ export function ContinuePicker({ rows, picked, onChange }: { rows: StartModel[];
         {rows.map((m) => (
           <label key={m.name} className="mdl-pick" data-on={set.has(m.name)} style={m.loss ? { ["--sw" as string]: LOSS_COLOR[m.loss] } : undefined}>
             <span className="mdl-pick__top">
-              <span>#{memberNumber(m.name)}{m.timeout ? " ⚠" : ""}</span>
-              <Checkbox checked={set.has(m.name)} aria-label={`Continue ${m.name}`}
+              <span title={m.name}>{nameOf(m.name, m.kind)}{m.timeout ? " ⚠" : ""}</span>
+              <Checkbox checked={set.has(m.name)} aria-label={`Continue ${nameOf(m.name, m.kind)}`}
                 onChange={(on) => onChange(on ? [...picked, m.name] : picked.filter((x) => x !== m.name))} />
             </span>
             <span className="mdl-pick__meta">{m.steps} · {m.recipe}</span>
+            {m.name === production && <Badge size="sm" tone="info">production</Badge>}
           </label>
         ))}
       </div>

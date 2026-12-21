@@ -30,6 +30,9 @@ export type AdviceBasis = {
   units_label?: string | null;
   /** Seconds per unit of work over the runs used (their p90). */
   rate_s_per_unit?: number | null;
+  /** The partition asked about, and how many runs the time comes from. */
+  partition?: string | null;
+  time_runs?: number | null;
 };
 
 export type Recommendation = {
@@ -43,6 +46,8 @@ export type Recommendation = {
   basis: AdviceBasis | null;
   notes: string[];
   warnings: string[];
+  /** Where the time was measured, when not on the asked partition. */
+  measured_on?: string | null;
   error?: string;
 };
 

@@ -243,11 +243,6 @@ export function changedConfigKnobs(
     && k in defs && !same(cfg[k], defs[k])).sort();
 }
 
-/** "2 knobs changed" (or null when every knob is at its default). */
-export function knobsChangedText(keys: readonly string[]): string | null {
-  return keys.length ? `${keys.length} knob${keys.length === 1 ? "" : "s"} changed` : null;
-}
-
 const fnum = (v: unknown): number | null => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;

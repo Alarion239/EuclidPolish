@@ -354,7 +354,7 @@ describe("train", () => {
 
   it("previews names + command, repeats the last batch, names the count on the submit and needs FASRC", async () => {
     show(<Train />, "/models/train");
-    expect(await screen.findByText("member_199")).toBeTruthy();
+    expect(await screen.findByTitle("member_199")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Repeat last batch" }));
     await waitFor(() => {
       const spec = JSON.parse(posts("/ensemble/train/preview").at(-1)!.form.member_spec);
@@ -382,13 +382,14 @@ describe("train", () => {
       used_by: used(["psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "lr_peak", "lr_final", "lr_warmup_steps", "plateau_lr_enabled"]),
     } });
     show(<Train />, "/models/train");
-    const forward = await screen.findByRole("link", { name: "2 knobs changed · Edit" });
+    const forward = await screen.findByRole("link", { name: "2 settings changed · Edit" });
     expect(forward.getAttribute("href")).toBe("/system/config");
-    expect(screen.getByRole("link", { name: "1 knob changed · Edit" }).getAttribute("href")).toBe("/system/config");
+    expect(screen.getByRole("link", { name: "1 setting changed · Edit" }).getAttribute("href")).toBe("/system/config");
     expect(screen.queryByRole("link", { name: "Edit in System › Config" })).toBeNull();
   });
 
   it("re-reads the models when an in-app link opens Train for other models", async () => {
+    routes["GET /ensemble/members.json"] = () => ({ body: { ...MEMBERS, members: [...MEMBERS.members, member(179, { step: 40000, timeout: true })] } });
     show(<><Train /><Link to="/models/train?mode=continue&members=member_179">next</Link></>,
       "/models/train?mode=continue&members=member_178");
     await waitFor(() => expect(posts("/ensemble/train/preview").at(-1)?.form.members).toBe("member_178"));
@@ -402,14 +403,40 @@ describe("train", () => {
     routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: true } });
     routes["POST /api/fasrc/steps/ensemble_train/submit"] = () => ({ body: { ok: true, jobid: "52300000" } });
     show(<Train />, "/models/train");
-    fireEvent.click(await screen.findByRole("switch", { name: /Test run on gpu_test/ }));
-    expect(await screen.findByText(/gpu_test partition/)).toBeTruthy();
+    // the free test partition is the default; the billed one is one click away and says so
+    const where = await screen.findByRole("radiogroup", { name: "Run on" }).catch(() => screen.getByRole("group", { name: "Run on" }));
+    expect(within(where).getByRole("radio", { name: "gpu · billed" }).getAttribute("data-on")).toBe("false");
+    expect(within(where).getByRole("radio", { name: "gpu_test · free, max 12 h" }).getAttribute("data-on")).toBe("true");
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Time limit / model" }) as HTMLInputElement).value).toBe("12:00:00"));
     const submit = await screen.findByRole("button", { name: /^Submit 1 model/ });
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(submit);
     await answer(/^Submit 1 model/, "Submit");
     await waitFor(() => expect(posts("/api/fasrc/steps/ensemble_train/submit").at(-1)?.form)
       .toMatchObject({ partition: "gpu_test", n_gpus: "1", steps: "900000", xla: "1" }));
+  });
+
+  it("takes the billed partition only when it is chosen", async () => {
+    routes["GET /api/fasrc/steps/status"] = () => ({ body: { ssh_connected: true, steps: [{ step_id: "ensemble_train",
+      defaults: { partition: "gpu", n_cpus: 24, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, fixed_gpus: 1, test_partition: "gpu_test", task_params: TRAIN_FIELDS }] } });
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: true } });
+    routes["POST /api/fasrc/steps/ensemble_train/submit"] = () => ({ body: { ok: true, jobid: "52300001" } });
+    show(<Train />, "/models/train");
+    fireEvent.click(await screen.findByRole("radio", { name: "gpu · billed" }));
+    const submit = await screen.findByRole("button", { name: /^Submit 1 model/ });
+    await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(submit);
+    await answer(/^Submit 1 model/, "Submit");
+    await waitFor(() => expect(posts("/api/fasrc/steps/ensemble_train/submit").at(-1)?.form.partition).toBe("gpu"));
+  });
+
+  it("warns that continuing a finished model restarts the cosine, and offers a fork", async () => {
+    routes["GET /ensemble/members.json"] = () => ({ body: { ...MEMBERS, members: [...MEMBERS.members, member(180)] } });
+    show(<Train />, "/models/train?mode=continue&members=member_180");
+    expect(await screen.findByText("This run is finished")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fork instead" }));
+    expect(screen.queryByText("This run is finished")).toBeNull();
+    await waitFor(() => expect(posts("/ensemble/train/preview").at(-1)?.form.mode).toBe("fork"));
   });
 
   it("starts from the last finished batch's resources and continues TIMEOUT models up to their target", async () => {
@@ -430,17 +457,17 @@ describe("train", () => {
     ] }) });
     show(<Train />, "/models/train?mode=continue&members=member_258");
     const group = await screen.findByRole("group", { name: "Models to continue" });
-    expect((await within(group).findByRole("checkbox", { name: "Continue member_258" }) as HTMLInputElement).checked).toBe(true);
-    expect(within(group).getByRole("checkbox", { name: "Continue member_211" })).toBeTruthy();
+    expect((await within(group).findByRole("checkbox", { name: "Continue EuclidPOLISH 258" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(group).getByRole("checkbox", { name: "Continue EuclidPOLISH 211" })).toBeTruthy();
     expect(within(group).getByText("620k / 1000k · depth 16 · learned knee")).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("spinbutton", { name: "Up to step" }) as HTMLInputElement).value).toBe("1000000"));
     // the one that stopped short of its target
     fireEvent.click(screen.getByRole("button", { name: "all" }));
     fireEvent.click(screen.getByRole("button", { name: "TIMEOUT models (1)" }));
-    expect((within(group).getByRole("checkbox", { name: "Continue member_211" }) as HTMLInputElement).checked).toBe(false);
+    expect((within(group).getByRole("checkbox", { name: "Continue EuclidPOLISH 211" }) as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByRole("radio", { name: "Fork" }));
     fireEvent.click(await screen.findByRole("button", { name: /Fork from/ }));
-    expect(await screen.findByRole("option", { name: /#258/ })).toBeTruthy();
+    expect(await screen.findByRole("option", { name: /EuclidPOLISH 258/ })).toBeTruthy();
   });
 
   it("advises the resources for the built params; Apply sets them per model and keeps the 'As job' hint", async () => {
@@ -479,7 +506,7 @@ describe("train", () => {
     await waitFor(() => expect(JSON.parse(posts("/ensemble/train/preview").at(-1)!.form.member_spec)).toHaveLength(2));
     expect(posts("/ensemble/train/preview").every((c) => !("starless" in c.form) && !("bootstrap" in c.form))).toBe(true);
     expect(await screen.findByRole("button", { name: "Submit 2 models to SLURM" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Recipe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset to recipe" }));
     expect(screen.queryByText("bootstrap=0.7, starless=1")).toBeNull();
   });
 
@@ -514,7 +541,7 @@ describe("train", () => {
     const submit = await screen.findByRole("button", { name: /^Submit/ });
     await waitFor(() => expect((submit as HTMLButtonElement).disabled).toBe(false));
     expect((screen.getByRole("combobox", { name: "Model" }) as HTMLSelectElement).value).toBe("EuclidPOLISH");
-    expect(screen.getByRole("button", { name: /Fork from/ }).textContent).toContain("#227");
+    expect(screen.getByRole("button", { name: /Fork from/ }).textContent).toContain("EuclidPOLISH 227");
     const sent = posts("/ensemble/train/preview").at(-1)!.form;
     expect(sent.fork_from).toBe("member_227");
     expect(JSON.parse(sent.member_spec)).toMatchObject([{ loss: "l2", loss_floor: 0.25 }]);
@@ -551,7 +578,7 @@ describe("train", () => {
 
   it("starts no job and submits nothing when the page opens", async () => {
     show(<Train />, "/models/train");
-    expect(await screen.findByText("member_199")).toBeTruthy();
+    expect(await screen.findByTitle("member_199")).toBeTruthy();
     expect(calls.filter((c) => c.method === "POST").map((c) => c.url).filter((u) => u !== "/ensemble/train/preview"))
       .toEqual(calls.filter((c) => c.url === "/api/fasrc/resources/ensemble_train/recommend").map((c) => c.url));
   });

@@ -159,6 +159,8 @@ export type TrainingJob = {
   params: Record<string, unknown>;
   /** What it trained with that no model can have any more (`name=value`). */
   retired?: string[];
+  /** The run in one line: models, steps, what differs from the recipe. */
+  summary?: string;
 };
 
 /* ── shared reads (other workspaces' endpoints, the fields used here) ──── */

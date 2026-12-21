@@ -1,0 +1,31 @@
+/* Models › Train: the form on the left, what will be submitted beside it
+   (under it on a narrow page). Scoped by the trn- prefix. */
+.trn-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: var(--s4); align-items: start; }
+.trn-side { position: sticky; top: var(--s2); min-width: 0; }
+.trn-submit { display: flex; flex-direction: column; max-height: calc(100vh - 170px); }
+.trn-submit__body { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
+.trn-submit__foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); border-top: 1px solid var(--border); padding-top: var(--s3); margin-top: var(--s3); }
+.trn-submit > .ui-card__body { display: flex; flex-direction: column; min-height: 0; }
+.trn-estimate { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.trn-partition { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.trn-partition__label { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.trn-partition__note { font-size: var(--fs-xs); color: var(--text-dim); }
+.trn-options > summary { cursor: pointer; font-weight: var(--fw-medium); }
+.trn-options > .ui-details__body { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s3); }
+/* settings in words: one column, long values wrap (the confirmation too) */
+.trn-facts .ui-facts__list { grid-template-columns: minmax(0, 1fr); }
+.trn-facts .ui-facts__value { margin-left: 0; flex: 1 1 14rem; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.trn-facts .ui-facts__label { flex: 0 0 9.5rem; }
+.trn-model { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+/* the past jobs are named in full */
+.ui-picker[aria-label="Clone a past job"] { width: min(620px, 92vw); max-width: 92vw; }
+.ui-picker[aria-label="Clone a past job"] .ui-picker__item { white-space: normal; }
+@container (max-width: 759px) {
+  .trn-grid { grid-template-columns: minmax(0, 1fr); }
+  .trn-side { position: static; }
+  .trn-submit { max-height: none; }
+  .trn-submit__body { overflow: visible; }
+}
+.trn-resources { align-items: start; }
+.ui-select.trn-clone { max-width: 260px; }
+.ui-picker[aria-label="Clone a past job"] .ui-picker__label { white-space: normal; overflow: visible; }

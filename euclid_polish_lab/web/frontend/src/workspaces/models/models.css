@@ -43,7 +43,7 @@
 @container (max-width: 760px) { .mdl-charts { grid-template-columns: minmax(0, 1fr); } }
 
 /* the models to continue */
-.mdl-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; max-height: 300px; overflow: auto; padding: 2px; }
+.mdl-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 5px; max-height: 300px; overflow: auto; padding: 2px; }
 .mdl-pick {
   display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; cursor: pointer;
   padding: 5px 7px; border: 1px solid var(--border); border-left: 3px solid var(--sw, var(--series-muted));

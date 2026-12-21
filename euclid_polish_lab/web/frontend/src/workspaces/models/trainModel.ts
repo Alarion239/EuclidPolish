@@ -8,6 +8,7 @@
    others hold for the job. The values System › Config owns are not among the
    fields, and the step fills them in. */
 import type { TaskParam } from "../runs/steps/stepForm";
+import { FIELD_BY_NAME } from "../system/configFields";
 import type { KneeInfo, MemberRow, TrainingJob, UniversalRow } from "./api";
 import { isTruthy, kneeText, memberName, stepsText } from "./model";
 import { kneeWords } from "./universal";
@@ -89,7 +90,7 @@ const recipeRun = (schema: TrainSchema, kind: ModelKind): Values =>
 
 export const defaultForm = (schema: TrainSchema, kind: ModelKind = EUCLID_POLISH): TrainForm => ({
   mode: "add", rows: [newRow(schema, kind)], run: recipeRun(schema, kind), forkFrom: "", forkTrack: "psnr",
-  members: [], continueBasis: "extra", extraSteps: "20000", targetSteps: "", baseSeed: "", arrayMaxParallel: "4",
+  members: [], continueBasis: "extra", extraSteps: "", targetSteps: "", baseSeed: "", arrayMaxParallel: "4",
 });
 
 /** What a blank setting of the whole run of a continued model stands for. */
@@ -363,8 +364,11 @@ export function continueTarget(rows: readonly { name: string; target_steps?: num
 
 const WORDS: Record<string, string> = { hr: "HR", psf: "PSF", fwhm: "FWHM", nisp: "NISP", icnr: "ICNR", xla: "XLA", num: "", res: "residual", onthefly: "on the fly" };
 
-/** `hr_crop_size` → "HR crop size", `num_res_blocks` → "Residual blocks". */
+/** The name of a setting: System › Config's for the ones it owns (one table
+ *  for both pages), else `hr_crop_size` → "HR crop size", `num_res_blocks` →
+ *  "Residual blocks". */
 export function settingLabel(name: string): string {
+  if (FIELD_BY_NAME[name]) return FIELD_BY_NAME[name].label;
   const words = name.split("_").map((w) => WORDS[w] ?? w).join(" ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import {
+  comparedWith, continueLength, diffFacts, durationSeconds, estimate, fitTime, groupModels, modelFacts, namesOf,
+  resourceDiffs, resourceErrors, sameAs, type PreviewModel,
+} from "./trainSummary";
+import { TRAIN_FIELDS } from "./testing/trainFixture";
+
+const model = (name: string, values: Record<string, string>, p: Partial<PreviewModel> = {}): PreviewModel =>
+  ({ name, known: true, network: "EuclidPOLISH", values, recorded: [], ...p });
+
+const VALUES = {
+  num_res_blocks: "16", asinh_knees: "0.001,10,1000", output_knee: "0.1", learn_output_knee: "1", icnr: "1",
+  loss: "l2", loss_floor: "1", isotropy_penalty: "0.5", steps: "900000", batch_size: "4",
+};
+
+describe("names", () => {
+  it("shortens a row of numbers and keeps a gap visible", () => {
+    expect(namesOf(["member_280"], "EuclidPOLISH")).toBe("EuclidPOLISH 280");
+    expect(namesOf(["member_280", "member_281", "member_282"], "EuclidPOLISH")).toBe("EuclidPOLISH 280–282");
+    expect(namesOf(["member_258", "member_281"], "POLISH")).toBe("POLISH 258, 281");
+  });
+});
+
+describe("a model in words", () => {
+  it("states network, loss, penalties and length", () => {
+    const facts = Object.fromEntries(modelFacts(model("member_1", VALUES), TRAIN_FIELDS, null).map((f) => [f.label, f.value]));
+    expect(facts.Network).toBe("EuclidPOLISH, 16 blocks, 3 knees from 0.001 to 1000 e⁻, learned output knee from 0.1, ICNR on");
+    expect(facts.Loss).toBe("L2, floor 1");
+    expect(String(facts.Penalties)).toContain("0.5");
+    expect(String(facts.Steps)).toContain("batch 4");
+  });
+  it("says when nothing records how a continued model was trained, and claims no penalties", () => {
+    const facts = modelFacts(model("member_1", {}, { known: false, network: null }), TRAIN_FIELDS, "20k more steps");
+    expect(facts.map((f) => f.label)).toEqual(["Settings", "Steps"]);
+  });
+  it("puts models with the same settings together", () => {
+    expect(groupModels([model("member_1", VALUES), model("member_2", VALUES), model("member_3", { ...VALUES, loss: "l1" })])
+      .map((g) => g.names)).toEqual([["member_1", "member_2"], ["member_3"]]);
+  });
+  it("words a continued run's length", () => {
+    expect(continueLength({ mode: "continue", continue_basis: "extra", extra_steps: "" })).toBeNull();
+    expect(continueLength({ mode: "continue", continue_basis: "target", target_steps: "1000000" })).toBe("up to step 1M");
+  });
+});
+
+describe("how it differs", () => {
+  it("names the comparison, the change and the models it applies to", () => {
+    expect(comparedWith({ against: "job", job: "41" })).toBe("Compared with job 41");
+    expect(sameAs({ against: "job", job: "41" })).toBe("Identical to job 41 except the seed.");
+    const [fact] = diffFacts({ against: "recipe", job: null, unknown: [],
+      rows: [{ setting: "loss", before: "l2", after: "l1", config: false, models: [1] }] },
+    [model("member_1", VALUES), model("member_2", VALUES)], TRAIN_FIELDS);
+    expect(fact.value).toBe("L2 → L1 (EuclidPOLISH 2)");
+  });
+  it("lists only the resources a clone asks for differently", () => {
+    expect(resourceDiffs({ partition: "gpu", req_cpus: 16, req_memory: "48G" },
+      { n_cpus: "16", memory: "32G", time_limit: "12:00:00" }, "gpu_test").map((f) => f.value))
+      .toEqual(["gpu → gpu_test", "48G → 32G"]);
+  });
+});
+
+describe("where and how long", () => {
+  const step = { step_id: "ensemble_train", label: "Train", needs_gpu: true, fixed_gpus: 1,
+    defaults: { partition: "gpu", n_cpus: 24, n_gpus: 1, memory: "32G", time_limit: "48:00:00" }, task_params: [] };
+  const res = { n_cpus: "24", memory: "32G", time_limit: "48:00:00" };
+  it("reads time limits as the server does", () => {
+    expect(durationSeconds("12:00:00")).toBe(43200);
+    expect(durationSeconds("1-00:00:00")).toBe(86400);
+    expect(durationSeconds("soon")).toBeNull();
+  });
+  it("cuts an untyped time to the test partition and refuses a typed one over it", () => {
+    expect(fitTime(res, true).time_limit).toBe("12:00:00");
+    expect(fitTime(res, false)).toBe(res);
+    expect(resourceErrors(step, res, true).time_limit).toContain("12:00:00");
+    expect(resourceErrors(step, res, false).time_limit).toBeUndefined();
+  });
+  it("estimates from the measured rate and warns past the time limit, else says it did not", () => {
+    const rec = { basis: { rate_s_per_unit: 0.02, units: 900_000 } } as never;
+    const out = estimate(rec, { count: 2, billed: true, timeLimit: "1:00:00" });
+    expect(out.line).toBe("About 5.0 h per model, 2 models, 10.0 GPU-hours, billed");
+    expect(out.over).toContain("1:00:00");
+    expect(estimate(null, { count: 1, billed: false, timeLimit: "" }).line).toBe("Duration not estimated, 1 model, free");
+  });
+});

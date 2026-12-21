@@ -1615,7 +1615,8 @@ import { StepById, SlurmMonitor, useStepsStatus } from "../../../fasrc";
   (switch), choice (segmented ≤ 3 short choices, else select), json — each with a help popover,
   prefilled from `last_params` (the last successful run) or from a cloned past run (Runs ›
   History's "Clone"; Runs › Steps `?step=&clone=<jobid>`; a run with `settings_recorded: false`,
-  imported without its settings, has no Clone anywhere), with "Defaults" / "Use last run"
+  imported without its settings, has no Clone anywhere; a clone holds the defaults and the run's
+  own values only, and a fixed CPU / GPU count stays the step's), with "Defaults" / "Use last run"
   resets, the SLURM resources (partition fixed per step) and a confirmed submit (a danger
   confirm for `force`-style flags). Under the resources sits the resource advisor's
   `ResourceAdvice` (§11.6), asked with exactly the task params the submit posts
@@ -1641,7 +1642,7 @@ import { LogToNotebookButton, useLogToNotebook } from "../../shared/LogToNoteboo
 <LogToNotebookButton note={() => markdown} from="Sky › Compare" />        // → Notebook › Log, prefilled
 const log = useLogToNotebook("Home"); … log(markdown)                        // a menu item, a palette action
 import { ConfigKnobsLink } from "../../shared/ConfigKnobsLink";
-<ConfigKnobsLink groups={["scenes", "lenses"]} />                            // "2 knobs changed · Edit"
+<ConfigKnobsLink groups={["scenes", "lenses"]} />                            // "2 settings changed · Edit"
 import { modelName } from "../../shared/modelName";
 modelName("milestone:member_257@200000")          // "EuclidPOLISH 257 at 200k steps"; "short": "257 @ 200k"
 modelName("production", "long", { production: id })  // the resolved model; production is a badge, not a name
@@ -1662,17 +1663,17 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
   entry does nothing.
 - **ConfigKnobsLink**: the back-link from a tab that judges a System › Config group to that group
   (`/system/config?group=<id>&changed=1`, or `?changed=1` for several groups). It counts the
-  group's knobs that differ from their defaults (`GET /api/config`, read-only) and renders
-  nothing while the config loads, when it fails, or when every knob is at its default. Synthetic ›
+  group's settings that differ from their defaults (`GET /api/config`, read-only) and renders
+  nothing while the config loads, when it fails, or when every one is at its default. Synthetic ›
   Records passes `["scenes", "lenses"]` (in the caption under its viewer), Synthetic › PSF
-  `["cutouts", "psf"]` (in its toolbar; System › Config's `groupHome` is the other direction); Models › Train shows its own "N · Edit" per card
-  (Scheduling, Forward model).
+  `["cutouts", "psf"]` (in its toolbar; System › Config's `groupHome` is the other direction); Models › Train shows its own "N settings changed · Edit" above the
+  data options and the schedule.
 - **PageLead**: the lead line of a Notebook / System page with the page's own
   actions at its right. Those pages render no visible title or eyebrow: the breadcrumb and the
   active tab name the page, `<Workspace>` renders its visually hidden h1.
 - **ResourceAdvice**: the compact "Recommended from N
   past runs (level) · confidence" callout under a submission form's resources — the FASRC step card
-  (§11.5) and Models › Train's Resources card. It POSTs `{params, resources}` as JSON to
+  (§11.5) and Models › Train's "Where and how long" card. It POSTs `{params, resources, partition?}` as JSON to
   `/api/fasrc/resources/<step>/recommend` from a debounced effect (400 ms; a read-only exemption
   from "no effect POSTs", like Train's command preview: the advisor reads the local job ledger and
   mutates nothing), lists current → recommended with the evidence for the fields the host edits
@@ -1805,14 +1806,22 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   from its source: as the models here tell it, else as the job that trained it recorded it
   (`recordedKind`); without either the clone keeps every recorded setting and Submit waits for a
   known source.
-- Its resources: CPUs / memory / time from the newest COMPLETED job of the same kind
-  (`trainModel.ts defaultResources`, else the step's defaults); under them the `ResourceAdvice` for the
-  built params (`buildParams`), per model = per array task, whose Apply owns the resources like an
-  edit (the "As job X" hint stays); "Continue" (`?mode=continue&members=`) trains up to the
-  models' `target_steps`; the submit confirm names CPUs, memory and time and its label repeats
-  the count ("Submit 4 models to SLURM"). The command preview is `POST /ensemble/train/preview`
-  from a debounced effect, also on open: a read-only exemption from "no effect POSTs" (it builds
-  the model names and the command locally; nothing reaches FASRC or starts a job).
+- The page reads: what to train, its data options and schedule (folded), how it differs from the
+  recipe or from the cloned job, where and how long, and beside it (under it when narrow) "What
+  will be submitted": the estimate, the partition and resources, each model's resolved settings,
+  the raw command folded, and the submit. The confirmation shows the same facts
+  (`trainSummary.ts` pure, `trainReview.tsx`, `trainWhere.tsx`). Page actions (Repeat last batch,
+  Clone a past job, Reset to recipe) are `WorkspaceActions`.
+- The partition is the step's free `test_partition` until the billed one is chosen; a time nobody
+  typed is cut to its 12 h there. CPUs / memory / time come from the newest COMPLETED job of the
+  same kind (`trainModel.ts defaultResources`, else the step's defaults); `?cpus=`, `?mem=`,
+  `?time=` override them from a link. Under them the `ResourceAdvice` for the built params and
+  partition, per model = per array task. A continued finished model restarts the cosine: the page
+  says so and offers a fork; only models that stopped short get their target filled in.
+- The preview is `POST /ensemble/train/preview` from a debounced effect, also on open: a
+  read-only exemption from "no effect POSTs" (it builds the names, the command, each model's
+  settings and the differences locally; nothing reaches FASRC or starts a job). `?from=<jobid>`
+  sends `compare_to`, which never reaches the command.
 - **Notebook entries** (`notes.ts`, pure): `universalNote` — it lands on Notebook › Log (§11.6).
 
 ### 11.10 Sky: page notes
@@ -1932,7 +1941,10 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   `job:slurm/<id>` inspector). Every allocation is per array task; on GPU steps a caption says the
   GPU memory % is no usage number (TensorFlow preallocates the card).
 - **Steps**: the step catalog grouped by stage (`?stage=`), one step's card (`?step=`,
-  `?clone=`), each linking the tab whose drawer embeds it.
+  `?clone=`), each linking the tab whose drawer embeds it. Training is not set up here:
+  `ensemble_train` shows a handover to Models › Train with its past runs
+  (`steps/TrainingHandover.tsx`), and its `?clone=` opens `/models/train?from=`. Below 900 px a
+  chosen step folds the catalog into a select.
 
 ### 11.14 Notebook: page notes
 
@@ -1951,8 +1963,11 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   FASRC-side credentials, the TNG token; single-column cards.
 - **Config**: the one editor of `job_config.json` (with the 409 conflict flow). The
   range and the choices of a training setting come from the server (`limits`). Each group header links
-  the tab that judges it (`model.ts groupHome`), which links back with "N knobs changed · Edit"
-  (§11.6); `?group=&changed=1` opens on one group's changed knobs. Star density is read-only (set by
+  the tab that judges it (`model.ts groupHome`), which links back with "N settings changed · Edit"
+  (§11.6); `?group=&changed=1` opens on one group's changed settings. Unsaved edits show in a
+  bottom bar (old → new, Discard, Save) and leaving the page asks first (`configLeaveGuard.tsx`);
+  the training groups say they reach new and forked models only; the plateau guard's settings fold
+  while it is off. Star density is read-only (set by
   the active stellar prior).
 - **Lineage**: a lookup — search a product, see its lineage in the side card; verdicts are the
   Loop's (`/api/system/loop`); the table says "showing 1,000 of N" when the server caps it.

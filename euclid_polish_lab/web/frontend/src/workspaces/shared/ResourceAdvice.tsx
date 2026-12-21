@@ -8,7 +8,8 @@
  * warnings in a disclosure, and changes nothing until Apply (disabled while
  * an edit is being re-asked: the answer on screen is for the previous plan).
  * Loading, no history and errors are one quiet line: never a big error inside
- * a form.
+ * a form. `partition` asks for times measured there; `onAnswer` hands the
+ * answer to the host, which states the expected duration from it.
  *
  *   <ResourceAdvice stepId="ensemble_train" params={params} resources={res}
  *     fields={["n_cpus", "memory", "time_limit"]} perTask="model" onApply={(r) => …} />
@@ -38,6 +39,10 @@ export type ResourceAdviceProps = {
   perTask?: string;
   /** Debounce before asking, ms. */
   delay?: number;
+  /** The partition of the planned run: the time comes from runs on it. */
+  partition?: string;
+  /** The answer on screen as it arrives, null while it is for another plan. */
+  onAnswer?: (rec: Recommendation | null) => void;
 };
 
 type Answer = { key: string; rec: Recommendation | null; error: string | null };
@@ -83,14 +88,15 @@ const notesSummary = (rec: Recommendation): string => {
 };
 
 export function ResourceAdvice({
-  stepId, params, resources, onApply, fields = ADVICE_FIELDS, perTask, delay = 400,
+  stepId, params, resources, onApply, fields = ADVICE_FIELDS, perTask, delay = 400, partition, onAnswer,
 }: ResourceAdviceProps) {
-  const key = JSON.stringify([stepId, params, resources]);
+  const key = JSON.stringify([stepId, params, resources, partition ?? null]);
   const [answer, setAnswer] = useState<Answer | null>(null);
   useEffect(() => {
     const ctl = new AbortController();
     const t = window.setTimeout(() => {
-      apiPost<Recommendation>(recommendUrl(stepId), { params, resources }, { json: true, signal: ctl.signal })
+      apiPost<Recommendation>(recommendUrl(stepId), { params, resources, ...(partition ? { partition } : {}) },
+        { json: true, signal: ctl.signal })
         .then((rec) => {
           if (ctl.signal.aborted) return;
           setAnswer(rec && rec.ok !== false ? { key, rec, error: null } : { key, rec: null, error: rec?.error ?? "refused" });
@@ -108,6 +114,8 @@ export function ResourceAdvice({
   const rec = answer?.rec ?? null;
   const rows = useMemo(() => adviceRows(rec, fields, perTask), [rec, fields, perTask]);
   const stale = !!answer && answer.key !== key;
+  const current = stale ? null : rec;
+  useEffect(() => { onAnswer?.(current); }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!answer) return <p className="radv__quiet" role="status">Checking past runs…</p>;
   if (answer.error) {
