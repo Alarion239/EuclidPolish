@@ -13,7 +13,8 @@ from unittest import mock
 
 import pytest
 
-from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
+from euclid_polish.training.settings import FACTS, GROUP_OF
 from tests.golden import make_member_training_golden
 from tests.golden.make_old_runs_golden import MEMBERS, origin_of
 
@@ -24,6 +25,13 @@ OLD_RUN_WIDE: dict[str, Any] = {
     "plateau_lr_min_delta": 0.0, "plateau_lr_min_delta_rel": 0.01, "plateau_lr_cooldown": 2000,
     "plateau_lr_min_lr": 1e-6, "plateau_lr_metric": "combined_loss", "plateau_rollback_min_gap": 0.2,
     "plateau_lr_recovery": True, "deterministic": False, "steps_per_call": 25, "device_prefetch": True}
+
+
+#: What a continued old member uses for each setting that it keeps, that its file lacks and that does something.
+#: The files lack the others because they were off. Members 257 and 258 trained with an isotropy tolerance of 0.05,
+#: which ``None`` stands for; member_10 trained before the target blur of 0.066" (b1db48f6, 2026-08-14).
+OLD_KEPT: dict[str, Any] = {"isotropy_tolerance": 0.05, "target_psf_fwhm_arcsec": 0.066, "xla": False,
+                            "bf16": False}
 
 
 def continued(member: str, *flags: str) -> dict[str, Any]:
@@ -61,3 +69,19 @@ def test_the_command_line_of_a_continued_run_decides_what_it_names():
     call = continued("member_279", "--lr-peak", "0.001", "--evaluate-every", "500", "--milestones", "2000")
     assert (call["train"]["lr_peak"], call["train"]["evaluate_every"], call["train"]["milestones"]) == (
         0.001, 500, [2000])
+
+
+@pytest.mark.parametrize("member", MEMBERS)
+def test_a_kept_setting_that_an_old_file_lacks_reads_as_what_the_member_used(member):
+    """A file that lacks a kept setting reads as its default, or as what ``None`` stands for. Each such value
+    that does something must stay what continuing the member has used: a changed default needs an ``absent``
+    literal next to the field, or the continued member would train with the new value."""
+    origin = origin_of(member)
+    recipe, recorded = TrainingRecipe.from_origin(origin), recorded_settings(origin)
+    for name, facts in FACTS.items():
+        group = getattr(recipe, GROUP_OF[name])
+        if not facts.kept or GROUP_OF[name] == "network" or name in recorded or not group.uses(name):
+            continue
+        value = group.effective(name)
+        assert name in OLD_KEPT, f"{member} lacks {name}, which now reads as {value!r}: give it an absent value"
+        assert value == OLD_KEPT[name], f"{member} reads {name}={value!r}, but trained with {OLD_KEPT[name]!r}"
