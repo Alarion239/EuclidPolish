@@ -208,7 +208,7 @@ What behaves differently for code that already used the package:
 - **The extras `calibrate`, `eval`, `web` and `all` are gone**, and `simulate` no longer installs `requests`:
   the code that needed them is in the lab. Install the lab instead, `pip install . ./euclid-polish-lab` from a
   checkout. Name the library's folder too, so that pip takes it from the checkout and not from an index. The
-  new extra `plot` installs Matplotlib. `euclid-polish doctor` lists the rows `tensorflow`, `simulate` and
+  new extra `plot` installs Matplotlib. `euclid-polish info` lists the rows `tensorflow`, `simulate` and
   `plot`, and a missing Astroquery, Photutils, scikit-learn, scikit-image or Flask no longer names an extra.
 
 Names that are gone or have moved. Modules are named without `euclid_polish.`:
