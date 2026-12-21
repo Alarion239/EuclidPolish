@@ -348,7 +348,14 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   ([training](docs/training.md#settings-of-the-whole-run)). It used to take the defaults of the script.
 - Console: the command line of a training job names every setting, with its default where the form is
   blank; it used to name only the settings that the form gave and the switches that differed from their
-  default. A continued model takes a blank setting of the whole run from its own `origin.json`.
+  default. A continued model takes a blank setting of the whole run from its own `origin.json`: the Train page
+  starts a continue with these fields blank, and System > Config no longer fills in the learning rate and the
+  plateau guard of a continued model.
+- `Model.train` with keywords on a folder that has a checkpoint takes each setting of the whole run that the
+  keywords leave out from the folder's `origin.json`; it used to take the defaults. With a recipe, the recipe
+  decides, as before.
+- `scripts/train_ensemble.py --mode continue` checks `--milestones` against the validations of each continued
+  member before any member trains.
 - `Model` warns when it loads a network trained on masked NISP artifacts: only `load_model` applies the mask.
 - A run of `Model.train` with fewer steps than `evaluate_every` says that it has no best checkpoint, only
   `final/`.

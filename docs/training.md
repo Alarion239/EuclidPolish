@@ -166,6 +166,10 @@ model = ep.train(data, "runs/mine", recipe=longer, resume=True)
 
 Resuming needs the same network settings as before. It continues up to `steps`, which counts from the start of
 the network, and starts a new run if the folder has no checkpoint. To train longer, resume with more `steps`.
+The recipe that a resume is given decides every setting; to go on with the settings of the run, read them from
+its file: `ep.TrainingRecipe.from_origin(read_origin(folder)).replace(steps=8000)` (`read_origin` is in
+`euclid_polish.training.origin`). `Model.train` with keywords instead of a recipe takes each setting of the
+whole run that the keywords leave out from the folder's `origin.json`.
 The learning rate is then that of the longer schedule at the current step, so it jumps up. The stream of
 examples starts again from its beginning.
 
@@ -213,24 +217,38 @@ later change of a default does not reach an old member. `euclid-polish info` nam
 lacks.
 
 A continued member takes each of these settings from its own `origin.json`, unless the command line names it.
-A new or forked member takes the defaults, or what the command line names. The console's Train page writes
-every setting of a job into its command line, with the default where the form is blank, so the job script
-shows the whole run. It leaves out a setting whose default is no value (`None`, or no milestones), which the
-program derives from the others, and a switch without a value that is off. For a continued model it leaves a
-blank setting of the whole run to the model's own file; the learning rate and the plateau guard come from
-System > Config with every job, so they are named.
+A new or forked member takes the defaults, or what the command line names. `--milestones` of a continued
+member must fit the validations it continues with, its own unless `--evaluate-every` is named; the script
+checks this before any member trains. `Model.train` with keywords does the same on a folder that has a
+checkpoint (see [Resume](#resume)).
 
-The `absent` values are what continuing an old member used until its file recorded them:
+The console's Train page writes every setting of a job into its command line, with the default where the form
+is blank, so the job script shows the whole run. It leaves out a setting whose default is no value (`None`, or
+no milestones), which the program derives from the others, and a switch without a value that is off. A
+continued model starts with the settings of its whole run blank on the form, and the job leaves a blank one to
+the model's own file; System > Config does not fill in the learning rate and the plateau guard of a continued
+model either. The script has no flag for `deterministic`, `steps_per_call` and `device_prefetch`, so a job
+script does not name them: a new run takes the defaults and records them, a continued one takes its own.
+
+The `absent` values are what continuing an old member used until its file recorded them. They are not always
+what it trained with, since its command line could name another value:
 
 | Setting | `absent` | What older members trained with |
 |---|---|---|
-| `evaluate_every` | 1000 | 1000, unless the command line named another: member_257 and member_279 used 5000 |
-| `milestones` | none | none, unless named: member_257, member_258 and member_279 had their own |
+| `evaluate_every` | 1000 | 1000, unless the command line named another: member_257 and member_279 used 5000 (the steps of their `training_log.csv`) |
+| `milestones` | none | none, unless named: member_257, member_258 and member_279 had their own (their `milestones/` folders) |
 | `lr_peak`, `lr_final`, `lr_warmup_steps` | 5e-4, 2e-5, 2000 | these since July 2026, unless named |
-| `plateau_lr_enabled` | off | on in the code until 25 September 2026 (938d300b), and System > Config still sent on for member_257; the guard acts only with the L1 loss, so no EuclidPOLISH member used it |
+| `plateau_lr_enabled` | off | on in the code until 25 September 2026 (938d300b), and System > Config still sent on for member_257; the guard acts only with the L1 loss, so no EuclidPOLISH member used it, but L1 POLISH members of July to September, such as member_10, trained with it on |
 | the other plateau settings | 0.5, 5000, 0, 0.01, 2000, 1e-6, `combined_loss`, 0.2, on | these since July 2026 |
 | `deterministic` | off | off; the script has no flag for it |
 | `steps_per_call`, `device_prefetch` | 25, on | 1 and off before 15 October 2026 (703e5ff2), 25 and on since |
 
 A setting of the whole run whose old value differed from its `absent` value, such as the learning rate of an
-early POLISH member, can be given on the command line of the continued run.
+early POLISH member, can be given on the command line of the continued run. A faithful continue of
+member_257 or member_279 names `--evaluate-every 5000` and its milestones; one of an L1 POLISH member of July
+to September names `--plateau-lr-enabled 1`.
+
+The settings that a continued member keeps from its file, such as the penalties and the galaxy blur, read as
+their defaults where an old file lacks them; old members trained with those off, and the defaults are off.
+A test (`tests/test_continue_old_members.py`) fails when a changed default would reach such a member, and
+names the setting, which then needs an `absent` value.

@@ -107,7 +107,9 @@ python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1
 - **Continue** goes on from the best checkpoint. What defines the network and what it learns stays as recorded
   in `origin.json`; batch size, PSF warp, crops and the data path follow the flags, and the script
   prints each one that changes. The learning rate is that of the new, longer schedule at the current step, so
-  it jumps up.
+  it jumps up. The peak, floor and warmup of that schedule, the validations, the milestones and the plateau guard
+  are those that the member's `origin.json` records, unless a flag names them
+  ([training](training.md#settings-of-the-whole-run)).
 - **Fork** copies weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
   and the data follow the flags.
 - Settings are checked before any folder is made.

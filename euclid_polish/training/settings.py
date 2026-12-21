@@ -103,7 +103,8 @@ class Recorded(enum.Enum):
     #: Under ``learned_output_knee``, as a part of the network.
     IN_OUTPUT_KNEE = enum.auto()
     #: Always. The setting holds for every member of a run of ``scripts/train_ensemble.py``; the files that
-    #: runs of the script wrote before 21 December 2026 lack it, and read as its ``absent`` value.
+    #: runs of the script wrote before 21 December 2026 lack it, and read as its ``absent`` value: what
+    #: continuing such a member used, which a later default does not change.
     RUN_WIDE = enum.auto()
 
 
@@ -131,8 +132,10 @@ class Facts:
         What ``None`` means, if it means the same in every run.
     absent : object
         What a network was trained with whose ``origin.json`` does not have the setting. ``None``: unknown.
-        Every run-wide setting (:attr:`Recorded.RUN_WIDE`) has one, written as a literal: the value of the
-        runs whose files lack it, which a later change of the default must not change.
+        Every run-wide setting (:attr:`Recorded.RUN_WIDE`) has one, written as a literal: what continuing a
+        member whose file lacks it has used, which a later change of the default must not change. That is
+        not always what the member trained with, since its command line could name another value
+        (docs/training.md#settings-of-the-whole-run).
     kept : bool
         A continued member keeps the recorded value, whatever the flags of the run say. False: the run
         decides. The network settings always come from the checkpoint.
@@ -174,7 +177,7 @@ _OF_THE_RUN: dict[str, Any] = {"recorded": Recorded.ALWAYS, "kept": False}
 def _run_wide(default: Any, check: Check, *, absent: Any, **facts: Any) -> Any:
     """The field of a setting that holds for all members of a run of the script.
 
-    ``absent`` is what a member whose ``origin.json`` lacks the setting was trained with.
+    ``absent`` is what continuing a member whose ``origin.json`` lacks the setting uses.
     """
     return _setting(default, check, recorded=Recorded.RUN_WIDE, kept=False, per_member=False, absent=absent,
                     **facts)

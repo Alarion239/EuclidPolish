@@ -108,7 +108,8 @@ def run_wide_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
     """Return the settings of a whole run (:data:`UNRECORDED`) that an ``origin.json`` gives, name to value.
 
     A file that lacks one was written before runs recorded it, and gives its ``absent`` value (:class:`Facts
-    <euclid_polish.training.settings.Facts>`): what the member was trained with, whatever today's default is.
+    <euclid_polish.training.settings.Facts>`): what continuing such a member has used, whatever today's
+    default is.
 
     Raises
     ------
