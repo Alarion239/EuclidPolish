@@ -85,7 +85,7 @@ def _outcome(read: Callable[[], Any]) -> dict[str, Any]:
     """``{"value": ...}``, or ``{"error": ...}`` with the type and the message of what it raised."""
     try:
         return {"value": read()}
-    except (Exception, SystemExit) as error:  # noqa: BLE001 — an error is an outcome the reference keeps
+    except (Exception, SystemExit) as error:  # an error is an outcome the reference keeps
         return {"error": f"{type(error).__name__}: {error}"}
 
 
