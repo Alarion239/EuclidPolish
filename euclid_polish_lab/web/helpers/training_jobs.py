@@ -5,17 +5,19 @@ from __future__ import annotations
 import json
 import os
 import shlex
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from euclid_polish.io import tolerant
 from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
-from euclid_polish.training.settings import GROUP_OF, setting_type
+from euclid_polish.training.settings import FACTS, GROUP_OF, setting_type
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.eval.stored_models import locations, model_details
 from euclid_polish_lab.training.setting_text import check_retired_text
 from euclid_polish_lab.web import fasrc_jobs, job_config
+from euclid_polish_lab.web.helpers import run_summary
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEP_REGISTRY
+from euclid_polish_lab.web.steps.task_params import is_blank
 
 
 def job_params(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -32,9 +34,13 @@ def trained_names(params: Mapping[str, Any]) -> list[str]:
     return tolerant.comma_list(params.get("member_names")) or tolerant.comma_list(params.get("members"))
 
 
-def training_jobs() -> list[dict]:
+def training_jobs(*, summaries: bool = True) -> list[dict]:
     """Every ``ensemble_train`` submission in the local job log (newest
-    first), with the members it created or continued and its recipe."""
+    first), with the members it created or continued, its recipe and, unless
+    ``summaries`` is False, its ``summary`` line
+    (:class:`~euclid_polish_lab.web.helpers.run_summary.Summaries`)."""
+    # The GPUs of a model are fixed by the step: a clone of an older run that asked for more gets today's.
+    fixed_gpus = STEP_REGISTRY.get("ensemble_train").fixed_gpus
     out = []
     for r in fasrc_jobs.JOBLOG.history_for_step("ensemble_train"):
         params = job_params(r)
@@ -49,7 +55,7 @@ def training_jobs() -> list[dict]:
             "req_time_limit": r.get("req_time_limit") or None,
             "req_memory": r.get("req_memory") or None,
             "req_cpus": tolerant.as_int(r.get("req_cpus")),
-            "req_gpus": tolerant.as_int(r.get("req_gpus")),
+            "req_gpus": fixed_gpus or tolerant.as_int(r.get("req_gpus")),
             "partition": r.get("partition") or None,
             "gpu_util_mean": tolerant.finite(r.get("gpu_util_mean")),
             "mode": mode,
@@ -61,6 +67,10 @@ def training_jobs() -> list[dict]:
             "params": {k: v for k, v in params.items() if not str(k).startswith("_")},
             "retired": _retired_settings(params),
         })
+    if summaries:
+        summarize = Summaries(out)
+        for job in out:
+            job["summary"] = summarize({"step_id": "ensemble_train", "params": job["params"]})
     return out
 
 
@@ -234,6 +244,104 @@ def ledger_universal_names(jobs: list[dict] | None = None, *,
     about them now."""
     return {name for name, recipe in ledger_member_recipes(jobs, base=base).items()
             if ensemble_registry.is_universal_origin(recipe)}
+
+
+class Summaries:
+    """The summaries of the runs of one job log: the models, the steps and only what differs from the recipe,
+    from the resolved settings of each model. These are the settings of the run, overridden by the model's
+    ``member_spec`` entry; a continued or forked model has the network of the model it comes from, which the
+    job log (or its local ``origin.json``) tells.
+
+    The log is read once: ``creators`` has the settings each model was created with, and ``recipes`` its
+    network as :func:`ledger_member_recipes` resolves it through forks.
+    """
+
+    def __init__(self, jobs: Sequence[dict] | None = None) -> None:
+        jobs = training_jobs(summaries=False) if jobs is None else jobs
+        self.recipes = ledger_member_recipes(list(jobs))
+        self.creators: dict[str, dict[str, Any]] = {}
+        for job in jobs:
+            if job.get("mode") in ("add", "fork"):
+                for i, raw in enumerate(job.get("member_names") or []):
+                    self.creators.setdefault(_member(raw), task_values(job.get("params") or {}, i))
+
+    def __call__(self, row: Mapping[str, Any]) -> str:
+        """The summary of one row of the job log (with ``params`` or ``params_json``)."""
+        params = row.get("params")
+        params = dict(params) if isinstance(params, Mapping) else job_params(row)
+        step_id = str(row.get("step_id") or "")
+        label = str(row.get("label") or step_id)
+        if step_id == "ensemble_train":
+            return self._training(params) or label
+        return run_summary.other_step_summary(step_id, params) or label
+
+    def _values(self, params: Mapping[str, Any], name: str, index: int) -> dict[str, Any]:
+        """The resolved settings of model ``index`` of a job."""
+        mode = str(params.get("mode") or "add")
+        own = task_values(params, index)
+        if mode == "continue":
+            created = self.creators.get(_member(name))
+            if created is None:
+                return {}
+            # A continued model keeps its network and the settings marked as kept; the run decides the rest.
+            own = {**created, **{key: value for key, value in own.items()
+                                 if key in FACTS and GROUP_OF[key] != "network" and not FACTS[key].kept
+                                 and not is_blank(value)}}
+        if mode != "add":
+            network = self.recipes.get(_member(name)) or {}
+            if mode == "fork":      # the weights bring the network, whatever the form said
+                own = {key: value for key, value in own.items() if GROUP_OF.get(key) != "network"}
+            own |= {key: value for key, value in network.items()
+                    if GROUP_OF.get(key) == "network" and value is not None}
+        return own
+
+    def _training(self, params: Mapping[str, Any]) -> str:
+        names = trained_names(params)
+        mode = str(params.get("mode") or "add")
+        values = [self._values(params, name, i) for i, name in enumerate(names)]
+        kinds = [run_summary.network_of(entry) for entry in values]
+        parts = []
+        if names:
+            kind = kinds[0] if len(set(kinds)) == 1 else None
+            noun = run_summary.KIND_NAMES.get(kind or "", "Model" if len(names) == 1 else "Models")
+            parts.append(f"{noun} {run_summary.model_numbers(names)}")
+        elif count := tolerant.as_int(params.get("count") or params.get("n_members")):
+            parts.append(f"{count} new model{'' if count == 1 else 's'}")
+        parts += [text for text in (_run_length(params, values),) if text]
+        if mode == "fork" and (source := str(params.get("fork_from") or "").strip().rstrip("/")):
+            parts.append(f"from {run_summary.model_numbers([_member(source.rsplit('/', 1)[-1])])}")
+        each = [run_summary.differences(kind, entry) if kind else {}
+                for kind, entry in zip(kinds, values, strict=True)]
+        if each:
+            common = [text for name, text in each[0].items() if all(d.get(name) == text for d in each)]
+            varying = list(dict.fromkeys(run_summary.WORDS.get(name, name.replace("_", " "))
+                                         for d in each for name, text in d.items()
+                                         if any(other.get(name) != text for other in each)))
+            if varying:
+                common.append(f"models differ in {', '.join(varying)}")
+            if common:
+                parts.append(run_summary.listed(common))
+        return " · ".join(parts)
+
+
+def _member(name: Any) -> str:
+    try:
+        return ensemble_registry.member_name(name)
+    except ValueError:
+        return str(name)
+
+
+def _run_length(params: Mapping[str, Any], values: Sequence[Mapping[str, Any]]) -> str:
+    """How long the run trains; empty when the log does not say."""
+    if str(params.get("mode") or "add") == "continue":
+        if params.get("continue_basis") == "target":
+            steps = tolerant.as_int(params.get("target_steps"))
+            return f"continued to {run_summary.step_count(steps)} steps" if steps else "continued"
+        steps = tolerant.as_int(params.get("extra_steps"))
+        return f"+{run_summary.step_count(steps)} steps" if steps else "continued"
+    found = {tolerant.as_int(entry.get("steps") or params.get("steps")) for entry in values or [params]}
+    lengths = sorted(steps for steps in found if steps)
+    return f"{'/'.join(map(run_summary.step_count, lengths))} steps" if lengths else ""
 
 
 def known_member_names(reg: dict) -> set[str]:

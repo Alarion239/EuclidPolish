@@ -48,7 +48,7 @@ def page(ssh: SSHRunner, cfg: FasrcConfig, *, number: int, size: int) -> dict[st
     except SqueueError:
         listed = []
     log_dir = f"{cfg.repo_path}/{cfg.logs_subdir}"
-    logs = _log_files(ssh, log_dir)
+    logs = log_files(ssh, log_dir)
     live = {str(row.get("jobid")): row.get("state") for row in listed}
     logged = {str(row.get("jobid")): row.get("state") for row in fasrc_jobs.JOBLOG.list_all()}
     runs = [_submitted_run(job, logged.get(str(job["jobid"])), live, logs)
@@ -65,7 +65,7 @@ def page(ssh: SSHRunner, cfg: FasrcConfig, *, number: int, size: int) -> dict[st
             "has_older": start + size < len(runs), "has_newer": number > 0}
 
 
-def _log_files(ssh: SSHRunner, log_dir: str) -> dict[str, _Logs]:
+def log_files(ssh: SSHRunner, log_dir: str) -> dict[str, _Logs]:
     """Every log under ``log_dir`` by the name of its run, from one command; the directory may not exist."""
     rc, out, _err = ssh.run(
         f"{{ [ -d {shlex.quote(log_dir)} ] && "

@@ -259,6 +259,7 @@ GRACEFUL = {
     "api_fasrc_disconnect": "closing an already-closed session is a no-op",
     "api_fasrc_steps_status": "serves the static step schema offline",
     "api_fasrc_job_status": "returns an empty status offline",
+    "api_fasrc_runs_log": "serves the kept end of a failed run's error log offline, else the offline answer",
     "euclid_auth_status": "reports connected=false offline",
     "tng_auth_status": "reports connected=false offline",
     "tng_radii_status": "read-only: answers from the cache (connected flag)",

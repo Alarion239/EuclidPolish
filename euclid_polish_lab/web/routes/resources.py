@@ -27,6 +27,7 @@ from flask import abort, jsonify, request
 from euclid_polish_lab.observability import resource_advisor as advisor
 from euclid_polish_lab.observability.resource_advisor import RunUsage
 from euclid_polish_lab.web import fasrc_jobs, job_config
+from euclid_polish_lab.web.helpers.training_jobs import Summaries
 from euclid_polish_lab.web.steps.base import FASRCPipelineStep
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEP_REGISTRY
 from euclid_polish_lab.web.steps.task_params import TaskParamError
@@ -93,7 +94,8 @@ def _planned_params(step_id: str, params: dict[str, Any]) -> dict[str, Any]:
 
 def _recommendation(step_id: str, runs: Sequence[RunUsage], params: dict[str, Any],
                     current: dict[str, Any], *,
-                    defaults: dict[str, Any] | None = None) -> dict[str, Any]:
+                    defaults: dict[str, Any] | None = None,
+                    partition: str | None = None) -> dict[str, Any]:
     step = _step(step_id)
     if defaults is None and step is not None:
         defaults = step.defaults.to_dict()
@@ -102,7 +104,7 @@ def _recommendation(step_id: str, runs: Sequence[RunUsage], params: dict[str, An
         needs_gpu=step.needs_gpu if step is not None else None,
         fixed_cpus=step.fixed_cpus if step is not None else None,
         fixed_gpus=step.fixed_gpus if step is not None else None,
-        defaults=defaults)}
+        defaults=defaults, partition=partition)}
 
 
 def _step_runs_or_404(step_id: str) -> list[RunUsage]:
@@ -114,8 +116,8 @@ def _step_runs_or_404(step_id: str) -> list[RunUsage]:
     return runs
 
 
-def _recommend_body() -> tuple[dict[str, Any], dict[str, Any]]:
-    """``(params, resources)`` from a JSON ``{params, resources}`` body, or a
+def _recommend_body() -> tuple[dict[str, Any], dict[str, Any], str | None]:
+    """``(params, resources, partition)`` from a JSON ``{params, resources}`` body, or a
     flat form / JSON dict (the resource keys split out, the rest params)."""
     if request.is_json:
         body = request.get_json(silent=True)
@@ -126,6 +128,8 @@ def _recommend_body() -> tuple[dict[str, Any], dict[str, Any]]:
             if not isinstance(params, dict) or not isinstance(resources, dict):
                 abort(400, description="params and resources must be JSON objects")
             flat = {**params, **resources}
+            if "partition" in body:
+                flat["partition"] = body["partition"]
         else:
             flat = dict(body)
     else:
@@ -133,7 +137,8 @@ def _recommend_body() -> tuple[dict[str, Any], dict[str, Any]]:
     resources = {k: flat[k] for k in advisor.RESOURCE_FIELDS if k in flat}
     params = {k: v for k, v in flat.items()
               if k not in advisor.RESOURCE_FIELDS and k not in _META_KEYS}
-    return params, resources
+    partition = str(flat.get("partition") or request.args.get("partition") or "").strip()
+    return params, resources, partition or None
 
 
 def register(app):
@@ -152,9 +157,10 @@ def register(app):
 
     @app.route("/api/fasrc/resources/<step_id>")
     def api_fasrc_resources_step(step_id: str):
-        """One step: summary, its runs (newest first, ≤ 200) and the
-        recommendation for the next run like the latest counted one (its
-        params and resources; the step's defaults fill any blank)."""
+        """One step: summary, its runs (newest first, ≤ 200, each with its
+        ``summary`` line) and the recommendation for the next run like the
+        latest counted one (its params, resources and partition, or
+        ``?partition=``; the step's defaults fill any blank)."""
         runs = _step_runs_or_404(step_id)
         latest = advisor.latest_counted(runs)
         params = dict(latest.params) if latest is not None else {}
@@ -165,19 +171,25 @@ def register(app):
             current = {"n_cpus": latest.cpus, "n_gpus": latest.gpus,
                        "memory": f"{memory}M" if memory.isdigit() else memory,
                        "time_limit": latest.req_time_limit}
+        partition = request.args.get("partition", "").strip() or (latest.partition if latest else "")
+        summarize = Summaries()
         return jsonify({
             "ok": True,
             "step_id": step_id,
             "summary": _summary(step_id, runs),
-            "runs": [r.to_dict() for r in advisor.newest_first(runs)[:_MAX_RUNS]],
-            "recommendation": _recommendation(step_id, runs, params, current),
+            "runs": [{**r.to_dict(), "summary": summarize(
+                {"step_id": r.step_id, "label": r.label, "params": r.params})}
+                for r in advisor.newest_first(runs)[:_MAX_RUNS]],
+            "recommendation": _recommendation(step_id, runs, params, current, partition=partition or None),
         })
 
     @app.route("/api/fasrc/resources/<step_id>/recommend", methods=["POST"])
     def api_fasrc_resources_recommend(step_id: str):
         """Recommendation for the planned run: JSON ``{params, resources}``
-        or form fields; the params are completed as the submit would (schema
-        defaults, /config). Read-only (a POST only for the payload size)."""
+        or form fields, and the ``partition`` it is meant for; the params are
+        completed as the submit would (schema defaults, /config). Read-only (a
+        POST only for the payload size)."""
         runs = _step_runs_or_404(step_id)
-        params, resources = _recommend_body()
-        return jsonify(_recommendation(step_id, runs, _planned_params(step_id, params), resources))
+        params, resources, partition = _recommend_body()
+        return jsonify(_recommendation(step_id, runs, _planned_params(step_id, params), resources,
+                                       partition=partition))

@@ -25,7 +25,13 @@ WORDS = {
         "TaskParamError: milestones must be a number, got 'a'",
 }
 #: Routes that the recorded console did not have.
-NEW_ROUTES = ("GET /ensemble/train/recipes.json",)
+NEW_ROUTES = ("GET /ensemble/train/recipes.json", "POST /api/fasrc/history/import",
+              "GET /api/knee-attribution/<run_id>/samples",)
+#: Keys that the history answers have gained, on the answer and on each of its rows.
+NEW_HISTORY_KEYS = ("log_updated_at", "unknown_end")
+NEW_ROW_KEYS = ("summary", "failure", "source", "saved_logs")
+#: A route that the gate no longer refuses: offline it serves the kept end of a failed run's error log.
+NOW_UNGATED = "GET /api/fasrc/runs/log"
 #: What a form of the training step holds for a switch that nobody touched.
 SWITCHES = {param.name: param.form_value(param.default) for param in SETTING_PARAMS if param.type == "bool"}
 
@@ -53,6 +59,20 @@ def _without_training_fields(answers: dict[str, Any]) -> dict[str, Any]:
     return answers
 
 
+def _without_history_additions(answers: dict[str, Any]) -> dict[str, Any]:
+    """The answers without what the history of runs says on top of the recorded one."""
+    for group in (answers["answers"][part] for part in ("offline", "online")):
+        for request, answer in group.items():
+            body = answer.get("json") if "/history" in request else None
+            if isinstance(body, dict):
+                for key in NEW_HISTORY_KEYS:
+                    body.pop(key, None)
+                for row in [*body.get("rows", []), *body.get("history", [])]:
+                    for key in NEW_ROW_KEYS:
+                        row.pop(key, None)
+    return answers
+
+
 @pytest.fixture
 def both(tmp_path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], dict[str, Any]]:
     # The label stands in the job script, whose hash is recorded.
@@ -61,7 +81,10 @@ def both(tmp_path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], dic
     described = describe(tmp_path.resolve(), monkeypatch)
     for route in NEW_ROUTES:
         del described["routes"][route]
-    return _without_training_fields(described), _without_training_fields(reference)
+    assert reference["routes"][NOW_UNGATED][1] and not described["routes"][NOW_UNGATED][1]
+    reference["routes"][NOW_UNGATED] = described["routes"][NOW_UNGATED]
+    return (_without_history_additions(_without_training_fields(described)),
+            _without_history_additions(_without_training_fields(reference)))
 
 
 def _differences(now: Any, reference: Any, where: str) -> Iterator[str]:

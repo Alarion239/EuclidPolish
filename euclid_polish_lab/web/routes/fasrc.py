@@ -14,7 +14,9 @@ from euclid_polish_lab.web.cluster import (
     accounting,
     checkout,
     env_update,
+    error_tails,
     history,
+    history_import,
     lane,
     live,
     logs,
@@ -26,7 +28,13 @@ from euclid_polish_lab.web.cluster import (
 from euclid_polish_lab.web.cluster.reconcile import cancel_job, refresh_from_squeue, sync_pending_on_connect
 from euclid_polish_lab.web.cluster.squeue import SqueueError
 from euclid_polish_lab.web.errors import Refused
-from euclid_polish_lab.web.fasrc_gate import confirmed, connected_session, requires_fasrc
+from euclid_polish_lab.web.fasrc_gate import (
+    FASRC_OFFLINE_PAYLOAD,
+    confirmed,
+    connected_session,
+    fasrc_connected,
+    requires_fasrc,
+)
 from euclid_polish_lab.web.jobs import Job
 from euclid_polish_lab.web.remote import STATE, SSHError, connect_from_config
 from euclid_polish_lab.web.route_table import RouteTable
@@ -237,6 +245,17 @@ def api_fasrc_history():
         limit=errors.int_arg("limit", 500, lo=1, hi=2000, clamp=True)))
 
 
+@ROUTES.post("/api/fasrc/history/import")
+@requires_fasrc
+def api_fasrc_history_import():
+    """Add the runs of the cluster's accounting that the job log lacks, in a local job. It only reads there.
+    The request has to say ``confirm=1``."""
+    if not confirmed(request.form.get("confirm")):
+        raise Refused("importing adds the cluster's runs to the job log; confirm with confirm=1",
+                      code="confirm_required")
+    return jsonify(_started(*history_import.start(connected_session(), fasrc_config.load())))
+
+
 @ROUTES.post("/api/fasrc/refresh-accounting")
 @requires_fasrc
 def api_fasrc_refresh_accounting():
@@ -275,9 +294,17 @@ def api_fasrc_runs_training_curve():
 
 
 @ROUTES.get("/api/fasrc/runs/log")
-@requires_fasrc
 def api_fasrc_runs_log():
-    """Lines of one log: those that hold ``grep``, a ``page`` counted from the end, or the last ``lines``."""
+    """Lines of one log: those that hold ``grep``, a ``page`` counted from the end, or the last ``lines``.
+
+    Without the cluster, the kept end of a failed run's error log is served (``saved: true``); any other log
+    answers as offline."""
+    if not fasrc_connected():
+        kept = error_tails.load(request.args.get("path", "").strip())
+        if kept is None:
+            return jsonify(FASRC_OFFLINE_PAYLOAD), 503
+        search = request.args["grep"].strip() if "grep" in request.args else None
+        return jsonify(error_tails.answer(kept, search=search, paged="page" in request.args))
     ssh = connected_session()
     path = logs.checked_path(fasrc_config.load(), request.args.get("path", "").strip())
     if "grep" in request.args:

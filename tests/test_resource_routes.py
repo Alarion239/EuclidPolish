@@ -30,7 +30,7 @@ _SUMMARY_KEYS = {
     "cpu_hours_alloc", "cpu_hours_used", "gpu_hours_alloc", "gpu_hours_used",
     "mem_gb_hours_alloc", "mem_gb_hours_used"}
 _RECOMMENDATION_KEYS = {"ok", "step_id", "available", "confidence", "resources", "current",
-                        "changes", "basis", "notes", "warnings"}
+                        "changes", "basis", "measured_on", "notes", "warnings"}
 
 
 def _cells(jobid, step, *, day, state="COMPLETED", cpus=10, gpus=0, memory="20G",
@@ -327,3 +327,13 @@ def test_a_missing_ledger_reads_as_empty(client, log):
     os.remove(log.csv_path)
     assert client.get("/api/fasrc/resources").get_json()["steps"] == []
     assert resource_routes._ledger_runs() == ()
+
+
+def test_the_partition_of_the_plan_is_read_from_anywhere_in_the_body(client):
+    url = "/api/fasrc/resources/ensemble_train/recommend"
+    bodies = ({"params": {"mode": "add"}, "resources": {}, "partition": "gpu_test"},
+              {"params": {"mode": "add", "partition": "gpu_test"}},
+              {"resources": {"partition": "gpu_test"}})
+    for body in bodies:
+        assert client.post(url, json=body).get_json()["basis"]["partition"] == "gpu_test"
+    assert client.post(url, data={"partition": "gpu_test"}).get_json()["basis"]["partition"] == "gpu_test"

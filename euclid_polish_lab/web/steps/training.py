@@ -39,8 +39,9 @@ def submitted_member_names() -> set[str]:
 
     They exist on FASRC (training or finished) before the local registry sees
     them — the registry learns a member only when it is pulled — so a second
-    batch submitted before the pull must not reuse them."""
-    names: set[str] = set()
+    batch submitted before the pull must not reuse them. So do the model folders that an import of the job
+    history saw there, which were submitted from a shell."""
+    names: set[str] = set(fasrc_jobs.cluster_members())
     for row in fasrc_jobs.DB.list_by_step("ensemble_train"):
         try:
             params = json.loads(row.get("params_json") or "{}")

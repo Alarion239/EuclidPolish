@@ -10,6 +10,7 @@ from typing import Any
 
 from euclid_polish_lab.observability.job_log import JobLog
 from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.cluster import error_tails
 from euclid_polish_lab.web.cluster.states import (
     LIVE_STATES,
     SPECULATIVE_TERMINAL,
@@ -74,7 +75,7 @@ def fetch_accounting_stats(ssh: SSHRunner, jobid: str) -> dict[str, Any] | None:
 
 def collect(ssh: SSHRunner, job_log: JobLog, jobid: str, events_path: str | None) -> dict[str, Any] | None:
     """Everything known about a finished job. The attempt is logged, so a job without an answer is not asked
-    about on every poll."""
+    about on every poll. Of a job that failed, the end of the error log is kept too."""
     job_log.mark_accounting_attempt(jobid)
     try:
         stats = fetch_accounting_stats(ssh, jobid)
@@ -82,6 +83,9 @@ def collect(ssh: SSHRunner, job_log: JobLog, jobid: str, events_path: str | None
         return None
     if stats:
         stats.update(fetch_resource_summary(ssh, events_path))
+        row = job_log.get(jobid)
+        if row and normalize_state(stats.get("state")) in error_tails.FAILED_STATES:
+            error_tails.save(ssh, row)
     return stats
 
 
