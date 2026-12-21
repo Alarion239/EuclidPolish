@@ -67,6 +67,16 @@ def test_the_switches_at_import(word, on):
         renderer.rendering_name(on), MASKED_FINGERPRINT if on else WHOLE_FRAME_FINGERPRINT, on, on]
 
 
+def test_the_identity_names_follow_the_switch_when_read(monkeypatch):
+    monkeypatch.setenv("EUCLID_POLISH_TNG_STAR_MASK", "1")
+    identity = (renderer.TNG_RADIUS_RENDERING, renderer.TNG_RADIUS_RENDERER_FINGERPRINT)
+    assert identity == (renderer.rendering_name(True), MASKED_FINGERPRINT)
+    monkeypatch.setenv("EUCLID_POLISH_TNG_STAR_MASK", "0")
+    identity = (renderer.TNG_RADIUS_RENDERING, renderer.TNG_RADIUS_RENDERER_FINGERPRINT)
+    assert identity == (renderer.rendering_name(False), WHOLE_FRAME_FINGERPRINT)
+    assert not hasattr(renderer, "TNG_RADIUS_NOTHING")
+
+
 SCENE_DEFAULTS = {
     "image_size": 256, "pixel_scale": 0.05, "galaxy_density_arcmin2": 100.0,
     "galaxy_off_field_padding_hr_pix": 68, "galaxy_thinning_max_density_arcmin2": None,

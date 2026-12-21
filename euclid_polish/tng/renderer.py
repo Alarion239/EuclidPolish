@@ -96,10 +96,10 @@ def renderer_fingerprint(star_mask: bool) -> str:
     ).hexdigest()
 
 
-# The identity under the switches of the environment at import, for scripts that import these names. The
-# library takes it from the TNGSettings of each renderer.
-TNG_RADIUS_RENDERING = rendering_name(TNGSettings.from_environment().star_mask)
-TNG_RADIUS_RENDERER_FINGERPRINT = renderer_fingerprint(TNGSettings.from_environment().star_mask)
+#: Names of the renderer's identity under the switches of the environment when the name is read, for scripts
+#: that import them. The library takes the identity from the TNGSettings of each renderer.
+_IDENTITY_NAMES = {"TNG_RADIUS_RENDERING": rendering_name,
+                   "TNG_RADIUS_RENDERER_FINGERPRINT": renderer_fingerprint}
 #: Half-width (dex) of the smooth roll-off around a surface-brightness cut: the weight is 0 at cut − this and
 #: 1 at cut + this.
 SB_CUT_ROLLOFF_DEX = 0.2
@@ -696,3 +696,17 @@ class TNGRenderer:
             data=soft_circular_window_array(data[row0:row1, col0:col1, :]),
         )
         return RenderedTNG(image=image, trace=rendered.trace)
+
+
+def __getattr__(name: str) -> str:
+    """``TNG_RADIUS_RENDERING`` or ``TNG_RADIUS_RENDERER_FINGERPRINT`` under the star-mask switch now.
+
+    Raises
+    ------
+    ValueError
+        If the variable holds a word that is not a flag.
+    """
+    identity = _IDENTITY_NAMES.get(name)
+    if identity is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return identity(TNGSettings.from_environment().star_mask)
