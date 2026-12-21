@@ -340,6 +340,15 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 - `Image.save_fits` writes the sky coordinates of the image.
 - Continuing a network prints every recorded setting that the flags change, and checks an entry of
   `--member-spec` together with the recorded settings.
+- `origin.json` of a run of `scripts/train_ensemble.py` records the settings of the whole run
+  (`TrainingRecipe.UNRECORDED`: the validations, the milestones, the learning rate, the plateau guard and the
+  execution) after its other keys; older checkouts read the new files. A continued member takes each of them
+  from its own file unless the command line names it, and a file written before this version gives the
+  `absent` value of the setting, so a later change of a default reaches only new runs
+  ([training](docs/training.md#settings-of-the-whole-run)). It used to take the defaults of the script.
+- Console: the command line of a training job names every setting, with its default where the form is
+  blank; it used to name only the settings that the form gave and the switches that differed from their
+  default. A continued model takes a blank setting of the whole run from its own `origin.json`.
 - `Model` warns when it loads a network trained on masked NISP artifacts: only `load_model` applies the mask.
 - A run of `Model.train` with fewer steps than `evaluate_every` says that it has no best checkpoint, only
   `final/`.

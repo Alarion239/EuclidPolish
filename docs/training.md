@@ -189,9 +189,9 @@ Without `resume`, a folder that is not empty raises an error and stays as it is.
 | `provenance.json` | Identifier of the model and of the run that made it |
 | `<id>.trainingrun.json` | Record of that run, written if the recipe has a `seed` |
 
-Runs of `scripts/train_ensemble.py` leave the schedule, such as the learning rate, and some execution settings
-out of `origin.json`. `TrainingRecipe.UNRECORDED` lists them, and `euclid-polish info runs/mine` names those
-that a run did not record.
+`origin.json` holds every setting of the recipe that the run uses, the data and the commit, with the keys in
+a fixed order; a key that a later version adds comes after those that older files have, so an older checkout
+reads a new file.
 
 Every one of these folders can be given to `load_model`. A PSNR in the log is that of stretched images, so it
 cannot be compared between networks with different knees.
@@ -199,3 +199,38 @@ cannot be compared between networks with different knees.
 Two guards watch a run. Gradients are clipped. After a spike in the gradient the trainer goes back to the best
 checkpoint, and after repeated spikes it halves the learning rate. A run that still diverges stops early and
 says so in its output; `train` then returns the best network it had.
+
+## Settings of the whole run
+
+`scripts/train_ensemble.py` trains every member of a run with the same schedule (`evaluate_every`,
+`milestones`, the learning rate and the plateau guard) and the same execution (`deterministic`,
+`steps_per_call`, `device_prefetch`). `TrainingRecipe.UNRECORDED` lists these settings. Each `origin.json`
+records them after its other keys.
+
+The files that runs of the script wrote before 21 December 2026 lack them. Such a file reads with the
+`absent` value of each setting, a literal next to its field in `euclid_polish/training/settings.py`, so a
+later change of a default does not reach an old member. `euclid-polish info` names the settings that a file
+lacks.
+
+A continued member takes each of these settings from its own `origin.json`, unless the command line names it.
+A new or forked member takes the defaults, or what the command line names. The console's Train page writes
+every setting of a job into its command line, with the default where the form is blank, so the job script
+shows the whole run. It leaves out a setting whose default is no value (`None`, or no milestones), which the
+program derives from the others, and a switch without a value that is off. For a continued model it leaves a
+blank setting of the whole run to the model's own file; the learning rate and the plateau guard come from
+System > Config with every job, so they are named.
+
+The `absent` values are what continuing an old member used until its file recorded them:
+
+| Setting | `absent` | What older members trained with |
+|---|---|---|
+| `evaluate_every` | 1000 | 1000, unless the command line named another: member_257 and member_279 used 5000 |
+| `milestones` | none | none, unless named: member_257, member_258 and member_279 had their own |
+| `lr_peak`, `lr_final`, `lr_warmup_steps` | 5e-4, 2e-5, 2000 | these since July 2026, unless named |
+| `plateau_lr_enabled` | off | on in the code until 25 September 2026 (938d300b), and System > Config still sent on for member_257; the guard acts only with the L1 loss, so no EuclidPOLISH member used it |
+| the other plateau settings | 0.5, 5000, 0, 0.01, 2000, 1e-6, `combined_loss`, 0.2, on | these since July 2026 |
+| `deterministic` | off | off; the script has no flag for it |
+| `steps_per_call`, `device_prefetch` | 25, on | 1 and off before 15 October 2026 (703e5ff2), 25 and on since |
+
+A setting of the whole run whose old value differed from its `absent` value, such as the learning rate of an
+early POLISH member, can be given on the command line of the continued run.
