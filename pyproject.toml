@@ -173,6 +173,11 @@ ignore = [
               # open(p).read() in tests; none are context-manageable
 ]
 
+[tool.ruff.lint.isort]
+# Both packages by name: ruff takes a dotted name for first-party only when its folder exists, and old paths
+# such as euclid_polish.population exist only through the alias of moved modules.
+known-first-party = ["euclid_polish", "euclid_polish_lab"]
+
 [tool.ruff.lint.per-file-ignores]
 # Tests deliberately import inside functions (lazy heavy deps / isolation) and
 # bind unused fixtures; don't flag those.
