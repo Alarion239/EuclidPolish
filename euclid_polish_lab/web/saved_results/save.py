@@ -134,11 +134,15 @@ def _load_tier(collection: str, index: int, key: str, logical: str, params: dict
         display_scale = finite_number(display_scale, f"tier {key} display scale")
         if display_scale <= 0.0:
             raise ViewerResultError(415, f"tier {key} has an invalid display scale")
+    bands = _bands(info, meta, cube.shape[-1])
+    if logical == "jwst" and len(bands) > 1 and "F200W" in bands and not info.get("direct_rgb"):
+        # A NEXUS tile's cube holds every filter on the F200W grid: its F200W plane is the native one.
+        cube, bands = np.ascontiguousarray(cube[..., bands.index("F200W"), None]), ["F200W"]
     return SourceTier(
         source_tier=key,
         logical=logical,
         cube=cube,
-        bands=_bands(info, meta, cube.shape[-1]),
+        bands=bands,
         pixel_scale=pixel_scale,
         label=str(info.get("label") or key),
         asinh=float(info.get("asinh", ASINH_KNEE_E)),

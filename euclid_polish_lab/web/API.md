@@ -1137,7 +1137,7 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
   aliases: `lr`/`real`/`original…` → `dirty`, `sr`, `hr`, `jwst`, and the `real` collection's
   `m:<spec>` → `sr`; a second model tier is `sr2`, a third `sr3` (one SR keeps the old names and id).
   An entry of a `production` SR also records `model_spec`, the model that made it. `real` params `source`, `models` (comma list of specs),
-  `jwst_band`. **Sky-matched crops:** when tiers carry a C6 WCS the center is the selection's
+  `jwst_band`. A JWST cube of several filters (a NEXUS tile) saves its native F200W plane. **Sky-matched crops:** when tiers carry a C6 WCS the center is the selection's
   `(u, v)` on `source_tier` (else the first tier with a WCS), mapped to every other tier through
   both WCSs (continuous pixel x ↔ 0-based center x − 0.5, as the viewer's lens); tiers without a
   WCS use the normalized `(u, v)`. Each saved FITS keeps its crop's celestial WCS (`CRPIX` shifted

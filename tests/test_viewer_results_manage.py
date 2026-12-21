@@ -450,3 +450,14 @@ def test_old_bundles_without_new_fields_still_list(client):
     assert listed["id"] == result["id"]
     assert listed["wcs_preserved"] is False and listed["center"] is None
     assert listed["files"]["dirty"]["wcs"] is False
+
+
+def test_a_cube_of_every_nircam_filter_saves_its_native_f200w_plane(client):
+    http, root, cubes = client
+    _cube4, scale, wcs, _bands = cubes["jwst"]
+    filters = np.stack([np.full((JWST_SIDE, JWST_SIDE), value, np.float32) for value in (1.0, 2.0, 3.0, 4.0)], -1)
+    cubes["jwst"] = (filters, scale, wcs, ["F090W", "F115W", "F150W", "F200W"])
+    result = _save(http, _real_payload())
+    assert result["bands"]["jwst"] == ["F200W"] and "jwst:native" in result["recipes"]
+    saved = fits.getdata(root / result["id"] / "jwst.fits")
+    assert saved.shape[0] == 1 and np.all(saved == 4.0)
