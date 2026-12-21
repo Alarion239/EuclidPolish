@@ -11,12 +11,12 @@ import numpy as np
 from euclid_polish.population.cosmos2025.columns import CosmosColumns
 from euclid_polish.population.cosmos2025.light_profiles import (
     bulge_fraction,
+    circularized_effective_radius_arcsec,
     is_valid_magnitude,
     physical_radius_kpc,
     relative_flux,
 )
 from euclid_polish.population.cosmos2025.selections import has_viable_fit, select_galaxies
-from euclid_polish.sky.generation.cosmos2025 import circularized_effective_radius_arcsec
 
 MAG_BINS = np.arange(18.0, 31.0001, 0.25)
 _PERCENTILES = {"p05": 5, "p16": 16, "p50": 50, "p84": 84, "p95": 95}

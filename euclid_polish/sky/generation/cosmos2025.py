@@ -18,8 +18,7 @@ UltraVISTA Y/J/H ↦ Euclid NISP Y_E/J_E/H_E (close-bandpass proxies).
 with viable B+D fits and finite per-band magnitudes, and can cache the
 filtered arrays as a compact ``.npz``. Scene generation does not sample it:
 it draws from the population priors in :mod:`cosmos_tng_prior` and
-:mod:`phz_galaxy_prior`. ``scripts/fasrc_extract_cosmos_population.py`` uses
-:func:`circularized_effective_radius_arcsec`.
+:mod:`phz_galaxy_prior`.
 """
 
 from __future__ import annotations
@@ -32,7 +31,6 @@ from typing import cast
 
 import numpy as np
 from astropy.io import fits
-from scipy.special import gammainc, gammaincinv
 
 from euclid_polish.config import Config
 from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
@@ -127,55 +125,6 @@ class CosmosCatalog(ABC):
     @abstractmethod
     def _row_to_params(self, i: int) -> GalaxyParams:
         """Build :class:`GalaxyParams` from filtered-array row ``i``."""
-
-
-def circularized_effective_radius_arcsec(
-    bulge_re: np.ndarray, bulge_q: np.ndarray, bulge_flux: np.ndarray,
-    disk_re: np.ndarray, disk_q: np.ndarray, disk_flux: np.ndarray,
-    *, n_bulge: float = 4.0, n_disk: float = 1.0, n_iter: int = 60,
-) -> np.ndarray:
-    """Per-galaxy **circularized** half-light radius (arcsec) of the combined
-    bulge(n=4)+disk(n=1) profile — the size at which the network actually *sees*
-    a COSMOS galaxy, and the like-for-like match to the circular curve-of-growth
-    radius we measure on TNG stamps.
-
-    It is smaller than either component's catalog radius for two reasons:
-    (1) the catalog stores **major-axis** half-light radii — the circularized
-    radius (circle with the half-light ellipse's area) is ``re·√q``; and
-    (2) the **combined** half-light radius of a compact bulge + extended disk is
-    pulled inward by the bulge, well below the disk radius for bulge-dominated
-    galaxies. The combined curve of growth
-
-        f_b·P(2n_b, b_{n_b}·(R/re_b)^{1/n_b}) + f_d·P(2n_d, b_{n_d}·(R/re_d)^{1/n_d})
-
-    (``P`` the regularized lower incomplete gamma; ``re`` circularized) is solved
-    for the ``R`` enclosing half the total bulge+disk flux by vectorized
-    bisection. Fluxes are the per-band electron counts (pass VIS for the SR band).
-    """
-    reb = np.asarray(bulge_re, float) * np.sqrt(np.clip(np.asarray(bulge_q, float), 1e-3, 1.0))
-    red = np.asarray(disk_re,  float) * np.sqrt(np.clip(np.asarray(disk_q,  float), 1e-3, 1.0))
-    reb = np.where(reb > 0, reb, 1e-6)
-    red = np.where(red > 0, red, 1e-6)
-    fb = np.clip(np.asarray(bulge_flux, float), 0.0, None)
-    fd = np.clip(np.asarray(disk_flux,  float), 0.0, None)
-    ftot = fb + fd
-    ftot = np.where(ftot > 0, ftot, 1.0)
-    bnb = gammaincinv(2.0 * n_bulge, 0.5)
-    bnd = gammaincinv(2.0 * n_disk, 0.5)
-
-    def enclosed(R: np.ndarray) -> np.ndarray:
-        pb = gammainc(2.0 * n_bulge, bnb * (R / reb) ** (1.0 / n_bulge))
-        pd = gammainc(2.0 * n_disk,  bnd * (R / red) ** (1.0 / n_disk))
-        return (fb * pb + fd * pd) / ftot
-
-    lo = np.full(reb.shape, 1e-4, dtype=float)
-    hi = np.full(reb.shape, 60.0, dtype=float)
-    for _ in range(int(n_iter)):
-        mid = 0.5 * (lo + hi)
-        over = enclosed(mid) > 0.5
-        hi = np.where(over, mid, hi)
-        lo = np.where(over, lo, mid)
-    return 0.5 * (lo + hi)
 
 
 # ---------------------------------------------------------------------------
