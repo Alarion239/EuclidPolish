@@ -19,10 +19,11 @@ export type ModelNameContext = {
   polish?: boolean;
 };
 
-/** 200000 → "200k", 15500000 → "15.5M", 500 → "500". */
+/** 200000 → "200k", 1005000 → "1.005M", 500 → "500". Never rounded: two
+ *  milestones must not get one name. */
 export function stepText(step: number): string {
-  if (step >= 999_950) return `${Number((step / 1e6).toFixed(2))}M`;
-  return step >= 1000 ? `${Number((step / 1000).toFixed(1))}k` : String(step);
+  if (step >= 1e6) return `${step / 1e6}M`;
+  return step >= 1000 ? `${step / 1000}k` : String(step);
 }
 
 /* `universal:member_211`, `universal:211`, `member:member_196`, `member_196`,

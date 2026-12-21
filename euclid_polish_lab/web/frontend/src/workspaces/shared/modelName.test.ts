@@ -39,6 +39,7 @@ describe("modelName", () => {
   it("reads the number and step of a spec", () => {
     expect(modelOfSpec("milestone:member_257@2000000")).toEqual({ number: 257, step: 2_000_000 });
     expect(modelOfSpec("member_007")).toEqual({ number: 7, step: null });
-    expect([500, 1500, 999_999, 1_000_000].map(stepText)).toEqual(["500", "1.5k", "1M", "1M"]);
+    expect([500, 1500, 999_999, 1_000_000, 1_005_000, 15_500_000].map(stepText))
+      .toEqual(["500", "1.5k", "999.999k", "1M", "1.005M", "15.5M"]);
   });
 });

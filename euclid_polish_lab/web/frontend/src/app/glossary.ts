@@ -48,12 +48,12 @@ export const GLOSSARY = [
   {
     id: "resolution", term: "Resolution against JWST", aliases: ["resolution R", "FRC", "sharper", "blurrier", "coherence"],
     text: "The finest scale at which the SR still agrees with JWST on the same sky: the period where their coherence falls to one half, in arcseconds. Smaller is sharper. It is measured on NEXUS tiles.",
-    link: "/figures/studies",
+    link: "/models/universal",
   },
   {
     id: "noise-corrected-resolution", term: "Noise-corrected resolution", aliases: ["noise-corrected R", "noise corrected"],
     text: "The resolution against JWST after taking JWST's own noise out of the comparison. That noise is estimated from JWST's finest scales.",
-    link: "/figures/studies",
+    link: "/models/universal",
   },
   {
     id: "tier", term: "Tier", aliases: ["LR", "HR", "BHR", "Clean", "SR", "starless", "blurred HR"],
@@ -67,7 +67,7 @@ export const GLOSSARY = [
   },
   {
     id: "records", term: "Records", aliases: ["TFRecords", "synthetic data", "test fields"],
-    text: "The generated synthetic images that training and scoring read: each scene's LR input with its truth. They are split into train, validate and test sets.",
+    text: "The generated synthetic scenes, split into train, validate and test sets. Validation and scoring read each scene's stored LR input and its truth. With the live forward model, training reads the clean scenes and makes a new LR input at every visit.",
     link: "/synthetic/records",
   },
   {
@@ -97,7 +97,7 @@ export const GLOSSARY = [
   },
   {
     id: "lineage", term: "Lineage", aliases: ["provenance", "sidecar"],
-    text: "The record of where a product came from: its ID, what it was made from and the code commit. It is how the console can tell that a result is stale.",
+    text: "The record of where a product came from: its ID, what it was made from and the code commit. Look a product up by its ID or path to see what it came from and what was made from it.",
     link: "/system/lineage",
   },
   {

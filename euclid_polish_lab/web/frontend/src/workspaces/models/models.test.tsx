@@ -21,11 +21,11 @@ function go(url: string) {
 }
 
 describe("models workspace", () => {
-  it("opens a bare /models on Universal, the first of its four tabs", async () => {
+  it("opens a bare /models on Scores, the first of its four tabs", async () => {
     const router = go("/models");
     await screen.findByText("tab:universal");
     expect(router.state.location.pathname).toBe("/models/universal");
-    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Universal", "Knees", "Spectra", "Train"]);
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Scores", "Knees", "Spectra", "Train"]);
   });
 
   it("returns a bare /models to the last tab visited, keeping the query", async () => {

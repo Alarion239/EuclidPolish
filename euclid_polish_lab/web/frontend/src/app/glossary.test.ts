@@ -10,6 +10,16 @@ describe("glossary", () => {
     expect(glossaryEntry("knee").term).toBe("Knee");
   });
 
+  it("says what reads the records, claims no more of lineage, and links JWST words to the scores", () => {
+    const records = glossaryEntry("records").text;
+    expect(records).toMatch(/training reads the clean scenes and makes a new LR input at every visit/);
+    expect(records).toMatch(/Validation and scoring read each scene's stored LR input and its truth/);
+    expect(glossaryEntry("lineage").text).not.toMatch(/stale/);
+    for (const id of ["resolution", "noise-corrected-resolution"] as const) {
+      expect(glossaryEntry(id).link, id).toBe("/models/universal");
+    }
+  });
+
   it("explains each word in one to three short sentences, without internal slang", () => {
     for (const w of WORDS) {
       const sentences = w.text.split(/(?<=[.!?])\s+(?=[A-Z0-9])/);
