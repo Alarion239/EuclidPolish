@@ -17,6 +17,7 @@ from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import Instrument
 from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
 from euclid_polish.psf import PSF
+from euclid_polish.psf.core import PSF_TAPER_INNER_FRAC
 from euclid_polish.psf.model import EnsemblePSF, PSFModel
 from euclid_polish.psf.psf_set import PSFSample, PSFSet
 from euclid_polish.sky.observation.bright_star_trails import (
@@ -87,9 +88,9 @@ def join_annuli(config: ObservationSimulatorConfig, psf: EnsemblePSF,
         half = 0.5 * min(pset.shape) * pset.pixel_scale
         requested = config.bright_star_join_arcsec
         if nisp and not taper_nisp:
-            edge = Config.PSF_TAPER_INNER_FRAC * half
+            edge = PSF_TAPER_INNER_FRAC * half
             requested = (edge - (requested[1] - requested[0]), edge)
-        annuli[band.name] = join_radii(half, requested, Config.PSF_TAPER_INNER_FRAC)
+        annuli[band.name] = join_radii(half, requested, PSF_TAPER_INNER_FRAC)
     return annuli
 
 

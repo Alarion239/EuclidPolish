@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from euclid_polish.config import Config
+from euclid_polish.psf.star_clusters import PSF_MIN_STARS_PER_CLUSTER, PSF_STARS_PER_CLUSTER
 from euclid_polish.web.steps.base import FASRCPipelineStep
 from euclid_polish.web.steps.resources import (
     StepResources,
@@ -201,9 +201,9 @@ class EuclidCutoutDownloadStep(FASRCPipelineStep):
 class EuclidPSFExtractStep(FASRCPipelineStep):
     # ``vis_pixels`` / ``output_size`` come from /config; workers = CPUs.
     task_params = (
-        TaskParam("stars_per_psf", "int", Config.PSF_STARS_PER_CLUSTER,
+        TaskParam("stars_per_psf", "int", PSF_STARS_PER_CLUSTER,
                   "Target stars per spatial ePSF cluster.", min=1),
-        TaskParam("min_stars_per_psf", "int", Config.PSF_MIN_STARS_PER_CLUSTER,
+        TaskParam("min_stars_per_psf", "int", PSF_MIN_STARS_PER_CLUSTER,
                   "Smaller clusters merge into a neighbour.", min=1),
         TaskParam("num_stars", "int", 0,
                   "Cap on stars considered per band (0 = every good cutout).",

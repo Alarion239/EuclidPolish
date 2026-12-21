@@ -64,7 +64,12 @@ from euclid_polish.psf.psf_extractor import (
     PSFExtractor,
     odd_output_size,
 )
-from euclid_polish.psf.star_clusters import cluster_star_indices, load_star_positions
+from euclid_polish.psf.star_clusters import (
+    PSF_MIN_STARS_PER_CLUSTER,
+    PSF_STARS_PER_CLUSTER,
+    cluster_star_indices,
+    load_star_positions,
+)
 
 
 @dataclass(frozen=True)
@@ -145,18 +150,18 @@ def parse_args() -> argparse.Namespace:
                          "(default: use ALL good cutouts). The stars are then "
                          "clustered into groups of --stars-per-psf.")
     ap.add_argument("--stars-per-psf", type=int,
-                    default=Config.PSF_STARS_PER_CLUSTER,
+                    default=PSF_STARS_PER_CLUSTER,
                     help="Target (average) stars per extracted PSF (N). The "
                          "band's good stars are K-Means++ clustered by sky "
                          "position into K=round(n_good/N) groups, one ePSF "
                          "each. 3200 good stars at N=400 → ~8 PSFs. Default "
-                         f"{Config.PSF_STARS_PER_CLUSTER}.")
+                         f"{PSF_STARS_PER_CLUSTER}.")
     ap.add_argument("--min-stars-per-psf", type=int,
-                    default=Config.PSF_MIN_STARS_PER_CLUSTER,
+                    default=PSF_MIN_STARS_PER_CLUSTER,
                     help="Hard floor on stars per cluster: clusters smaller "
                          "than this are merged into their nearest neighbour, "
                          "so no ePSF is built from too few (noisy) stars. "
-                         f"Default {Config.PSF_MIN_STARS_PER_CLUSTER}.")
+                         f"Default {PSF_MIN_STARS_PER_CLUSTER}.")
     ap.add_argument("--stars-csv", default=os.path.join(
                         Config.DEFAULT_OUTPUT_DIR, "stars.csv"),
                     help="Catalog CSV (id, ra, dec) used to spatially cluster "

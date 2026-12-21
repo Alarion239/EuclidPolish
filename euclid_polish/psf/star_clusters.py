@@ -9,9 +9,14 @@ import os
 import numpy as np
 from sklearn.cluster import KMeans
 
-from euclid_polish.config import Config
+__all__ = ["PSF_MIN_STARS_PER_CLUSTER", "PSF_STARS_PER_CLUSTER", "cluster_star_indices",
+           "load_star_positions"]
 
-__all__ = ["cluster_star_indices", "load_star_positions"]
+#: Stars stacked into one regional kernel. Elastic warps supply PSF diversity, so few regions with low
+#: stacking noise are better than many noisy ones.
+PSF_STARS_PER_CLUSTER = 400
+#: Fewest stars of a region; a smaller one merges into its nearest neighbor.
+PSF_MIN_STARS_PER_CLUSTER = 200
 
 
 def load_star_positions(stars_csv: str) -> dict[int, tuple[float, float]]:
@@ -59,7 +64,7 @@ def cluster_star_indices(
     positions: dict[int, tuple[float, float]],
     stars_per_psf: int,
     *,
-    min_stars: int = Config.PSF_MIN_STARS_PER_CLUSTER,
+    min_stars: int = PSF_MIN_STARS_PER_CLUSTER,
 ) -> list[list[int]]:
     """Group stars into regions of about ``stars_per_psf`` stars.
 

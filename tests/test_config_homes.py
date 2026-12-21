@@ -14,6 +14,9 @@ import pytest
 from euclid_polish import instrument
 from euclid_polish.config import Config
 from euclid_polish.instrument import EUCLID
+from euclid_polish.psf import core as psf_core
+from euclid_polish.psf import star_clusters
+from euclid_polish.psf.psf_extractor import PSFExtractionConfig
 from tests._homes import same
 
 VIS = EUCLID["VIS"]
@@ -52,6 +55,21 @@ HOMES: dict[str, Any] = {
     "PSNR_PEAK_MAG": instrument.PSNR_PEAK_MAG,
     "PSNR_PEAK_E": instrument.PSNR_PEAK_E,
     "PSNR_PEAK_STRETCHED": instrument.PSNR_PEAK_STRETCHED,
+    # euclid_polish.psf
+    "PSF_FLOOR_PERCENTILE": psf_core.PSF_FLOOR_PERCENTILE,
+    "PSF_TAPER_INNER_FRAC": psf_core.PSF_TAPER_INNER_FRAC,
+    "PSF_TAPER_OUTER_FRAC": psf_core.PSF_TAPER_OUTER_FRAC,
+    "PSF_HALF_SUPPORT_FWHM_FACTOR": psf_core.PSF_HALF_SUPPORT_FWHM_FACTOR,
+    "PSF_MIN_HALF_PIXELS": psf_core.PSF_MIN_HALF_PIXELS,
+    "DEFAULT_PSF_FITS_FILENAME": psf_core.DEFAULT_PSF_FITS_FILENAME,
+    "PSF_STARS_PER_CLUSTER": star_clusters.PSF_STARS_PER_CLUSTER,
+    "PSF_MIN_STARS_PER_CLUSTER": star_clusters.PSF_MIN_STARS_PER_CLUSTER,
+    "DEFAULT_PSF_SIZE": PSFExtractionConfig.psf_size,
+    "DEFAULT_PSF_FWHM": PSFExtractionConfig.fwhm,
+    "DEFAULT_PSF_THRESHOLD": PSFExtractionConfig.threshold,
+    "DEFAULT_PSF_MAX_ITERS": PSFExtractionConfig.max_iters,
+    "DEFAULT_PSF_ACCURACY": PSFExtractionConfig.accuracy,
+    "PSF_FAST_EPSF_BUILDER": PSFExtractionConfig.fast_builder,
 }
 
 

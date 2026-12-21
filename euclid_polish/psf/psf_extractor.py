@@ -21,8 +21,8 @@ from astropy.io import fits
 from photutils.psf import EPSFBuilder, EPSFStar, EPSFStars
 from tqdm import tqdm
 
-from euclid_polish.config import Config
 from euclid_polish.image.saturation_hole import CORE_SIDE_PX, core_is_saturated
+from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import PSF
 from euclid_polish.psf.fast_epsf import FastEPSFBuilder
 
@@ -76,17 +76,17 @@ class PSFExtractionConfig:
     ``fwhm``, ``threshold``  have no effect on the PSF: the stars come from the
                       catalog, and nothing is detected here.
     """
-    psf_size: int = Config.DEFAULT_PSF_SIZE
-    fwhm: float = Config.DEFAULT_PSF_FWHM
-    threshold: float = Config.DEFAULT_PSF_THRESHOLD
-    max_iters: int = Config.DEFAULT_PSF_MAX_ITERS
-    accuracy: float = Config.DEFAULT_PSF_ACCURACY
+    psf_size: int = 255                 # pixels
+    fwhm: float = 3.0                   # without effect on the PSF
+    threshold: float = 50.0             # without effect on the PSF
+    max_iters: int = 10
+    accuracy: float = 0.001
     progress_bar: bool = True
-    oversampling: int = Config.DEFAULT_REBIN_FACTOR
+    oversampling: int = EUCLID.rebin
     output_size: int | None = None
-    # Use the faster, numerically-identical FastEPSFBuilder (gridded-spline
-    # residual resampling) instead of stock photutils EPSFBuilder.
-    fast_builder: bool = Config.PSF_FAST_EPSF_BUILDER
+    # True: FastEPSFBuilder (gridded-spline residual resampling), 2-3x faster than photutils' EPSFBuilder
+    # with the same numbers. False: photutils.
+    fast_builder: bool = True
     # A star is rejected when the central square of this side says that it is
     # saturated (image/saturation_hole.py). 0 disables.
     saturation_core_size: int = CORE_SIDE_PX

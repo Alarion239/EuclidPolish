@@ -38,6 +38,7 @@ import numpy as np
 from astropy.io import fits
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.psf.core import PSF
 from euclid_polish.psf.psf_set import PSFSet
 
@@ -203,7 +204,7 @@ def load_band_rotpool(
     subset_clusters: int | None = None,
     subset_seed: int | None = None,
     crop_to: int | None = None,
-    target_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    target_pixel_scale: float = EUCLID.hr_scale_arcsec,
 ) -> PSFSet:
     """Load ``band``'s pre-rotated pool as a :class:`PSFSet`.
 
@@ -260,7 +261,7 @@ def load_all_band_rotpools(
     subset_clusters: int | None = None,
     subset_seed: int | None = None,
     crop_to: int | None = None,
-    target_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    target_pixel_scale: float = EUCLID.hr_scale_arcsec,
 ) -> dict[str, PSFSet] | None:
     """All four band pools with a SHARED bagging subset, or ``None`` when any
     band's pool file is missing (caller falls back to the unrotated cluster

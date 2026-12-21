@@ -32,7 +32,7 @@ from scipy.ndimage import (
     shift as ndi_shift,
 )
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format
@@ -40,7 +40,24 @@ from euclid_polish.psf import measurements as _meas
 from euclid_polish.psf.fast_ops import bilinear_warp_reflect, same_convolve
 
 #: Pixel scale in arcsec of the high-resolution grid, on which every Euclid scene is convolved.
-DEFAULT_HR_PIXEL_SCALE: float = float(Config.DEFAULT_PIXEL_SCALE)
+DEFAULT_HR_PIXEL_SCALE: float = EUCLID.hr_scale_arcsec
+
+#: Percentile of the kernel below which :meth:`PSF.background_cleaned` cuts pixels. It is 0: a cut also
+#: removes real stellar wings.
+PSF_FLOOR_PERCENTILE = 0.0
+#: A radial cosine taper removes the square edge of the stamp. It falls from 1 to 0 between these fractions
+#: of the half-side (210 to 250 px on a 511 px stamp); the kernel is then renormalized.
+PSF_TAPER_INNER_FRAC = 0.82
+PSF_TAPER_OUTER_FRAC = 0.98
+
+#: A kernel drawn from a FWHM reaches ceil(FACTOR x FWHM / pixel scale) pixels from its center, at least
+#: MIN_HALF_PIXELS. The support grows with the FWHM of the band; a factor of 10 also holds the VIS
+#: diffraction spikes, which reach ~6 FWHM.
+PSF_HALF_SUPPORT_FWHM_FACTOR = 10.0
+PSF_MIN_HALF_PIXELS = 16
+
+#: File name of :meth:`PSF.save` when none is given.
+DEFAULT_PSF_FITS_FILENAME = "euclid_psf.fits"
 
 #: Pixel scales in arcsec closer than this are the same grid.
 _SCALE_ATOL = 1e-6
@@ -160,7 +177,7 @@ class PSF(StampCarrier):
             Pixel scale of the kernel in arcsec.
         size : int, optional
             Side of the kernel in pixels. An even side is raised by one, to have a middle pixel. By
-            default the stamp reaches ``Config.PSF_HALF_SUPPORT_FWHM_FACTOR`` FWHM from its center.
+            default the stamp reaches :data:`PSF_HALF_SUPPORT_FWHM_FACTOR` FWHM from its center.
 
         Returns
         -------
@@ -169,8 +186,8 @@ class PSF(StampCarrier):
         _positive("fwhm_arcsec", fwhm_arcsec)
         _positive("pixel_scale", pixel_scale)
         if size is None:
-            factor = float(Config.PSF_HALF_SUPPORT_FWHM_FACTOR)
-            half = max(int(Config.PSF_MIN_HALF_PIXELS),
+            factor = float(PSF_HALF_SUPPORT_FWHM_FACTOR)
+            half = max(int(PSF_MIN_HALF_PIXELS),
                        int(math.ceil(factor * fwhm_arcsec / pixel_scale)))
             size = 2 * half + 1
         elif size < 1:
@@ -339,9 +356,9 @@ class PSF(StampCarrier):
     def background_cleaned(
         self,
         *,
-        floor_percentile: float = Config.PSF_FLOOR_PERCENTILE,
-        taper_inner_frac: float = Config.PSF_TAPER_INNER_FRAC,
-        taper_outer_frac: float = Config.PSF_TAPER_OUTER_FRAC,
+        floor_percentile: float = PSF_FLOOR_PERCENTILE,
+        taper_inner_frac: float = PSF_TAPER_INNER_FRAC,
+        taper_outer_frac: float = PSF_TAPER_OUTER_FRAC,
     ) -> PSF:
         """Preserve the empirical wings while removing square stamp edges.
 
@@ -764,7 +781,7 @@ class PSF(StampCarrier):
     def save(
         self,
         output_dir: str,
-        filename: str = Config.DEFAULT_PSF_FITS_FILENAME,
+        filename: str = DEFAULT_PSF_FITS_FILENAME,
     ) -> str:
         """Write the PSF to ``output_dir/filename`` and return the path.
 

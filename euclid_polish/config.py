@@ -176,16 +176,12 @@ class Config(metaclass=_ConfigType):
     # Empirical PSFs: cleaning and extraction
     # =====================================================================
 
-    # Percentile of the kernel below which psf.core.PSF.background_cleaned cuts pixels. It is 0: a cut
-    # also removes real stellar wings.
+    # Copies of the cleaning defaults in euclid_polish.psf.core; the library reads psf.core.
     PSF_FLOOR_PERCENTILE = 0.0
-    # A radial cosine taper removes the square edge of the stamp. It falls from 1 to 0 between these
-    # fractions of the half-side (210 to 250 px on a 511 px stamp); the kernel is then renormalized.
     PSF_TAPER_INNER_FRAC = 0.82
     PSF_TAPER_OUTER_FRAC = 0.98
 
-    # Stars stacked into one regional kernel. Elastic warps supply PSF diversity, so few regions with
-    # low stacking noise are better than many noisy ones.
+    # Copies of the region sizes in euclid_polish.psf.star_clusters; the library reads star_clusters.
     PSF_STARS_PER_CLUSTER = 400
     PSF_MIN_STARS_PER_CLUSTER = 200
 
@@ -502,13 +498,14 @@ class Config(metaclass=_ConfigType):
     # PSF extraction and the Euclid archive
     # =====================================================================
 
-    DEFAULT_PSF_SIZE = 255              # pixels
-    DEFAULT_PSF_FWHM = 3.0              # without effect on the PSF
-    DEFAULT_PSF_THRESHOLD = 50.0        # without effect on the PSF
+    # Copies of the defaults of PSFExtractionConfig (euclid_polish.psf.psf_extractor) and of the file name
+    # of PSF.save (euclid_polish.psf.core); the library reads those.
+    DEFAULT_PSF_SIZE = 255
+    DEFAULT_PSF_FWHM = 3.0
+    DEFAULT_PSF_THRESHOLD = 50.0
     DEFAULT_PSF_MAX_ITERS = 10
     DEFAULT_PSF_ACCURACY = 0.001
     DEFAULT_PSF_FITS_FILENAME = "euclid_psf.fits"
-    # True: FastEPSFBuilder, 2-3x faster than photutils' EPSFBuilder with the same numbers. False: photutils.
     PSF_FAST_EPSF_BUILDER = True
 
     DEFAULT_CREDENTIALS_FILE = "~/.euclid_credentials"   # two lines: username, password
@@ -629,9 +626,7 @@ class Config(metaclass=_ConfigType):
     # data.
     PROV_DIR: str = _machine("prov_dir")
 
-    # A PSF kernel on the HR grid reaches ceil(FACTOR x FWHM / pixel scale) pixels from its center, at
-    # least MIN_HALF_PIXELS. The support grows with the FWHM of the band; a factor of 10 also holds the
-    # VIS diffraction spikes, which reach ~6 FWHM.
+    # Copies of the kernel support in euclid_polish.psf.core; the library reads psf.core.
     PSF_HALF_SUPPORT_FWHM_FACTOR = 10.0
     PSF_MIN_HALF_PIXELS          = 16
 

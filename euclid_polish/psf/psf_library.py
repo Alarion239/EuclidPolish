@@ -28,7 +28,9 @@ import math
 import os
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import PSF
+from euclid_polish.psf.core import PSF_HALF_SUPPORT_FWHM_FACTOR, PSF_MIN_HALF_PIXELS
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.settings import get_settings, variable_of
 
@@ -66,11 +68,11 @@ def psf_path_for_band(band: BandConfig, psf_dir: str = Config.EUCLID_PSF_DIR) ->
 # ---------------------------------------------------------------------------
 
 def psf_half_pixels_for_band(
-    band: BandConfig, pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    band: BandConfig, pixel_scale: float = EUCLID.hr_scale_arcsec,
 ) -> int:
     """Half-side of ``band``'s PSF kernel in pixels at ``pixel_scale``.
 
-    Driven by :attr:`Config.PSF_HALF_SUPPORT_FWHM_FACTOR`:
+    Driven by :data:`~euclid_polish.psf.core.PSF_HALF_SUPPORT_FWHM_FACTOR`:
         half = max(PSF_MIN_HALF_PIXELS,
                    ceil(factor × fwhm / pixel_scale))
 
@@ -79,13 +81,13 @@ def psf_half_pixels_for_band(
     """
     if pixel_scale <= 0:
         raise ValueError(f"pixel_scale must be positive, got {pixel_scale}")
-    factor = float(Config.PSF_HALF_SUPPORT_FWHM_FACTOR)
+    factor = float(PSF_HALF_SUPPORT_FWHM_FACTOR)
     half = int(math.ceil(factor * band.psf_fwhm_arcsec / pixel_scale))
-    return max(int(Config.PSF_MIN_HALF_PIXELS), half)
+    return max(int(PSF_MIN_HALF_PIXELS), half)
 
 
 def psf_side_pixels_for_band(
-    band: BandConfig, pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    band: BandConfig, pixel_scale: float = EUCLID.hr_scale_arcsec,
 ) -> int:
     """Full odd kernel side ``2 × half + 1`` for ``band`` at ``pixel_scale``."""
     return 2 * psf_half_pixels_for_band(band, pixel_scale) + 1
@@ -106,7 +108,7 @@ def make_gaussian_psf(
 def load_band_psf(
     band: BandConfig,
     *,
-    target_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str = Config.EUCLID_PSF_DIR,
     require_empirical: bool | None = None,
 ) -> PSF:
@@ -145,7 +147,7 @@ def load_band_psf(
 
 def load_all_band_psfs(
     *,
-    target_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str = Config.EUCLID_PSF_DIR,
     require_empirical: bool | None = None,
 ) -> dict[str, PSF]:
@@ -172,7 +174,7 @@ def load_all_band_psfs(
 def load_band_psf_set(
     band: BandConfig,
     *,
-    target_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str = Config.EUCLID_PSF_DIR,
     require_empirical: bool | None = None,
 ) -> PSFSet:
@@ -213,7 +215,7 @@ def load_band_psf_set(
 
 def load_all_band_psf_sets(
     *,
-    target_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE,
+    target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str = Config.EUCLID_PSF_DIR,
     require_empirical: bool | None = None,
 ) -> dict[str, PSFSet]:
