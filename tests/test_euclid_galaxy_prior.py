@@ -15,6 +15,9 @@ from euclid_polish.population.calibration.artifacts import (
     joint_galaxy_candidate_path,
 )
 from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
+from euclid_polish.population.calibration.galaxy_prior_fit import (
+    fit_linear_conditional_radius_law_from_binned_counts,
+)
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     JointGalaxyPopulationPrior,
 )
@@ -32,7 +35,6 @@ from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_VERSION,
     RADIUS_MODEL_VERSION,
     ConditionalRadiusLaw,
-    fit_linear_conditional_radius_law_from_binned_counts,
     joint_density_grid,
 )
 from euclid_polish.sky.generation.priors.magnitude_law import (

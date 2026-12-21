@@ -5,10 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
-    BRIGHT_BRIDGE_JOIN_MAGNITUDES,
-    fit_continuous_generation_magnitude_law,
-)
+from euclid_polish.population.calibration.galaxy_prior_fit import fit_continuous_generation_magnitude_law
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import BRIGHT_BRIDGE_JOIN_MAGNITUDES
 from euclid_polish.sky.generation.priors.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,

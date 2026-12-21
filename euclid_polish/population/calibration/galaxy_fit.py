@@ -11,6 +11,11 @@ from euclid_polish.io.tolerant import read_json
 from euclid_polish.population.archive import write_artifact
 from euclid_polish.population.calibration.artifacts import joint_galaxy_candidate_path
 from euclid_polish.population.calibration.galaxy_fit_report import GalaxyFit, plots
+from euclid_polish.population.calibration.galaxy_prior_fit import (
+    fit_conditional_aperture_fwhm_distribution,
+    fit_continuous_generation_magnitude_law,
+    fit_linear_conditional_radius_law_from_binned_counts,
+)
 from euclid_polish.population.calibration.galaxy_survey import GalaxySurvey
 from euclid_polish.population.census import files as census_files
 from euclid_polish.population.conditional_color_sfr_fit import fit_conditional_color_sfr_payload
@@ -18,9 +23,6 @@ from euclid_polish.population.survey import galaxy_counts, galaxy_sizes
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_KIND,
     JOINT_EUCLID_GALAXY_VERSION,
-    fit_conditional_aperture_fwhm_distribution,
-    fit_continuous_generation_magnitude_law,
-    fit_linear_conditional_radius_law_from_binned_counts,
 )
 
 
