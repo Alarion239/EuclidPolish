@@ -304,8 +304,8 @@ class PSFSet(StampCarrier):
         return self._with_psfs(out, pixel_scale=target_pixel_scale)
 
     def background_cleaned(self) -> PSFSet:
-        """Apply the Config-tuned, wing-preserving radial taper to every
-        member via :meth:`PSF.background_cleaned`."""
+        """Apply the wing-preserving radial taper of :meth:`PSF.background_cleaned` (defaults in
+        ``psf.core``) to every member."""
         return self._with_psfs([p.background_cleaned() for p in self.psfs])
 
     def radially_tapered(self, r_in_arcsec: float, r_out_arcsec: float, *,
