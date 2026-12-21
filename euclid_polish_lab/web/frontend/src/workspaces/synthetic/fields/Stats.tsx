@@ -16,8 +16,8 @@ import type { ReactNode } from "react";
 import Plot, { Legend } from "../../../charts/Plot";
 import { formatCount, formatNumber, formatPercent } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
-import { linearTicks } from "../../../ticks";
-import { Caption, Card, CardBody, CardHead, DefList, EmptyState, Num, Table, toast, type Column } from "../../../ui";
+import { linearTicks, logTicks } from "../../../ticks";
+import { Caption, Card, CardBody, CardHead, DefList, EmptyState, Num, Segmented, Table, toast, type Column } from "../../../ui";
 import type { Band, Comparison, FieldComparison, PixelsPayload, SourceDetection } from "../api";
 import { domainOf, logDomain, nearestIndex2d, quantile, ticksFor } from "../chartKit";
 import { BoundedPlot, Info, Swatch } from "../common";
@@ -28,6 +28,9 @@ import {
   perFieldCompleteness, powerSeries, quantileSeries, relationDomains, relationPoints, relationSeries, sampleLegend,
   similaritySeries, visibleFrom, type RelationKey, type Visible,
 } from "./model";
+import {
+  bandSigmas, firstBin, noiseHistogramSeries, noiseQuantileSeries, noiseText, noiseTicks, quantileResidualSeries, toNoise,
+} from "./noiseAxis";
 import { bandColor, C } from "../../../colors";
 
 const BUILD_URL = "/api/population-comparison/build";
@@ -74,6 +77,79 @@ function FigureCard({ title, sub, info, children, wide }: {
   );
 }
 
+/** The two charts of single pixel values: the histogram and the quantile
+ *  profile with its synthetic − real panel. In noise units by default (both are
+ *  unreadable on a linear e⁻ axis, which `?axis=e` keeps). */
+function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: Toggle & { visible: Visible }; axis: string }) {
+  const v = t.visible;
+  const sigmas = bandSigmas(fields);
+  const noise = axis !== "e";
+  const unit = fields.histograms.VIS?.x_label ?? "pixel brightness (e⁻ / stack)";
+  const inSigma = "pixel brightness (background σ of its band, asinh)";
+  const sigmaNote = BANDS.filter((b) => sigmas[b]).map((b) => `${bandLabel(b)} ${formatNumber(sigmas[b], { sig: 3 })} e⁻`).join(" · ");
+
+  const hist = noise ? noiseHistogramSeries(fields, v, sigmas) : histogramSeries(fields, v);
+  const histX = domainOf(noise ? noiseHistogramSeries(fields, { bands: BANDS, samples: SAMPLES }, sigmas)
+    .flatMap((s) => s.x.filter((_, i) => s.y[i] != null)) : BANDS.flatMap((b) => fields.histograms[b].x));
+  const histY = noise ? logDomain(hist.flatMap((s) => s.y)) : domainOf(hist.flatMap((s) => s.y), 0, true);
+  const first = firstBin(fields, "VIS");
+
+  const quant = noise ? noiseQuantileSeries(fields, v, sigmas) : quantileSeries(fields, v);
+  const values = BANDS.flatMap((b) => {
+    const q = fields.quantiles[b];
+    const all = [...q.synthetic, ...q.real];
+    return noise ? all.map((y) => toNoise(y, sigmas[b])) : all;
+  });
+  const quantY = domainOf(values);
+  const percentiles = fields.quantiles.VIS?.q ?? [];
+  const percent = (x: number) => `${formatNumber(x, { sig: 3 })}%`;
+  const at = (i: number) => (percentiles[Math.round(i)] != null ? percent(percentiles[Math.round(i)]) : "");
+  const positions: [number, number] = [-0.3, Math.max(1, percentiles.length - 0.7)];
+  const quantX: [number, number] = noise ? positions : [0.1, 99.9];
+  const residual = quantileResidualSeries(fields, v, noise ? sigmas : null)
+    .map((s) => (noise ? s : { ...s, x: percentiles }));
+  const residualY = domainOf([...residual.flatMap((s) => s.y), 0], 0.1);
+  const percentTicks = noise ? percentiles.map((q, i) => ({ v: i, label: percent(q) }))
+    : linearTicks(quantX, { count: 6, format: percent });
+  const xText = noise ? at : percent;
+
+  return (
+    <>
+      <FigureCard title="Brightness distribution"
+        sub={noise ? "one point per stored bin · circles synthetic, diamonds real · log counts"
+          : "filled bars synthetic, hatched outlines real · the 0 e⁻ bin is hidden"}
+        info={"Every histogram uses the same 255×255 centre crop at the native 0.1″ pixel scale. The stored bins are wide and linear in e⁻, "
+          + "and the exact-zero (first) bin is blanked to expose the signal wings. The CSV of the noise view holds drawn positions; switch to e⁻ for the stored values."}>
+        <BoundedPlot boundsLabel="Brightness distribution" xDomain={histX} yDomain={histY} yScale={noise ? "log" : "linear"}
+          xTicks={noise ? noiseTicks(histX) : linearTicks(histX, { count: 6 })}
+          yTicks={noise ? logTicks(histY, { maxTicks: 6, format: (y) => formatNumber(y) }) : linearTicks(histY, { count: 5 })}
+          xFormat={noise ? noiseText : undefined} xLabel={noise ? inSigma : unit}
+          yLabel="fraction of sampled pixels / bin" series={hist} aspect={0.6} exportName="field-brightness"
+          aria-label="Pixel brightness distribution" />
+        <Legends t={t} kind={noise ? "scatter" : "histogram"} />
+        {first && (
+          <Caption>{`The first VIS bin, everything below ${formatNumber(first.edge, { sig: 3 })} e⁻, holds `
+            + `${formatPercent(first.synthetic, 3)} of synthetic and ${formatPercent(first.real, 3)} of real pixels: `
+            + "this chart shows only the bright tail; the noise is in the quantile profile."}</Caption>
+        )}
+      </FigureCard>
+      <FigureCard title="Pixel quantile profile" sub="0.1st to 99.9th percentile · circles synthetic, diamonds real">
+        <BoundedPlot boundsLabel="Pixel quantile profile" xDomain={quantX} yDomain={quantY} xTicks={percentTicks}
+          yTicks={noise ? noiseTicks(quantY) : linearTicks(quantY, { count: 5 })} xLabel="pixel percentile"
+          yLabel={noise ? inSigma : unit} series={quant} xFormat={xText} yFormat={noise ? noiseText : undefined}
+          aspect={0.6} exportName="field-quantiles" aria-label="Pixel quantile profile" />
+        <Plot xDomain={quantX} yDomain={residualY} xTicks={percentTicks}
+          yTicks={noise ? noiseTicks(residualY) : linearTicks(residualY, { count: 4 })} xLabel="pixel percentile"
+          yLabel={noise ? "syn − real (σ)" : "syn − real (e⁻)"} series={residual} height={170}
+          guides={[{ axis: "y", v: 0, dash: [4, 4] }]} xFormat={xText} yFormat={noise ? noiseText : undefined}
+          exportName="field-quantiles-difference" aria-label="Pixel quantiles, synthetic minus real" />
+        <Legends t={t} kind="line" />
+        {noise && <Caption>{`σ, the real fields' background noise: ${sigmaNote}`}</Caption>}
+      </FigureCard>
+    </>
+  );
+}
+
 function RelationFigure({ fields, which, title, sub, t, onRealField }: {
   fields: FieldComparison; which: RelationKey; title: string; sub: string; t: Toggle & { visible: Visible };
   onRealField: (parent: string) => void;
@@ -104,11 +180,6 @@ export function PixelFigures({ comparison, t, onRealField }: {
 }) {
   const fields = comparison.fields;
   const v = t.visible;
-  const hist = histogramSeries(fields, v);
-  const histX = domainOf(BANDS.flatMap((b) => fields.histograms[b].x));
-  const histY = domainOf(hist.flatMap((s) => s.y), 0, true);
-  const quant = quantileSeries(fields, v);
-  const quantY = domainOf(BANDS.flatMap((b) => [...fields.quantiles[b].synthetic, ...fields.quantiles[b].real]));
   const power = powerSeries(fields, v);
   const powerX = logDomain(power.flatMap((s) => s.x));
   const powerY = logDomain(power.flatMap((s) => s.y));
@@ -120,25 +191,15 @@ export function PixelFigures({ comparison, t, onRealField }: {
   const pairs = fields.band_correlation.pairs;
   const corrX: [number, number] = [-0.35, pairs.length - 0.65];
   const corrY = domainOf(corr.flatMap((s) => [...(s.low ?? []), ...(s.high ?? [])]));
-  const unit = fields.histograms.VIS?.x_label ?? "pixel brightness (e⁻ / stack)";
+  const [axis, setAxis] = useUrlState("axis", "noise");
   return (
     <div className="rl-plot-grid">
-      <FigureCard title="Brightness distribution" sub="filled bars synthetic, hatched outlines real · the 0 e⁻ bin is hidden"
-        info="The exact-zero bin is blanked to expose the signal wings; every histogram uses the same 255×255 centre crop at the native 0.1″ pixel scale.">
-        <BoundedPlot boundsLabel="Brightness distribution" xDomain={histX} yDomain={histY}
-          xTicks={linearTicks(histX, { count: 6 })} yTicks={linearTicks(histY, { count: 5 })} xLabel={unit}
-          yLabel="fraction of sampled pixels / bin" series={hist} aspect={0.6} exportName="field-brightness"
-          aria-label="Pixel brightness distribution" />
-        <Legends t={t} kind="histogram" />
-      </FigureCard>
-      <FigureCard title="Pixel quantile profile" sub="0.1st to 99.9th percentile · circles synthetic, diamonds real">
-        <BoundedPlot boundsLabel="Pixel quantile profile" xDomain={[0.1, 99.9]} yDomain={quantY}
-          xTicks={linearTicks([0.1, 99.9], { count: 6, format: (x) => `${formatNumber(x, { sig: 3 })}%` })}
-          yTicks={linearTicks(quantY, { count: 5 })} xLabel="pixel percentile" yLabel={unit} series={quant}
-          xFormat={(x) => `${formatNumber(x, { sig: 3 })}%`} aspect={0.6} exportName="field-quantiles"
-          aria-label="Pixel quantile profile" />
-        <Legends t={t} kind="line" />
-      </FigureCard>
+      <div className="rl-wide syn-switch">
+        <span className="dt-label">Pixel values</span>
+        <Segmented size="sm" aria-label="Pixel value axis" value={axis === "e" ? "e" : "noise"} onChange={setAxis}
+          options={[{ value: "noise", label: "In noise σ" }, { value: "e", label: "In e⁻, linear" }]} />
+      </div>
+      <PixelValueFigures fields={fields} t={t} axis={axis} />
       <FigureCard title="Angular-scale power" sub="median mean-subtracted field power">
         <BoundedPlot boundsLabel="Angular-scale power" xDomain={powerX} yDomain={powerY} xScale="log" yScale="log"
           xTicks={ticksFor(powerX, "log")} yTicks={ticksFor(powerY, "log")} xLabel="angular scale (arcsec / cycle)"

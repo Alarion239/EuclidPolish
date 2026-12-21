@@ -308,7 +308,7 @@ describe("Records", () => {
   it("links back to System › Config when a scene or lens knob differs from its default", async () => {
     routes["GET /api/config"] = () => ({ body: { ...CONFIG, defaults: { ...CONFIG.config, n_test: 200 } } });
     show(<Records />);
-    const link = await screen.findByRole("link", { name: "1 knob changed · Edit" });
+    const link = await screen.findByRole("link", { name: "1 setting changed · Edit" });
     expect(link.getAttribute("href")).toBe("/system/config?changed=1");
   });
 
