@@ -1,0 +1,4165 @@
+{
+ "setting_default": {
+  "num_res_blocks": 32,
+  "asinh_knee": null,
+  "asinh_knees": null,
+  "output_knee": null,
+  "learn_output_knee": false,
+  "icnr": false,
+  "loss": null,
+  "loss_floor": null,
+  "isotropy_penalty": 0.0,
+  "isotropy_knee": null,
+  "isotropy_scales": null,
+  "isotropy_tolerance": null,
+  "real_equivariance": 0.0,
+  "real_equivariance_tiles": null,
+  "real_equivariance_batch": null,
+  "real_equivariance_ramp": null,
+  "real_equivariance_mask": null,
+  "forward_onthefly": false,
+  "psf_subset": null,
+  "psf_warp_prob": 1.0,
+  "psf_warp_alpha_max": 20.0,
+  "psf_warp_sigma": 3.0,
+  "saturation_mask_prob": 0.2,
+  "noise_texture_jitter": false,
+  "nisp_artefacts": "off",
+  "blank_pixels": "dr1_light2",
+  "bright_stars": "off",
+  "crops_per_field": 8,
+  "hr_crop_size": 256,
+  "target_psf_fwhm_arcsec": 0.066,
+  "galaxy_blur_prob": 0.0,
+  "galaxy_blur_fwhm_max": 0.4,
+  "galaxy_flux_scale_prob": 0.0,
+  "smooth_light_prob": 0.0,
+  "steps": 1000000,
+  "batch_size": 4,
+  "evaluate_every": 1000,
+  "milestones": {
+   "tuple": []
+  },
+  "lr_peak": 0.0005,
+  "lr_final": 2e-05,
+  "lr_warmup_steps": 2000,
+  "plateau_lr_enabled": false,
+  "plateau_lr_factor": 0.5,
+  "plateau_lr_patience": 5000,
+  "plateau_lr_min_delta": 0.0,
+  "plateau_lr_min_delta_rel": 0.01,
+  "plateau_lr_cooldown": 2000,
+  "plateau_lr_min_lr": 1e-06,
+  "plateau_lr_metric": "combined_loss",
+  "plateau_rollback_min_gap": 0.2,
+  "plateau_lr_recovery": true,
+  "seed": null,
+  "deterministic": false,
+  "xla": false,
+  "bf16": false,
+  "steps_per_call": 25,
+  "device_prefetch": true
+ },
+ "setting_limits": {
+  "dict": [
+   [
+    "num_res_blocks",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "asinh_knee",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       true
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "asinh_knees",
+    {
+     "dict": [
+      [
+       "type",
+       "list"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "output_knee",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       true
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "learn_output_knee",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "icnr",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "loss",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "l1",
+        "l2"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "loss_floor",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "isotropy_penalty",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "isotropy_knee",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       true
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "isotropy_scales",
+    {
+     "dict": [
+      [
+       "type",
+       "list"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "isotropy_tolerance",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_equivariance",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_equivariance_tiles",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_equivariance_batch",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_equivariance_ramp",
+    {
+     "dict": [
+      [
+       "type",
+       "list"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_equivariance_mask",
+    {
+     "dict": [
+      [
+       "type",
+       "list"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "forward_onthefly",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_subset",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_warp_prob",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       1
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_warp_alpha_max",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_warp_sigma",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "saturation_mask_prob",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       0.5
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "noise_texture_jitter",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "nisp_artefacts",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "off",
+        "mask",
+        "real"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "blank_pixels",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "dr1",
+        "q1",
+        "dr1_light",
+        "dr1_light2",
+        "off"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "bright_stars",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "crops_per_field",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "hr_crop_size",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "target_psf_fwhm_arcsec",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       2.0
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "galaxy_blur_prob",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       1
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "galaxy_blur_fwhm_max",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       true
+      ],
+      [
+       "max",
+       2.0
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "galaxy_flux_scale_prob",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       1
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "smooth_light_prob",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       1
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "steps",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "batch_size",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "evaluate_every",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "milestones",
+    {
+     "dict": [
+      [
+       "type",
+       "list"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "lr_peak",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       true
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "lr_final",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "lr_warmup_steps",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_enabled",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_factor",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       true
+      ],
+      [
+       "max",
+       1
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_patience",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_min_delta",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_min_delta_rel",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_cooldown",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_min_lr",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_metric",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "combined_loss",
+        "psnr_stretched"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_rollback_min_gap",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "plateau_lr_recovery",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "seed",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "deterministic",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "xla",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "bf16",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "steps_per_call",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "device_prefetch",
+    {
+     "dict": [
+      [
+       "type",
+       "bool"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ "facts": {
+  "num_res_blocks": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "asinh_knee": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "asinh_knees": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "output_knee": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "learn_output_knee": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "icnr": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "loss": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "loss_floor": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "isotropy_penalty": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "isotropy_knee": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     0.01
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "isotropy_scales": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         64.0,
+         3.0,
+         21.0,
+         1.0
+        ]
+       },
+       {
+        "tuple": [
+         64.0,
+         2.0,
+         3.0,
+         0.003
+        ]
+       },
+       {
+        "tuple": [
+         128.0,
+         21.0,
+         42.0,
+         1.0
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     "absent",
+     {
+      "tuple": [
+       {
+        "tuple": [
+         64.0,
+         3.0,
+         21.0,
+         1.0
+        ]
+       }
+      ]
+     }
+    ]
+   ]
+  },
+  "isotropy_tolerance": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     0.05
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "real_equivariance": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": [
+       [
+        "real_equivariance_form",
+        "pre_head_mse"
+       ]
+      ]
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "real_equivariance_tiles": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "real_equivariance_batch": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "real_equivariance_ramp": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     {
+      "tuple": [
+       0.2,
+       0.4
+      ]
+     }
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "real_equivariance_mask": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     {
+      "tuple": [
+       4,
+       4
+      ]
+     }
+    ],
+    [
+     "absent",
+     {
+      "tuple": [
+       0,
+       0
+      ]
+     }
+    ]
+   ]
+  },
+  "forward_onthefly": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "psf_subset": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     64
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "psf_warp_prob": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "psf_warp_alpha_max": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "psf_warp_sigma": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "saturation_mask_prob": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "noise_texture_jitter": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "nisp_artefacts": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": [
+       [
+        "nisp_artefacts_input_version",
+        "input:artefact-mask-2"
+       ]
+      ]
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "off"
+    ]
+   ]
+  },
+  "blank_pixels": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "off"
+    ]
+   ]
+  },
+  "bright_stars": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "off"
+    ]
+   ]
+  },
+  "crops_per_field": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "hr_crop_size": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "target_psf_fwhm_arcsec": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "galaxy_blur_prob": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "galaxy_blur_fwhm_max": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "galaxy_flux_scale_prob": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": [
+       [
+        "galaxy_flux_scale_range",
+        {
+         "tuple": [
+          10.0,
+          100.0
+         ]
+        }
+       ]
+      ]
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "smooth_light_prob": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": [
+       [
+        "smooth_light_re_arcsec",
+        {
+         "tuple": [
+          2.0,
+          100.0
+         ]
+        }
+       ],
+       [
+        "smooth_light_level_sigma",
+        {
+         "tuple": [
+          0.3,
+          30.0
+         ]
+        }
+       ]
+      ]
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "steps": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "batch_size": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "evaluate_every": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "milestones": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "lr_peak": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "lr_final": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "lr_warmup_steps": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_enabled": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_factor": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_patience": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_min_delta": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_min_delta_rel": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_cooldown": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_min_lr": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_metric": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_rollback_min_gap": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "plateau_lr_recovery": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "seed": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "deterministic": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "xla": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "bf16": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "steps_per_call": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "device_prefetch": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  }
+ },
+ "RECIPES": {
+  "dict": [
+   [
+    "training",
+    {
+     "dict": [
+      [
+       "psf_warp_prob",
+       1.0
+      ],
+      [
+       "psf_warp_alpha_max",
+       20.0
+      ],
+      [
+       "psf_warp_sigma",
+       3.0
+      ],
+      [
+       "saturation_mask_prob",
+       0.2
+      ],
+      [
+       "blank_pixels",
+       "dr1_light2"
+      ],
+      [
+       "bright_star_far_field",
+       false
+      ],
+      [
+       "nisp_psf_taper",
+       false
+      ],
+      [
+       "off_field_stars",
+       false
+      ],
+      [
+       "bright_star_trails",
+       false
+      ]
+     ]
+    }
+   ],
+   [
+    "legacy",
+    {
+     "dict": []
+    }
+   ],
+   [
+    "clean",
+    {
+     "dict": [
+      [
+       "add_noise",
+       false
+      ],
+      [
+       "add_artifacts",
+       false
+      ],
+      [
+       "add_saturation",
+       false
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ "OnTheFlyForward": {
+  "psf_sets": null,
+  "seed": null,
+  "crops_per_field": 8,
+  "hr_crop_size": 256,
+  "scale": 2,
+  "add_noise": true,
+  "add_artifacts": true,
+  "add_saturation": true,
+  "inject_stars": true,
+  "star_density_arcmin2": null,
+  "star_prior_payload": null,
+  "pixel_scale_arcsec": 0.05,
+  "psf_warp_prob": 1.0,
+  "psf_warp_alpha_max": 20.0,
+  "psf_warp_sigma": 3.0,
+  "saturation_mask_prob": 0.2,
+  "target_fwhm_arcsec": 0.066,
+  "noise_texture_jitter": false,
+  "galaxy_blur_prob": 0.0,
+  "galaxy_blur_fwhm_max_arcsec": 0.4,
+  "galaxy_flux_scale_prob": 0.0,
+  "smooth_light_prob": 0.0,
+  "nisp_artefacts_mode": "off",
+  "blank_pixels": "dr1_light2",
+  "bright_star_far_field": false,
+  "nisp_psf_taper": false,
+  "off_field_stars": false,
+  "infield_bright_stars": false,
+  "infield_bright_mag_min": 9.0,
+  "bright_star_trails": false,
+  "simulator": null
+ },
+ "member_psf_sets": {
+  "psf_subset": null
+ },
+ "_Observation": {
+  "add_noise": true,
+  "add_artifacts": true,
+  "add_saturation": true,
+  "pixel_scale_arcsec": 0.05,
+  "psf_warp_prob": 1.0,
+  "psf_warp_alpha_max": 20.0,
+  "psf_warp_sigma": 3.0,
+  "saturation_mask_prob": 0.2,
+  "noise_texture_jitter": false,
+  "blank_pixels": "dr1_light2",
+  "bright_star_far_field": false,
+  "nisp_psf_taper": false,
+  "off_field_stars": false,
+  "bright_star_trails": false
+ },
+ "target_blur": {
+  "target_sigma_pixels": {
+   "fwhm_arcsec": 0.066,
+   "pixel_scale_arcsec": 0.05
+  },
+  "target_kernel_radius_pixels": {
+   "fwhm_arcsec": 0.066,
+   "pixel_scale_arcsec": 0.05
+  },
+  "blur_target_array": {
+   "fwhm_arcsec": 0.066,
+   "pixel_scale_arcsec": 0.05
+  }
+ },
+ "smooth_light_signature": {
+  "pixel_scale_arcsec": 0.05,
+  "scale": 2,
+  "colour": null
+ },
+ "smooth_light_draws": {
+  "seed0": "6a313c4f4132fade874dd62ee9eed4cd4892fb4aec2c29daedf3f0544b9dcc53",
+  "seed1": "9bfbbe35a84cfc1d9f3f2613d2648c80c359103b597fab0ae014e7900898f73e",
+  "seed2": "1e9a89136ab3f4b14507802d7f293e5e4e086a07e0df5fbd7a53e66af4e69ce4",
+  "seed3": "e3fe382446ec359dc4c5c2ea7c0a5b6caac6e5e8ca6b1f581a43ae148b2bf59d",
+  "seed4": "e9af4f959a29b540c647f4cc899b175d34749a3067530430aeac8a897d21d4f7",
+  "seed5": "e1244394975f3d9a9cb9bdcb91517498993877da606d999afda94d367c77e21e",
+  "seed0_colour": "0418fba26edac22642656a6e66e3651e45939c41bd2031e837b02f1d04535bed",
+  "seed1_colour": "b9984b3bd6283f814d6e617a3d678ccbdf6f7ad75407e16c79dae9776a032d0d",
+  "seed2_colour": "82ffcaffa5438b70972478cf61893634bfad81ac4a9c3b286c5c2e20bc4b7b7f"
+ },
+ "RecordPairs": {
+  "validation": null,
+  "hr_crop": 96,
+  "augment": true,
+  "target_fwhm_arcsec": 0.066,
+  "instrument": {
+   "Instrument": {
+    "dict": [
+     [
+      "name",
+      "Euclid"
+     ],
+     [
+      "bands",
+      {
+       "tuple": [
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "VIS"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.16
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_VIS.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.92
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.35
+           ],
+           [
+            "exposure_time_s",
+            560.52
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            3.6
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.001
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "VIS"
+           ],
+           [
+            "archive_filter",
+            ""
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.1
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            12.0
+           ],
+           [
+            "cr_rate_factor",
+            0.002
+           ],
+           [
+            "mer_rms_e",
+            29.81
+           ]
+          ]
+         }
+        },
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "Y_E"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.4
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_Y.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.04
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.3
+           ],
+           [
+            "exposure_time_s",
+            87.2
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            6.1
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.02
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "NISP"
+           ],
+           [
+            "archive_filter",
+            "NIR_Y"
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.3
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            18.0
+           ],
+           [
+            "cr_rate_factor",
+            0.015
+           ],
+           [
+            "mer_rms_e",
+            9.4
+           ]
+          ]
+         }
+        },
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "J_E"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.45
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_J.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.26
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.1
+           ],
+           [
+            "exposure_time_s",
+            87.2
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            6.1
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.02
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "NISP"
+           ],
+           [
+            "archive_filter",
+            "NIR_J"
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.3
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            18.0
+           ],
+           [
+            "cr_rate_factor",
+            0.015
+           ],
+           [
+            "mer_rms_e",
+            9.9
+           ]
+          ]
+         }
+        },
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "H_E"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.48
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_H.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.21
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.4
+           ],
+           [
+            "exposure_time_s",
+            87.2
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            6.1
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.02
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "NISP"
+           ],
+           [
+            "archive_filter",
+            "NIR_H"
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.3
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            18.0
+           ],
+           [
+            "cr_rate_factor",
+            0.015
+           ],
+           [
+            "mer_rms_e",
+            9.69
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "lr_scale_arcsec",
+      0.1
+     ],
+     [
+      "hr_scale_arcsec",
+      0.05
+     ]
+    ]
+   }
+  }
+ },
+ "SimulatedPairs": {
+  "validation": 8,
+  "crops_per_scene": 8,
+  "hr_crop": 256,
+  "augment": true,
+  "target_fwhm_arcsec": 0.066,
+  "workers": null,
+  "validation_seed": 0
+ },
+ "read_record_pairs": {
+  "instrument": {
+   "Instrument": {
+    "dict": [
+     [
+      "name",
+      "Euclid"
+     ],
+     [
+      "bands",
+      {
+       "tuple": [
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "VIS"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.16
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_VIS.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.92
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.35
+           ],
+           [
+            "exposure_time_s",
+            560.52
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            3.6
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.001
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "VIS"
+           ],
+           [
+            "archive_filter",
+            ""
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.1
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            12.0
+           ],
+           [
+            "cr_rate_factor",
+            0.002
+           ],
+           [
+            "mer_rms_e",
+            29.81
+           ]
+          ]
+         }
+        },
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "Y_E"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.4
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_Y.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.04
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.3
+           ],
+           [
+            "exposure_time_s",
+            87.2
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            6.1
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.02
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "NISP"
+           ],
+           [
+            "archive_filter",
+            "NIR_Y"
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.3
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            18.0
+           ],
+           [
+            "cr_rate_factor",
+            0.015
+           ],
+           [
+            "mer_rms_e",
+            9.4
+           ]
+          ]
+         }
+        },
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "J_E"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.45
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_J.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.26
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.1
+           ],
+           [
+            "exposure_time_s",
+            87.2
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            6.1
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.02
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "NISP"
+           ],
+           [
+            "archive_filter",
+            "NIR_J"
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.3
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            18.0
+           ],
+           [
+            "cr_rate_factor",
+            0.015
+           ],
+           [
+            "mer_rms_e",
+            9.9
+           ]
+          ]
+         }
+        },
+        {
+         "Band": {
+          "dict": [
+           [
+            "name",
+            "H_E"
+           ],
+           [
+            "pixel_scale_lr_arcsec",
+            0.1
+           ],
+           [
+            "psf_fwhm_arcsec",
+            0.48
+           ],
+           [
+            "psf_fits_filename",
+            "euclid_psf_H.fits"
+           ],
+           [
+            "zeropoint_ab_e_per_s",
+            25.21
+           ],
+           [
+            "sky_mag_ab_arcsec2",
+            22.4
+           ],
+           [
+            "exposure_time_s",
+            87.2
+           ],
+           [
+            "n_exposures",
+            4
+           ],
+           [
+            "read_noise_e",
+            6.1
+           ],
+           [
+            "dark_e_per_s_per_pix",
+            0.02
+           ],
+           [
+            "asinh_stretch_scale_e",
+            100.0
+           ],
+           [
+            "archive_instrument",
+            "NISP"
+           ],
+           [
+            "archive_filter",
+            "NIR_H"
+           ],
+           [
+            "native_detector_scale_arcsec",
+            0.3
+           ],
+           [
+            "epsf_oversampling",
+            2
+           ],
+           [
+            "detector_pixel_um",
+            18.0
+           ],
+           [
+            "cr_rate_factor",
+            0.015
+           ],
+           [
+            "mer_rms_e",
+            9.69
+           ]
+          ]
+         }
+        }
+       ]
+      }
+     ],
+     [
+      "lr_scale_arcsec",
+      0.1
+     ],
+     [
+      "hr_scale_arcsec",
+      0.05
+     ]
+    ]
+   }
+  },
+  "target_fwhm_arcsec": 0.066
+ },
+ "record_pipeline": {
+  "scale": 2,
+  "augment": true,
+  "target_fwhm_arcsec": 0.066
+ },
+ "blur_target_tf": {
+  "pixel_scale_arcsec": 0.05
+ },
+ "band_knees": {
+  "ndarray": "float32",
+  "values": [
+   100.0,
+   100.0,
+   100.0,
+   100.0
+  ]
+ },
+ "per_band_psnr_columns": {
+  "tuple": [
+   "psnr_vis",
+   "psnr_y_e",
+   "psnr_j_e",
+   "psnr_h_e"
+  ]
+ },
+ "psnr_peaks": [
+  12.018759727478027,
+  8291843.5
+ ],
+ "Trainer.__init__": {
+  "loss": {
+   "object": "MeanAbsoluteError"
+  },
+  "learning_rate": {
+   "object": "PiecewiseConstantDecay"
+  },
+  "checkpoint_dir": "./ckpt/wdsr",
+  "min_learning_rate": 1e-06,
+  "seed": null,
+  "deterministic": false,
+  "penalties": {
+   "Penalties": {
+    "dict": [
+     [
+      "nonneg_weight",
+      0.0
+     ],
+     [
+      "isotropy",
+      null
+     ],
+     [
+      "isotropy_weight",
+      0.0
+     ],
+     [
+      "equivariance",
+      null
+     ],
+     [
+      "equivariance_weight",
+      0.0
+     ],
+     [
+      "equivariance_ramp",
+      {
+       "tuple": [
+        0,
+        0
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  "plateau": null,
+  "resume_track": "latest",
+  "provenance_fields": null,
+  "provenance_store": null,
+  "knees": null,
+  "asinh_knee": null,
+  "band_names": {
+   "tuple": [
+    "VIS",
+    "Y_E",
+    "J_E",
+    "H_E"
+   ]
+  },
+  "jit_compile": false,
+  "batch_stretch": null,
+  "steps_per_call": 1,
+  "device_prefetch": false
+ },
+ "Trainer.train": {
+  "save_best_only": true,
+  "validate_images": 100,
+  "step_callback": null,
+  "step_callback_every": 50,
+  "eval_callback": null,
+  "warn_callback": null,
+  "compute_resume_baseline": true,
+  "milestones": {
+   "tuple": []
+  }
+ },
+ "polish": {
+  "steps": 1000000
+ },
+ "euclid_polish": {
+  "steps": 1000000,
+  "real_equivariance_tiles": null
+ },
+ "Model.__init__": {
+  "scale": null,
+  "num_res_blocks": 32,
+  "seed": null,
+  "deterministic": false,
+  "init_weights_from": null,
+  "icnr": false,
+  "asinh_knee": null,
+  "asinh_knees": null,
+  "output_knee": null,
+  "learn_output_knee": false,
+  "instrument": null
+ },
+ "load_model_from_checkpoint": {
+  "num_res_blocks": 32
+ },
+ "train_members": {
+  "scale": 2,
+  "num_res_blocks": 32,
+  "batch_size": 4,
+  "on_member": null,
+  "on_diverged": null
+ },
+ "evaluate_member_on_records": {
+  "subset": null,
+  "num_images": 100,
+  "scale": 2,
+  "num_res_blocks": 32,
+  "target_fwhm_arcsec": 0.066,
+  "on_progress": null
+ },
+ "TrainSettings": {
+  "seed": null,
+  "deterministic": false,
+  "xla": false,
+  "bf16": false,
+  "steps_per_call": 25,
+  "device_prefetch": true,
+  "steps": 1000000,
+  "batch_size": 4,
+  "evaluate_every": 1000,
+  "milestones": {
+   "tuple": []
+  },
+  "lr_peak": 0.0005,
+  "lr_final": 2e-05,
+  "lr_warmup_steps": 2000,
+  "plateau_lr_enabled": false,
+  "plateau_lr_factor": 0.5,
+  "plateau_lr_patience": 5000,
+  "plateau_lr_min_delta": 0.0,
+  "plateau_lr_min_delta_rel": 0.01,
+  "plateau_lr_cooldown": 2000,
+  "plateau_lr_min_lr": 1e-06,
+  "plateau_lr_metric": "combined_loss",
+  "plateau_rollback_min_gap": 0.2,
+  "plateau_lr_recovery": true,
+  "crops_per_field": 8,
+  "hr_crop_size": 256,
+  "target_psf_fwhm_arcsec": 0.066,
+  "galaxy_blur_prob": 0.0,
+  "galaxy_blur_fwhm_max": 0.4,
+  "galaxy_flux_scale_prob": 0.0,
+  "smooth_light_prob": 0.0,
+  "forward_onthefly": false,
+  "psf_subset": null,
+  "psf_warp_prob": 1.0,
+  "psf_warp_alpha_max": 20.0,
+  "psf_warp_sigma": 3.0,
+  "saturation_mask_prob": 0.2,
+  "noise_texture_jitter": false,
+  "nisp_artefacts": "off",
+  "blank_pixels": "dr1_light2",
+  "bright_stars": "off",
+  "isotropy_penalty": 0.0,
+  "isotropy_knee": null,
+  "isotropy_scales": null,
+  "isotropy_tolerance": null,
+  "real_equivariance": 0.0,
+  "real_equivariance_tiles": null,
+  "real_equivariance_batch": null,
+  "real_equivariance_ramp": null,
+  "real_equivariance_mask": null,
+  "loss": null,
+  "loss_floor": null,
+  "resume_track": "latest",
+  "star_prior_payload": null
+ },
+ "SpikeLimits": {
+  "skip_norm": 50.0,
+  "relative": 10.0,
+  "warmup_steps": 2000,
+  "baseline_windows": 5,
+  "max_rollbacks": 2,
+  "max_lr_halvings": 8
+ },
+ "SPIKE_LIMITS": {
+  "SpikeLimits": {
+   "dict": [
+    [
+     "skip_norm",
+     50.0
+    ],
+    [
+     "relative",
+     10.0
+    ],
+    [
+     "warmup_steps",
+     2000
+    ],
+    [
+     "baseline_windows",
+     5
+    ],
+    [
+     "max_rollbacks",
+     2
+    ],
+    [
+     "max_lr_halvings",
+     8
+    ]
+   ]
+  }
+ },
+ "Penalties": {
+  "nonneg_weight": 0.0,
+  "isotropy": null,
+  "isotropy_weight": 0.0,
+  "equivariance": null,
+  "equivariance_weight": 0.0,
+  "equivariance_ramp": {
+   "tuple": [
+    0,
+    0
+   ]
+  }
+ },
+ "GRAD_CLIP_NORM": 5.0,
+ "viewer": {
+  "dict": [
+   [
+    "BAND_NAMES",
+    {
+     "tuple": [
+      "VIS",
+      "Y_E",
+      "J_E",
+      "H_E"
+     ]
+    }
+   ],
+   [
+    "ASINH_KNEE_E",
+    100.0
+   ],
+   [
+    "LR_PIXEL_SCALE",
+    0.1
+   ],
+   [
+    "SR_PIXEL_SCALE",
+    0.05
+   ],
+   [
+    "BHR_FWHM_MAX_ARCSEC",
+    2.0
+   ],
+   [
+    "default_bhr_fwhm",
+    0.066
+   ],
+   [
+    "_BHR_TIER",
+    {
+     "dict": [
+      [
+       "key",
+       "bhr"
+      ],
+      [
+       "label",
+       "BHR (blurred HR)"
+      ],
+      [
+       "unit",
+       "e-"
+      ],
+      [
+       "hint",
+       "the HR truth convolved with the Gaussian target PSF (Target PSF FWHM, 0.066″ by default): the SR supervision target"
+      ]
+     ]
+    }
+   ]
+  ]
+ },
+ "run_pipeline": {
+  "psf_warp_prob": [
+   1.0,
+   "Probability that each generated dirty exposure receives an elastic deformation of its shared empirical PSF. Default 1; 0 disables it."
+  ],
+  "psf_warp_alpha_max": [
+   20.0,
+   "Maximum observation-PSF elastic displacement in HR pixels; alpha is drawn uniformly from [0, max] for each exposure (default 20)."
+  ],
+  "psf_warp_sigma": [
+   3.0,
+   "Gaussian smoothing scale of the elastic displacement field in HR pixels (default 3)."
+  ],
+  "saturation_mask_prob": [
+   0.2,
+   "Only with --blank-pixels off: probability that an above-well source receives a dark rectangular core in generated train, validate, and test data. Default 0.2; capped at 0.5 so intact bright cores remain common."
+  ],
+  "blank_pixels": [
+   "dr1_light2",
+   "Blank (zero) the pixels no exposure of the stack measured in generated train, validate, and test data — persistence masks, cosmic rays, bad pixels, bright star cores — at this release's measured rates (default dr1_light2, as in live training). 'off' keeps the rectangular saturation blackout of the record sets made before 2026-11-22."
+  ],
+  "steps": [
+   1000000,
+   null
+  ],
+  "batch_size": [
+   4,
+   null
+  ],
+  "evaluate_every": [
+   1000,
+   null
+  ],
+  "num_res_blocks": [
+   32,
+   null
+  ]
+ }
+}
