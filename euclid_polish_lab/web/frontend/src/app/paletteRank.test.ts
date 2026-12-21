@@ -111,3 +111,10 @@ describe("rankPalette", () => {
     expect(rankPalette("knee", tie).map((g) => g.heading)).toEqual(["A", "B"]);
   });
 });
+
+describe("numbers", () => {
+  it("does not match a number by scattered digits", () => {
+    expect(scoreEntry("279", { label: "EuclidPOLISH 278 at 900k steps" })).toBe(0);
+    expect(scoreEntry("279", { label: "EuclidPOLISH 279 at 900k steps" })).toBeGreaterThan(0);
+  });
+});

@@ -58,7 +58,7 @@ describe("paths", () => {
     for (const p of pages) expect(isPagePath(p.path), p.path).toBe(true);
     // one page per models tab (no star regime)
     expect(pages.filter((p) => p.workspace === "models")).toHaveLength(4);
-    expect(pages.find((p) => p.path === "/models/universal")?.label).toBe("Models › Universal");
+    expect(pages.find((p) => p.path === "/models/universal")?.label).toBe("Models › Scores");
     expect(pages.find((p) => p.path === "/models/knees")?.label).toBe("Models › Knees");
     expect(pages.find((p) => p.path === "/models/spectra")?.label).toBe("Models › Spectra");
     expect(pages.find((p) => p.path === "/models/train")?.label).toBe("Models › Train");

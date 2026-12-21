@@ -25,15 +25,20 @@
  * `children`. Tab labels default to `app/nav.ts`; `aside` sits right of the
  * tab strip.
  *
+ * Under the strip one line says what the tab is for (the description in
+ * `app/nav.ts`). A tab puts its own toolbar actions at the right of that line
+ * with <WorkspaceActions>, so no page needs a lead line of its own.
+ *
  * A theme or accent flip re-renders the active tab (or `children`): the route
  * elements above a workspace are static, and pages read color tokens
  * during render (`categorical()`, `C.muted`), so
  * nothing else would repaint them in the new theme (`useTokenRerender`).
  */
 import {
-  Suspense, cloneElement, isValidElement, lazy, useEffect, useLayoutEffect, useRef, useState,
-  type ComponentType, type LazyExoticComponent, type ReactNode,
+  Suspense, cloneElement, createContext, isValidElement, lazy, useContext, useEffect, useLayoutEffect, useRef,
+  useState, type ComponentType, type LazyExoticComponent, type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import * as RMenu from "@radix-ui/react-dropdown-menu";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useUrlState } from "../hooks/useUrlState";
@@ -41,7 +46,7 @@ import { usePrefs, useResolvedTheme } from "../state/prefs";
 import { Icon, Skeleton } from "../ui";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { matchPage, workspace } from "./manifest";
-import { pageHeading, pagePath, tabLabel, workspaceLabel } from "./nav";
+import { WORKSPACE_META, pageHeading, pagePath, tabLabel, workspaceLabel } from "./nav";
 import { NotFound } from "./NotFound";
 import { fitTabs, sameIndices } from "./tabFit";
 
@@ -201,6 +206,28 @@ export function WorkspaceTabs(
   );
 }
 
+/** The right end of the description line (null until it is mounted;
+ *  undefined outside a workspace with tabs). */
+const ActionsSlot = createContext<HTMLElement | null | undefined>(undefined);
+
+/** A tab's toolbar actions, shown at the right of the description line under
+ *  the tab strip; rendered in place where there is no such line. */
+export function WorkspaceActions({ children }: { children?: ReactNode }) {
+  const slot = useContext(ActionsSlot);
+  if (slot === undefined) return <>{children}</>;
+  return slot ? createPortal(children, slot) : null;
+}
+
+/** What the tab is for, with the slot for its actions. */
+function About({ text, slotRef }: { text: string; slotRef: (el: HTMLDivElement | null) => void }) {
+  return (
+    <div className="ws__about">
+      <p className="ws__about-text">{text}</p>
+      <div className="ws__about-actions" ref={slotRef} />
+    </div>
+  );
+}
+
 /** Re-render the caller when the resolved theme or the accent changes
  *  (<html data-theme / data-accent> is already updated when it runs:
  *  `bindPrefsToDocument` applies the prefs synchronously in the store
@@ -225,6 +252,7 @@ export function Workspace(
   },
 ) {
   useTokenRerender();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const location = useLocation();
   const m = matchPage(location.pathname);
   if (!m || m.workspace !== id) return <NotFound />;
@@ -240,6 +268,7 @@ export function Workspace(
   const label = m.tab ? `${workspaceLabel(id)} › ${tabLabel(id, m.tab)}` : workspaceLabel(id);
   // `children` was created by the (static) workspace component: clone it so
   // this render — e.g. a theme flip — reaches the page instead of bailing out.
+  const about = m.tab ? WORKSPACE_META[id]?.tabs[m.tab]?.description : null;
   const body = tab ? <tab.Component /> : isValidElement(children) ? cloneElement(children) : children;
   return (
     <div className={`ws ws--${id}`} data-workspace={id}>
@@ -249,10 +278,13 @@ export function Workspace(
       {ws.tabs.length > 0 && (
         <WorkspaceTabs id={id} base={m.base} current={m.tab} tabs={tabs} aside={aside} />
       )}
+      {about && <About text={about} slotRef={setSlot} />}
       <div className="ws__body">
-        <ErrorBoundary resetKey={location.pathname} label={label}>
-          <Suspense fallback={<TabSkeleton />}>{body}</Suspense>
-        </ErrorBoundary>
+        <ActionsSlot.Provider value={about ? slot : undefined}>
+          <ErrorBoundary resetKey={location.pathname} label={label}>
+            <Suspense fallback={<TabSkeleton />}>{body}</Suspense>
+          </ErrorBoundary>
+        </ActionsSlot.Provider>
       </div>
     </div>
   );

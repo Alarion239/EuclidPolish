@@ -4,7 +4,8 @@
  * of /api/system/alerts), a running-jobs badge on Runs (it lands on Runs ›
  * Live, which lists the jobs it counts) and a "restart the server" badge on
  * System (a loaded backend file changed on disk, C3 `behind`), and the
- * collapse toggle (persisted in prefs).
+ * collapse toggle (persisted in prefs). Hovering or focusing an item says
+ * what the workspace is for.
  * Below 900 px the shell shows it in a drawer instead. */
 import { Link, useLocation } from "react-router-dom";
 import { useJobsFeed } from "../api/jobs";
@@ -55,9 +56,17 @@ export function Rail({ collapsed = false, inDrawer = false, onNavigate }: {
               )}
             </Link>
           );
+          // In the drawer (narrow screens) a tooltip would cover the list.
           return (
             <li key={ws.id}>
-              {collapsed ? <Tooltip content={ws.label} side="right">{link}</Tooltip> : link}
+              {inDrawer ? link : (
+                <Tooltip side="right" content={(
+                  <span className="rail__tip">
+                    {collapsed && <strong>{ws.label}</strong>}
+                    <span>{meta.description}</span>
+                  </span>
+                )}>{link}</Tooltip>
+              )}
             </li>
           );
         })}

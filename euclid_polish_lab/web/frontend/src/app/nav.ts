@@ -34,29 +34,29 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
     description: "What changed, what is running and what needs you now",
   },
   synthetic: {
-    icon: "wave", goKey: "y", keywords: ["realism", "data"],
+    icon: "sparkle", goKey: "y", keywords: ["realism", "data"],
     description: "What goes into a synthetic scene, how each ingredient matches Euclid Q1, and whether you can generate",
     tabs: {
       status: { label: "Status", description: "Can you generate: every ingredient's state and the generation gate", keywords: ["overview", "readiness", "generate"] },
       records: { label: "Records", description: "Generated records against their truth sources, and the census", keywords: ["tfrecords", "census", "truth"] },
       galaxies: { label: "Galaxies", description: "Galaxy distributions against Q1, the prior and the TNG templates", keywords: ["tng", "templates", "galaxy distributions"] },
-      stars: { label: "Stars", description: "Star density and colours against Q1, and the stellar prior" },
+      stars: { label: "Stars", description: "Star density and colors against Q1, and the stellar prior" },
       noise: { label: "Noise", description: "How a scene gets its noise, from Q1 noise maps" },
       psf: { label: "PSF", description: "Real Euclid stars, their cutouts and the empirical PSFs", keywords: ["catalog", "catalogue", "cutouts", "psfs", "epsf"] },
       fields: { label: "Fields", description: "Synthetic against real LR fields: look, statistics, detection", keywords: ["pixels", "visual", "field statistics", "detection"] },
     },
   },
   models: {
-    icon: "layers", goKey: "m", keywords: ["universal"],
-    description: "The universal models: how they score on synthetic truth, the knees they read, their spectra, and training new ones",
+    icon: "layers", goKey: "m", keywords: ["universal", "euclidpolish"],
+    description: "EuclidPOLISH models: how they score on synthetic truth, the knees they read, their spectra, and training new ones",
     tabs: {
-      universal: { label: "Universal", description: "Universal multi-knee models by training time, length and depth, against production",
-        keywords: ["multi-knee", "learned knee", "scaling", "training time", "gpu hours", "depth", "steps", "psnr", "production"] },
+      universal: { label: "Scores", description: "How each model scores by training time, length and depth, against production",
+        keywords: ["universal", "scores", "multi-knee", "learned knee", "scaling", "training time", "gpu hours", "depth", "steps", "psnr", "production"] },
       knees: { label: "Knees", description: "Which asinh knees a multi-knee model relies on, for which pixels",
         keywords: ["knee attribution", "attribution", "multi-knee", "gradient", "ablation", "sensitivity", "cross-band"] },
-      spectra: { label: "Spectra", description: "The universal models' power spectra, coherence and error direction against the truth",
+      spectra: { label: "Spectra", description: "The models' power spectra, coherence and error direction against the truth",
         keywords: ["power spectrum", "transfer", "coherence", "isotropy", "grid", "anisotropy", "direction"] },
-      train: { label: "Train", description: "Train, continue or fork universal models on FASRC" },
+      train: { label: "Train", description: "Train, continue or fork models on FASRC" },
     },
   },
   sky: {
@@ -64,7 +64,7 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
     description: "What SR does on real Euclid sky: tiles and targets, production SR on each, and the safest model",
     tabs: {
       atlas: { label: "Atlas", description: "Where it is: the celestial sphere with coverage, tiles and targets", keywords: ["jwst", "map"] },
-      targets: { label: "Targets", description: "Production SR on each science target, and whether it is current", keywords: ["results", "real results", "catalog eval", "lenses", "evaluation", "inference"] },
+      targets: { label: "Targets", description: "Production SR on each science target, and whether it is current", keywords: ["nexus", "results", "real results", "catalog eval", "lenses", "evaluation", "inference"] },
       compare: { label: "Compare", description: "Models on real tiles, no truth: holes, flux, JWST", keywords: ["experiments", "holes"] },
     },
   },
@@ -72,7 +72,7 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
     icon: "image", goKey: "f",
     description: "Figures for the paper and poster, whether they use the current model, and their export",
     tabs: {
-      plates: { label: "Plates", description: "Presentation and publication plates", keywords: ["publication", "poster"] },
+      plates: { label: "Plates", description: "Presentation and publication plates", keywords: ["publication", "poster", "nexus"] },
       sheet: { label: "Sheet", description: "Contact sheets of saved crops", keywords: ["grid", "results", "crops"] },
       studies: { label: "Studies", description: "Saved comparisons of earlier trainings for the paper: charts, exports and attached fields", keywords: ["study", "paired", "bootstrap", "loss choice"] },
     },
@@ -86,7 +86,7 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
     description: "What is running or queued, locally and on FASRC, how past runs went, and which step makes what",
     tabs: {
       live: { label: "Live", description: "Running and queued jobs, local and SLURM", keywords: ["queue", "running"] },
-      history: { label: "History", description: "Every past run, with its logs", keywords: ["logs", "ledger"] },
+      history: { label: "History", description: "Every past run, with its logs", keywords: ["logs", "ledger", "failed", "error", "crash"] },
       resources: { label: "Resources", description: "What past runs asked for vs used, and what to ask for next",
         keywords: ["cpu", "memory", "time", "gpu", "efficiency", "sacct"] },
       steps: { label: "Steps", description: "The FASRC step catalogue by stage", keywords: ["pipeline", "submit"] },
@@ -106,7 +106,7 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
     description: "Connections, the job config, lineage, code and disk",
     tabs: {
       connections: { label: "Connections", description: "FASRC, the Euclid archive and the TNG token", keywords: ["ssh", "login"] },
-      config: { label: "Config", description: "The universal job config", keywords: ["job config", "knobs"] },
+      config: { label: "Config", description: "The job config every pipeline job reads", keywords: ["job config", "knobs"] },
       lineage: { label: "Lineage", description: "Where a product came from, and whether it is stale", keywords: ["provenance", "staleness"] },
       code: { label: "Code", description: "Laptop, server and FASRC commits", keywords: ["git", "commit", "about", "version"] },
       storage: { label: "Storage", description: "Local and FASRC disk, data roots and caches", keywords: ["disk", "about"] },
@@ -161,7 +161,7 @@ export function describePath(pathname: string): LocationInfo | null {
   };
 }
 
-/** `document.title` for a page: "Universal · Models · EuclidPolish". */
+/** `document.title` for a page: "Scores · Models · EuclidPolish". */
 export function pageTitle(pathname: string): string {
   const info = describePath(pathname);
   if (!info) return `Not found · ${APP_NAME}`;
@@ -169,7 +169,7 @@ export function pageTitle(pathname: string): string {
 }
 
 /** The page's one h1 (visually hidden; screen readers and the outline), in
- *  plain words: "Universal, Models", "Records, Synthetic", "Home". */
+ *  plain words: "Scores, Models", "Records, Synthetic", "Home". */
 export function pageHeading(pathname: string): string {
   const info = describePath(pathname);
   if (!info) return "Not found";

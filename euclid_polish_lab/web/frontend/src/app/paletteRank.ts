@@ -8,7 +8,7 @@
  *   keyword exact 75 · keyword prefix 65 · label substring 60 · every word of
  *   a multi-word query matches somewhere 50 · keyword substring 45 · hint
  *   word 40 · hint substring 30 · fuzzy (letters in order, from a word
- *   start, 3+ letters) 10.
+ *   start, 3+ letters, never a number) 10.
  * A group's `bias` (a few points) breaks near-ties toward it (pages and
  * commands over the global job launchers). Groups are ordered by their best
  * item, items by score within a group; ties keep the given order. An empty
@@ -62,7 +62,8 @@ export function scoreEntry(query: string, entry: Rankable): number {
   if (keywords.some((k) => k.includes(q))) return 45;
   if (hint && atWordStart(hint, q)) return 40;
   if (hint.includes(q)) return 30;
-  if (fuzzy(label, q)) return 10;
+  // Not for numbers: "279" is not "278 at 900k".
+  if (!/^\d+$/.test(q) && fuzzy(label, q)) return 10;
   return 0;
 }
 

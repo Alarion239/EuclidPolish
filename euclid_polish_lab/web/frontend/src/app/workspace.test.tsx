@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { MANIFEST } from "./manifest";
-import { Workspace, defineTabs } from "./workspace";
+import { Workspace, WorkspaceActions, defineTabs } from "./workspace";
 
 const ROUTER_FLAGS = { v7_startTransition: true, v7_relativeSplatPath: true };
 
@@ -24,5 +24,25 @@ describe("<Workspace>", () => {
     const h1s = document.querySelectorAll("h1");
     expect(h1s.length).toBe(1);
     expect(h1s[0].textContent).toBe("Not found");
+  });
+
+  it("puts a tab's actions on the description line, and renders them in place without one", async () => {
+    const ws = MANIFEST.workspaces.find((w) => w.id === "models")!;
+    const tabs = defineTabs(ws.id, Object.fromEntries(ws.tabs.map((t) => [t, {
+      load: async () => ({ default: () => <WorkspaceActions><button type="button">Act</button></WorkspaceActions> }),
+    }])));
+    render(
+      <MemoryRouter initialEntries={["/models/knees"]} future={ROUTER_FLAGS}>
+        <Workspace id="models" tabs={tabs} />
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole("button", { name: "Act" });
+    const about = button.closest(".ws__about")!;
+    expect(about.textContent).toContain("Which asinh knees");
+  });
+
+  it("renders actions where they are outside a workspace", () => {
+    render(<div data-testid="here"><WorkspaceActions><button type="button">Alone</button></WorkspaceActions></div>);
+    expect(screen.getByTestId("here").textContent).toBe("Alone");
   });
 });

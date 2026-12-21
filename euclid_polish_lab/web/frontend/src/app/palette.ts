@@ -16,6 +16,7 @@
 import { useEffect, useId, useMemo, useRef } from "react";
 import { create } from "zustand";
 import { bindShortcut } from "../hooks/useShortcut";
+import { modelName, modelOfSpec } from "../workspaces/shared/modelName";
 
 export type PageAction = {
   id: string;
@@ -104,22 +105,43 @@ export function usePaletteActions(): PageAction[] {
 /* ── query-driven suggestions (global commands that take the typed text) ── */
 
 export type Suggestion =
-  | { id: string; label: string; hint?: string; fallback?: boolean; kind: "navigate"; to: string }
-  | { id: string; label: string; hint?: string; fallback?: boolean; kind: "inspect"; target: { kind: string; id: string } };
+  | { id: string; label: string; hint?: string; fallback?: boolean; weak?: boolean; kind: "navigate"; to: string }
+  | { id: string; label: string; hint?: string; fallback?: boolean; weak?: boolean; kind: "inspect"; target: { kind: string; id: string } };
 
 const fmt = (v: number) => String(Number(v.toFixed(5)));
+
+/** The History tab filtered to a model's runs. */
+export const runsOfModelPath = (model: number): string =>
+  `/runs/history?${new URLSearchParams({ "h.q": `model ${model}` }).toString()}`;
+
+/** A model's inspector and its runs, for a number the user typed. */
+function modelSuggestions(id: string): Suggestion[] {
+  const member = id.startsWith("member_") ? id : `member_${id}`;
+  const name = modelName(member);
+  const open: Suggestion = {
+    id: "model", kind: "inspect", label: `Open ${name}`, hint: "inspector", target: { kind: "member", id: member },
+  };
+  const found = modelOfSpec(member);
+  if (!found) return [open];
+  return [open, { id: "model-runs", kind: "navigate", label: `Runs of ${name}`, hint: "Runs › History", to: runsOfModelPath(found.number) }];
+}
+
+/** A name a sky resolver could know: letters and digits ("M 87", "NGC 6543"). */
+const looksLikeObject = (text: string) => /[a-z]/i.test(text) && /\d/.test(text);
 
 /** What the palette offers for free text, in order:
  *  - "RA Dec" (degrees or sexagesimal) → the Sky atlas centered there
  *    (`/sky/atlas?ra=&dec=`);
- *  - "model 279" / "member_279" / "member279" → the model inspector
- *    (`member:member_279`; "models" is a word, not model "s");
+ *  - a bare 3-digit number, "model 279" / "member_279" / "member279" → the
+ *    model's inspector (`member:member_279`) and its runs ("models" is a
+ *    word, not model "s");
+ *  - 6 or more digits (a cluster run id, `#` allowed) → that run in History;
  *  - "nexus 12" / "tile 12" → the NEXUS tile inspector (`tile:nexus/12`);
  *  - a path containing ".fits" → Files (`/files?fits=`);
  *  - any other text with a letter → "find on the sky" through the atlas's
- *    name resolver (`/sky/atlas?goto=<text>`), marked `fallback`: the
- *    palette lists it after every page and command that matches, so it is
- *    the Enter target only when nothing else is. */
+ *    name resolver (`/sky/atlas?goto=<text>`), marked `fallback`: the palette
+ *    lists it last. It is `weak` when the text does not look like an object
+ *    name, and then Enter never picks it by itself. */
 export function paletteSuggestions(query: string, parseCoord: (text: string) => { ra: number; dec: number } | null): Suggestion[] {
   const text = query.trim();
   if (!text) return [];
@@ -132,11 +154,11 @@ export function paletteSuggestions(query: string, parseCoord: (text: string) => 
     }];
   }
   const out: Suggestion[] = [];
-  const model = /^(?:member[\s_:#-]+([\w.-]+)|(?:member|model)[\s_:#-]*(\d+))$/i.exec(text);
-  if (model) {
-    const id = model[1] ?? model[2];
-    const name = id.startsWith("member_") ? id : `member_${id}`;
-    out.push({ id: "model", kind: "inspect", label: `Open ${name}`, hint: "inspector", target: { kind: "member", id: name } });
+  const model = /^(?:member[\s_:#-]+([\w.-]+)|(?:member|model)[\s_:#-]*(\d+)|(\d{3}))$/i.exec(text);
+  if (model) out.push(...modelSuggestions(model[1] ?? model[2] ?? model[3]));
+  const run = /^#?(\d{6,})$/.exec(text);
+  if (run) {
+    out.push({ id: "run", kind: "navigate", label: `Open run #${run[1]}`, hint: "Runs › History", to: `/runs/history?run=${run[1]}` });
   }
   const tile = /^(?:nexus|tile)[\s_:#/-]*(\d+)$/i.exec(text);
   if (tile) {
@@ -147,9 +169,44 @@ export function paletteSuggestions(query: string, parseCoord: (text: string) => 
   }
   if (!out.length && /[a-z]/i.test(text) && text.length >= 2) {
     out.push({
-      id: "sky-name", kind: "navigate", fallback: true, label: `Find “${text}” on the sky`, hint: "Sky › Atlas name resolver",
+      id: "sky-name", kind: "navigate", fallback: true, weak: !looksLikeObject(text),
+      label: `Find “${text}” on the sky`, hint: "Sky › Atlas name resolver",
       to: `/sky/atlas?goto=${encodeURIComponent(text)}`,
     });
   }
   return out;
+}
+
+/* ── the models of the catalogue ──────────────────────────────────────── */
+
+/** What the palette reads of a `GET /api/models` row. */
+type CatalogModel = { spec: string; kind: string; details?: Record<string, unknown> | null };
+
+export type ModelChoice = {
+  key: string; label: string; keywords: string[];
+  /** The model the production pointer names. */
+  production: boolean;
+  /** `member_279` for a model and its runs, null for a milestone. */
+  of: string | null;
+} & ({ kind: "inspect"; member: string } | { kind: "navigate"; to: string });
+
+/** Each listed model (and milestone) and, for a model, its runs. The
+ *  production row is no model of its own: it marks the one it runs. */
+export function modelChoices(models: readonly CatalogModel[]): ModelChoice[] {
+  const production = models.find((m) => m.kind === "production")?.details?.model_spec;
+  return models.flatMap((m): ModelChoice[] => {
+    const found = m.kind === "production" ? null : modelOfSpec(m.spec);
+    if (!found) return [];
+    const member = `member_${String(found.number).padStart(3, "0")}`;
+    const isProduction = m.spec === production;
+    const label = modelName(m.spec);
+    const keywords = [String(found.number), member, m.spec, modelName(m.spec, "short"), "universal",
+      ...(isProduction ? ["production"] : [])];
+    const open: ModelChoice = { key: m.spec, label, keywords, production: isProduction, of: found.step == null ? member : null, kind: "inspect", member };
+    if (found.step != null) return [open];
+    return [open, {
+      key: `runs:${m.spec}`, label: `Runs of ${label}`, keywords, production: isProduction, of: member,
+      kind: "navigate", to: runsOfModelPath(found.number),
+    }];
+  });
 }

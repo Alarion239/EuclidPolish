@@ -188,7 +188,7 @@ describe("Shell", () => {
     await screen.findByText("runs:live");
     expect(router.state.location.pathname).toBe("/runs/live");
     press("?", { shiftKey: true, code: "Slash" });
-    const sheet = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    const sheet = await screen.findByRole("dialog", { name: "Shortcuts and words" });
     expect(within(sheet).getByText("Go to Runs")).toBeTruthy();
     expect(within(sheet).getByText("Command palette")).toBeTruthy();
   });
@@ -655,9 +655,12 @@ describe("Shell", () => {
       expect(items().at(-1)).toContain(`Find “${q}” on the sky`);
       expect(items().some((t) => t.startsWith("Open member_"))).toBe(false);
     }
-    // Only when nothing else matches is the sky lookup the Enter target.
-    fireEvent.change(input, { target: { value: "Vega" } });
-    await waitFor(() => expect(selected()).toContain("Find “Vega” on the sky"));
+    // Only for a name a sky resolver could know is it the Enter target.
+    fireEvent.change(input, { target: { value: "M 87" } });
+    await waitFor(() => expect(selected()).toContain("Find “M 87” on the sky"));
+    fireEvent.change(input, { target: { value: "qqzz" } });
+    await waitFor(() => expect(selected()).toContain("Nothing matches “qqzz”."));
+    expect(items().at(-1)).toContain("Find “qqzz” on the sky");
   });
 
   it("has a global command that goes to the FASRC steps console", async () => {
@@ -696,10 +699,10 @@ describe("Shell polish", () => {
     mount("/models/universal");
     await screen.findByText("models:universal");
     const crumbs = screen.getByRole("navigation", { name: "Breadcrumbs" });
-    expect(crumbs.getAttribute("title")).toBe("Models › Universal");
+    expect(crumbs.getAttribute("title")).toBe("Models › Scores");
     // every crumb is a truncating text element (CSS ellipsis)
     expect(crumbs.querySelectorAll(".crumbs__text")).toHaveLength(2);
-    expect(within(crumbs).getByText("Universal").getAttribute("aria-current")).toBe("page");
+    expect(within(crumbs).getByText("Scores").getAttribute("aria-current")).toBe("page");
   });
 
   it("badges Home in the rail with the number of health alerts, worst tone", async () => {
@@ -752,5 +755,93 @@ describe("Shell polish", () => {
     act(() => { queryClient.setQueryData(key, { ...live, jobs: [] }); });
     expect(await screen.findByText("SLURM 4242 · ensemble_train ×4")).toBeTruthy();
     expect(await screen.findByText("completed")).toBeTruthy();
+  });
+});
+
+/* ── the console's words, models and runs in the shell ─────────────────── */
+
+describe("Palette: models, runs and words", () => {
+  const MODELS = { regime: "starfull", models: [
+    { spec: "production", kind: "production", label: "Production · Universal 279", available: true,
+      details: { model_spec: "universal:member_279" } },
+    { spec: "universal:member_279", kind: "universal", label: "Universal 279", available: true },
+    { spec: "universal:member_257", kind: "universal", label: "Universal 257", available: true },
+    { spec: "milestone:member_257@200000", kind: "milestone", label: "Milestone 257 @ 0.2M", available: true },
+  ] };
+  const items = () => [...document.querySelectorAll("[cmdk-item]")].map((e) => e.textContent ?? "");
+  const selected = () => document.querySelector("[cmdk-item][aria-selected='true']")?.textContent ?? "";
+
+  async function openPalette() {
+    routes["GET /api/models"] = () => ({ body: MODELS });
+    const router = mount();
+    await screen.findByText("sky:atlas");
+    act(() => useShellUi.getState().openOnly("palette"));
+    const input = await screen.findByPlaceholderText(/Search pages and actions/);
+    return { router, type: (value: string) => fireEvent.change(input, { target: { value } }) };
+  }
+
+  it("reads nothing about models until it is opened", async () => {
+    mount();
+    await screen.findByText("sky:atlas");
+    expect(calls.some((c) => c.url === "/api/models")).toBe(false);
+  });
+
+  it("finds a model by its bare number, with its runs, and marks production", async () => {
+    const { router, type } = await openPalette();
+    type("279");
+    const open = await screen.findByText("Open EuclidPOLISH 279");
+    await waitFor(() => expect(open.closest("[cmdk-item]")!.textContent).toMatch(/production$/));
+    expect(screen.queryByText(/Nothing matches/)).toBeNull();
+    fireEvent.click(screen.getByText("Runs of EuclidPOLISH 279"));
+    await screen.findByText("runs:history");
+    expect(router.state.location.search).toBe("?h.q=model+279");
+  });
+
+  it("lists the catalogue's models and milestones under Models", async () => {
+    const { type } = await openPalette();
+    type("257");
+    expect(await screen.findByText("EuclidPOLISH 257 at 200k steps")).toBeTruthy();
+    expect(screen.getAllByText("Runs of EuclidPOLISH 257")).toHaveLength(1);
+    type("production");
+    await waitFor(() => expect(items().some((t) => t.startsWith("EuclidPOLISH 279") && t.endsWith("production"))).toBe(true));
+  });
+
+  it("opens a cluster run by its id", async () => {
+    const { router, type } = await openPalette();
+    type("55802685");
+    fireEvent.click(await screen.findByText("Open run #55802685"));
+    await screen.findByText("runs:history");
+    expect(router.state.location.search).toBe("?run=55802685");
+  });
+
+  it("goes to the failed runs, not to the sky, for 'failed'", async () => {
+    const { router, type } = await openPalette();
+    type("failed");
+    await waitFor(() => expect(selected()).toContain("Failed runs"));
+    fireEvent.click(screen.getByText("Failed runs"));
+    await screen.findByText("runs:history");
+    expect(router.state.location.search).toBe("?state=FAILED");
+  });
+
+  it("explains a word and opens the sheet at it", async () => {
+    const { type } = await openPalette();
+    type("R prime");
+    fireEvent.click(await screen.findByText("Enclosed-flux ratio R"));
+    const sheet = await screen.findByRole("dialog", { name: "Shortcuts and words" });
+    await waitFor(() => expect(document.activeElement?.id).toBe("word-flux-r"));
+    expect(within(sheet).getByRole("heading", { name: "Words" })).toBeTruthy();
+    const row = within(document.getElementById("word-flux-r")!);
+    expect(row.getByRole("link", { name: "Sky › Compare" }).getAttribute("href")).toBe("/sky/compare");
+  });
+});
+
+describe("Page descriptions", () => {
+  it("says what a tab is for under its strip, and what a workspace is for in the rail", async () => {
+    mount("/models/universal");
+    await screen.findByText("models:universal");
+    expect(screen.getByText(/How each model scores by training time/).closest(".ws__about")).toBeTruthy();
+    const link = within(screen.getByRole("navigation", { name: "Workspaces" })).getByText("Synthetic").closest("a")!;
+    act(() => link.focus());
+    expect((await screen.findByRole("tooltip")).textContent).toContain("What goes into a synthetic scene");
   });
 });

@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useShortcutRegistry } from "../hooks/useShortcut";
 import {
-  paletteSuggestions, usePageActions, usePaletteActions, usePaletteRegistry, type PageAction,
+  modelChoices, paletteSuggestions, runsOfModelPath, usePageActions, usePaletteActions, usePaletteRegistry, type PageAction,
 } from "./palette";
 
 afterEach(() => {
@@ -112,5 +112,41 @@ describe("paletteSuggestions", () => {
     expect(paletteSuggestions("member196", parse)[0]).toMatchObject({ target: { id: "member_196" } });
     expect(paletteSuggestions("model #12", parse)[0]).toMatchObject({ target: { id: "member_12" } });
     expect(paletteSuggestions("member: m3", parse)[0]).toMatchObject({ target: { id: "member_m3" } });
+  });
+});
+
+describe("paletteSuggestions: models and runs by number", () => {
+  const none = () => null;
+
+  it("reads a bare 3-digit number as a model, with its runs", () => {
+    expect(paletteSuggestions("279", none)).toMatchObject([
+      { label: "Open EuclidPOLISH 279", target: { kind: "member", id: "member_279" } },
+      { label: "Runs of EuclidPOLISH 279", to: "/runs/history?h.q=model+279" },
+    ]);
+    expect(runsOfModelPath(7)).toBe("/runs/history?h.q=model+7");
+  });
+
+  it("reads six or more digits as a cluster run", () => {
+    expect(paletteSuggestions("53306565", none)).toMatchObject([{ label: "Open run #53306565", to: "/runs/history?run=53306565" }]);
+    expect(paletteSuggestions("#1833296", none)[0]).toMatchObject({ to: "/runs/history?run=1833296" });
+    expect(paletteSuggestions("1234", none)).toEqual([]);
+  });
+
+  it("marks a lookup of something that is no object name as weak", () => {
+    expect(paletteSuggestions("yesterday", none)[0]).toMatchObject({ fallback: true, weak: true });
+    expect(paletteSuggestions("NGC 6543", none)[0]).toMatchObject({ fallback: true, weak: false });
+  });
+});
+
+describe("modelChoices", () => {
+  it("marks the production model and gives each model its runs", () => {
+    const choices = modelChoices([
+      { spec: "production", kind: "production", details: { model_spec: "universal:member_279" } },
+      { spec: "universal:member_279", kind: "universal" },
+      { spec: "milestone:member_279@200000", kind: "milestone" },
+    ]);
+    expect(choices.map((c) => [c.label, c.production])).toEqual([
+      ["EuclidPOLISH 279", true], ["Runs of EuclidPOLISH 279", true], ["EuclidPOLISH 279 at 200k steps", false],
+    ]);
   });
 });

@@ -1,0 +1,64 @@
+/* The ⌘K command palette and the ? sheet (CommandPalette.tsx, ShortcutSheet.tsx). */
+
+/* ── command palette ───────────────────────────────────────────────────── */
+.cmdk {
+  position: fixed; top: 12vh; left: 50%; z-index: var(--z-dialog);
+  width: min(680px, calc(100vw - 32px)); transform: translateX(-50%);
+  overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+  background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-3);
+  animation: cmdk-in var(--dur-fast) var(--ease-out);
+}
+/* Keeps the centering translate while it pops in (the kit's ui-pop-in
+   animates transform to none, so the palette slid in from the right half). */
+@keyframes cmdk-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-2px) scale(.98); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+.cmdk:focus { outline: none; }
+.cmdk__search {
+  display: flex; align-items: center; gap: var(--s2);
+  padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border); color: var(--text-faint);
+}
+.cmdk__input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
+  color: var(--text); font: inherit; font-size: var(--fs-base);
+}
+.cmdk__input::placeholder { color: var(--text-faint); }
+.cmdk__list { max-height: min(60vh, 520px); overflow: auto; padding: var(--s2); overscroll-behavior: contain; }
+.cmdk [cmdk-group-heading] {
+  padding: var(--s2) var(--s2) 4px;
+  font: var(--fw-semibold) var(--fs-sm)/1.2 var(--font-sans); color: var(--text-faint);
+}
+.cmdk__item {
+  display: flex; align-items: flex-start; gap: var(--s2); padding: 7px var(--s2);
+  border-radius: var(--r-sm); font-size: var(--fs-md); cursor: pointer; color: var(--text);
+}
+.cmdk__item[data-selected="true"] { background: var(--accent-soft); color: var(--accent-press); }
+.cmdk__item[data-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.cmdk__icon { flex: none; margin-top: 1px; color: var(--text-faint); }
+.cmdk__item[data-selected="true"] .cmdk__icon { color: var(--accent-press); }
+/* The label, and the description on a second line: wrapped, never cut. */
+.cmdk__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.cmdk__hint { color: var(--text-faint); font-size: var(--fs-sm); line-height: 1.4; }
+.cmdk__item[data-selected="true"] .cmdk__hint { color: var(--text-dim); }
+.cmdk__keys { display: inline-flex; gap: 4px; }
+.cmdk__empty { padding: var(--s5); text-align: center; color: var(--text-dim); }
+
+/* ── ? sheet ───────────────────────────────────────────────────────────── */
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--s4) var(--s5); }
+.shortcuts__head { margin: 0; font: var(--fw-semibold) var(--fs-sm)/1.2 var(--font-sans); color: var(--text); }
+.shortcuts__group dl { display: flex; flex-direction: column; gap: 6px; margin: var(--s2) 0 0; }
+.shortcuts__row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.shortcuts__row dt { color: var(--text-dim); font-size: var(--fs-md); }
+.shortcuts__row dd { margin: 0; flex: none; }
+.shortcuts__keys { display: inline-flex; align-items: center; gap: 4px; }
+.shortcuts__then { margin: 0 4px; font-size: var(--fs-2xs); color: var(--text-faint); }
+
+/* The words of the console, under the shortcuts. */
+.words { margin-top: var(--s5); }
+.words dl { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s2) 0 0; }
+.words__row { padding: 4px var(--s2); border-radius: var(--r-sm); }
+.words__row[data-on] { background: var(--accent-soft); }
+.words__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.words dt { font: var(--fw-semibold) var(--fs-md)/1.3 var(--font-sans); color: var(--text); }
+.words dd { margin: 2px 0 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.45; }

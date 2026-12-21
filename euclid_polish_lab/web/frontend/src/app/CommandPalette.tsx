@@ -1,12 +1,15 @@
 /* ⌘K command palette: search over
- *   - suggestions from the typed text (RA/Dec, model N, NEXUS tile N, FITS
- *     path — `paletteSuggestions`), first;
+ *   - suggestions from the typed text (RA/Dec, a model or run number, NEXUS
+ *     tile N, FITS path — `paletteSuggestions`), first;
  *   - the current page's actions (`usePageActions`);
  *   - every page: each workspace × tab;
  *   - global commands: theme, Display panel, jobs, connections, run a FASRC
  *     step, open a file, shortcuts, rail, inspector, refresh data, copy link;
  *   - the global "Run a job" launchers (RunActions);
- *   - "Find <text> on the sky" (the name resolver), always last.
+ *   - the models of `GET /api/models` (read when the palette opens), with
+ *     their runs, and the console's words (glossary.ts), when typed;
+ *   - "Find <text> on the sky" (the name resolver), always last, and never
+ *     preselected unless the text looks like an object name.
  * The ranking is ours (`rankPalette`, cmdk's filter is off): the page or
  * command the user named comes first — an exact or word-start match beats a
  * scattered-letter one, pages and commands win ties over job launchers — so
@@ -16,23 +19,30 @@ import * as RDialog from "@radix-ui/react-dialog";
 import { Command } from "cmdk";
 import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { invalidate } from "../api/query";
+import { invalidate, useResource } from "../api/query";
 import { comboParts } from "../hooks/useShortcut";
 import { parseSkyCoord } from "../format";
 import { useInspector } from "../state/inspector";
 import { usePrefs } from "../state/prefs";
-import { Icon, Kbd, copyText, toast, type IconName } from "../ui";
+import { Badge, Icon, Kbd, copyText, toast, type IconName } from "../ui";
+import { WORDS, type GlossaryId } from "./glossary";
 import { closeInspector, openInspector } from "./inspector";
 import { WORKSPACE_META, allPages, pagePath } from "./nav";
-import { paletteSuggestions, usePaletteActions, type PageAction } from "./palette";
+import { modelChoices, paletteSuggestions, usePaletteActions, type PageAction } from "./palette";
 import { rankPalette, type RankGroup } from "./paletteRank";
 import { RUN_GROUP } from "./RunActions";
 import { useShellUi } from "./shellStore";
+import type { ModelsPayload } from "../workspaces/sky/results/api";
+import "./palette.css";
 
 type Entry = {
   key: string;
   label: string;
+  /** Said on the second line and searched. */
   hint?: string;
+  /** Said on the second line only (a word's definition). */
+  detail?: string;
+  badge?: string;
   icon?: IconName;
   keywords?: string[];
   shortcut?: string;
@@ -44,8 +54,11 @@ function Row({ entry, onPick }: { entry: Entry; onPick: (e: Entry) => void }) {
   return (
     <Command.Item value={entry.key} disabled={entry.disabled} onSelect={() => onPick(entry)} className="cmdk__item">
       {entry.icon && <Icon name={entry.icon} size={15} className="cmdk__icon" />}
-      <span className="cmdk__label">{entry.label}</span>
-      {entry.hint && <span className="cmdk__hint">{entry.hint}</span>}
+      <span className="cmdk__text">
+        <span className="cmdk__label">{entry.label}</span>
+        {(entry.detail ?? entry.hint) && <span className="cmdk__hint">{entry.detail ?? entry.hint}</span>}
+      </span>
+      {entry.badge && <Badge size="sm" tone="info">{entry.badge}</Badge>}
       {entry.shortcut && (
         <span className="cmdk__keys">{comboParts(entry.shortcut).map((k, i) => <Kbd key={i} keys={k} />)}</span>
       )}
@@ -69,6 +82,13 @@ export function groupActions(actions: PageAction[]): [string, PageAction[]][] {
   return [...entries.filter(([g]) => g !== RUN_GROUP), ...entries.filter(([g]) => g === RUN_GROUP)];
 }
 
+/** The console's words, found by term or alias; picking one opens the ? sheet
+ *  at its definition. */
+const WORD_ENTRIES: Entry[] = WORDS.map((w) => ({
+  key: `word:${w.id}`, label: w.term, detail: w.text, keywords: w.aliases, icon: "help",
+  run: () => useShellUi.getState().openWord(w.id as GlossaryId),
+}));
+
 export function CommandPalette() {
   const open = useShellUi((s) => s.palette);
   const [query, setQuery] = useState("");
@@ -76,6 +96,7 @@ export function CommandPalette() {
   const actions = usePaletteActions();
   const inspectorOpen = useInspector((s) => s.open);
   const pages = useMemo(() => allPages(), []);
+  const catalog = useResource<ModelsPayload>(open ? "/api/models" : null, [], { ttl: 60_000 });
 
   const setOpen = (v: boolean) => {
     useShellUi.getState().setOpen("palette", v);
@@ -87,13 +108,28 @@ export function CommandPalette() {
   };
 
   const typed = paletteSuggestions(query, parseSkyCoord);
+  const choices = useMemo(() => modelChoices(catalog.data?.models ?? []), [catalog.data]);
+  const producing = choices.find((c) => c.production && c.kind === "inspect")?.of;
   const toEntry = (s: (typeof typed)[number]): Entry => ({
     key: `suggest:${s.id}`, label: s.label, hint: s.hint,
-    icon: s.kind === "inspect" ? "panelRight" : s.id.startsWith("sky") ? "globe" : "fileSearch",
+    badge: s.kind === "inspect" && s.target.id === producing ? "production" : undefined,
+    icon: s.kind === "inspect" ? "panelRight" : s.id.startsWith("sky") ? "globe" : s.id.includes("run") ? "activity" : "fileSearch",
     run: s.kind === "navigate" ? () => navigate(s.to) : () => openInspector(s.target),
   });
   const suggestions = typed.filter((s) => !s.fallback).map(toEntry);
   const fallbacks = typed.filter((s) => s.fallback).map(toEntry);
+  const weakFallback = typed.some((s) => s.weak);
+  // The words and models are listed for typed text only (a bare palette is
+  // pages and commands); a model already offered above is not listed twice.
+  const searching = query.trim().length >= 2;
+  const offered = new Set(typed.flatMap((s) => (s.id === "model" && s.kind === "inspect" ? [s.target.id] : [])));
+  const modelEntries: Entry[] = !searching ? [] : choices
+    .filter((c) => !(c.of && offered.has(c.of)))
+    .map((c) => ({
+      key: `model:${c.key}`, label: c.label, keywords: c.keywords, badge: c.production ? "production" : undefined,
+      icon: c.kind === "inspect" ? "panelRight" : "activity",
+      run: c.kind === "inspect" ? () => openInspector({ kind: "member", id: c.member }) : () => navigate(c.to),
+    }));
 
   const pageEntries: Entry[] = pages.map((p) => ({
     key: `page:${p.path}`, label: p.label, hint: p.description, icon: WORKSPACE_META[p.workspace]?.icon,
@@ -115,6 +151,15 @@ export function CommandPalette() {
       key: "cmd:fasrc-step", label: "Run a FASRC step…", hint: "Runs › Steps", icon: "server",
       keywords: ["run job", "job", "slurm", "submit", "step", "pipeline", "cluster", "sbatch"],
       run: () => navigate(pagePath("runs", { tab: "steps" })),
+    },
+    {
+      key: "cmd:failed-runs", label: "Failed runs", hint: "Runs › History", icon: "warn",
+      keywords: ["failed", "failures", "error", "errors", "crash", "what failed"],
+      run: () => navigate(`${pagePath("runs", { tab: "history" })}?state=FAILED`),
+    },
+    {
+      key: "cmd:words", label: "What the console's words mean", icon: "help", keywords: ["glossary", "words", "help", "definitions"],
+      run: () => useShellUi.getState().openOnly("shortcuts"),
     },
     { key: "cmd:files", label: "Open a file", hint: "Files", icon: "fileSearch",
       keywords: ["fits", "inspect", "hdu", "header", "browse"], run: () => navigate(pagePath("files")) },
@@ -141,9 +186,12 @@ export function CommandPalette() {
     ...actionGroups.filter((g) => g.heading !== RUN_GROUP),
     { heading: "Pages", items: pageEntries, bias: 2 },
     { heading: "Commands", items: commands, bias: 1 },
+    // Below pages and commands of the same kind of match, above the sky.
+    { heading: "Models", items: modelEntries, bias: -15 },
+    { heading: "Words", items: searching ? WORD_ENTRIES : [], bias: -25 },
     ...actionGroups.filter((g) => g.heading === RUN_GROUP),
   ]);
-  const nothing = suggestions.length === 0 && groups.length === 0 && fallbacks.length === 0;
+  const nothing = suggestions.length === 0 && groups.length === 0 && (fallbacks.length === 0 || weakFallback);
 
   return (
     <RDialog.Root open={open} onOpenChange={setOpen}>
@@ -157,11 +205,14 @@ export function CommandPalette() {
             <div className="cmdk__search">
               <Icon name="search" size={16} />
               <Command.Input value={query} onValueChange={setQuery} className="cmdk__input"
-                placeholder="Search pages and actions, or type RA Dec, model 279, nexus 12, a .fits path…" />
+                placeholder="Search pages and actions, models and words, or type a run number, RA Dec, nexus 12…" />
               <Kbd keys="escape" />
             </div>
             <Command.List className="cmdk__list" label="Results">
-              {nothing && <div className="cmdk__empty" role="status">Nothing matches “{query}”.</div>}
+              {nothing && (fallbacks.length
+                // A first item that does nothing: Enter must not leave for the sky.
+                ? <Command.Item value="none" className="cmdk__item cmdk__empty">Nothing matches “{query}”.</Command.Item>
+                : <div className="cmdk__empty" role="status">Nothing matches “{query}”.</div>)}
               {suggestions.length > 0 && (
                 <Group heading="Go to">{suggestions.map((e) => <Row key={e.key} entry={e} onPick={pick} />)}</Group>
               )}
