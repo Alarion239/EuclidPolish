@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -698,15 +698,20 @@ class TNGRenderer:
         return RenderedTNG(image=image, trace=rendered.trace)
 
 
-def __getattr__(name: str) -> str:
-    """``TNG_RADIUS_RENDERING`` or ``TNG_RADIUS_RENDERER_FINGERPRINT`` under the star-mask switch now.
+if TYPE_CHECKING:
+    TNG_RADIUS_RENDERING: str
+    TNG_RADIUS_RENDERER_FINGERPRINT: str
+else:
+    # The type checker sees the two names above instead of this hook, so it still flags a misspelled name.
+    def __getattr__(name: str) -> str:
+        """``TNG_RADIUS_RENDERING`` or ``TNG_RADIUS_RENDERER_FINGERPRINT`` under the star-mask switch now.
 
-    Raises
-    ------
-    ValueError
-        If the variable holds a word that is not a flag.
-    """
-    identity = _IDENTITY_NAMES.get(name)
-    if identity is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    return identity(TNGSettings.from_environment().star_mask)
+        Raises
+        ------
+        ValueError
+            If the variable holds a word that is not a flag.
+        """
+        identity = _IDENTITY_NAMES.get(name)
+        if identity is None:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        return identity(TNGSettings.from_environment().star_mask)

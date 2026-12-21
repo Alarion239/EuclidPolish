@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, fields
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -599,5 +599,7 @@ class ConditionalColorSFRSampler:
         return result
 
 
-def __getattr__(name: str) -> object:
-    return moved_attribute(__name__, name)
+if not TYPE_CHECKING:
+    # The type checker does not see this hook, so it still flags a misspelled name and an old one.
+    def __getattr__(name: str) -> object:
+        return moved_attribute(__name__, name)

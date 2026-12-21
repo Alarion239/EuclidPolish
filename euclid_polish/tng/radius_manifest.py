@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
 
@@ -593,5 +593,7 @@ def ensure_manifest(
     return result
 
 
-def __getattr__(name: str) -> object:
-    return moved_attribute(__name__, name)
+if not TYPE_CHECKING:
+    # The type checker does not see this hook, so it still flags a misspelled name and an old one.
+    def __getattr__(name: str) -> object:
+        return moved_attribute(__name__, name)
