@@ -220,22 +220,33 @@ What behaves differently for code that already used the package:
 - **An old path of a lab module is the same module and warns once.** `import euclid_polish.web`, for
   example, gives `euclid_polish_lab.web` with a `DeprecationWarning` that names the new path, and
   `python -m euclid_polish.web` still starts the console. Without the lab installed, an old path raises
-  `ModuleNotFoundError` that says `pip install euclid-polish-lab`.
+  `ModuleNotFoundError` that says `pip install euclid-polish-lab` and, for a checkout,
+  `pip install . ./euclid-polish-lab`. The old paths of the prior models, such as
+  `euclid_polish.population.magnitude_law`, need the lab too, because the import system loads their old parent
+  `euclid_polish.population` first, and that is the lab's; import them from `euclid_polish.sky.generation.priors`.
+- **A moved module is not an attribute of its old package.** `euclid_polish.io.fasrc_config` after only
+  `import euclid_polish.io` raises `AttributeError`, even when the lab has loaded the module. Import the module
+  itself, by its new path or its old one.
+- **A missing extra names the checkout form too**, for example
+  `pip install 'euclid-polish[tensorflow]' (from a checkout: pip install '.[tensorflow]')`.
 - **The lab's loggers are named `euclid_polish_lab.*`.** A logging setup that filters `euclid_polish` no
   longer catches the console, the menu or the other lab modules: add `euclid_polish_lab`.
 - **New commands:** `python -m euclid_polish_lab.web`, `python -m euclid_polish_lab.tng.atlas_store` and
   `python -m euclid_polish_lab.tng.box_light`. The old `python -m euclid_polish...` forms still work.
 - **The console loads Aladin Lite from `cdn.jsdelivr.net` and no longer ships it.** It imports the pinned build
   of Aladin Lite 3.8.2, and its import map holds the file's hash. Without the CDN, the Sky atlas shows "The sky
-  engine failed to load" with the reason and a Retry button; its layers, selection and cards still work from
-  the panel, and every other page works as before.
-- **The console asks for a restart when a loaded file of the library or of the lab changes.**
+  engine failed to load" with the reason and a Retry button, and says to reload the page if Retry does not help
+  once the network is back. Its layers, selection and cards still work from the panel, and every other page
+  loads as before. Jobs that download archive data or use the cluster still need the network.
+- **The console asks for a restart when a loaded file of the library or of the lab changes**, wherever each
+  is installed. `web.version.PACKAGE_ROOT` is now `PACKAGE_ROOTS`, the folders of the library and the lab.
 - **The noise report records the hash of its own code**, so reports written after this change record new
   values of `code_sha256`. Nothing compares them.
 - **After pulling into an old checkout, remove the leftovers of the old folders.** Git removes the moved files
   but not ignored ones, such as `__pycache__` folders and `euclid_polish/web/frontend/node_modules`. Run
-  `git clean -ndX euclid_polish/` to see them, then remove them (or move `node_modules` to
-  `euclid_polish_lab/web/frontend/`).
+  `git clean -ndX euclid_polish/ build/ euclid_polish.egg-info/` to see them, then remove them (or move
+  `node_modules` to `euclid_polish_lab/web/frontend/`). An old `build/` folder matters most: setuptools reuses
+  it, so a wheel built next to it ships the old lab inside `euclid_polish`.
 - **On the cluster, pull this change only when no job runs.** A running job imports some modules late, and
   after the pull its old `euclid_polish` package no longer finds them.
 

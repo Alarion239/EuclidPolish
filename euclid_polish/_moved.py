@@ -26,6 +26,7 @@ from types import CodeType, ModuleType
 #: Old dotted prefix -> new prefix. A prefix names a module and everything under it.
 MOVED_MODULES: Mapping[str, str] = {
     # The prior models that the scene generator samples are library code; the rest of population is the lab.
+    # Without the lab these old paths fail too: their old parent, euclid_polish.population, is the lab's.
     "euclid_polish.population._codec": "euclid_polish.sky.generation.priors._codec",
     "euclid_polish.population.conditional_color_sfr":
         "euclid_polish.sky.generation.priors.conditional_color_sfr",
