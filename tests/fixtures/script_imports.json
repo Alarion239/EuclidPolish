@@ -934,6 +934,7 @@
   "scripts/run_dr1_population_calibration.py",
   "scripts/run_pipeline.py",
   "scripts/scale_blend_check.py",
+  "scripts/scan_tng_slabs.py",
   "scripts/serve.py",
   "scripts/show_band_psfs.py",
   "scripts/timetravel.py",
