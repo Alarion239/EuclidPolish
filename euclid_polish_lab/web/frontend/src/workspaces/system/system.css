@@ -97,6 +97,8 @@
 .cfg-field__def code { font-family: var(--font-mono); color: var(--text-dim); }
 .cfg-field__uses { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .ui-card__head .cfg-field__uses { justify-content: flex-end; max-width: 60%; }
+/* A wrapped card head puts the chips on a line of their own, from the left. */
+@media (max-width: 639px) { .ui-card__head .cfg-field__uses { justify-content: flex-start; max-width: 100%; } }
 .cfg-field__label { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text); }
 .cfg-field__hint { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .cfg-field__hint:focus-visible { outline: none; box-shadow: var(--ring); border-radius: 2px; }

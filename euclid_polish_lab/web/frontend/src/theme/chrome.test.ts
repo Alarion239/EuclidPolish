@@ -9,6 +9,7 @@
  * Data values (table numbers, readouts, ticks, badges' numbers in cells) may
  * stay tabular mono; that is not checked here. */
 import { describe, expect, it } from "vitest";
+import systemCss from "../workspaces/system/system.css?raw";
 
 const sheets = import.meta.glob(["../ui/*.css", "../charts/*.css", "../app/*.css", "./base.css"], {
   query: "?raw", import: "default", eager: true,
@@ -31,6 +32,13 @@ describe("kit chrome stylesheets", () => {
     for (const f of ["../ui/ui.css", "../charts/plot.css", "../app/shell.css", "./base.css"]) {
       expect(names).toContain(f);
     }
+  });
+
+  it("wrap a card head on a narrow screen, so its actions never cover the description", () => {
+    const css = stripComments(sheets["../ui/ui.css"]);
+    expect(css).toMatch(/@media \(max-width: 639px\) \{\s*\.ui-card__head \{ flex-wrap: wrap; \}\s*\.ui-card__heading \{ flex: 1 1 200px; \}/);
+    // and Config's job chips start at the left of their own line instead of running out of the card
+    expect(stripComments(systemCss)).toMatch(/\.ui-card__head \.cfg-field__uses \{ justify-content: flex-start; max-width: 100%; \}/);
   });
 
   it("never transform the case of a label or letter-space an eyebrow", () => {
