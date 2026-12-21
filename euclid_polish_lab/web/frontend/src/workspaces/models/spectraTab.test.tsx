@@ -97,23 +97,32 @@ describe("spectra tab", () => {
     const transfer = await figure("Transfer by period, VIS");
     expect(seriesCount(transfer)).toBe(4);
     expect(transfer.querySelector(".sr-only")?.textContent).toContain("; y: transfer √(P_out / P_truth), VIS");
-    expect(legendLabels()).toEqual(["truth", "#218", "#227", "#233", "#238"]);
-    expect(screen.getByRole("button", { name: "Models shown #218, #227, #233, #238" })).toBeTruthy();
-    expect(screen.getByText("2 universal models have no spectra for the current test records: 230, 235.")).toBeTruthy();
-    expect(screen.getByText(`No spectra for #239: ${REASON}.`)).toBeTruthy();
+    expect(legendLabels()).toEqual(["truth", "218", "227", "233", "238"]);
+    expect(screen.getByRole("button", { name: "Models shown 218, 227, 233, 238" })).toBeTruthy();
+    expect(screen.getByText("2 models have no spectra for the current test records: 230, 235.")).toBeTruthy();
+    expect(screen.getByText(`No spectra for 239: ${REASON}.`)).toBeTruthy();
     expect(screen.queryByText(/model\(s\) without spectra/)).toBeNull();  // the note the callout already says
     expect(posts()).toHaveLength(0);
     expect(gets(SUMMARY)).toHaveLength(1);
     expect(calls.filter((c) => c.url.startsWith("/ensemble/universal/spectra/"))).toHaveLength(0);
   });
 
+  it("says in a sentence how much amplitude each model keeps at the LR Nyquist, the most first", async () => {
+    show();
+    await figure("Transfer by period, VIS");
+    expect(summary().replace(/\u00a0/g, " ")).toMatch(/^In VIS at the LR Nyquist \(4 px\), of the true amplitude EuclidPOLISH \d{3} keeps \d+%, /);
+    const kept = [...summary().matchAll(/keeps (\d+)%/g)].map((m) => Number(m[1]));
+    expect(kept).toHaveLength(4);
+    expect(kept).toEqual([...kept].sort((x, y) => y - x));
+  });
+
   it("follows the URL's section, band and models, a stale model drawn when picked", async () => {
     show("/models/spectra?s=coherence&band=H_E&m=member_238,member_235");
     const coh = await figure("Coherence by period, H");
     expect(seriesCount(coh)).toBe(2);
-    expect(legendLabels()).toEqual(["#235 (stale)", "#238"]);
+    expect(legendLabels()).toEqual(["235 (stale)", "238"]);
     // the number and its unit are held together by a no-break space
-    expect(summary()).toMatch(/^In H, the coherence falls to ½ at 3\.9\d\spx for #235; #238 stays above ½ down to 2\.06 px: the finer that period/);
+    expect(summary()).toMatch(/^In H, the coherence falls to ½ at 3\.9\d\spx for EuclidPOLISH 235; EuclidPOLISH 238 stays above ½ down to 2\.06 px: the finer that period/);
     expect(radio("Band", "H").getAttribute("aria-checked")).toBe("true");
     fireEvent.click(radio("Section", "Power"));
     expect(await figure("Radial power by period, H")).toBeTruthy();
@@ -123,18 +132,18 @@ describe("spectra tab", () => {
   it("adds a model from the picker", async () => {
     show();
     await figure("Radial power by period, VIS");
-    fireEvent.click(screen.getByRole("button", { name: "Models shown #218, #227, #233, #238" }));
-    fireEvent.click(await screen.findByText("#235 (stale)"));
+    fireEvent.click(screen.getByRole("button", { name: "Models shown 218, 227, 233, 238" }));
+    fireEvent.click(await screen.findByText("235 (stale)"));
     await waitFor(() => expect(param("m")).toBe("member_218,member_227,member_233,member_238,member_235"));
     await waitFor(() => expect(seriesCount(screen.getByRole("figure", { name: "Radial power by period, VIS" }))).toBe(6));
-    expect(legendLabels()).toEqual(["truth", "#218", "#227", "#233", "#235 (stale)", "#238"]);
+    expect(legendLabels()).toEqual(["truth", "218", "227", "233", "235 (stale)", "238"]);
   });
 
   it("Direction: the grid verdict, one model's map on demand, the angular profiles by period band and the table", async () => {
     show("/models/spectra?s=direction");
-    const map = await figure("Error map, #218, VIS");
+    const map = await figure("Error map, EuclidPOLISH 218, VIS");
     expect(seriesCount(map)).toBe(2);                                      // the 21 and 3 px rings
-    expect(summary()).toBe("In VIS at 3–6 px, 2 of the 5 models measured show a pixel-axis grid (axis / diagonal ≥ 1.2): #227, #218.");
+    expect(summary()).toBe("In VIS at 3–6 px, 2 of the 5 models measured show a pixel-axis grid (axis / diagonal ≥ 1.2): 227, 218.");
     expect(screen.getByText(/The dashed rings mark periods of 21 and 3 px \(period = 64 px \/ \|k\|\)/)).toBeTruthy();
     expect(screen.getByText(/\(3,600 windows\)/)).toBeTruthy();
     expect(screen.getByText("Click a cell to read it.")).toBeTruthy();
@@ -146,11 +155,11 @@ describe("spectra tab", () => {
     fireEvent.click(radio("Period band", "2–3"));
     expect(await figure("Error power by direction, 2–3 px, VIS")).toBeTruthy();
     expect(lastLocation).toContain("pb=2-3");
-    expect(summary()).toBe("In VIS at 2–3 px, 2 of the 5 models measured show a pixel-axis grid (axis / diagonal ≥ 1.2): #227, #218.");
+    expect(summary()).toBe("In VIS at 2–3 px, 2 of the 5 models measured show a pixel-axis grid (axis / diagonal ≥ 1.2): 227, 218.");
 
     const grid = screen.getByRole("grid", { name: "Axis over diagonal error power, VIS" });
     const rows = [...grid.querySelectorAll("tbody tr")];
-    expect(rows.map((tr) => tr.querySelector("td")?.textContent)).toEqual(["#238", "#235stale", "#233", "#227", "#218"]);
+    expect(rows.map((tr) => tr.querySelector("td")?.textContent)).toEqual(["238", "235stale", "233", "227", "218"]);
     const r218 = rows[4];
     const marked = [...r218.querySelectorAll("[data-grid]")].map((c) => c.textContent);
     expect(marked).toEqual(["2.00", "1.50"]);
@@ -159,20 +168,20 @@ describe("spectra tab", () => {
     expect(rows[0].textContent).toContain("0.5");                         // its isotropy weight
 
     fireEvent.change(screen.getByRole("combobox", { name: "Error map of" }), { target: { value: "member_238" } });
-    expect(await figure("Error map, #238, VIS")).toBeTruthy();
+    expect(await figure("Error map, EuclidPOLISH 238, VIS")).toBeTruthy();
     expect(gets(recordUrl(238))).toHaveLength(1);
     expect(lastLocation).toContain("map=member_238");
 
     fireEvent.click(radio("Band", "H"));
     await waitFor(() => expect(summary()).toBe(
-      "In H at 2–3 px, 3 of the 5 models measured show a pixel-axis grid (axis / diagonal ≥ 1.2); the 2 round ones: #235, #233."));
+      "In H at 2–3 px, 3 of the 5 models measured show a pixel-axis grid (axis / diagonal ≥ 1.2); the 2 round ones: 235, 233."));
     expect(posts()).toHaveLength(0);
   });
 
   it("says when a model's map is not there yet (the server's 404)", async () => {
     routes[`GET ${recordUrl(218)}`] = () => ({ status: 404, body: { ok: false, error: "no spectra for member_218" } });
     show("/models/spectra?s=direction");
-    expect(await screen.findByText("No error map for #218 yet")).toBeTruthy();
+    expect(await screen.findByText("No error map for EuclidPOLISH 218 yet")).toBeTruthy();
     expect(screen.getByText("no spectra for member_218")).toBeTruthy();
     expect(await figure("Error power by direction, 3–6 px, VIS")).toBeTruthy();
   });
@@ -186,13 +195,13 @@ describe("spectra tab", () => {
       show();
       await figure("Radial power by period, VIS");
       fireEvent.click(screen.getByRole("button", { name: "Compute spectra" }));
-      const dlg = await screen.findByRole("alertdialog", { name: "Compute the spectra of 2 universal models?" });
-      expect(dlg.textContent).toContain("Local job: 2 models, ~50 s of spectra. The universal score job loads 230, 235 on this machine");
-      await answer("Compute the spectra of 2 universal models?", "Cancel");
+      const dlg = await screen.findByRole("alertdialog", { name: "Compute the spectra of 2 models?" });
+      expect(dlg.textContent).toContain("Local job: 2 models, ~50 s of spectra. The score job loads 230, 235 on this machine");
+      await answer("Compute the spectra of 2 models?", "Cancel");
       expect(posts()).toHaveLength(0);
 
       fireEvent.click(screen.getByRole("button", { name: "Compute spectra" }));
-      await answer("Compute the spectra of 2 universal models?", "Compute");
+      await answer("Compute the spectra of 2 models?", "Compute");
       await waitFor(() => expect(posts()).toHaveLength(1));
       expect(posts()[0]).toMatchObject({ url: "/ensemble/universal/score", form: { spectra: "1" } });
       expect(Object.keys(posts()[0].form)).toEqual(["spectra"]);
@@ -226,23 +235,23 @@ describe("spectra tab", () => {
     routes[`GET ${SUMMARY}`] = () => ({ body: payload({ models: none, truth_power: null, missing: none.map((m) => m.name) }) });
     const view = show();
     expect(await screen.findByText("No spectra yet")).toBeTruthy();
-    expect(screen.getByText(/The universal score job measures them on the 100 synthetic test fields, about 25 s per model/)).toBeTruthy();
-    expect(screen.getByText(/7 universal models have no spectra for the current test records: 218, 227, 230, 233, 235, 238 and 1 more\./))
+    expect(screen.getByText(/The score job measures them on the 100 synthetic test fields, about 25 s per model/)).toBeTruthy();
+    expect(screen.getByText(/7 models have no spectra for the current test records: 218, 227, 230, 233, 235, 238 and 1 more\./))
       .toBeTruthy();
     view.unmount();
     queryClient.clear();
     const small = SPECS.map((s) => ({ ...row(s), radial: null, axis_diag: null, angular: null, reason: REASON }));
     routes[`GET ${SUMMARY}`] = () => ({ body: payload({ models: small, truth_power: null, missing: [] }) });
     show();
-    expect(await screen.findByText(`The spectra cannot be measured here: #218, #227, #230, #233, #235, #238, #239: ${REASON}.`)).toBeTruthy();
+    expect(await screen.findByText(`The spectra cannot be measured here: 218, 227, 230, 233, 235, 238, 239: ${REASON}.`)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Compute spectra" })).toBeNull();
   });
 
   it("explains a page with no universal model at all", async () => {
     routes[`GET ${SUMMARY}`] = () => ({ body: payload({ models: [], missing: [], notes: [] }) });
     show();
-    expect(await screen.findByText("No universal models yet")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Universal models" }).getAttribute("href")).toBe("/models/universal");
+    expect(await screen.findByText("No models yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Scores" }).getAttribute("href")).toBe("/models/universal");
   });
 
   it("draws a partial payload without breaking", async () => {

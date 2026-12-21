@@ -5,8 +5,7 @@
    - the toolbar's choices (section, band, period band) and the model
      picker: the models with spectra, the default pick (the best ∫PSNR, the
      newest trained without the isotropy rule, then the newest), the URL's
-     pick capped at eight, each shown model's color slot (its place in the
-     pick); the server notes the page does not already say;
+     pick capped at eight; the server notes the page does not already say;
    - the curves by period (ascending, a null kept as a gap) and by angle,
      their axes, and where the coherence falls to ½;
    - the axis / diagonal rows with the grid verdict (≥ 1.2), the 2-D error
@@ -17,6 +16,7 @@ import { formatNumber } from "../../format";
 import type { Tick } from "../../ticks";
 import { colormapLut } from "../../viewer/colormaps";
 import { BANDS, BAND_SHORT, type Band } from "./api";
+import { modelName } from "../shared/modelName";
 import { memberNumber } from "./model";
 import type { AxisDiag, BandRows, SpectraMap, SpectraModel, SpectraPayload, SpectraRadial, SpectraRecord } from "./spectraApi";
 import { stepsShort } from "./universal";
@@ -171,8 +171,8 @@ export const hasAxisDiag = (m: SpectraModel) =>
 export const hasDirection = (m: SpectraModel) => hasAngular(m) || hasAxisDiag(m);
 export const hasSpectra = (m: SpectraModel) => hasRadial(m) || hasDirection(m);
 
-/** "#238", else the name. */
-export const modelLabel = (m: Pick<SpectraModel, "name" | "number">) => (m.number != null ? `#${m.number}` : m.name);
+/** "238", else the name. */
+export const modelLabel = (m: Pick<SpectraModel, "name" | "number">) => (m.number != null ? modelName(`member_${m.number}`, "short") : m.name);
 const byNumber = (a: SpectraModel, b: SpectraModel) =>
   (a.number ?? Infinity) - (b.number ?? Infinity) || a.name.localeCompare(b.name);
 const trainedWithoutRule = (m: SpectraModel) => !(m.isotropy_penalty != null && m.isotropy_penalty > 0);
@@ -219,14 +219,6 @@ export function limitPick(next: readonly string[], max = MAX_SHOWN): string[] {
   return next.length > max ? next.slice(next.length - max) : [...next];
 }
 
-/** Each shown model's slot on the categorical palette: its place in the pick
- *  (eight slots for at most eight models, so no two share a color). A
- *  model keeps its color in every figure and when another is picked; one
- *  color per model over all of them would repeat, the palette having eight. */
-export function colourSlots(shown: readonly string[]): Map<string, number> {
-  return new Map(shown.map((n, i) => [n, i % 8]));
-}
-
 export const isotropyText = (w: number | null | undefined) =>
   (w != null && w > 0 ? `isotropy ${formatNumber(w, { sig: 3 })}` : "no isotropy rule");
 
@@ -240,13 +232,13 @@ function modelFacts(m: SpectraModel): string[] {
   ].filter((s): s is string => !!s);
 }
 
-/** "#238 · depth 16 · … · isotropy 0.5", and why a stale one is stale. */
+/** "238 · depth 16 · … · isotropy 0.5", and why a stale one is stale. */
 export function modelText(m: SpectraModel): string {
   const stale = m.status === "stale" ? ["stale spectra (an earlier checkpoint or other test records)"] : [];
   return [modelLabel(m), ...modelFacts(m), ...stale].join(" · ");
 }
 
-/** The models in `models` a figure cannot draw (`has` false): "#239 (why)". */
+/** The models in `models` a figure cannot draw (`has` false): "239 (why)". */
 export function notDrawn(models: readonly SpectraModel[], has: (m: SpectraModel) => boolean): string[] {
   return models.filter((m) => !has(m)).map((m) => (m.reason ? `${modelLabel(m)} (${m.reason})` : modelLabel(m)));
 }
@@ -306,6 +298,22 @@ export function periodCurve(p: Pick<SpectraPayload, "period_px">, row: readonly 
 }
 
 export const hasValues = (c: Curve) => c.y.some((v) => v != null);
+
+/** A curve's value at a period, between its two neighbours in log period
+ *  (null outside the curve or in a gap). */
+export function valueAt(c: Curve, period: number): number | null {
+  for (let i = 0; i < c.x.length; i++) {
+    const y = c.y[i];
+    if (c.x[i] === period) return y;
+    if (c.x[i] > period) {
+      const x0 = c.x[i - 1];
+      const y0 = i > 0 ? c.y[i - 1] : null;
+      if (y0 == null || y == null) return null;
+      return y0 + (y - y0) * (Math.log(period / x0) / Math.log(c.x[i] / x0));
+    }
+  }
+  return null;
+}
 
 export const radialRow = (p: Pick<SpectraPayload, "bands">, m: SpectraModel, kind: RadialKind, band: string) =>
   m.radial?.[kind]?.[bandIndex(p.bands, band)] ?? null;

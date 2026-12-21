@@ -11,10 +11,10 @@ import { describe, expect, it } from "vitest";
 import type { SpectraModel } from "./spectraApi";
 import {
   DEFAULT_DIRECTION, DEFAULT_PERIOD_BANDS, DEFAULT_RADIAL, MAP_COLOR_TICKS, angularCurve, angularKeys, axisDiagCell, byNumberOf, cellText,
-  coherenceDomain, coherencePeriod, coherenceTicks, colourSlots, defaultPick, directionRows, divergingColor, effectivePb, fieldsOf,
+  coherenceDomain, coherencePeriod, coherenceTicks, defaultPick, directionRows, divergingColor, effectivePb, fieldsOf,
   freshNotes, gridVerdict, hasAngular, hasAxisDiag, hasRadial, hasSpectra, hasValues, isGrid, isotropyText, limitPick, mapCell, mapLayer,
   mapTicks, modelHint, modelLabel, modelText, normaliseRecord, normaliseSpectra, notDrawn, parseBand, parseSection, pbLabel, periodBandKeys,
-  periodCurve, periodText, pickable, radialRow, ratioDomain, reasonGroups, ringCurves, shownModels, spectraEstimate, truthRow,
+  periodCurve, periodText, valueAt, pickable, radialRow, ratioDomain, reasonGroups, ringCurves, shownModels, spectraEstimate, truthRow,
 } from "./spectra";
 import {
   ANGLES, BANDS, EMPTY_BINS, K, PERIODS, PERIOD_BANDS, REASON, SPECS, coherenceAt, mapValues, payload, record, transferAt, truthPower,
@@ -103,7 +103,7 @@ describe("models", () => {
     expect(pickable(p.models).map((m) => m.name)).toEqual(names([218, 227, 233, 235, 238]));
     expect(hasSpectra(model(239))).toBe(false);                          // current, every spectrum null
     expect([hasRadial(model(218)), hasAngular(model(218)), hasAxisDiag(model(218))]).toEqual([true, true, true]);
-    expect(modelLabel(model(238))).toBe("#238");
+    expect(modelLabel(model(238))).toBe("238");
     expect(modelLabel({ name: "odd", number: null })).toBe("odd");
   });
 
@@ -129,16 +129,8 @@ describe("models", () => {
     expect(limitPick([])).toEqual([]);
   });
 
-  it("gives each shown model its own colour slot by its place in the pick, kept when another is added", () => {
-    expect([...colourSlots(names([238, 218, 233]))]).toEqual([["member_238", 0], ["member_218", 1], ["member_233", 2]]);
-    const added = colourSlots(names([238, 218, 233, 227]));
-    expect([added.get("member_238"), added.get("member_218"), added.get("member_227")]).toEqual([0, 1, 3]);
-    const many = colourSlots(Array.from({ length: 8 }, (_, i) => `member_${300 + i}`));
-    expect(new Set(many.values()).size).toBe(8);
-  });
-
   it("describes a model for the picker", () => {
-    expect(modelText(model(238))).toBe("#238 · depth 16 · 1.9M steps · ∫PSNR 62.13 dB · isotropy 0.5");
+    expect(modelText(model(238))).toBe("238 · depth 16 · 1.9M steps · ∫PSNR 62.13 dB · isotropy 0.5");
     expect(modelText(model(235))).toMatch(/· isotropy 0\.05 · stale spectra \(an earlier checkpoint or other test records\)$/);
     expect(modelHint(model(235))).toBe("depth 16 · 200k steps · ∫PSNR 60.88 dB · isotropy 0.05 · stale");
     expect(isotropyText(0)).toBe("no isotropy rule");
@@ -147,8 +139,8 @@ describe("models", () => {
 
   it("names the models a figure cannot draw, and the reasons", () => {
     const p = data();
-    expect(notDrawn(p.models, hasRadial)).toEqual(["#230", `#239 (${REASON})`]);
-    expect(reasonGroups(p.models)).toEqual([{ reason: REASON, labels: ["#239"] }]);
+    expect(notDrawn(p.models, hasRadial)).toEqual(["230", `239 (${REASON})`]);
+    expect(reasonGroups(p.models)).toEqual([{ reason: REASON, labels: ["239"] }]);
     expect(fieldsOf(p)).toBe(100);
     expect(fieldsOf(null)).toBeNull();
   });
@@ -265,7 +257,7 @@ describe("direction", () => {
     const r218 = rows.find((r) => r.num === 218)!;
     expect(r218.cells["2-3"]?.ratio).toBe(2);
     expect(r218.cells["3-6"]?.ratio).toBe(1.5);
-    expect(r218).toMatchObject({ isotropy: 0, label: "#218", status: "current", steps: 2_000_000, mean_psnr: 62.1543 });
+    expect(r218).toMatchObject({ isotropy: 0, label: "218", status: "current", steps: 2_000_000, mean_psnr: 62.1543 });
     expect(rows.find((r) => r.num === 233)?.cells["21-42"]).toBeNull();
     expect(directionRows(p, "H_E").find((r) => r.num === 238)?.cells["2-3"]?.ratio).toBeCloseTo(1.3, 9);
   });
@@ -273,10 +265,10 @@ describe("direction", () => {
   it("judges a grid one period band at a time, newest first", () => {
     const p = data();
     const vis = gridVerdict(directionRows(p, "VIS"), "3-6");
-    expect(vis.grid.map((r) => r.label)).toEqual(["#227", "#218"]);
-    expect(vis.round.map((r) => r.label)).toEqual(["#238", "#235", "#233"]);
-    expect(gridVerdict(directionRows(p, "H_E"), "2-3").grid.map((r) => r.label)).toEqual(["#238", "#227", "#218"]);
-    expect(gridVerdict(directionRows(p, "VIS"), "21-42").measured.map((r) => r.label)).toEqual(["#238", "#235", "#227", "#218"]);
+    expect(vis.grid.map((r) => r.label)).toEqual(["227", "218"]);
+    expect(vis.round.map((r) => r.label)).toEqual(["238", "235", "233"]);
+    expect(gridVerdict(directionRows(p, "H_E"), "2-3").grid.map((r) => r.label)).toEqual(["238", "227", "218"]);
+    expect(gridVerdict(directionRows(p, "VIS"), "21-42").measured.map((r) => r.label)).toEqual(["238", "235", "227", "218"]);
     expect(gridVerdict([], "3-6")).toEqual({ measured: [], grid: [], round: [] });
   });
 });
@@ -349,5 +341,16 @@ describe("the compute job", () => {
     expect(spectraEstimate(2)).toBe("local job: 2 models, ~50 s of spectra");
     expect(spectraEstimate(1)).toBe("local job: 1 model, ~30 s of spectra");
     expect(spectraEstimate(35)).toBe("local job: 35 models, ~15 min of spectra");
+  });
+});
+
+describe("a curve at a period", () => {
+  it("interpolates in log period and is null outside the curve or in a gap", () => {
+    const c = { x: [2, 8, 32], y: [0, 1, null] };
+    expect(valueAt(c, 8)).toBe(1);
+    expect(valueAt(c, 4)).toBeCloseTo(0.5, 9);
+    expect(valueAt(c, 16)).toBeNull();
+    expect(valueAt(c, 1)).toBeNull();
+    expect(valueAt(c, 64)).toBeNull();
   });
 });

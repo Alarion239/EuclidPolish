@@ -1,4 +1,4 @@
-/* Models › Spectra (`/models/spectra`): the power spectra of every universal
+/* Models › Spectra (`/models/spectra`): the power spectra of every
    model on the synthetic test fields, side by side (measured by the
    universal score job; shaped in ../spectra.ts). From the top:
    - callouts: the models without current spectra with "Compute spectra" (a
@@ -8,12 +8,13 @@
      notes and the models whose spectra cannot be measured (why);
    - the toolbar (URL state): the section (?s= power | coherence |
      direction), the band (?band=) and the models shown (?m=, at most eight,
-     in pick order, each keeping one color in every figure; by default the
+     each in the color it has on every Models page; by default the
      best ∫PSNR, the newest trained without the isotropy rule and the
      newest);
-   - Power: each output's radial power against the truth's by period
-     (log-log, fine periods left) and the transfer √(P_out / P_truth) (log,
-     about 1), the HR (2 px) and LR-pixel (4 px) Nyquist periods marked;
+   - Power: a sentence with the amplitude each model keeps at the LR Nyquist
+     period, the transfer √(P_out / P_truth) by period (log, about 1) and, on
+     demand, each output's radial power against the truth's; the HR (2 px)
+     and LR-pixel (4 px) Nyquist periods marked;
    - Coherence: r by period, and where each falls to ½;
    - Direction, at a period band (?pb=, a toolbar choice): which models
      show a pixel-axis grid there (axis / diagonal ≥ 1.2; one band at a time,
@@ -24,8 +25,8 @@
    Opening the page reads only (GETs); the one job starts after a confirm. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import Plot, { Legend, useLegend, type Cell, type Guide, type Heat, type LegendItem, type Series } from "../../../charts/Plot";
-import { C, categorical } from "../../../colors";
+import Plot, { Legend, modelColor, useLegend, type Cell, type Guide, type Heat, type LegendItem, type Series } from "../../../charts/Plot";
+import { C } from "../../../colors";
 import { useJob, useTrackedJob } from "../../../api/jobs";
 import { pagePath } from "../../../app/nav";
 import { usePageActions } from "../../../app/palette";
@@ -33,20 +34,21 @@ import { formatNumber } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { logTicks } from "../../../ticks";
 import {
-  Badge, Button, Callout, Caption, DataTable, EmptyState, JobProgress, MultiSelect, Num, Page, Segmented, Select, Skeleton, SummaryLine,
+  Badge, Button, Callout, Caption, DataTable, Details, EmptyState, JobProgress, MultiSelect, Num, Page, Segmented, Select, Skeleton, SummaryLine,
   Toolbar, ToolbarGroup, Tooltip, type DataColumn,
 } from "../../../ui";
-import { BANDS, type Band } from "../api";
+import { modelName } from "../../shared/modelName";
+import { BANDS, useModelCatalog, useUniversal, type Band } from "../api";
 import { LoadState } from "../common";
 import { JOB, UNIVERSAL_SCORE_LABEL, computeSpectra, useOnJobEnd } from "../jobs";
 import { db } from "../model";
 import {
   ANGLE_DOMAIN, ANGLE_TICKS, DEFAULT_PB, GRID_RATIO, HR_NYQUIST_PX, LR_NYQUIST_PX, MAP_COLOR_TICKS, MAP_LOG2_RANGE, MAX_SHOWN,
   PERIOD_DOMAIN, PERIOD_TICKS, SECTIONS, angularCurve, angularKeys, bandText, byNumberOf, cellText, coherenceDomain, coherencePeriod,
-  coherenceTicks, colourSlots, directionRows, divergingColor, effectivePb, fieldsOf, freshNotes, gridVerdict, hasAngular, hasDirection,
+  coherenceTicks, directionRows, divergingColor, effectivePb, fieldsOf, freshNotes, gridVerdict, hasAngular, hasDirection,
   hasRadial, hasValues, isGrid, limitPick, mapCell, mapLayer, mapTicks, modelHint, modelLabel, normaliseRecord, normaliseSpectra, notDrawn,
   parseBand, parseSection, pbLabel, periodBandKeys, periodCurve, periodText, pickable, radialRow, ratioDomain, reasonGroups, ringCurves,
-  shownModels, spectraEstimate, truthRow, type AxisDiagCell, type Curve, type DirectionRow, type RadialKind, type Section,
+  shownModels, spectraEstimate, truthRow, valueAt, type AxisDiagCell, type Curve, type DirectionRow, type RadialKind, type Section,
 } from "../spectra";
 import { useSpectra, useSpectraRecord, type SpectraModel, type SpectraPayload } from "../spectraApi";
 import { DEFAULT_FIELDS, logDomain, numbersText, stepsShort } from "../universal";
@@ -67,16 +69,35 @@ const knee = (e: number) => formatNumber(e, { sig: 3 });
 const labelsText = (labels: readonly string[], max = 6) =>
   (labels.length > max ? `${labels.slice(0, max).join(", ")} and ${labels.length - max} more` : labels.join(", "));
 
-type LineStyle = Pick<Series, "color" | "alpha">;
+type LineStyle = { color: string; alpha?: number };
 type SectionProps = {
   data: SpectraPayload; models: readonly SpectraModel[]; band: Band; nFields: number;
-  styleOf: (m: SpectraModel) => LineStyle;
+  styleOf: (m: Pick<SpectraModel, "name" | "status">) => LineStyle; labelOf: (m: SpectraModel) => string;
 };
 
-const legendLabel = (m: SpectraModel) => `${modelLabel(m)}${m.status === "stale" ? " (stale)" : ""}`;
-const modelLine = (m: SpectraModel, c: Curve, style: LineStyle): Series => ({ ...c, ...style, width: 1.9, name: legendLabel(m), key: m.name });
-const modelItems = (models: readonly SpectraModel[], styleOf: (m: SpectraModel) => LineStyle): LegendItem[] =>
-  models.map((m) => ({ label: legendLabel(m), color: styleOf(m).color, key: m.name }));
+/** A model's name in legends and pickers: production and a stale record said. */
+const legendName = (m: SpectraModel, production: string | null) =>
+  `${modelLabel(m)}${m.name === production ? " (production)" : ""}${m.status === "stale" ? " (stale)" : ""}`;
+const modelLine = (p: Pick<SectionProps, "styleOf" | "labelOf">, m: SpectraModel, c: Curve): Series =>
+  ({ ...c, ...p.styleOf(m), width: 1.9, name: p.labelOf(m), key: m.name });
+const modelItems = (p: Pick<SectionProps, "styleOf" | "labelOf">, models: readonly SpectraModel[]): LegendItem[] =>
+  models.map((m) => ({ label: p.labelOf(m), color: p.styleOf(m).color, key: m.name }));
+
+/** Power's answer: how much of the true amplitude each model keeps at the LR
+ *  pixel's Nyquist period, the most first. */
+function TransferVerdict({ curves, band }: { curves: readonly { m: SpectraModel; c: Curve }[]; band: Band }) {
+  const kept = curves.flatMap(({ m, c }) => { const v = valueAt(c, LR_NYQUIST_PX); return v == null ? [] : [{ m, v }]; })
+    .sort((a, z) => z.v - a.v);
+  if (!kept.length) return null;
+  return (
+    <SummaryLine>
+      In {bandText(band)} at the LR Nyquist ({LR_NYQUIST_PX} px), of the true amplitude{" "}
+      {kept.map(({ m, v }, i) => (
+        <span key={m.name}>{i > 0 ? ", " : ""}{modelName(m.name)} keeps <Num>{(v * 100).toFixed(0)}%</Num></span>
+      ))}.
+    </SummaryLine>
+  );
+}
 
 function nyquistGuides(): Guide[] {
   const g = { axis: "x" as const, color: C.cross, dash: [6, 3], alpha: 0.7 };
@@ -92,7 +113,8 @@ function NotDrawn({ models, has, what }: { models: readonly SpectraModel[]; has:
 
 /* ── Power ─────────────────────────────────────────────────────────────── */
 
-function PowerSection({ data, models, band, nFields, styleOf }: SectionProps) {
+function PowerSection(p: SectionProps) {
+  const { data, models, band, nFields } = p;
   const lg = useLegend();
   const drawn = models.filter(hasRadial);
   if (!drawn.length) {
@@ -106,7 +128,8 @@ function PowerSection({ data, models, band, nFields, styleOf }: SectionProps) {
   const b = bandText(band);
   const truth = periodCurve(data, truthRow(data, band));
   const withTruth = hasValues(truth);
-  const line = (m: SpectraModel, kind: RadialKind) => modelLine(m, periodCurve(data, radialRow(data, m, kind, band)), styleOf(m));
+  const curveOf = (m: SpectraModel, kind: RadialKind) => periodCurve(data, radialRow(data, m, kind, band));
+  const line = (m: SpectraModel, kind: RadialKind) => modelLine(p, m, curveOf(m, kind));
   const power: Series[] = [
     ...(withTruth ? [{ ...truth, color: C.cross, width: 3.2, alpha: 0.7, name: "truth", key: TRUTH }] : []),
     ...drawn.map((m) => line(m, "power_sr")),
@@ -114,26 +137,15 @@ function PowerSection({ data, models, band, nFields, styleOf }: SectionProps) {
   const transfer = drawn.map((m) => line(m, "transfer"));
   const powerDomain = logDomain(power.flatMap((s) => s.y), [1e-4, 1e2], 1.5);
   const transferDomain = ratioDomain(transfer.flatMap((s) => s.y));
-  const items: LegendItem[] = [...(withTruth ? [{ label: "truth", color: C.cross, key: TRUTH }] : []), ...modelItems(drawn, styleOf)];
+  const items: LegendItem[] = [...(withTruth ? [{ label: "truth", color: C.cross, key: TRUTH }] : []), ...modelItems(p, drawn)];
   const axes = {
     xScale: "log" as const, yScale: "log" as const, xDomain: PERIOD_DOMAIN, xTicks: PERIOD_TICKS, xLabel: PERIOD_LABEL,
     aspect: 0.42, syncKey: "spectra-period", xFormat: (v: number) => periodText(v, data.pixel_scale_arcsec),
   };
   return (
     <div className="mdl-stack">
+      <TransferVerdict curves={drawn.map((m) => ({ m, c: curveOf(m, "transfer") }))} band={band} />
       <Legend items={items} {...lg.legendProps} />
-      <section className="mdl-stack mdl-stack--tight" aria-labelledby="sp-power-title">
-        <h2 id="sp-power-title" className="mdl-h2">Radial power</h2>
-        <Plot {...lg.plotProps} {...axes} yDomain={powerDomain} yTicks={logTicks(powerDomain, { maxTicks: 8 })}
-          yLabel={`power of asinh(x / ${knee(data.radial.stretch_knee_e)} e⁻), ${b}`} series={power} guides={nyquistGuides()}
-          yFormat={(v) => formatNumber(v, { sig: 3 })} exportName={`spectra-power-${band}`} aria-label={`Radial power by period, ${b}`} />
-        <Caption>
-          Each output's power at each period, ring-averaged over {data.radial.window_px}-px round-Hann windows of the {nFields} test
-          fields (white noise of variance σ² would lie flat at σ²){withTruth ? ", against the truth's (the thick grey line)" : ""}. Above
-          the truth a model adds structure, below it smooths. Finer than the LR Nyquist (4 px) every detail is super-resolved; 2 px is
-          the HR Nyquist.
-        </Caption>
-      </section>
       <section className="mdl-stack mdl-stack--tight" aria-labelledby="sp-transfer-title">
         <h2 id="sp-transfer-title" className="mdl-h2">Transfer</h2>
         <Plot {...lg.plotProps} {...axes} yDomain={transferDomain} yTicks={logTicks(transferDomain)}
@@ -141,9 +153,19 @@ function PowerSection({ data, models, band, nFields, styleOf }: SectionProps) {
           yFormat={(v) => v.toFixed(3)} exportName={`spectra-transfer-${band}`} aria-label={`Transfer by period, ${b}`} />
         <Caption>
           The output's amplitude over the truth's at each period, √(P_out / P_truth): 1 is the right amount of structure, under 1 too
-          smooth, over 1 invented structure.
+          smooth, over 1 invented structure. Finer than the LR Nyquist (4 px) every detail is super-resolved; 2 px is the HR Nyquist.
         </Caption>
       </section>
+      <Details summary="Radial power">
+        <Plot {...lg.plotProps} {...axes} yDomain={powerDomain} yTicks={logTicks(powerDomain, { maxTicks: 8 })}
+          yLabel={`power of asinh(x / ${knee(data.radial.stretch_knee_e)} e⁻), ${b}`} series={power} guides={nyquistGuides()}
+          yFormat={(v) => formatNumber(v, { sig: 3 })} exportName={`spectra-power-${band}`} aria-label={`Radial power by period, ${b}`} />
+        <Caption>
+          Each output's power at each period, ring-averaged over {data.radial.window_px}-px round-Hann windows of the {nFields} test
+          fields (white noise of variance σ² would lie flat at σ²){withTruth ? ", against the truth's (the thick grey line)" : ""}. Above
+          the truth a model adds structure, below it smooths.
+        </Caption>
+      </Details>
       <NotDrawn models={models} has={hasRadial} what="radial spectra" />
     </div>
   );
@@ -151,7 +173,8 @@ function PowerSection({ data, models, band, nFields, styleOf }: SectionProps) {
 
 /* ── Coherence ─────────────────────────────────────────────────────────── */
 
-function CoherenceSection({ data, models, band, nFields, styleOf }: SectionProps) {
+function CoherenceSection(p: SectionProps) {
+  const { data, models, band, nFields } = p;
   const lg = useLegend();
   const drawn = models.filter(hasRadial);
   if (!drawn.length) {
@@ -164,7 +187,7 @@ function CoherenceSection({ data, models, band, nFields, styleOf }: SectionProps
   }
   const b = bandText(band);
   const curves = drawn.map((m) => ({ m, c: periodCurve(data, radialRow(data, m, "coherence", band)) }));
-  const series = curves.map(({ m, c }) => modelLine(m, c, styleOf(m)));
+  const series = curves.map(({ m, c }) => modelLine(p, m, c));
   const yDomain = coherenceDomain(series.flatMap((s) => s.y));
   const halves = curves.flatMap(({ m, c }) => { const h = coherencePeriod(c); return h ? [{ m, ...h }] : []; });
   const falls = halves.filter((h) => !h.holds).sort((a, z) => a.period - z.period);
@@ -178,17 +201,17 @@ function CoherenceSection({ data, models, band, nFields, styleOf }: SectionProps
           {falls.length > 0 && <>
             the coherence falls to ½ at{" "}
             {falls.map((h, i) => (
-              <span key={h.m.name}>{i > 0 ? ", " : ""}<Num unit="px">{+h.period.toPrecision(3)}</Num> for {modelLabel(h.m)}</span>
+              <span key={h.m.name}>{i > 0 ? ", " : ""}<Num unit="px">{+h.period.toPrecision(3)}</Num> for {modelName(h.m.name)}</span>
             ))}
           </>}
           {holds.length > 0 && <>
-            {falls.length > 0 ? "; " : ""}{holds.map((h) => modelLabel(h.m)).join(", ")} {holds.length === 1 ? "stays" : "stay"} above ½
+            {falls.length > 0 ? "; " : ""}{holds.map((h) => modelName(h.m.name)).join(", ")} {holds.length === 1 ? "stays" : "stay"} above ½
             down to {periodText(holds[0].period)}
           </>}
           : the finer that period, the further the output follows the truth.
         </SummaryLine>
       )}
-      <Legend items={modelItems(drawn, styleOf)} {...lg.legendProps} />
+      <Legend items={modelItems(p, drawn)} {...lg.legendProps} />
       <section className="mdl-stack mdl-stack--tight" aria-labelledby="sp-coherence-title">
         <h2 id="sp-coherence-title" className="mdl-h2">Coherence with the truth</h2>
         <Plot {...lg.plotProps} xScale="log" xDomain={PERIOD_DOMAIN} xTicks={PERIOD_TICKS} xLabel={PERIOD_LABEL}
@@ -220,7 +243,9 @@ function RatioCell({ c }: { c: AxisDiagCell | null | undefined }) {
 }
 
 /** One model's 2-D error map in `band`, read on demand (?map=: one of `choices`). */
-function ErrorMap({ data, choices, band }: { data: SpectraPayload; choices: readonly SpectraModel[]; band: Band }) {
+function ErrorMap({ data, choices, band, labelOf }: {
+  data: SpectraPayload; choices: readonly SpectraModel[]; band: Band; labelOf: (m: SpectraModel) => string;
+}) {
   const [param, setParam] = useUrlState("map", "");
   const model = choices.find((m) => m.name === param) ?? choices[0] ?? null;
   const res = useSpectraRecord(model?.name, model?.computed_at);
@@ -233,7 +258,7 @@ function ErrorMap({ data, choices, band }: { data: SpectraPayload; choices: read
   const [cell, setCell] = useState<Cell | null>(null);
   const b = bandText(band);
   if (!model) return <EmptyState compact icon="activity" title="No direction diagnostics for the models shown" />;
-  const label = modelLabel(model);
+  const label = modelName(model.name);
   const rings = layer ? ringCurves(layer.periodLines, layer.size, layer.extent) : [];
   const info = layer && cell ? mapCell(layer, cell) : null;
   const ringText = [...rings].sort((a, z) => z.period - a.period).map((r) => `${+r.period.toPrecision(3)}`).join(" and ");
@@ -265,7 +290,7 @@ function ErrorMap({ data, choices, band }: { data: SpectraPayload; choices: read
         <h3 className="mdl-chart__title">Error map · {label} · {b}</h3>
         {choices.length > 1 && (
           <Select size="sm" aria-label="Error map of" value={model.name} onChange={setParam}
-            options={choices.map((m) => ({ value: m.name, label: legendLabel(m) }))} />
+            options={choices.map((m) => ({ value: m.name, label: labelOf(m) }))} />
         )}
       </div>
       {body}
@@ -301,19 +326,21 @@ function GridVerdict({ rows, pb, band }: { rows: readonly DirectionRow[]; pb: st
   );
 }
 
-function DirectionSection({ data, models, band, styleOf, slots, pb }: SectionProps & { slots: ReadonlyMap<string, number>; pb: string }) {
+function DirectionSection(p: SectionProps & { pb: string }) {
+  const { data, models, band, styleOf, labelOf, pb } = p;
   const lg = useLegend();
   const b = bandText(band);
   const allKeys = useMemo(() => periodBandKeys(data), [data]);
   const rows = useMemo(() => directionRows(data, band), [data, band]);
   const drawn = models.filter(hasAngular);
-  const series = drawn.map((m) => modelLine(m, angularCurve(data, m, pb, band), styleOf(m)));
+  const series = drawn.map((m) => modelLine(p, m, angularCurve(data, m, pb, band)));
   const yDomain = ratioDomain(series.flatMap((s) => s.y));
+  const shownNames = new Set(models.map((m) => m.name));
   const columns = useMemo<DataColumn<DirectionRow>[]>(() => [
     { id: "model", header: "Model", accessor: (r) => r.num, csv: (r) => r.label, width: 108,
       cell: (r) => (
         <span className="mdl-member">
-          <span className="mdl-swatch" style={slots.has(r.name) ? { ["--sw" as string]: `var(--cat-${slots.get(r.name)})` } : undefined} />{r.label}
+          <span className="mdl-swatch" style={shownNames.has(r.name) ? { ["--sw" as string]: styleOf(r).color } : undefined} />{r.label}
           {r.status === "stale" && <Badge tone="warn" size="sm">stale</Badge>}
         </span>
       ) },
@@ -330,18 +357,18 @@ function DirectionSection({ data, models, band, styleOf, slots, pb }: SectionPro
       accessor: (r) => { const v = r.cells[k]?.ratio; return v == null ? null : Number(v.toFixed(3)); },
       cell: (r) => <RatioCell c={r.cells[k]} />,
     })),
-  ], [allKeys, slots]);
+  ], [allKeys, models, styleOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mdl-stack">
       <GridVerdict rows={rows} pb={pb} band={band} />
       <div className="mdl-charts">
-        <ErrorMap data={data} choices={models.filter(hasDirection)} band={band} />
+        <ErrorMap data={data} choices={models.filter(hasDirection)} band={band} labelOf={labelOf} />
         <div className="mdl-chart mdl-stack mdl-stack--tight">
           <h3 className="mdl-chart__title">By direction · {pbLabel(pb)} · {b}</h3>
           {drawn.length ? (
             <>
-              <Legend items={modelItems(drawn, styleOf)} {...lg.legendProps} />
+              <Legend items={modelItems(p, drawn)} {...lg.legendProps} />
               <Plot {...lg.plotProps} xDomain={ANGLE_DOMAIN} xTicks={ANGLE_TICKS} yScale="log" yDomain={yDomain} yTicks={logTicks(yDomain)}
                 xLabel="wave-vector direction (0° and 90°: the pixel axes)" yLabel="error power / round" series={series}
                 guides={[levelGuide(1)]} aspect={0.9} xFormat={(v) => `${Math.round(v)}°`} yFormat={(v) => v.toFixed(2)}
@@ -370,6 +397,18 @@ function DirectionSection({ data, models, band, styleOf, slots, pb }: SectionPro
   );
 }
 
+/** The milestones without a score have no spectra either: say where they are. */
+function UnscoredNote() {
+  const n = useUniversal().data?.unscored?.length ?? 0;
+  if (!n) return null;
+  return (
+    <Caption>
+      {plural(n, "milestone")} without a score {n === 1 ? "has" : "have"} no spectra:{" "}
+      <Link to={`${pagePath("models", { tab: "universal" })}?ml=all`}>see them on Scores</Link>.
+    </Caption>
+  );
+}
+
 /* ── the tab ───────────────────────────────────────────────────────────── */
 
 export default function Spectra() {
@@ -391,10 +430,14 @@ export default function Spectra() {
   const pb = effectivePb(pbParam, pbKeys);
   const list = useMemo(() => pickable(models), [models]);
   const shown = useMemo(() => shownModels(models, picked), [models, picked]);
-  const slots = useMemo(() => colourSlots(shown), [shown]);
   const drawn = useMemo(() => byNumberOf(models, shown), [models, shown]);
-  const styleOf = (m: SpectraModel): LineStyle =>
-    ({ color: categorical(slots.get(m.name) ?? 0), alpha: m.status === "stale" ? 0.55 : undefined });
+  const catalog = useModelCatalog();
+  const production = catalog.data?.production?.name ?? null;
+  // one color per model, the same on every Models page: its place among all the models
+  const allNames = useMemo(() => models.map((m) => m.name), [models]);
+  const styleOf = (m: Pick<SpectraModel, "name" | "status">): LineStyle =>
+    ({ color: modelColor(m.name, allNames), alpha: m.status === "stale" ? 0.55 : undefined });
+  const labelOf = (m: SpectraModel) => legendName(m, production);
   const missing = data?.missing ?? [];
   const recordsLocal = data?.records_local ?? true;
   const nFields = fieldsOf(data) ?? DEFAULT_FIELDS;
@@ -420,10 +463,10 @@ export default function Spectra() {
       </Tooltip>
     );
   const sectionOf = (d: SpectraPayload) => {
-    const props: SectionProps = { data: d, models: drawn, band, nFields, styleOf };
+    const props: SectionProps = { data: d, models: drawn, band, nFields, styleOf, labelOf };
     if (section === "power") return <PowerSection {...props} />;
     if (section === "coherence") return <CoherenceSection {...props} />;
-    return <DirectionSection {...props} slots={slots} pb={pb} />;
+    return <DirectionSection {...props} pb={pb} />;
   };
 
   return (
@@ -441,7 +484,7 @@ export default function Spectra() {
             )}
             {missing.length > 0 && (
               <Callout tone="info" dense action={computeButton}>
-                {`${plural(missing.length, "universal model")} ${missing.length === 1 ? "has" : "have"} no spectra for the current test records: ${numbersText(missing)}.`}
+                {`${plural(missing.length, "model")} ${missing.length === 1 ? "has" : "have"} no spectra for the current test records: ${numbersText(missing)}.`}
                 {running && " The score job is computing them: they appear here as each model finishes."}
               </Callout>
             )}
@@ -467,26 +510,27 @@ export default function Spectra() {
                 <ToolbarGroup label="Models">
                   <MultiSelect size="sm" aria-label="Models shown" value={shown} maxSummary={4} placeholder="Default pick"
                     onChange={(v) => setPicked(limitPick(v))}
-                    options={list.map((m) => ({ value: m.name, label: legendLabel(m), hint: modelHint(m) }))} />
+                    options={list.map((m) => ({ value: m.name, label: labelOf(m), hint: modelHint(m) }))} />
                 </ToolbarGroup>
               )}
             </Toolbar>
             {!list.length ? (
-              <EmptyState icon="activity" title={models.length ? "No spectra yet" : "No universal models yet"}
-                action={models.length ? undefined : <Button variant="primary" asChild><Link to={pagePath("models", { tab: "universal" })}>Universal models</Link></Button>}>
+              <EmptyState icon="activity" title={models.length ? "No spectra yet" : "No models yet"}
+                action={models.length ? undefined : <Button variant="primary" asChild><Link to={pagePath("models", { tab: "universal" })}>Scores</Link></Button>}>
                 {!models.length
-                  ? "The spectra compare the universal models: pull or train one first."
+                  ? "The spectra compare the models: pull or train one first."
                   : reasons.length
                     ? `The spectra cannot be measured here: ${reasonText}.`
                     : running
                       ? "The score job is computing them: each model appears here as it finishes (about 25 s per model)."
-                      : `The universal score job measures them on the ${nFields} synthetic test fields, about 25 s per model: Compute spectra above.`}
+                      : `The score job measures them on the ${nFields} synthetic test fields, about 25 s per model: Compute spectra above.`}
               </EmptyState>
             ) : sectionOf(data)}
+            <UnscoredNote />
             {list.length > MAX_SHOWN && (
               <Caption>
                 {plural(list.length, "model")} have spectra; {MAX_SHOWN} are shown at most (pick them in Models above; past {MAX_SHOWN} the
-                earliest picked drops). A model keeps its colour in every figure while others are added.
+                earliest picked drops). 
               </Caption>
             )}
           </div>
