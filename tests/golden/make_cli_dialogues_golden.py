@@ -510,7 +510,8 @@ CASES: dict[str, Case] = {
 @contextlib.contextmanager
 def _replaced(fakes: dict[str, Any]) -> Iterator[None]:
     """Replace names in every module of the menu that has them."""
-    modules = [module for name, module in sorted(sys.modules.items()) if name.startswith("euclid_polish.cli")]
+    modules = [module for name, module in sorted(sys.modules.items())
+               if name.startswith(("euclid_polish.cli", "euclid_polish_lab.cli"))]
     with contextlib.ExitStack() as stack:
         for name, fake in fakes.items():
             holders = [module for module in modules if name in vars(module)]
