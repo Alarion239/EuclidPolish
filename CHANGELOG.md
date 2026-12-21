@@ -210,6 +210,34 @@ What behaves differently for code that already used the package:
   checkout. Name the library's folder too, so that pip takes it from the checkout and not from an index. The
   new extra `plot` installs Matplotlib. `euclid-polish info` lists the rows `tensorflow`, `simulate` and
   `plot`, and a missing Astroquery, Photutils, scikit-learn, scikit-image or Flask no longer names an extra.
+- **The extra `tensorflow` installs psutil too**, which the resource sampler of a training run reads.
+- **The lab is the package `euclid_polish_lab`.** The console, the menu, evaluation, studies, tracking, the
+  catalog clients, population calibration, PSF extraction, the noise report, the TNG atlas tools and the other
+  modules of the lab moved from `euclid_polish.<module>` to `euclid_polish_lab.<module>`, with the same names
+  inside. It is its own distribution, `euclid-polish-lab`, of the same version as the library; install both
+  from a checkout with `pip install . ./euclid-polish-lab`. The command `euclid-polish-lab` opens the menu of
+  `python main.py`, and `python main.py`, `scripts/serve.py` and every script keep working.
+- **An old path of a lab module is the same module and warns once.** `import euclid_polish.web`, for
+  example, gives `euclid_polish_lab.web` with a `DeprecationWarning` that names the new path, and
+  `python -m euclid_polish.web` still starts the console. Without the lab installed, an old path raises
+  `ModuleNotFoundError` that says `pip install euclid-polish-lab`.
+- **The lab's loggers are named `euclid_polish_lab.*`.** A logging setup that filters `euclid_polish` no
+  longer catches the console, the menu or the other lab modules: add `euclid_polish_lab`.
+- **New commands:** `python -m euclid_polish_lab.web`, `python -m euclid_polish_lab.tng.atlas_store` and
+  `python -m euclid_polish_lab.tng.box_light`. The old `python -m euclid_polish...` forms still work.
+- **The console loads Aladin Lite from `cdn.jsdelivr.net` and no longer ships it.** It imports the pinned build
+  of Aladin Lite 3.8.2, and its import map holds the file's hash. Without the CDN, the Sky atlas shows "The sky
+  engine failed to load" with the reason and a Retry button; its layers, selection and cards still work from
+  the panel, and every other page works as before.
+- **The console asks for a restart when a loaded file of the library or of the lab changes.**
+- **The noise report records the hash of its own code**, so reports written after this change record new
+  values of `code_sha256`. Nothing compares them.
+- **After pulling into an old checkout, remove the leftovers of the old folders.** Git removes the moved files
+  but not ignored ones, such as `__pycache__` folders and `euclid_polish/web/frontend/node_modules`. Run
+  `git clean -ndX euclid_polish/` to see them, then remove them (or move `node_modules` to
+  `euclid_polish_lab/web/frontend/`).
+- **On the cluster, pull this change only when no job runs.** A running job imports some modules late, and
+  after the pull its old `euclid_polish` package no longer finds them.
 
 Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
@@ -267,6 +295,7 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   `synthetic_runner.field_reconstruction` and `select_central_source` are gone.
 - **Console helpers:** scoring moved from `web.helpers.universal_models` to `eval.stored_models.scoring`
   (`score_model`), and `universal_targets`, whose values are now the folders alone, to `web.helpers.panel`.
+  `web.job_config.Config` is gone; import `Config` from `euclid_polish.config`.
 - **Power spectra:** `cross_power_2d`, `k_magnitude_2d`, `bin_powers` and `ratios_from_powers` are in
   `eval.angular_power`. The classes and figures for several networks are gone.
 - **Battery:** the parts of `eval.battery.outskirts` are in `outskirt_inputs`, `outskirt_network`, `outskirt_gain`
