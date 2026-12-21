@@ -23,7 +23,8 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
-from euclid_polish.forward.euclid import RECIPES, EuclidForwardModel
+from euclid_polish.forward.euclid import EuclidForwardModel
+from euclid_polish.forward.recipes import RECIPES
 from euclid_polish.image import Image
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf.psf_library import (

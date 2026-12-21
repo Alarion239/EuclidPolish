@@ -43,7 +43,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.forward import RECIPES, observation_config
-from euclid_polish.forward.euclid import TRAIN_SATURATION_MASK_PROB_MAX
+from euclid_polish.forward.recipes import TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.forward.record_sets.files import SPLITS
 from euclid_polish.forward.record_sets.parallel import make_records
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest, resolve_seed

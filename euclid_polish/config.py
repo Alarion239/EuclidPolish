@@ -190,7 +190,7 @@ class Config(metaclass=_ConfigType):
     # Observation settings of live training
     # =====================================================================
 
-    # Copies of the training observation recipe, RECIPES["training"] of euclid_polish/forward/euclid.py:
+    # Copies of the training observation recipe, RECIPES["training"] of euclid_polish/forward/recipes.py:
     # the PSF warp, the saturation blackout, the blank pixels and the bright-star switches, and of the
     # TRAIN_SATURATION_MASK_PROB_MAX beside it. The other names copy TRAIN_GALAXY_FLUX_SCALE_RANGE of
     # euclid_polish/training/settings.py, the defaults of ObservationSettings and SceneSettings there, the

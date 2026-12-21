@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import dataclasses
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from difflib import get_close_matches
-from types import MappingProxyType
 from typing import Any
 
 import numpy as np
 
 from euclid_polish.forward.base import Observation, ObservationModel, check_scene
+from euclid_polish.forward.recipes import RECIPES
 from euclid_polish.image import Image, Role
 from euclid_polish.psf.model import PSFModel
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
@@ -22,45 +22,6 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
 from euclid_polish.sky.observation.parts import Artifact, NoiseModel
-
-#: Named settings of the Euclid model: field of
-#: :class:`~euclid_polish.sky.observation.observation_simulator.ObservationSimulatorConfig` to value. Fields
-#: that a recipe does not name keep the class default.
-#:
-#: ``"training"``
-#:     What generation and live training use: one elastically warped PSF per scene, and the blank pixels of
-#:     the DR1 mosaics, star cores included.
-#: ``"legacy"``
-#:     The class defaults: no warp, and a rectangular blackout over every saturated source. The oldest
-#:     record sets were made with it.
-#: ``"clean"``
-#:     PSF and pixels only: no noise, no artifacts, no saturation.
-RECIPES: Mapping[str, Mapping[str, Any]] = MappingProxyType({
-    "training": MappingProxyType({
-        # Elastic warp of the PSF: displacement amplitude ~ Uniform(0, alpha_max) HR pixels, smoothed over
-        # sigma HR pixels. One warped PSF serves all sources of an exposure; the target is never deformed.
-        "psf_warp_prob": 1.0,
-        "psf_warp_alpha_max": 20.0,
-        "psf_warp_sigma": 3.0,
-        # Real fields keep most cores just above the well, so training shows both cases.
-        "saturation_mask_prob": 0.2,
-        # The blank pixels of the DR1 mosaics with the refitted persistence light (a tenth of the faint
-        # halo, a quarter more bright neighbors), see sky/observation/blank_pixels.py. A continued member
-        # keeps the release its origin.json names.
-        "blank_pixels": "dr1_light2",
-        # The bright-star model is off (sky/observation/bright_star_recipe.py).
-        "bright_star_far_field": False,
-        "nisp_psf_taper": False,
-        "off_field_stars": False,
-        "bright_star_trails": False,
-    }),
-    "legacy": MappingProxyType({}),
-    "clean": MappingProxyType({"add_noise": False, "add_artifacts": False, "add_saturation": False}),
-})
-
-#: Largest ``saturation_mask_prob`` that training and its record sets accept: real fields keep most
-#: saturated cores, so intact bright cores must stay common.
-TRAIN_SATURATION_MASK_PROB_MAX = 0.5
 
 _FIELDS = tuple(field.name for field in dataclasses.fields(ObservationSimulatorConfig))
 

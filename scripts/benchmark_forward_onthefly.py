@@ -43,7 +43,7 @@ if _PROJECT_ROOT not in sys.path:
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")   # login node: CPU only
 
 from euclid_polish.config import Config  # noqa: E402
-from euclid_polish.forward.euclid import RECIPES  # noqa: E402
+from euclid_polish.forward.recipes import RECIPES  # noqa: E402
 from euclid_polish.image import Image  # noqa: E402
 from euclid_polish.image.tfio import read_images, tfrecord_path  # noqa: E402
 from euclid_polish.instrument import EUCLID  # noqa: E402

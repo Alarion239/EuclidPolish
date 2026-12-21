@@ -17,14 +17,15 @@ from euclid_polish._lazy import attach
 if TYPE_CHECKING:
     from euclid_polish.forward.base import Observation as Observation
     from euclid_polish.forward.base import ObservationModel as ObservationModel
-    from euclid_polish.forward.euclid import RECIPES as RECIPES
     from euclid_polish.forward.euclid import EuclidForwardModel as EuclidForwardModel
     from euclid_polish.forward.euclid import observation_config as observation_config
     from euclid_polish.forward.model import ForwardModel as ForwardModel
+    from euclid_polish.forward.recipes import RECIPES as RECIPES
 
 __getattr__, __dir__, __all__ = attach(__name__, {
     "base": ["Observation", "ObservationModel"],
     "model": ["ForwardModel"],
-    "euclid": ["EuclidForwardModel", "RECIPES", "observation_config"],
+    "euclid": ["EuclidForwardModel", "observation_config"],
+    "recipes": ["RECIPES"],
 })
 # ``noise`` and ``artifacts`` are submodules: ``from euclid_polish.forward import noise`` finds them as such.

@@ -17,7 +17,7 @@ import pytest
 
 from euclid_polish import instrument
 from euclid_polish.config import Config
-from euclid_polish.forward.euclid import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
+from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
@@ -183,7 +183,7 @@ COPIES: dict[str, Any] = {
     "Color.SOLAR_AB_MAG": color.SOLAR_AB_MAG,
     "Color.RGB_SCHEMES": color.RGB_SCHEMES,
     "Color.PIVOT_WAVELENGTH_UM": color.PIVOT_WAVELENGTH_UM,
-    # euclid_polish.forward.euclid: the training observation recipe
+    # euclid_polish.forward.recipes: the training observation recipe
     "TRAIN_PSF_WARP_PROB": TRAINING["psf_warp_prob"],
     "TRAIN_PSF_WARP_ALPHA_MAX": TRAINING["psf_warp_alpha_max"],
     "TRAIN_PSF_WARP_SIGMA": TRAINING["psf_warp_sigma"],

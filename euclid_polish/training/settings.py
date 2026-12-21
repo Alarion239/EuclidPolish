@@ -23,7 +23,7 @@ from functools import partial
 from types import MappingProxyType, NoneType, UnionType
 from typing import Any, get_args, get_origin, get_type_hints
 
-from euclid_polish.forward.euclid import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
+from euclid_polish.forward.recipes import RECIPES, TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.training import smooth_light, target_blur
