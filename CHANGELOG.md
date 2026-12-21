@@ -40,6 +40,15 @@ What behaves differently for code that already used the package:
   `NISP_RESAMPLE_KERNEL`, the saturation wells and the PSNR peak. Values and types are unchanged. A write to such a
   `Config` name no longer reaches the photometry conversions, which read `instrument.AB_ZP_UJY`, nor the defaults
   that name `EUCLID` (band names, pixel scales, rebin factor, PSNR peak, JWST filters).
+- **The PSF loaders and the record writers read their folder when they are called.** Without `psf_dir`, the
+  PSF loaders, `psf_inventory`, `psf_kinds` and the rotation pools use the setting `euclid_psf_dir` now; without
+  `records_dir`, `write_images`, `open_writer` and `ImageSet.write` use `records_dir_v2` now. So a
+  `settings_context` or a write to `Config.EUCLID_PSF_DIR` or `Config.RECORDS_DIR_V2` reaches them; they used to
+  keep the folder of the import.
+- **The PSF defaults are written once in the `psf` package**: the cleaning taper and floor, the kernel support
+  and the file name of `PSF.save` in `psf.core`, the extraction settings in `PSFExtractionConfig`, and the stars
+  per region in `psf.star_clusters`. `Config.PSF_*` and `Config.DEFAULT_PSF_*` keep their values as copies, and a
+  write to one no longer changes the library.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
