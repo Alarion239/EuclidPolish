@@ -41,14 +41,17 @@ from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf.core import PSF
 from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.settings import get_settings
 
 #: Default random roll draws per cluster kernel (the unrotated original is
 #: always included as well, so a pool holds ``n_clusters × (rotations + 1)``).
 DEFAULT_ROTATIONS = 12
 
 
-def rotpool_path(band: BandConfig, psf_dir: str = Config.EUCLID_PSF_DIR) -> str:
-    """Canonical pool path: ``<psf_dir>/euclid_psf_rotpool_<BAND>.fits``."""
+def rotpool_path(band: BandConfig, psf_dir: str | os.PathLike[str] | None = None) -> str:
+    """Canonical pool path: ``<psf_dir>/euclid_psf_rotpool_<BAND>.fits``; ``psf_dir`` defaults to the
+    setting ``euclid_psf_dir`` now."""
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return os.path.join(psf_dir, f"euclid_psf_rotpool_{band.name}.fits")
 
 
@@ -92,7 +95,7 @@ def build_band_rotation_pool(
     pset: PSFSet,
     angle_table: np.ndarray,
     *,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     crop_to: int | None = None,
     workers: int = 1,
     on_progress: Callable[[int, int, str], None] | None = None,
@@ -169,7 +172,7 @@ def build_band_rotation_pool(
 def build_rotation_pool(
     psf_sets: dict[str, PSFSet],
     *,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     rotations: int = DEFAULT_ROTATIONS,
     seed: int = 0,
     angle_min: float = 1.0,
@@ -181,6 +184,7 @@ def build_rotation_pool(
     """Build the per-band pools from already-loaded (cleaned, resampled)
     ``psf_sets``. One shared angle table (see :func:`draw_angle_table`) keeps
     pool indices aligned across bands. Returns ``{band: path}``."""
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     n_clusters = max(p.n for p in psf_sets.values())
     table = draw_angle_table(n_clusters, rotations, seed=seed,
                              angle_min=angle_min, angle_max=angle_max)
@@ -200,7 +204,7 @@ def build_rotation_pool(
 def load_band_rotpool(
     band: BandConfig,
     *,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     subset_clusters: int | None = None,
     subset_seed: int | None = None,
     crop_to: int | None = None,
@@ -257,7 +261,7 @@ def load_band_rotpool(
 
 def load_all_band_rotpools(
     *,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     subset_clusters: int | None = None,
     subset_seed: int | None = None,
     crop_to: int | None = None,
@@ -266,6 +270,7 @@ def load_all_band_rotpools(
     """All four band pools with a SHARED bagging subset, or ``None`` when any
     band's pool file is missing (caller falls back to the unrotated cluster
     sets)."""
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     if not all(os.path.isfile(rotpool_path(b, psf_dir)) for b in Config.BANDS):
         return None
     return {b.name: load_band_rotpool(

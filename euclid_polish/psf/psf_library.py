@@ -58,8 +58,10 @@ def _strict(require_empirical: bool | None) -> bool:
 # Path helpers
 # ---------------------------------------------------------------------------
 
-def psf_path_for_band(band: BandConfig, psf_dir: str = Config.EUCLID_PSF_DIR) -> str:
-    """Return the canonical file path for ``band``'s empirical ePSF FITS."""
+def psf_path_for_band(band: BandConfig, psf_dir: str | os.PathLike[str] | None = None) -> str:
+    """Return the canonical file path for ``band``'s empirical ePSF FITS; ``psf_dir`` defaults to the
+    setting ``euclid_psf_dir`` now."""
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return os.path.join(psf_dir, band.psf_fits_filename)
 
 
@@ -109,7 +111,7 @@ def load_band_psf(
     band: BandConfig,
     *,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
 ) -> PSF:
     """Return the best available PSF for ``band`` at ``target_pixel_scale``.
@@ -148,7 +150,7 @@ def load_band_psf(
 def load_all_band_psfs(
     *,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
 ) -> dict[str, PSF]:
     """Load PSFs for every band in :attr:`Config.BANDS`.
@@ -156,6 +158,7 @@ def load_all_band_psfs(
     Returned dict is keyed by band name (``'VIS'`` etc.) and is ready to
     pass to :class:`euclid_polish.sky.observation.observation_simulator.ObservationSimulator`.
     """
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return {
         band.name: load_band_psf(
             band,
@@ -175,7 +178,7 @@ def load_band_psf_set(
     band: BandConfig,
     *,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
 ) -> PSFSet:
     """Return the position-dependent :class:`PSFSet` for ``band``.
@@ -216,7 +219,7 @@ def load_band_psf_set(
 def load_all_band_psf_sets(
     *,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
-    psf_dir: str = Config.EUCLID_PSF_DIR,
+    psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
 ) -> dict[str, PSFSet]:
     """Load a :class:`PSFSet` for every band in :attr:`Config.BANDS`.
@@ -225,6 +228,7 @@ def load_all_band_psf_sets(
     as ``psf_sets_by_band`` so generation draws one random cluster PSF per scene
     (optionally roll-rotated; no blending).
     """
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return {
         band.name: load_band_psf_set(
             band,
@@ -240,13 +244,14 @@ def load_all_band_psf_sets(
 # Inventory (for the CLI to report which bands have empirical PSFs)
 # ---------------------------------------------------------------------------
 
-def psf_inventory(psf_dir: str = Config.EUCLID_PSF_DIR) -> dict[str, str | None]:
+def psf_inventory(psf_dir: str | os.PathLike[str] | None = None) -> dict[str, str | None]:
     """Report which bands currently have an empirical PSF on disk.
 
     Returns ``{band_name: path or None}``. ``None`` means no ePSF: loading
     that band raises unless the Gaussian fallback is allowed. Useful for CLI
     introspection.
     """
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     out: dict[str, str | None] = {}
     for band in Config.BANDS:
         path = psf_path_for_band(band, psf_dir)
@@ -254,7 +259,7 @@ def psf_inventory(psf_dir: str = Config.EUCLID_PSF_DIR) -> dict[str, str | None]
     return out
 
 
-def psf_kinds(psf_dir: str = Config.EUCLID_PSF_DIR) -> dict[str, str]:
+def psf_kinds(psf_dir: str | os.PathLike[str] | None = None) -> dict[str, str]:
     """``{band_name: "empirical" | "gaussian"}``: which kernel a generation run
     reading ``psf_dir`` convolves each band with (recorded in the records'
     provenance, so Synthetic › PSF can say what the last run used)."""

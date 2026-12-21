@@ -10,12 +10,12 @@ Callers see a uniform collection interface regardless of which mode is active.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Iterator
 
 import numpy as np
 import tensorflow as tf
 
-from euclid_polish.config import Config
 from euclid_polish.image.core import Image, Role
 from euclid_polish.image.tfio import deserialize_image, write_images
 from euclid_polish.provenance.records import Stamp
@@ -119,9 +119,10 @@ class ImageSet:
 
     # -- persistence -- #
 
-    def write(self, records_dir: str = Config.RECORDS_DIR_V2,
+    def write(self, records_dir: str | os.PathLike[str] | None = None,
               name: str = "images") -> str:
-        """Write the set to ``<records_dir>/<name>.tfrecord``; return the path.
+        """Write the set to ``<records_dir>/<name>.tfrecord``; return the path. ``records_dir`` defaults to
+        the setting ``records_dir_v2`` now.
 
         Streams via ``__iter__`` so lazy sets never fully materialise in RAM.
         """

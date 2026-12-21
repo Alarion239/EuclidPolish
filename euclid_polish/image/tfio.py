@@ -16,12 +16,12 @@ import numpy as np
 import tensorflow as tf
 from tqdm import tqdm
 
-from euclid_polish.config import Config
 from euclid_polish.image.core import Image, Role
 from euclid_polish.provenance.records import Stamp
+from euclid_polish.settings import get_settings
 
 
-def tfrecord_path(records_dir: str, name: str) -> str:
+def tfrecord_path(records_dir: str | os.PathLike[str], name: str) -> str:
     """Path for a single TFRecord file: ``<records_dir>/<name>.tfrecord``."""
     return os.path.join(records_dir, f"{name}.tfrecord")
 
@@ -150,13 +150,15 @@ def parse_example(raw_record: tf.Tensor, num_channels: int) -> tf.Tensor:
 def write_images(
     images: Iterable[Image],
     name: str,
-    records_dir: str = Config.RECORDS_DIR_V2,
+    records_dir: str | os.PathLike[str] | None = None,
 ) -> str:
     """Write ``Image`` objects to a single TFRecord file; return its path.
 
     Consumes ``images`` once and writes each record immediately; callers may
     therefore pass either an in-memory collection or a lazy iterable.
+    ``records_dir`` defaults to the setting ``records_dir_v2`` now.
     """
+    records_dir = get_settings().path("records_dir_v2") if records_dir is None else records_dir
     os.makedirs(records_dir, exist_ok=True)
     path = tfrecord_path(records_dir, name)
     writer = tf.io.TFRecordWriter(path)
@@ -192,8 +194,10 @@ class _ImageWriter:
 
 
 @contextlib.contextmanager
-def open_writer(name: str, records_dir: str = Config.RECORDS_DIR_V2):
-    """Context manager for streaming ``Image`` writes (memory scales with one image)."""
+def open_writer(name: str, records_dir: str | os.PathLike[str] | None = None):
+    """Context manager for streaming ``Image`` writes (memory scales with one image); ``records_dir``
+    defaults to the setting ``records_dir_v2`` now."""
+    records_dir = get_settings().path("records_dir_v2") if records_dir is None else records_dir
     os.makedirs(records_dir, exist_ok=True)
     path = tfrecord_path(records_dir, name)
     writer = tf.io.TFRecordWriter(path)
