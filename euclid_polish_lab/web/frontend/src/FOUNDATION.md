@@ -1669,8 +1669,8 @@ import { ResourceAdvice } from "../../shared/ResourceAdvice";
   Records passes `["scenes", "lenses"]` (in the caption under its viewer), Synthetic › PSF
   `["cutouts", "psf"]` (in its toolbar; System › Config's `groupHome` is the other direction); Models › Train shows its own "N settings changed · Edit" above the
   data options and the schedule.
-- **PageLead**: the lead line of a Notebook / System page with the page's own
-  actions at its right. Those pages render no visible title or eyebrow: the breadcrumb and the
+- **PageLead**: a Notebook / System page's line of state under the tab's description line (it
+  never repeats that line), with the page's own actions at its right. Those pages render no visible title or eyebrow: the breadcrumb and the
   active tab name the page, `<Workspace>` renders its visually hidden h1.
 - **ResourceAdvice**: the compact "Recommended from N
   past runs (level) · confidence" callout under a submission form's resources — the FASRC step card
@@ -1732,20 +1732,24 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   its drawer "Real reference" (`?ref=1`). The one header control beside the tabs is the
   include-training toggle (`header.tsx`, `?training=1`, sticky for the session), shown only on the
   tabs whose numbers the training split changes.
-- **Status** (landing): the `synthetic_generate` gate ("Ready to generate" / "Blocked by N") with
-  the confirmed "Generate validate+test on FASRC" (a dialog with the step card), then "Blocks
-  generation" and "Diagnostic caches" rows from `GET /api/realism/overview`, each with ONE verdict
-  number (`statusModel.ts rowVerdict`), a "records built with this?" tick, its confirmed fix and a
-  link to its tab; fingerprints live in the `readiness` inspector.
+- **Status** (landing): a conclusion and the next step (`statusModel.ts statusLead`: Generate, or
+  Connect while FASRC is offline; the confirmed submission is a dialog with the step card), then the
+  rows of `GET /api/realism/overview` in three groups (`statusGroups`): "Must be ready to generate"
+  (the two priors the gate requires), "Change what is drawn" and "Used by the realism checks". Each
+  row has the ingredient's state (dot and word), ONE verdict number (`rowVerdict`), its confirmed
+  fix, what the records were made with in its own column (`recordsCell`) and a link to its tab.
+  Fingerprints are shortened and raw facts folded in the `readiness` inspector.
+- The ingredient tabs put their page actions on the description line (`WorkspaceActions`); no
+  heading repeats that line.
 - **Records**: split switch (train disabled with its reason), the viewer (LR, HR at matched
   surface brightness, Blurred HR, Clean — each tier chip's tooltip is the backend's `hint`; the
   SR tier appears only once the production SR was generated over the split),
   truth-marker chips as legend and filter, the truth-source table, then the census (Σ VIS /
   brightest-star histograms, a click opens that record; sources per arcmin² generated · prior ·
   Q1). Under the viewer, one caption line: the button that generates the split's SR
-  (`recordsModel.ts recordSrAction`) and "N knobs changed · Edit" (§11.6;
+  (`recordsModel.ts recordSrAction`) and "N settings changed · Edit" (§11.6;
   not in the bar, which stays one row). The "Generate and sync" drawer (`?gen=1`) holds the step,
-  the sync and the generation knobs read-only.
+  the sync and the generation settings read-only.
 - **Data toolbars** compact by levels instead of wrapping (`dataCommon.tsx DataBar compactable`,
   `dataModel.ts compactLevelFor`; `synthetic/README.md`): Records keeps ONE row. In the compact
   levels the split's worst state keeps its word (`dataModel.ts worstToneIndex`) and the others
@@ -1761,7 +1765,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   recorded — `GET /api/euclid-psf/inventory` `generation`, `psf/psfModel.ts generationPsfLine` — and
   falls back to what the synced ePSFs say for records generated before that stamp); **Fields**
   views `look` (default; the shared row drives both lanes' zoom and magnifier) · `stats` ·
-  `detection`, and a stale cache shows its last result behind a badge with an explicit Measure
+  `detection`; `stats` draws pixel brightness in units of each band's background σ on an asinh
+  axis with a synthetic − real quantile panel (`fields/noiseAxis.ts`, display only; `?axis=e` is the
+  linear e⁻ view), and a stale cache shows its last result behind a badge with an explicit Measure
   button — it never runs on a visit.
 - Labels (check labels, kickers, curve-group titles, trust boxes) are the UI face in sentence
   case; data values stay tabular mono.
@@ -1914,7 +1920,7 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   action ("Open in Files"). A results FITS opens on LR color | SR color, drawn in color (a
   per-viewer Lupton override, `model.ts compareDisplay`; the Display panel stays VIS); a bright
   file's white point comes from the server and the page seeds the knee from its p99.9
-  (`model.ts brightExposure`). The HDU picker is labeled "HDU" (name first); the viewer's chips
+  (`model.ts brightExposure`). Under about 240 px of title the file actions wrap below it. The HDU picker is labeled "HDU" (name first); the viewer's chips
   pick the images. A squeezed breadcrumb gives way in the middle (`model.ts middleSplit`). The
   per-frame statistics are one table.
 
@@ -1959,7 +1965,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   entry card — prefilled from `?entry=&from=` when a page's "Log to notebook" sent one; both leave
   the URL once the entry is added, and only its "Append entry" writes — then the notebook, newest
   entry first (`?nbnew=0` for oldest), a "Jump to a day" menu and, on a page ≥ 1100 px, the day
-  outline (`model.ts notebookOrder / notebookDays`).
+  outline (`model.ts notebookOrder / notebookDays`). With no active campaign there is no bar:
+  `CampaignBar.tsx NoCampaign` (Log and Backups) says what a campaign is and holds the one New
+  campaign… button, and links the archive only when something is in it.
 - **Backups**: model, FITS and image backups (`?show=`, the kind chips carry the counts) and the
   archived campaigns (`?show=campaigns`), each with ⏱ time travel. **Sandboxes**: the running
   time-travel servers.
@@ -1967,7 +1975,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 ### 11.15 System: page notes
 
 - **Connections**: FASRC, the Euclid archive session (`used_by` names the tabs that need it),
-  FASRC-side credentials, the TNG token; single-column cards.
+  FASRC-side credentials, the TNG token; single-column cards under one line stating the three
+  sessions (unknown while offline).
 - **Config**: the one editor of `job_config.json` (with the 409 conflict flow). The
   range and the choices of a training setting come from the server (`limits`). Each group header links
   the tab that judges it (`model.ts groupHome`), which links back with "N settings changed · Edit"
@@ -1977,7 +1986,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   while it is off. Star density is read-only (set by
   the active stellar prior).
 - **Lineage**: a lookup — search a product, see its lineage in the side card; verdicts are the
-  Loop's (`/api/system/loop`); the table says "showing 1,000 of N" when the server caps it.
+  Loop's (`/api/system/loop`); the table says "showing 1,000 of N" when the server caps it. Models are named by `modelName`,
+  production as a badge (`provenance/ModelsCell.tsx`).
 - **Code**: are this laptop, the server and FASRC on the same commit (`model.ts codeSentence`);
   `?side=fasrc` opens on the FASRC checkout. **Storage**: the laptop disk and data roots, FASRC
   storage (`?side=fasrc`), the evaluation maintenance; one threshold sets the badge and Home's
