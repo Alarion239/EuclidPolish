@@ -138,18 +138,38 @@ def check_settings(params: Mapping[str, Any], *, models: int, new_network: bool)
     return flags["loss"]
 
 
-def setting_flags(params: Mapping[str, Any], names: Iterable[str]) -> list[str]:
-    """The command line of these settings, as far as the form gives them."""
+def _written(name: str, given: Mapping[str, Any], *, continued: bool) -> bool:
+    """Whether the command line names the setting ``name`` of a form that gives ``given``."""
+    default = setting_default(name)
+    # The run of a continued model decides a blank field; a switch starts at its default on the form, so only
+    # a changed one is the form's choice.
+    left_to_the_run = name not in given or (isinstance(default, bool) and given[name] == default)
+    run_wide = FACTS[name].recorded is Recorded.RUN_WIDE and name not in CONFIG_SETTINGS
+    if continued and run_wide and left_to_the_run:
+        return False
+    if name in given:
+        return given[name] is not False or FACTS[name].flag_takes_number
+    # A default of no value follows from the other settings, and a switch without a value cannot say "off".
+    return default not in (None, ()) and (default is not False or FACTS[name].flag_takes_number)
+
+
+def setting_flags(params: Mapping[str, Any], names: Iterable[str], *, continued: bool = False) -> list[str]:
+    """The command line of these settings: each one, with its default where the form leaves it blank.
+
+    The job script then shows every setting of the run. Left out are a setting whose default is no value
+    (``None`` or no steps), which the program derives from the others; a switch without a value that is off;
+    and, when ``continued``, a setting of the whole run that the form leaves blank, which the continued model
+    takes from its own ``origin.json``.
+    """
     given, argv = _given(params), []
     for name in names:
-        value = given.get(name)
-        is_switch = isinstance(value, bool)
-        if value is None or (is_switch and value == setting_default(name) and name not in CONFIG_SETTINGS):
+        if not _written(name, given, continued=continued):
             continue
+        value = given.get(name, setting_default(name))
         argv.append("--" + name.replace("_", "-"))
-        if GROUP_OF[name] == "schedule" and setting_type(name) is float:
+        if name in given and GROUP_OF[name] == "schedule" and setting_type(name) is float:
             argv.append(str(params[name]).strip())      # a rate stays as System > Config shows it
-        elif not is_switch or FACTS[name].flag_takes_number:
+        elif not isinstance(value, bool) or FACTS[name].flag_takes_number:
             argv.append(write_setting(value))
     return argv
 

@@ -173,3 +173,28 @@ def test_a_network_refuses_the_settings_of_the_other(kind: str, other: str):
 def test_the_step_imports_without_tensorflow():
     code = "import sys, euclid_polish.web.steps.training; sys.exit('tensorflow' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def _without_value(name: str) -> bool:
+    """Whether the setting has no flag of its own value: a default of no value, or a switch that is off."""
+    default = TrainingRecipe().settings()[name]
+    return default in (None, ()) or (default is False and not FACTS[name].flag_takes_number)
+
+
+def test_a_new_model_names_every_setting_with_its_value():
+    command = _command({"forward_onthefly": "1"})
+    named = {word[2:].replace("-", "_") for word in command if word.startswith("--")}
+    assert named >= {name for name in FLAG_SETTINGS if not _without_value(name)}
+    assert vars(parse_args(command[1:]))["evaluate_every"] == TrainingRecipe().schedule.evaluate_every
+
+
+def test_a_continued_model_leaves_the_settings_of_its_run_to_its_record():
+    form = {"mode": "continue", "members": "member_279", "continue_basis": "extra", "extra_steps": "10",
+            "forward_onthefly": "1"}
+    command = _command(form)
+    for name in ("evaluate_every", "plateau_lr_min_delta_rel", "plateau_rollback_min_gap", "plateau_lr_recovery"):
+        assert "--" + name.replace("_", "-") not in command, name
+    assert "--smooth-light-prob" in command                    # a setting of each model is still written
+    changed = _command(form | {"evaluate_every": "500", "plateau_lr_recovery": "0"})
+    assert changed[changed.index("--evaluate-every") + 1] == "500"
+    assert changed[changed.index("--plateau-lr-recovery") + 1] == "0"

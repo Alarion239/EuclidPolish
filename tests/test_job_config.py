@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.training.setting_text import write_setting
 from euclid_polish.training.settings import setting_default
 from euclid_polish.web import job_config
 from euclid_polish.web.app import create_app
@@ -248,8 +249,8 @@ def test_ensemble_train_build_command_injects_lr_plateau_flags(monkeypatch):
     assert "--lr-warmup-steps" in cmd
     assert cmd[cmd.index("--plateau-lr-enabled") + 1] == "0"
     assert cmd[cmd.index("--plateau-lr-metric") + 1] == "psnr_stretched"
-    # Absent knobs contribute no flags (blank-safe).
-    assert "--lr-final" not in cmd
+    # A blank knob writes its default, so the job script shows every setting of the run.
+    assert cmd[cmd.index("--lr-final") + 1] == write_setting(setting_default("lr_final"))
 
 
 def test_with_fasrc_params_merges_config_like_a_submit(cfg_path):

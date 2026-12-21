@@ -223,7 +223,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
 
         def flags(*groups: str) -> list[str]:
             return setting_flags(params, (name for name in FLAG_SETTINGS
-                                          if GROUP_OF[name] in groups and name not in skipped))
+                                          if GROUP_OF[name] in groups and name not in skipped),
+                                 continued=mode == "continue")
 
         return ["scripts/train_ensemble.py", "--mode", mode, *self._job_flags(params),
                 *flags("network", "loss", "penalties", "execution"),
