@@ -47,8 +47,13 @@ Large data is never in git. These folders are made at run time:
 | `ckpt/` | `ensemble/member_NNN/` (every trained network) and `ensemble_registry.json`. `wdsr/` is the anchor of an old layout and need not exist |
 | `tracking/` | The lab notebook: campaigns and frozen studies |
 | `.timetravel/` | Sandboxes of old commits |
+
+Two folders are part of the checkout, and programs write into them; their subfolders are made at run time:
+
+| Path | Contents |
+|---|---|
 | `output/` | Figures, comparison plates and battery tables that scripts write |
-| `logs/` | Logs of cluster jobs, in the cluster's checkout |
+| `logs/` | Logs of cluster jobs (`logs/jobs/`, `logs/pipeline/`), in the cluster's checkout |
 
 The `EUCLID_POLISH_*` environment variables move these folders and set a few switches; they are listed in
 [Configuration](configuration.md#environment-variables).
