@@ -1,6 +1,6 @@
 """SPA page matcher driven by the committed route manifest.
 
-``euclid_polish/web/spa_routes.json`` is the single source of truth for the
+``euclid_polish_lab/web/spa_routes.json`` is the single source of truth for the
 console's page URLs: the frontend router imports it, and Flask uses this
 module to decide which requests get the SPA shell (``static/dist/index.html``)
 and which legacy URLs are permanently redirected.

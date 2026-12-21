@@ -137,7 +137,7 @@ correlations are not specified by the RMS maps. Those limits remain visible.
 ```sh
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
   python -m pytest --confcutdir=tests/noise_assessment tests/noise_assessment -q
-python -m ruff check euclid_polish/noise_assessment scripts/measure_archive_noise.py tests/noise_assessment
+python -m ruff check euclid_polish_lab/noise_assessment scripts/measure_archive_noise.py tests/noise_assessment
 ```
 
 Tests are isolated from web/training fixtures. They cover Gaussian and Poisson

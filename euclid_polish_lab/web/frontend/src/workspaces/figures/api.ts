@@ -1,4 +1,4 @@
-/* Figures workspace endpoints (euclid_polish/web/API.md: Viewer › Saved viewer
+/* Figures workspace endpoints (euclid_polish_lab/web/API.md: Viewer › Saved viewer
  * results, Poster cutout, Figures). Types, URLs and the mutations; every
  * mutation invalidates what it changed. */
 import { apiPost } from "../../api/client";

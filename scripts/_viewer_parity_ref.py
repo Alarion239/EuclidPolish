@@ -50,7 +50,8 @@ from euclid_polish.visualization import color as C  # noqa: E402
 from euclid_polish_lab.web.helpers.viewer_data import color_constants  # noqa: E402
 
 BANDS = list(EUCLID.band_names)
-GOLDEN = REPO / "euclid_polish" / "web" / "frontend" / "src" / "viewer" / "__fixtures__" / "color_golden.json"
+GOLDEN = REPO.joinpath("euclid_polish_lab", "web", "frontend", "src", "viewer", "__fixtures__",
+                      "color_golden.json")
 # The pre-rework engine is no longer in the tree; it is read from git.
 ENGINE_COMMIT = "0ad56d9"
 ENGINE_GIT_PATH = "euclid_polish/web/static/cutout_viewer.js"

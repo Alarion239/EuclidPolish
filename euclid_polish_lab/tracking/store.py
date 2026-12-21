@@ -44,7 +44,7 @@ from euclid_polish.provenance.gitinfo import capture_git as git_commit_info
 
 from ._utils import now_iso, write_json
 
-# Project root = three levels up from this file (…/euclid_polish/tracking/).
+# Project root = three levels up from this file (…/euclid_polish_lab/tracking/).
 # Used as the cwd for the git-commit stamp so it works regardless of where
 # the caller (WebUI, script) launched from.
 _PROJECT_ROOT = os.path.dirname(

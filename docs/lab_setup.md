@@ -15,7 +15,7 @@ Run scripts and the console **from the repository root**: the default paths are 
 Most scripts add the root to `sys.path` themselves. For the others, `measure_tng_radii.py` and
 `validate_tng_radius_manifest.py` among them, install the package as above or set `PYTHONPATH=.`.
 
-The browser part of the console is built into `euclid_polish/web/static/dist/`, which is committed. Node is
+The browser part of the console is built into `euclid_polish_lab/web/static/dist/`, which is committed. Node is
 only needed to change it.
 
 ## Credentials and local state
@@ -82,7 +82,7 @@ EUCLID_POLISH_DISABLE_AUTO_SSH=1 NUMBA_DISABLE_JIT=1 MPLBACKEND=Agg PYTEST_DISAB
     python -m pytest -q
 ruff check .
 
-cd euclid_polish/web/frontend
+cd euclid_polish_lab/web/frontend
 npm ci && npm run typecheck && npm run lint && npm test && npm run build
 ```
 

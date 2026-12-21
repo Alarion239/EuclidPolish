@@ -53,4 +53,4 @@ euclid_credentials*
 .superpowers/
 
 # stray tool caches (a vitest run outside frontend/ once wrote one here)
-euclid_polish/web/node_modules/
+euclid_polish_lab/web/node_modules/

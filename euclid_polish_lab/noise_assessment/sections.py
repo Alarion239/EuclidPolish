@@ -314,7 +314,7 @@ def limits(limitations: Iterable[str], exposures: Record | None) -> list[str]:
 
 def provenance(summary: Record, manifest: Record) -> list[str]:
     return [
-        "<h2>Provenance and reproducibility</h2><p>euclid_polish/noise_assessment/README.md lists the "
+        "<h2>Provenance and reproducibility</h2><p>euclid_polish_lab/noise_assessment/README.md lists the "
         "commands that make this report, and docs/forward_model.md describes the noise model. The embedded "
         "JSON below includes numerical definitions, conversions, checksums, processing parameters, "
         "exclusions and sampling decisions. FITS byte ranges and query responses remain in the checksummed "

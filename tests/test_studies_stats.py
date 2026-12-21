@@ -1,4 +1,4 @@
-"""Paired bootstrap intervals and group bands (``euclid_polish/studies/stats.py``)."""
+"""Paired bootstrap intervals and group bands (``euclid_polish_lab/studies/stats.py``)."""
 from __future__ import annotations
 
 import numpy as np

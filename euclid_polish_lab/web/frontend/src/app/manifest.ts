@@ -1,6 +1,6 @@
 /* Route manifest (contract C1) — typed access + the page matcher.
  *
- * `euclid_polish/web/spa_routes.json` is the single source of truth for page
+ * `euclid_polish_lab/web/spa_routes.json` is the single source of truth for page
  * URLs. Flask reads it through `spa_routes.py`; the SPA router, the rail, the
  * command palette and the Vite dev proxy read it through this module. The
  * matcher below mirrors `spa_routes.py` exactly (trailing slash ignored,

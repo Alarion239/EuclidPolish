@@ -45,7 +45,7 @@ class FasrcConfig:
     # twins is ~0.1 TiB compressed instead of 0.45 TiB raw). Blank →
     # "<repo_path>/data/tng_skirt_store". Jobs export it as
     # EUCLID_POLISH_TNG_STORE_DIR; generation restores what the netscratch
-    # working copy lacks from it (euclid_polish/tng/atlas_store.py).
+    # working copy lacks from it (euclid_polish_lab/tng/atlas_store.py).
     tng_store_dir:      str = ""
 
     def resolved_tng_store_dir(self) -> str:

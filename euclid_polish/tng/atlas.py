@@ -151,7 +151,7 @@ def _box_galaxies(root: Path, galaxies: list[TNGGalaxy], *, require_dust_free: b
     """Galaxies that are no donors: those whose SKIRT frames carry the octree
     dust box - more than ``Config.Tng.MAX_OUTSIDE_STAR_FRACTION`` of their VIS
     light where no star is, in any orientation (table written by
-    euclid_polish/tng/box_light.py) - and, on FASRC (``require_dust_free``),
+    euclid_polish_lab/tng/box_light.py) - and, on FASRC (``require_dust_free``),
     galaxies the table does not list yet: they finished downloading after
     generation measured the atlas, and join at the next refresh, so one run
     keeps one atlas. Generation on FASRC needs the table; elsewhere a missing
@@ -160,7 +160,8 @@ def _box_galaxies(root: Path, galaxies: list[TNGGalaxy], *, require_dust_free: b
     if not table.is_file():
         if require_dust_free and galaxies:
             raise FileNotFoundError(
-                f"{table} is missing: run python -m euclid_polish_lab.tng.box_light --root {root}")
+                f"{table} is missing: run python -m euclid_polish_lab.tng.box_light --root {root} "
+                "(a tool of the lab: pip install euclid-polish-lab)")
         return frozenset()
     measured = json.loads(table.read_text(encoding="utf-8")).get("galaxies", {})
     limit = Config.Tng.MAX_OUTSIDE_STAR_FRACTION

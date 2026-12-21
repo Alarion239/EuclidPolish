@@ -237,7 +237,7 @@ def discover_jwst_overlap(
         "result_count": len(rows), "new_result_count": len(found),
         "fields": scope_names,
         "region": list(region) if region is not None else None,
-        "euclid_footprints": "euclid_polish/sky/observation/q1_mer_tiles.json",
+        "euclid_footprints": "euclid_polish_lab/sky/observation/q1_mer_tiles.json",
         "exact_intersections_require_mast_s_region": True,
     }
     write_json(cache_dir / "overlap.json", {"manifest": manifest, "rows": rows})

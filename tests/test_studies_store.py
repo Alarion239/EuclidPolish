@@ -1,4 +1,4 @@
-"""The model-study store (``euclid_polish/studies/store.py``): ids, the
+"""The model-study store (``euclid_polish_lab/studies/store.py``): ids, the
 manifest, immutability once complete, the incomplete listing, the mutable
 sidecars and the guarded delete of the holylabs copies. tmp dirs and a fake
 SSH session only."""

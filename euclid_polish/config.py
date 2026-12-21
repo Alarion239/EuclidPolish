@@ -554,7 +554,7 @@ class Config(metaclass=_ConfigType):
 
     @dataclass(frozen=True)
     class WebFetch:
-        """Cache of files pulled from FASRC, and smoothing of job progress (euclid_polish/web)."""
+        """Cache of files pulled from FASRC, and smoothing of job progress (euclid_polish_lab/web)."""
         CACHE_SUBDIR: str          = _folder_name("fasrc_cache_dir")
         MAX_PULL_BYTES: int        = 50 * 1024 * 1024        # per-file pull cap
         # An ePSF file holds the mean and every regional kernel: tens to hundreds of MB.
@@ -640,7 +640,7 @@ class Config(metaclass=_ConfigType):
     TNG_SKIRT_DIR: str = _machine("tng_skirt_dir")
     # Permanent gzip copy of the SKIRT atlas in lab storage, or "" when the atlas is only in
     # TNG_SKIRT_DIR. Generation first restores what that folder lacks; ``python -m
-    # euclid_polish_lab.tng.atlas_store archive`` fills the copy (euclid_polish/tng/atlas_store.py).
+    # euclid_polish_lab.tng.atlas_store archive`` fills the copy (euclid_polish_lab/tng/atlas_store.py).
     TNG_SKIRT_STORE_DIR: str = _machine("tng_store_dir")
     FASRC_CACHE_DIR: str = _machine("fasrc_cache_dir")
 

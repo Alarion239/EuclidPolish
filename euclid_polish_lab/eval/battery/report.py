@@ -402,7 +402,7 @@ def markdown(s: dict, infos: Sequence[ModelInfo], meta: dict) -> str:
             lines.append(f"| {key} | {want:g} | {num(got, 4)} | {'✓' if ok else '✗'} |")
     if meta.get("figures"):
         lines += ["", "## Figures", ""] + [f"- `{f}`" for f in meta["figures"]]
-    lines += ["", "Definitions: `euclid_polish/eval/battery/` (one module per test); per-test details are in "
-              "`battery.json`; resolution changes read \"x% sharper/blurrier\" (mean over the 4 bands of the "
-              "½-coherence ratio).", ""]
+    lines += ["", "Definitions: `euclid_polish_lab/eval/battery/` (one module per test); per-test details "
+              "are in `battery.json`; resolution changes read \"x% sharper/blurrier\" (mean over the 4 bands "
+              "of the ½-coherence ratio).", ""]
     return "\n".join(lines)

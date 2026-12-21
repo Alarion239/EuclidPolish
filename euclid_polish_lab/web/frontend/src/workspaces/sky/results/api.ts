@@ -1,5 +1,5 @@
 /* Typed endpoints of Sky › Targets, Sky › Compare and the tile card
- * (contract C9 + /api/evaluation, euclid_polish/web/API.md). Pure types and
+ * (contract C9 + /api/evaluation, euclid_polish_lab/web/API.md). Pure types and
  * URL builders: the tabs GET through useResource and POST through the
  * actions in ./actions. */
 

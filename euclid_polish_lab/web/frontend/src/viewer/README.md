@@ -424,7 +424,7 @@ listed in the ? sheet.
    (`{key, label, unit}`) and serve it from `get_cube` with `info` keys `label`,
    `pixscale`, `unit`, `wcs` (the tier's own grid), and when relevant
    `transfer_group`, `display_scale`, `direct_rgb`. Document it in
-   `euclid_polish/web/API.md` (C6).
+   `euclid_polish_lab/web/API.md` (C6).
 2. Nothing in the viewer changes: the tier appears as a chip; the readout,
    residuals and profiles use its unit and WCS. Only a tier that must not be
    saved as a science crop needs no change either — saving allows the tiers in

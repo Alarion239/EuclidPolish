@@ -23,7 +23,7 @@ jobs:
           use-mamba: true
 
       - name: Compile Python sources
-        run: python -m compileall -q euclid_polish scripts tests
+        run: python -m compileall -q euclid_polish euclid_polish_lab scripts tests
 
       - name: Lint
         run: ruff check .
@@ -109,8 +109,8 @@ jobs:
           PY
           clean/bin/python import_light.py "$GITHUB_WORKSPACE/tests/light_modules.txt"
 
-  # The React console (euclid_polish/web/frontend) builds into the COMMITTED
-  # euclid_polish/web/static/dist that Flask serves. This job type-checks,
+  # The React console (euclid_polish_lab/web/frontend) builds into the COMMITTED
+  # euclid_polish_lab/web/static/dist that Flask serves. This job type-checks,
   # lints and unit-tests the frontend, rebuilds it from the lockfile, and
   # fails when the committed build is stale (edited sources without a
   # rebuild, or a build that was never committed).
@@ -118,14 +118,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: euclid_polish/web/frontend
+        working-directory: euclid_polish_lab/web/frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: euclid_polish/web/frontend/package-lock.json
+          cache-dependency-path: euclid_polish_lab/web/frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -145,13 +145,13 @@ jobs:
       - name: Committed build is fresh
         working-directory: ${{ github.workspace }}
         run: |
-          if ! git diff --exit-code --stat -- euclid_polish/web/static/dist; then
-            echo "::error::euclid_polish/web/static/dist is stale: run 'npm run build' in euclid_polish/web/frontend and commit the result."
+          if ! git diff --exit-code --stat -- euclid_polish_lab/web/static/dist; then
+            echo "::error::euclid_polish_lab/web/static/dist is stale: run 'npm run build' in euclid_polish_lab/web/frontend and commit the result."
             exit 1
           fi
-          untracked="$(git status --porcelain --untracked-files=all -- euclid_polish/web/static/dist)"
+          untracked="$(git status --porcelain --untracked-files=all -- euclid_polish_lab/web/static/dist)"
           if [ -n "$untracked" ]; then
             echo "$untracked"
-            echo "::error::the build produced files that are not committed under euclid_polish/web/static/dist."
+            echo "::error::the build produced files that are not committed under euclid_polish_lab/web/static/dist."
             exit 1
           fi

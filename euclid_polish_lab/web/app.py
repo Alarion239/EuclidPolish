@@ -79,7 +79,7 @@ def _try_startup_ssh_connect() -> str | None:
 
 _SPA_NOT_BUILT = (
     "React console not built. Run:\n"
-    "  cd euclid_polish/web/frontend && npm install && npm run build\n"
+    "  cd euclid_polish_lab/web/frontend && npm install && npm run build\n"
 )
 
 

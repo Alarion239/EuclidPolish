@@ -1,4 +1,4 @@
-"""Publication figures of a study (``euclid_polish/studies/render.py``): each
+"""Publication figures of a study (``euclid_polish_lab/studies/render.py``): each
 of the six charts renders PNG / PDF / SVG from a saved study of an ensemble, and
 its CSV is exactly the plotted numbers."""
 from __future__ import annotations

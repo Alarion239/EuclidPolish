@@ -1,5 +1,5 @@
 /* Typed endpoints of the Models workspace (routes/ensemble.py; shapes in
-   euclid_polish/web/API.md › Ensemble), plus the few reads it shares with
+   euclid_polish_lab/web/API.md › Ensemble), plus the few reads it shares with
    other workspaces (the Sky › Compare runs, the model catalog, the
    catalog evaluation's synthetic stamps, the SR over the local records,
    System › Config), typed here to the fields this workspace uses. */

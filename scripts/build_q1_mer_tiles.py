@@ -9,7 +9,7 @@ noise-campaign directory
 query, minus ``access_url``, but does not save it) and the committed noise
 table ``euclid_polish/sky/observation/mer_noise_levels.json``.
 
-Output (``euclid_polish/sky/observation/q1_mer_tiles.json``): one row per
+Output (``euclid_polish_lab/sky/observation/q1_mer_tiles.json``): one row per
 tile — ``tile``, ``ra``, ``dec``, ``polygon`` (4 ``[ra, dec]`` vertices, the
 closing vertex dropped), ``field`` (position-derived via ``q1_field_for``),
 ``region`` (``field`` or ``"LDN1641"`` for the Galactic calibration cloud),
@@ -41,7 +41,7 @@ from euclid_polish_lab.sky.observation.q1_fields import (  # noqa: E402
 
 DEFAULT_CSV = _PROJECT_ROOT / "data/population_comparison/mer_noise_levels_64px/q1_vis_mosaics.csv"
 DEFAULT_NOISE = _PROJECT_ROOT / "euclid_polish/sky/observation/mer_noise_levels.json"
-DEFAULT_OUT = _PROJECT_ROOT / "euclid_polish/sky/observation/q1_mer_tiles.json"
+DEFAULT_OUT = _PROJECT_ROOT / "euclid_polish_lab/sky/observation/q1_mer_tiles.json"
 # The Q1 Galactic dust-cloud calibration field (not one of the deep fields).
 LDN1641 = ("LDN1641", 85.7, -8.0, 3.0)
 

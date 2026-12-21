@@ -1,6 +1,6 @@
 """Flask serves the SPA shell for manifest page paths and 308s legacy URLs.
 
-Page paths come from ``euclid_polish/web/spa_routes.json`` (contract C1);
+Page paths come from ``euclid_polish_lab/web/spa_routes.json`` (contract C1);
 data endpoints that share a prefix with a legacy (now redirected) page URL
 (``/ensemble/members.json``, ``/inspect/preview.png``) must keep reaching
 their own handlers.

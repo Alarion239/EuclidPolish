@@ -1,4 +1,4 @@
-/* Presentation of every JobConfig field (euclid_polish/web/job_config.py):
+/* Presentation of every JobConfig field (euclid_polish_lab/web/job_config.py):
  * label, group, input kind, display rounding, read-only fields and the
  * popover hint. The values, defaults, types and the FASRC steps each field
  * feeds come from GET /api/config, and so do the range and the choices of a

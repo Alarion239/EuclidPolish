@@ -14,7 +14,7 @@ epoch-1 pointing 01, which covers the field), streamed row by row (tiles in
 mosaic row order, so the gzip plane is decompressed once). ``lr`` is the
 Euclid input band itself, upsampled ×2 (cubic spline, flux kept): Euclid's
 own resolution measured the same way. ``milestone:member_NNN@STEP`` runs a
-long run's milestone checkpoint (``euclid_polish/eval/stored_models/milestones.py``).
+long run's milestone checkpoint (``euclid_polish_lab/eval/stored_models/milestones.py``).
 
 Per tile the JWST image is resampled to the SR grid in the band's electrons
 and cached under ``--cache`` once; one field-wide sub-pixel shift (the median

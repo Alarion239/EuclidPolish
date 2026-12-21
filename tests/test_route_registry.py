@@ -1,6 +1,6 @@
 """The route-module registry: ``routes.MODULES`` drives ``create_app``.
 
-Adding a route group is one line in ``euclid_polish/web/routes/__init__.py``;
+Adding a route group is one line in ``euclid_polish_lab/web/routes/__init__.py``;
 these tests keep that list complete and make sure the app factory registers
 exactly those modules.
 """

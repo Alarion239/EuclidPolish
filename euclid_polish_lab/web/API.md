@@ -1,6 +1,6 @@
 # EuclidPolish web console — HTTP API
 
-The Flask backend (`euclid_polish/web/`) serves the React console (SPA) and
+The Flask backend (`euclid_polish_lab/web/`) serves the React console (SPA) and
 every endpoint it calls. This file is the reference for the frontend and for
 changes of the server: **document each endpoint you add, change or
 delete here**. `tests/test_api_docs.py` fails when the endpoint tables below
@@ -81,7 +81,7 @@ each is described where it is used.
   its job runs re-attaches — 200 `{ok, job_id, already_running: true}`; a
   different request of a kind that must not overlap is 409
   `{ok:false, code:"busy", error, job_id}`.
-- **Prefix-wide JSON errors** (`euclid_polish/web/errors.py`): Flask keeps
+- **Prefix-wide JSON errors** (`euclid_polish_lab/web/errors.py`): Flask keeps
   one handler per exception class, so a route module must **never** register
   its own `@app.errorhandler(HTTPException)` (it would silently replace
   another module's). Call `errors.json_errors_for(app, "/prefix/")` from the
@@ -108,7 +108,7 @@ each is described where it is used.
 
 The console is **offline-first**: every endpoint works with FASRC
 disconnected, except the handlers marked with
-`@requires_fasrc` (`euclid_polish/web/fasrc_gate.py`; the **Gate** column
+`@requires_fasrc` (`euclid_polish_lab/web/fasrc_gate.py`; the **Gate** column
 below says `fasrc`). While the shared SSH session is down a marked handler is
 never entered; the request gets **503**
 
@@ -141,7 +141,7 @@ never entered; the request gets **503**
 ### Local background jobs (contract C2)
 
 Long-running work runs in the in-process job registry
-(`euclid_polish/web/jobs.py`, `REGISTRY.spawn(label, target, kind=None)`).
+(`euclid_polish_lab/web/jobs.py`, `REGISTRY.spawn(label, target, kind=None)`).
 An endpoint that starts one returns `{"ok": true, "job_id": "<8 hex>"}` (older
 endpoints return just `{"job_id": ...}`); the client then polls
 `GET /api/jobs/<job_id>` (or the list).
@@ -193,10 +193,10 @@ Job dict:
 
 ### Pages and redirects (contract C1)
 
-`euclid_polish/web/spa_routes.json` (version 2, the "Loop console" rail:
+`euclid_polish_lab/web/spa_routes.json` (version 2, the "Loop console" rail:
 `/`, `/synthetic/<tab>`, `/models/<tab>`, `/sky/<tab>`, `/figures/<tab>`,
 `/files`, `/runs/<tab>`, `/notebook/<tab>`, `/system/<tab>`) is the single
-source of truth for page URLs (`euclid_polish/web/spa_routes.py`:
+source of truth for page URLs (`euclid_polish_lab/web/spa_routes.py`:
 `load_manifest`, `is_page_path`, `redirect_target`; the SPA's
 `app/manifest.ts` mirrors it). A GET/HEAD of a **page path** — a workspace
 path, optionally followed by one `/<tab>` from
@@ -229,14 +229,14 @@ with the pages.
 
 ### Route modules
 
-`euclid_polish/web/routes/__init__.py` exposes `MODULES`, the tuple of route
+`euclid_polish_lab/web/routes/__init__.py` exposes `MODULES`, the tuple of route
 modules `create_app` registers (each has `register(app)`). Adding a route
 group is one import + one tuple entry; `tests/test_route_registry.py` fails
 when a `routes/*.py` file is not registered.
 
 ### FASRC step task parameters (contract C5)
 
-Every registered FASRC step (`euclid_polish/web/steps/`) declares
+Every registered FASRC step (`euclid_polish_lab/web/steps/`) declares
 `task_params`: the knobs its `build_command` reads, as
 `{name, type, default, help, min?, max?, choices?, required?}` with `type` ∈
 `int | float | str | bool | choice | json`. A `default` of `null` means
@@ -571,7 +571,7 @@ tiles inspect as `realtile:<source>/<id>`, others as `source:<layer>/<id>`.
 | Methods | Path | Gate | Notes |
 |---|---|---|---|
 | GET | `/api/sky/at` |  | (Memoized: the real-tile listings are cached on the on-disk stamp of what they read — manifests and tile directories (for evaluation objects: `manifest.csv` and each `<sub>/` directory) — never on a timer, so a warm click answers in ~10 ms however long the server idled; any change is seen on the next request.) What covers `ra`, `dec`: `{ra, dec, field, in_q1, q1_observed (a containing tile is not rejected), q1_verdict: "observed"\|"unobserved"\|"outside", q1_tiles:[tile (incl. rejected) + margin_arcsec] (observed tiles first, each deepest first), best_tile, real_tiles:[{source, id, ref, label, has_jwst, state, inspect}], unreadable_sources:{source: reason} (a source whose list failed), nexus, pairs, jwst:[discovered footprints containing the point], jwst_discovered}`. 400 bad/missing coordinates. |
-| POST | `/api/sky/jwst/discover` |  | JWST × Euclid discovery (local job `jwst-discover`; MAST, not FASRC): works like `euclid_polish.catalog.jwst_overlap.discover`, which `scripts/find_jwst_euclid_overlap.py` runs (the same MAST cone query and cache in `data/jwst_euclid_overlap/mast/` — `jwst_overlap.mast_rows_for_scope` — plus its direct-imaging + public filters and CSV rows), with the exact test MAST `s_region` ∩ committed Q1 polygon done locally. Scope: `fields` (comma list: `EDF-N,EDF-S,EDF-F,LDN1641`) and/or `region=ra,dec,radius_deg` (≤ 10°); both empty = all Q1; `refresh=1` ignores the MAST cache. Results MERGE into `overlap.csv`/`overlap.json` (pairing input) and `jwst_footprints.json`. `{ok, job_id, tile_count, fields, region}`; job result = the discovery manifest + `footprint_count`. |
+| POST | `/api/sky/jwst/discover` |  | JWST × Euclid discovery (local job `jwst-discover`; MAST, not FASRC): works like `euclid_polish_lab.catalog.jwst_overlap.discover`, which `scripts/find_jwst_euclid_overlap.py` runs (the same MAST cone query and cache in `data/jwst_euclid_overlap/mast/` — `jwst_overlap.mast_rows_for_scope` — plus its direct-imaging + public filters and CSV rows), with the exact test MAST `s_region` ∩ committed Q1 polygon done locally. Scope: `fields` (comma list: `EDF-N,EDF-S,EDF-F,LDN1641`) and/or `region=ra,dec,radius_deg` (≤ 10°); both empty = all Q1; `refresh=1` ignores the MAST cache. Results MERGE into `overlap.csv`/`overlap.json` (pairing input) and `jwst_footprints.json`. `{ok, job_id, tile_count, fields, region}`; job result = the discovery manifest + `footprint_count`. |
 | GET | `/api/sky/jwst/footprints` |  | Cached MAST footprints near `ra`, `dec` within `r` deg (default 0.5, ≤ 5): `{ra, dec, r, ready, updated_utc, fields, count, truncated, footprints:[{obs_id, instrument, filters, target, proposal_id, exptime_s, ra, dec, polygons:[[[ra,dec],…]], status, euclid_tiles, fields}]}` (nearest first, ≤ 2000). |
 | POST | `/api/sky/jwst/pair` |  | Download + align one JWST × Euclid pair, then build its four-band LR input (local job `jwst-pair`): `obs_id` (a discovered MAST observation → its location group) or `ra`, `dec` (inside one of the NEXUS × Euclid tile cells — their polygons, not the hull → a NEXUS cutout, `filter` F200W\|F444W; else the nearest discovered location within max(size/2, 15″)); `size_arcsec` (1–120, default 30); optional `run=<specs>`. 404 `code:"not_discovered"` when nothing covers it. `{ok, job_id, pair_id, ref:"pair/<id>", mode:"nexus"\|"archive"}`. NEXUS mode is a single-run job of kind `nexus-mosaic` (shared with `/api/jwst-euclid/nexus/download` and `/download-field`): the same pair again re-attaches (`already_running`), any other NEXUS mosaic job running → 409 `code:"busy"`. The crop streams only the mosaic rows it spans (`io/fits_plane.py`; tens of MB, never the 4.46 GB plane). The Euclid VIS box comes from the committed Q1 tiles containing the point (observed first, deepest inside first; the archive INTERSECTS search only outside every committed polygon) and must be ≥ 99.5 % observed, else the job fails (no partial pair is published); the pair manifest records `euclid_vis_tile_index` and `euclid_selection{method: q1_polygon\|archive_intersects, tile, coverage, tried}`. The pair becomes real source `pair`. |
 | GET | `/api/sky/layer/<layer_id>` |  | One layer's features (shapes above); 404 unknown layer. |
@@ -1160,7 +1160,7 @@ the same helper.
 | GET | `/api/figures/real-sr` |  | The newest cached production SRs of real tiles (the C9 output store only; Home's thumbnail strip): `{total, items:[{ref, source, id, source_label, label, created, state: current\|stale\|unavailable, thumb}]}` newest first; `?limit=` 0–24 (default 6; 400 when not an integer). Read-only: never runs a model. |
 | GET | `/api/figures/real-sr/<source>/<identifier>.jpg` |  | Color JPEG preview (the viewer's Temp rendering) of one cached production SR, longest side `?size=` 64–640 (default 240), memoized per file state; 404 when the tile has no cached production SR, 400 for a bad id or size. |
 
-### Model studies (`routes/studies.py`, `euclid_polish/studies/`)
+### Model studies (`routes/studies.py`, `euclid_polish_lab/studies/`)
 
 A **battery study** (`kind: "battery"`, `studies/battery.py`) freezes a finished model-battery run
 instead (`scripts/model_battery.py SPEC … --out DIR --study NAME`): any chosen single models,

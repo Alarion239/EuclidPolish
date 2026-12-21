@@ -1,4 +1,4 @@
-"""The model battery's bookkeeping and summaries (euclid_polish/eval/battery):
+"""The model battery's bookkeeping and summaries (euclid_polish_lab/eval/battery):
 the SR cache keys outputs by input, the store keeps stale and capped results
 apart, and every table number — grid shares, flux medians per magnitude range,
 outskirt recovery, resolution ratios, the synthetic score — is the reduction

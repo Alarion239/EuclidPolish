@@ -7,7 +7,7 @@
 | `instrument.py` | `Band`, `Instrument`, `EUCLID` |
 | `photometry.py` | Every unit conversion |
 | `image/` | `Image`, sky coordinates, Euclid cutouts, the TFRecord format |
-| `psf/` | `PSF`, `PSFSet`, `PSFModel`; extraction of measured PSFs, rotation pools |
+| `psf/` | `PSF`, `PSFSet`, `PSFModel`, rotation pools |
 | `forward/` | `ForwardModel`, `EuclidForwardModel`, noise and artifact parts |
 | `sky/generation/` | `SersicScenes`; `SkySimulator` with the priors of galaxies, stars and lenses |
 | `sky/generation/priors/` | The fitted population models that the scene draws from: magnitude laws, the Euclid galaxy prior and the color+SFR forest |
@@ -17,17 +17,20 @@
 | `inference/` | `load_model`, `SuperResolver`, `ModelSpec`, tiling, export |
 | `model.py` | `Model`: a network in a checkpoint folder, behind `train` |
 | `config.py` | `Config`: paths and the constants of the production runs |
-| `cli/` | `app.py` is the `euclid-polish` command. `main.py` is the older interactive menu, with one module per topic in `menu/` |
+| `cli/` | `app.py` is the `euclid-polish` command |
 | `io/` | Checksums, readers of FITS images and header values, `.npz` files, readers of values that may be missing |
 
-## This group's research code: also in `euclid_polish/`
+## This group's research code: `euclid_polish_lab/`
+
+The lab has the same layout as the library and builds on it. The library never imports it.
 
 | Path | Contents |
 |---|---|
 | `population/` | Fits of the galaxy and star populations: `survey/` (what the archive says), `census/` (sources around saved stars), `calibration/` (the fits), `cosmos2025/`, `joint_galaxy/`, `distributions/` and `fields/` (comparisons with synthetic fields), and the fit of the color forest |
-| `tng/` | The TNG50-SKIRT galaxy images |
+| `tng/` | Tools of the TNG50-SKIRT atlas: the compressed store, the dust-box table, galaxy properties and selection |
 | `catalog/` | Euclid archive client, cutouts and the JWST search; `sky_fields/` chooses and downloads fields of real sky |
-| `psf/star_clusters.py` | The regions of stars that share one measured PSF |
+| `psf/` | Extraction of measured PSFs from archive stars; `star_clusters.py` gives the regions of stars that share one PSF |
+| `cli/` | `main.py` is the older interactive menu (`python main.py`), with one module per topic in `menu/` |
 | `ensemble.py`, `ensemble_registry.py` | Networks by name, and the registry |
 | `eval/` | Metrics and evaluation runs: `battery/` (the test battery), `stored_models/` (networks on disk, their scores and outputs), `real_tiles/` (tiles of real sky), `jwst_fields/` (Euclid and JWST images of the same sky) |
 | `studies/` | Frozen comparisons of networks |
@@ -41,7 +44,7 @@
 | Path | Contents |
 |---|---|
 | `examples/` | Short scripts without data files |
-| `scripts/` | Command-line programs for data, training and evaluation. The package never imports them |
+| `scripts/` | Command-line programs for data, training and evaluation. The packages never import them |
 | `services/cutout/` | Server of Euclid cutouts and a viewer that runs a network in the browser ([README](../services/cutout/README.md)) |
 | `paper/`, `paper_figures/`, `poster/` | Manuscript, figure builders, poster |
 | `docs/` | These pages; `docs/superpowers/` has dated design notes |
@@ -63,7 +66,7 @@ System › Lineage shows the same graph.
 
 ## Lab notebook
 
-`euclid_polish/tracking/`, `scripts/track.py` and the Notebook pages. A campaign holds a log in Markdown, the
+`euclid_polish_lab/tracking/`, `scripts/track.py` and the Notebook pages. A campaign holds a log in Markdown, the
 cluster jobs submitted meanwhile, and copies of models, FITS files and images, each with its commit.
 `python scripts/track.py sync` copies it to the cluster.
 

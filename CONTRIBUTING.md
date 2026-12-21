@@ -51,7 +51,7 @@ or keep a local, git-ignored `pyrightconfig.json`:
 {"extends": "./pyproject.toml", "venvPath": "/path/to/conda/envs", "venv": "EuclidPolishEnv"}
 ```
 
-`euclid_polish/` and `scripts/` have no errors, and CI keeps it so. CI checks with the versions in
+`euclid_polish/`, `euclid_polish_lab/` and `scripts/` have no errors, and CI keeps it so. CI checks with the versions in
 `.github/type-check-requirements.txt`; with other versions of the dependencies pyright can report more. Silence one only for a wrong or missing stub
 of a dependency, with the rule and the reason on the line: `# pyright: ignore[reportMissingImports]  (optional)`.
 
@@ -68,7 +68,9 @@ cli, web, scripts
 ```
 
 A module imports only from its own layer or one above it in this list. The full list is `LAYERS` in
-`tests/test_layering.py`. No module outside `web` imports the console, and the package never imports `scripts`.
+`tests/test_layering.py`; it holds for the units of both packages. The library, `euclid_polish`, never imports
+the lab, `euclid_polish_lab`. No module outside `web` imports the console, the packages never import `scripts`,
+and no code in the repository imports an old path of a moved module (`euclid_polish/_moved.py`).
 A package `__init__` exports names lazily through `euclid_polish._lazy.attach`; list a new name in its table
 and in the `TYPE_CHECKING` block.
 

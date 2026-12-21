@@ -1,4 +1,4 @@
-/* Typed endpoints of the Runs workspace (euclid_polish/web/API.md: FASRC
+/* Typed endpoints of the Runs workspace (euclid_polish_lab/web/API.md: FASRC
  * jobs, history, logs, queue, steps). URL builders + response shapes only. */
 import type { Recommendation } from "../shared/resourceAdviceModel";
 import type { HistoryRow, StepTimeCurve } from "./model";

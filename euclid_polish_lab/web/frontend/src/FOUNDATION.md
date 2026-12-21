@@ -60,7 +60,7 @@ Rules that apply everywhere:
 
 ## 2. Tooling
 
-Run all of these from `euclid_polish/web/frontend`:
+Run all of these from `euclid_polish_lab/web/frontend`:
 
 | Command | Does |
 |---|---|
@@ -123,7 +123,7 @@ redirectTarget("/models/starfull/train", "?mode=fork")  // "/models/train?mode=f
 redirectTarget("/app//evil.example")  // "/evil.example" (never protocol-relative)
 ```
 
-The manifest file is `euclid_polish/web/spa_routes.json`. `manifest.test.ts` mirrors `tests/test_spa_routes.py`, so Flask and the SPA agree on
+The manifest file is `euclid_polish_lab/web/spa_routes.json`. `manifest.test.ts` mirrors `tests/test_spa_routes.py`, so Flask and the SPA agree on
 what counts as a page. The router (`app/routes.ts`, §10.1), the rail, the breadcrumbs, the palette
 and `document.title` are all built from `MANIFEST` + `app/nav.ts`.
 
@@ -134,7 +134,7 @@ original pairs after `drop`, `rename`, `map`, `prefix` and `set`, form-encoded e
 `URLSearchParams`. Then the exact-path `redirects` map (query appended untouched). An old URL
 under `/app/` resolves once more after the prefix goes, so it lands in one hop. A target is never
 itself a redirect, and never carries a `#fragment` (the server cannot see one): a section is a
-query key (`?section=census`). `euclid_polish/web/spa_redirect_cases.json` lists every old URL
+query key (`?section=census`). `euclid_polish_lab/web/spa_redirect_cases.json` lists every old URL
 with its expected target; `manifest.test.ts` and `tests/test_spa_routes.py` both run it, so the
 SPA's `<Navigate>` and Flask's 308 give byte-identical targets. Add a case there with every new
 rule.
@@ -1925,4 +1925,4 @@ api.zoomBy(1.5); api.setTool("lens"); api.setFocus(true);   // one integer-pixel
 - **Other surfaces** that need the viewer's color use `prepareCore` + `transferCore` from
   `viewer/color.ts`.
 - **Backend contract**: `/viewer/meta` + `/viewer/cube` with the `X-Cube-*` headers of C6
-  (`euclid_polish/web/API.md`); errors are shown verbatim.
+  (`euclid_polish_lab/web/API.md`); errors are shown verbatim.

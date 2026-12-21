@@ -1,4 +1,4 @@
-/* Typed endpoints of the System workspace (euclid_polish/web/API.md: Local
+/* Typed endpoints of the System workspace (euclid_polish_lab/web/API.md: Local
  * git, FASRC checkout and storage, Provenance, /api/system). URL builders +
  * response shapes only. */
 

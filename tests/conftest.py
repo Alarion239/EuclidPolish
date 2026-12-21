@@ -38,7 +38,7 @@ os.environ.setdefault("EUCLID_POLISH_ALLOW_PSF_FALLBACK", "1")
 
 # ─── Session-wide harmless SSH stub on ``STATE.ssh``. ──────────────────
 #
-# Handlers marked ``@requires_fasrc`` (``euclid_polish/web/fasrc_gate.py``)
+# Handlers marked ``@requires_fasrc`` (``euclid_polish_lab/web/fasrc_gate.py``)
 # answer 503 ``fasrc_offline`` while ``STATE.ssh`` is not connected, and
 # with the auto-connect disabled ``STATE.ssh`` would be ``None`` for every
 # test that never asked for SSH at all.

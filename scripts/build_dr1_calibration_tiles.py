@@ -16,7 +16,7 @@ indexed on ESA, unlike a long OR of cones).
 
     python scripts/build_dr1_calibration_tiles.py [--count 300] [--seed 2026]
 
-Writes ``euclid_polish/sky/observation/dr1_calibration_tiles.json``.
+Writes ``euclid_polish_lab/sky/observation/dr1_calibration_tiles.json``.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ from euclid_polish_lab.catalog.sky_fields.sphere import unit_vectors
 
 REPO = Path(__file__).resolve().parents[1]
 INDEX_PATH = REPO / "services" / "cutout" / "index" / "dr1.json"
-OUTPUT = REPO / "euclid_polish" / "sky" / "observation" / "dr1_calibration_tiles.json"
+OUTPUT = REPO / "euclid_polish_lab" / "sky" / "observation" / "dr1_calibration_tiles.json"
 MER_TABLE = "dr1.mer_catalogue_wide_survey"
 #: A MER tile core is 30' x 30'; the 32' mosaic adds a 1' overlap each side.
 CORE_SIDE_DEG = 0.5

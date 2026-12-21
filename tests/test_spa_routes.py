@@ -1,6 +1,6 @@
 """The SPA page matcher built from the committed route manifest (contract C1).
 
-``euclid_polish/web/spa_routes.json`` is the single source of truth for page
+``euclid_polish_lab/web/spa_routes.json`` is the single source of truth for page
 URLs; Flask serves ``static/dist/index.html`` for exactly those paths, 308s
 the legacy URLs to their new homes and lets every data endpoint through.
 """

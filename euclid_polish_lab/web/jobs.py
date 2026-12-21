@@ -19,7 +19,7 @@ for an interactive single-user localhost UI; if multi-process durability
 is ever needed, swap the dict for a redis-backed queue.
 
 HTTP contract (C2): ``GET /api/jobs[?summary=1]``, ``GET /api/jobs/<id>``,
-``POST /api/jobs/<id>/cancel`` — see ``euclid_polish/web/API.md``.
+``POST /api/jobs/<id>/cancel`` — see ``euclid_polish_lab/web/API.md``.
 """
 
 from __future__ import annotations

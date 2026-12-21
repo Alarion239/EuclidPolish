@@ -1,4 +1,4 @@
-"""Attached study fields (``euclid_polish/studies/fields.py`` + ``cache.py``): fetched from
+"""Attached study fields (``euclid_polish_lab/studies/fields.py`` + ``cache.py``): fetched from
 holylabs into the bounded LRU cache, verified by sha256, with the disk margin. The remote is a
 local directory."""
 from __future__ import annotations

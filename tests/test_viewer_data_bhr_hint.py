@@ -1,4 +1,4 @@
-"""The sky-records BHR tier hint in ``euclid_polish/web/helpers/viewer_data.py``
+"""The sky-records BHR tier hint in ``euclid_polish_lab/web/helpers/viewer_data.py``
 describes what ``_sky_cube`` serves: HR blurred by the Gaussian target PSF."""
 from __future__ import annotations
 

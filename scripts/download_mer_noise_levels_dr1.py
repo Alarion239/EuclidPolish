@@ -4,7 +4,7 @@
 Same measurement as the Q1 table (one scene-sized 256x256 window of the VIS,
 Y, J and H RMS maps per tile, median over sky pixels, MAGZERO -> stack
 electrons per 0.1" pixel, plus the 4x4 sub-tile grid), on the frozen DR1 Wide
-calibration tile sample (``euclid_polish/sky/observation/dr1_calibration_tiles.json``).
+calibration tile sample (``euclid_polish_lab/sky/observation/dr1_calibration_tiles.json``).
 
 DR1 mosaics are cloud-hosted (``nasa-irsa-euclid-dr1`` on S3), where IRSA's
 server-side cutouts are not offered, so each window is read with HTTP Range

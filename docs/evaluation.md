@@ -73,7 +73,7 @@ side; JWST is a reference for shapes, not the truth.
 
 ## Studies and figures
 
-- A **study** (`euclid_polish/studies/`) freezes a comparison with its numbers, curves and figures under
+- A **study** (`euclid_polish_lab/studies/`) freezes a comparison with its numbers, curves and figures under
   `tracking/studies/`, so it outlives the networks. Browse them in Figures › Studies.
 - `paper_figures/build_figures.py` and `build_sr_result_prototype.py` build the manuscript figures, and
   `build_psf_noise_drafts.py` the PSF and noise figures. Some panels read files exported from the browser, from

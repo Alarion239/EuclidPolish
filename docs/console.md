@@ -16,11 +16,11 @@ EUCLID_POLISH_DISABLE_AUTO_SSH=1 python scripts/serve.py       # do not connect 
 - It does not reload changed Python code. A banner says when a restart is needed.
 - **Security:** there is no login, so it only listens on the local machine, refuses foreign host names and
   cross-site requests, and asks for confirmation of every cluster job.
-- `euclid_polish/web/API.md` lists the endpoints. A test keeps it complete.
+- `euclid_polish_lab/web/API.md` lists the endpoints. A test keeps it complete.
 
 ## Pages
 
-`euclid_polish/web/spa_routes.json` defines all addresses, and the redirects of old ones.
+`euclid_polish_lab/web/spa_routes.json` defines all addresses, and the redirects of old ones.
 
 | Workspace | Address | Tabs |
 |---|---|---|
@@ -41,7 +41,7 @@ Two rules for changes: opening a page never starts a job, and nothing stays pinn
 
 ## Pipeline steps
 
-Every cluster job is a `FASRCPipelineStep`. The modules of `euclid_polish/web/steps/` define them, each step with
+Every cluster job is a `FASRCPipelineStep`. The modules of `euclid_polish_lab/web/steps/` define them, each step with
 its form and its command; you submit them from Runs › Steps.
 
 | Step | Script | Purpose |
@@ -72,7 +72,7 @@ its form and its command; you submit them from Runs › Steps.
 
 ## Change the frontend
 
-From `euclid_polish/web/frontend`, with Node 22:
+From `euclid_polish_lab/web/frontend`, with Node 22:
 
 ```bash
 npm ci

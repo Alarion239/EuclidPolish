@@ -4,7 +4,7 @@
  *
  *      python scripts/_viewer_parity_ref.py | node scripts/check_viewer_parity.mjs
  *
- *    Checks euclid_polish/web/frontend/src/viewer/color.ts: per-band
+ *    Checks euclid_polish_lab/web/frontend/src/viewer/color.ts: per-band
  *    calibration constants, the Planckian-locus hue chain, and the Temp render
  *    at the default knee/brightness against eye_rgb twice — the unrounded
  *    float chain (prepareCore's I and hue through asinhTransfer, 1e-4, as the
@@ -83,7 +83,7 @@ async function emitEngine(enginePath) {
 async function checkPort() {
   const ref = JSON.parse(readFileSync(0, "utf8"));
   const here = new URL(".", import.meta.url);
-  const M = await import(new URL("../euclid_polish/web/frontend/src/viewer/color.ts", here).href);
+  const M = await import(new URL("../euclid_polish_lab/web/frontend/src/viewer/color.ts", here).href);
   const consts = ref.color_meta.bands;
   const TOL = 1e-4;
   let fail = 0;

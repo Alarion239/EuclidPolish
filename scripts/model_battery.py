@@ -25,7 +25,7 @@ model's records, say); stored results follow the records fingerprint.
 Studies): the table, the paired comparisons, the report and the figures,
 sealed and hashed (``euclid_polish_lab.studies.battery``).
 
-The outskirt test's small inputs (``euclid_polish/eval/battery/data/``: the
+The outskirt test's small inputs (``euclid_polish_lab/eval/battery/data/``: the
 fitted LR kernel and the synthetic sources) are committed;
 ``--regenerate-outskirt-inputs DIR`` rebuilds them into DIR from the test
 records, the NEXUS tiles and the MER catalog (no model, ~20 min).

@@ -1,4 +1,4 @@
-/* Typed endpoints of the Notebook workspace (euclid_polish/web/API.md,
+/* Typed endpoints of the Notebook workspace (euclid_polish_lab/web/API.md,
  * Tracking): the tracking store's state, a campaign, its logged jobs, time
  * travel. URL builders + response shapes only. */
 

@@ -522,7 +522,7 @@ def _sync_tng_atlas_from_store(args: argparse.Namespace, *, workers: int) -> Non
 
 def _refresh_box_light_table(args: argparse.Namespace, *, workers: int) -> None:
     """Measure which galaxies carry SKIRT's dust box before the atlas is
-    scanned: those are no donors (euclid_polish/tng/box_light.py)."""
+    scanned: those are no donors (euclid_polish_lab/tng/box_light.py)."""
     if not _uses_tng(args):
         return
     work = args.tng_dir or get_settings().path("tng_skirt_dir")
