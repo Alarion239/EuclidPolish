@@ -42,7 +42,7 @@ if _PROJECT_ROOT not in sys.path:
 import numpy as np
 
 from euclid_polish.config import Config
-from euclid_polish.forward import observation_config
+from euclid_polish.forward import RECIPES, observation_config
 from euclid_polish.forward.record_sets.files import SPLITS
 from euclid_polish.forward.record_sets.parallel import make_records
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest, resolve_seed
@@ -61,6 +61,11 @@ from euclid_polish.sky.observation.observation_simulator import ObservationSimul
 from euclid_polish.tng import box_face, box_light
 from euclid_polish.tng.atlas_store import sync_working_copy
 from euclid_polish.tng.radius_manifest import ensure_manifest
+from euclid_polish.training.settings import (
+    TRAIN_SATURATION_MASK_PROB_MAX,
+    NetworkSettings,
+    ScheduleSettings,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -110,33 +115,33 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
                          "missing band is an error unless "
                          "--allow-gaussian-psf is given.")
     ap.add_argument("--psf-warp-prob", type=float,
-                    default=Config.TRAIN_PSF_WARP_PROB,
+                    default=RECIPES["training"]["psf_warp_prob"],
                     help="Probability that each generated dirty exposure "
                          "receives an elastic deformation of its shared "
                          "empirical PSF. Default 1; 0 disables it.")
     ap.add_argument("--psf-warp-alpha-max", type=float,
-                    default=Config.TRAIN_PSF_WARP_ALPHA_MAX,
+                    default=RECIPES["training"]["psf_warp_alpha_max"],
                     help="Maximum observation-PSF elastic displacement in HR "
                          "pixels; alpha is drawn uniformly from [0, max] "
                          "for each exposure (default 20).")
     ap.add_argument("--psf-warp-sigma", type=float,
-                    default=Config.TRAIN_PSF_WARP_SIGMA,
+                    default=RECIPES["training"]["psf_warp_sigma"],
                     help="Gaussian smoothing scale of the elastic "
                          "displacement field in HR pixels (default 3).")
     ap.add_argument("--saturation-mask-prob", type=float,
-                    default=Config.TRAIN_SATURATION_MASK_PROB,
+                    default=RECIPES["training"]["saturation_mask_prob"],
                     help="Only with --blank-pixels off: probability that an "
                          "above-well source receives a dark rectangular core "
                          "in generated train, validate, and test data. "
                          "Default 0.2; capped at 0.5 so intact bright cores "
                          "remain common.")
-    ap.add_argument("--blank-pixels", default=Config.TRAIN_BLANK_PIXELS,
+    ap.add_argument("--blank-pixels", default=RECIPES["training"]["blank_pixels"],
                     choices=blank_pixel_releases() + ("off",),
                     help="Blank (zero) the pixels no exposure of the stack "
                          "measured in generated train, validate, and test "
                          "data — persistence masks, cosmic rays, bad pixels, "
                          "bright star cores — at this release's measured "
-                         f"rates (default {Config.TRAIN_BLANK_PIXELS}, as in "
+                         f"rates (default {RECIPES['training']['blank_pixels']}, as in "
                          "live training). 'off' keeps the rectangular "
                          "saturation blackout of the record sets made before "
                          "2026-11-22.")
@@ -167,10 +172,10 @@ def _add_size_options(ap: argparse.ArgumentParser) -> None:
 
 def _add_network_options(ap: argparse.ArgumentParser) -> None:
     """The network of the training step."""
-    ap.add_argument("--steps",          type=int, default=Config.DEFAULT_TRAIN_STEPS)
-    ap.add_argument("--batch-size",     type=int, default=Config.DEFAULT_BATCH_SIZE)
-    ap.add_argument("--evaluate-every", type=int, default=Config.DEFAULT_EVALUATE_EVERY)
-    ap.add_argument("--num-res-blocks", type=int, default=Config.DEFAULT_NUM_RES_BLOCKS)
+    ap.add_argument("--steps",          type=int, default=ScheduleSettings.steps)
+    ap.add_argument("--batch-size",     type=int, default=ScheduleSettings.batch_size)
+    ap.add_argument("--evaluate-every", type=int, default=ScheduleSettings.evaluate_every)
+    ap.add_argument("--num-res-blocks", type=int, default=NetworkSettings.num_res_blocks)
 
 
 def _add_worker_options(ap: argparse.ArgumentParser) -> None:
@@ -473,8 +478,8 @@ def _freeze_generation_population(args: argparse.Namespace) -> None:
 
 def _observation_config_from_args(args: argparse.Namespace) -> ObservationSimulatorConfig:
     """Settings of the observation of every split: the recipe ``"training"`` with the options of the run."""
-    if not 0.0 <= args.saturation_mask_prob <= Config.TRAIN_SATURATION_MASK_PROB_MAX:
-        raise ValueError(f"saturation_mask_prob must be in [0, {Config.TRAIN_SATURATION_MASK_PROB_MAX:g}] "
+    if not 0.0 <= args.saturation_mask_prob <= TRAIN_SATURATION_MASK_PROB_MAX:
+        raise ValueError(f"saturation_mask_prob must be in [0, {TRAIN_SATURATION_MASK_PROB_MAX:g}] "
                          "for training data")
     stars = bright_star_kwargs(args.bright_stars)
     if stars["bright_star_trails"] and args.blank_pixels == "off":

@@ -43,8 +43,10 @@ if _PROJECT_ROOT not in sys.path:
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")   # login node: CPU only
 
 from euclid_polish.config import Config  # noqa: E402
+from euclid_polish.forward.euclid import RECIPES  # noqa: E402
 from euclid_polish.image import Image  # noqa: E402
 from euclid_polish.image.tfio import read_images, tfrecord_path  # noqa: E402
+from euclid_polish.instrument import EUCLID  # noqa: E402
 from euclid_polish.psf import PSF  # noqa: E402
 from euclid_polish.psf.psf_library import load_all_band_psf_sets  # noqa: E402
 from euclid_polish.psf.psf_set import PSFSample, PSFSet  # noqa: E402
@@ -53,10 +55,12 @@ from euclid_polish.sky.observation.observation_simulator import (  # noqa: E402
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.training.data import DEFAULT_HR_CROP_SIZE  # noqa: E402
 from euclid_polish.training.forward_onthefly import OnTheFlyForward  # noqa: E402
+from euclid_polish.training.settings import ScheduleSettings  # noqa: E402
 
-BANDS = list(Config.LR_INPUT_BAND_NAMES)
-HR_CROP = int(Config.DEFAULT_HR_CROP_SIZE)
+BANDS = list(EUCLID.band_names)
+HR_CROP = int(DEFAULT_HR_CROP_SIZE)
 
 
 def parse_args(argv=None):
@@ -76,7 +80,7 @@ def parse_args(argv=None):
                         "budget the input pipeline must stay under. Read the "
                         "real value off a recent ensemble-train job "
                         "(~1000-step wall time).")
-    p.add_argument("--batch-size", type=int, default=Config.DEFAULT_BATCH_SIZE)
+    p.add_argument("--batch-size", type=int, default=ScheduleSettings.batch_size)
     p.add_argument("--pads", default="16,32,64,128",
                    help="Crop-local halo half-widths (HR px) to test; the PSF "
                         "kernel is centre-cropped to (2·pad+1)².")
@@ -333,7 +337,7 @@ def main() -> int:
         config=ObservationSimulatorConfig(
             add_noise=True, add_artifacts=True, add_saturation=True,
             # Time the training operator: per-source blackout draws.
-            saturation_mask_prob=Config.TRAIN_SATURATION_MASK_PROB,
+            saturation_mask_prob=RECIPES["training"]["saturation_mask_prob"],
         ))
     rng = np.random.default_rng(1)
     budget = GpuBudget(int(args.batch_size), args.gpu_step_ms)

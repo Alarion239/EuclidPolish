@@ -94,7 +94,7 @@ from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.setting_text import write_setting
-from euclid_polish.training.settings import SceneSettings
+from euclid_polish.training.settings import SceneSettings, ScheduleSettings
 from euclid_polish.training.spike_guard import SPIKE_LIMITS
 from euclid_polish.training.staging import stage_records
 from euclid_polish.training.steps import GRAD_CLIP_NORM
@@ -241,7 +241,7 @@ def _speed(args: argparse.Namespace, meta: dict) -> int:
                                    hr_crop_size=args.hr_crop_size, scale=2,
                                    psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
                                    saturation_mask_prob=0.5,
-                                   target_fwhm_arcsec=Config.TARGET_PSF_FWHM_ARCSEC,
+                                   target_fwhm_arcsec=SceneSettings.target_psf_fwhm_arcsec,
                                    star_prior_payload=star_prior)
                 for k in ks}
 
@@ -507,7 +507,7 @@ def _forwards(args, ks):
                                    hr_crop_size=args.hr_crop_size, scale=2,
                                    psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
                                    saturation_mask_prob=0.5,
-                                   target_fwhm_arcsec=Config.TARGET_PSF_FWHM_ARCSEC,
+                                   target_fwhm_arcsec=SceneSettings.target_psf_fwhm_arcsec,
                                    star_prior_payload=star_prior)
                 for k in ks}
     return clean, records_dir, forwards
@@ -755,7 +755,7 @@ def _parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--fields-json", default=None,
                    help="precision mode: {'indices': [...], 'target_psf_fwhm_arcsec': x}")
     p.add_argument("--grad-batches", type=int, default=16)
-    p.add_argument("--grad-batch-size", type=int, default=Config.DEFAULT_BATCH_SIZE)
+    p.add_argument("--grad-batch-size", type=int, default=ScheduleSettings.batch_size)
     p.add_argument("--sr-dir", default=None, help="precision mode: where the SR outputs go")
     p.add_argument("--inputs", nargs="*", default=[], help="compare mode: precision-mode .npz files")
     p.add_argument("--out", default=None, help="results path (JSON; .npz in precision mode)")

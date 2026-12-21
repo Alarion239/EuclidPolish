@@ -50,6 +50,7 @@ from euclid_polish.ensemble_registry import default_ensemble_dir  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.io.tolerant import comma_list  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
+from euclid_polish.sky.observation.bright_star_recipe import TRAIN_INFIELD_BRIGHT_MAG_MIN  # noqa: E402
 from euclid_polish.training.kinds import (  # noqa: E402
     LOSSES,
     PLAIN_KNEE_LOSS,
@@ -74,10 +75,12 @@ from euclid_polish.training.settings import (  # noqa: E402
     DEFAULT_OUTPUT_KNEE_E,
     FACTS,
     GROUP_OF,
+    TRAIN_GALAXY_FLUX_SCALE_RANGE,
     setting_default,
     setting_help,
     setting_type,
 )
+from euclid_polish.training.smooth_light import TRAIN_SMOOTH_LIGHT_RE_ARCSEC  # noqa: E402
 from euclid_polish.training.staging import stage_records  # noqa: E402
 
 
@@ -301,14 +304,14 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--galaxy-flux-scale-prob",
              help="Live training: share of field visits whose clean GALAXY "
                   "light is multiplied by s ~ LogUniform"
-                  f"{Config.TRAIN_GALAXY_FLUX_SCALE_RANGE} before the stars are "
+                  f"{TRAIN_GALAXY_FLUX_SCALE_RANGE} before the stars are "
                   "added, so bright extended cores saturate and blank like "
                   "real bright nuclei; stars untouched. 0 = off. Member-spec "
                   "key: galaxy_flux_scale_prob.")
     _setting(p, "--smooth-light-prob",
              help="Live training: share of field visits that get a piece of a "
                   "large smooth Sersic galaxy (r_e ~ LogU"
-                  f"{Config.TRAIN_SMOOTH_LIGHT_RE_ARCSEC}\") in truth and input, "
+                  f"{TRAIN_SMOOTH_LIGHT_RE_ARCSEC}\") in truth and input, "
                   "so smooth extended light is not deleted on real sky. 0 = off. "
                   "Member-spec key: smooth_light_prob.")
     _setting(p, "--nisp-artefacts",
@@ -336,7 +339,7 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "off_field (stars outside the field; needs far), trails "
                   "(VIS bleed + NISP persistence; needs --blank-pixels), "
                   "infield or infield=<VIS cap> (stars brighter than VIS "
-                  f"12, cap default {Config.TRAIN_INFIELD_BRIGHT_MAG_MIN:g}). "
+                  f"12, cap default {TRAIN_INFIELD_BRIGHT_MAG_MIN:g}). "
                   "Member-spec key: bright_stars.")
     _setting(p, "--galaxy-blur-fwhm-max",
              help="Largest galaxy pre-blur FWHM in arcsec (default "
