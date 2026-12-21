@@ -104,6 +104,13 @@ What behaves differently for code that already used the package:
 - **The PSF folder of live training is read when it is called.** `member_psf_sets` without `psf_dir` uses the
   setting `euclid_psf_dir` now, so a `settings_context` or a write to `Config.EUCLID_PSF_DIR` reaches it; it used
   to keep the folder of the import.
+- **The worker threads of the library see the caller's `settings_context`.** The thread pools that read TNG
+  galaxies, keep the atlas store, the box-light table and the galaxy properties, download cutouts and sky fields,
+  join record shards and score fields, and the thread of `ResourceSampler`, run each task in a copy of the context
+  of the thread that submits it (`settings.ContextThreadPool`); they used to see only the environment and the
+  `Config` writes. `_image.start_view_read` and `scoring.FieldMeasurements` take a pool from their caller: pass a
+  `ContextThreadPool`. Threads that you start yourself, spawned processes and the threads of `tf.data` still do
+  not see a `settings_context`.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.
@@ -270,8 +277,9 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
 
 - **Machine settings:** `Settings`, `get_settings()` and `settings_context()` (`euclid_polish.settings`) hold
   the folders of data, checkpoints and notebooks and the switches of this machine, in one documented order:
-  explicit value, `EUCLID_POLISH_*` variable, default. `settings_context` holds for one thread or task and nests.
-  Every variable is declared there and listed in `docs/configuration.md`.
+  explicit value, `EUCLID_POLISH_*` variable, default. `settings_context` holds for one thread or task and nests,
+  and reaches the worker threads of the library through `ContextThreadPool`. Every variable is declared there and
+  listed in `docs/configuration.md`.
 - **Package:** `pip install` with a light core and the extras `tensorflow`, `simulate`, `calibrate`, `eval`,
   `web` and `all`. `import euclid_polish as ep` gives the public names without importing TensorFlow or
   Matplotlib. A missing optional dependency names the extra to install. Type information is shipped
