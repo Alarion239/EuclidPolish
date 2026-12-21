@@ -154,7 +154,7 @@ export function paintSeries(ctx: CanvasRenderingContext2D, L: Layout, series: Se
     if (angle < -Math.PI / 2) angle += Math.PI;
     ctx.save();
     ctx.translate(x, y); ctx.rotate(angle);
-    ctx.font = `600 10px ${sans}`;
+    ctx.font = `600 11px ${sans}`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const w = ctx.measureText(s.label).width;
     ctx.globalCompositeOperation = "destination-out";

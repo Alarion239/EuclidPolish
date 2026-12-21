@@ -436,7 +436,9 @@ describe("Plot v2 export and redraw", () => {
       const { unmount } = render(<Plot xDomain={X} yDomain={[1, 1e4]} yScale="log" series={SERIES}
         xFormat={(v) => `${v} e⁻`} />);
       expect(canvas.texts).toContain("4 e⁻");
-      for (const label of ["1", "10", "10²", "10³", "10⁴"]) expect(canvas.texts).toContain(label);
+      // powers of ten are drawn as "10" and a raised exponent
+      for (const label of ["1", "10", "2", "3", "4"]) expect(canvas.texts).toContain(label);
+      expect(canvas.texts.join("")).not.toContain("²");
       unmount();
       canvas.texts.length = 0;
       render(<Plot xDomain={X} yDomain={Y} series={SERIES} xTicks={[]} yTicks={[]} />);

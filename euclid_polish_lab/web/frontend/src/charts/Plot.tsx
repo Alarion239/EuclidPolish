@@ -17,6 +17,7 @@ import { useResolvedTheme } from "../state/prefs";
 import { downloadBlob, downloadText, safeFileName } from "../ui/download";
 import { Icon } from "../ui/icons";
 import { cssVar, fonts, measurer } from "./canvasEnv";
+import { tickWidth } from "./chartText";
 import { computeLayout } from "./layout";
 import { Legend, autoLegend } from "./Legend";
 import { paint } from "./paint";
@@ -34,6 +35,7 @@ export type {
   AxisScale, Band, Cell, Guide, Heat, LegendItem, PlotProps, PlotView, Series, Tick,
 } from "./types";
 export { Legend, useLegend } from "./Legend";
+export { modelColor } from "./modelColor";
 
 /** Bumps when the drawn inputs change (structural compare, handlers ignored). */
 function useInputVersion(p: PlotProps): number {
@@ -51,6 +53,8 @@ function useStable<T>(value: T): T {
   return ref.current;
 }
 
+/** Without `height`, a narrow plot is never a strip. */
+const MIN_HEIGHT = 220;
 /** Tooltip rows before "+N more". */
 const TIP_ROWS = 8;
 
@@ -83,7 +87,7 @@ export default function Plot(p: PlotProps) {
     return () => ro.disconnect();
   }, []);
   const W = width || 640;
-  const H = p.height ?? Math.round(W * (p.aspect ?? 0.5));
+  const H = p.height ?? Math.max(MIN_HEIGHT, Math.round(W * (p.aspect ?? 0.5)));
 
   /* hidden series (controlled or not) */
   const [hiddenInner, setHiddenInner] = useState<string[]>([]);
@@ -140,7 +144,7 @@ export default function Plot(p: PlotProps) {
   const pre = xGen || yGen
     ? computeLayout(W, H, { ...p, xDomain: xDom, yDomain: yDom, xTicks: xRaw, yTicks: yRaw }, fonts())
     : null;
-  const tickPx = (t: Tick[]) => { const m = measurer(); return Math.max(0, ...t.map((x) => m(x.label, `11px ${fonts().mono}`))); };
+  const tickPx = (t: Tick[]) => { const m = measurer(); return Math.max(0, ...t.map((x) => tickWidth(m, x.label, fonts()))); };
   const xTicks = useStable(xGen && pre
     ? thinnedViewTicks(p.xTicks, xDom, xScale, p.xFormat, pre.x.toPx, (t) => tickPx(t) + 12) : p.xTicks);
   const yTicks = useStable(yGen && pre

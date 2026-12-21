@@ -44,7 +44,10 @@ export function PlotTooltip({ p, at, W, H, hit, heatCell, readout, cursorX, fx, 
         </>
       ) : hit && p.series[hit.series]?.mode === "scatter" ? (
         <>
-          <div className="plot__tip-head">{seriesName(p.series[hit.series], hit.series)}</div>
+          <div className="plot__tip-head">
+            {[p.series[hit.series].pointLabels?.[hit.index], seriesName(p.series[hit.series], hit.series)]
+              .filter(Boolean).join(" · ")}
+          </div>
           <ul className="plot__tip-list">
             <li data-nearest="true"><span className="plot__tip-sw" style={{ background: p.series[hit.series].color }} />
               <span>x {fx(hit.x)}</span><b>y {fy(hit.y)}</b></li>

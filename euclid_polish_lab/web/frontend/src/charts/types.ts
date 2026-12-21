@@ -21,6 +21,9 @@ export type Series = {
   hatch?: boolean;
   alpha?: number;
   fillAlpha?: number;
+  /** Text beside a point, by index (a scatter's model names); also names
+   *  the point in the readout and in the CSV's `label` column. */
+  pointLabels?: (string | null | undefined)[];
   /** In-plot text drawn ON the line (contour-style). */
   label?: string;
   labelAt?: number;

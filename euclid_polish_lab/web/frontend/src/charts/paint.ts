@@ -1,14 +1,17 @@
 /* Paints a whole Plot on a canvas (also used for the PNG export). */
 import { viridis } from "../colors";
+import { formatPow10 } from "../format";
 import { cssVar, type Fonts } from "./canvasEnv";
+import { drawTick, tickWidth } from "./chartText";
+import { paintLabels } from "./labels";
 import type { Layout } from "./layout";
 import { paintSeries } from "./paintSeries";
 import type { Band, PlotProps, Series, Tick } from "./types";
 
-const SUP_DIGITS = ["⁰", "¹", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
-const supN = (n: number) => String(n).split("").map((d) => SUP_DIGITS[+d] ?? d).join("");
+/** Caller y ticks closer than this are not all labeled. */
+const MIN_Y_GAP = 14;
 
-export type PaintOpts = { background?: string; fonts: Fonts; dim?: ReadonlySet<number> };
+type PaintOpts = { background?: string; fonts: Fonts; dim?: ReadonlySet<number> };
 
 export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, series: Series[], o: PaintOpts) {
   const { W, H, m, iw, ih } = L;
@@ -18,7 +21,7 @@ export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, se
   const faint = cssVar("--text-faint", "#5f6a79");
   const grid = cssVar("--border", "#e2e2e6");
   const gridS = cssVar("--border-strong", "#c9c9d0");
-  const mono = o.fonts.mono, sans = o.fonts.sans;
+  const sans = o.fonts.sans;
   const clipPlot = () => { ctx.beginPath(); ctx.rect(m.l, m.t, iw, ih); ctx.clip(); };
 
   if (o.background) { ctx.fillStyle = o.background; ctx.fillRect(0, 0, W, H); }
@@ -98,26 +101,29 @@ export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, se
     ctx.restore();
   }
 
-  // grid + ticks
-  ctx.font = `11px ${mono}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  for (const t of p.xTicks ?? []) {
-    const x = tx(t.v);
-    if (!Number.isFinite(x) || x < m.l - 1 || x > W - m.r + 1) continue;
+  // grid + ticks (a label that would print on its neighbor is left out; its grid line stays)
+  const measure = (text: string, font: string) => { ctx.font = font; return ctx.measureText(text).width; };
+  const placedTicks = (ticks: Tick[], toPx: (v: number) => number, lo: number, hi: number) =>
+    ticks.map((t) => ({ t, at: toPx(t.v) })).filter((e) => Number.isFinite(e.at) && e.at >= lo - 1 && e.at <= hi + 1)
+      .sort((x, y) => x.at - y.at);
+  let lastRight = -Infinity;
+  for (const { t, at } of placedTicks(p.xTicks ?? [], tx, m.l, W - m.r)) {
     ctx.strokeStyle = grid; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, m.t); ctx.lineTo(x, m.t + ih); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(at, m.t); ctx.lineTo(at, m.t + ih); ctx.stroke();
+    const w = tickWidth(measure, t.label, o.fonts);
+    if (at - w / 2 < lastRight + 4) continue;
+    lastRight = at + w / 2;
     ctx.fillStyle = faint;
-    ctx.fillText(t.label, x, m.t + ih + 7);
+    drawTick(ctx, t.label, at, m.t + ih + 7, "center", "top", o.fonts);
   }
-  ctx.textAlign = "right";
-  ctx.textBaseline = "middle";
-  for (const t of p.yTicks ?? []) {
-    const y = ty(t.v);
-    if (!Number.isFinite(y) || y < m.t - 1 || y > m.t + ih + 1) continue;
+  let lastY = -Infinity;
+  for (const { t, at } of placedTicks(p.yTicks ?? [], ty, m.t, m.t + ih)) {
     ctx.strokeStyle = grid;
-    ctx.beginPath(); ctx.moveTo(m.l, y); ctx.lineTo(m.l + iw, y); ctx.stroke();
-    if (t.label) { ctx.fillStyle = faint; ctx.fillText(t.label, m.l - 8, y); }
+    ctx.beginPath(); ctx.moveTo(m.l, at); ctx.lineTo(m.l + iw, at); ctx.stroke();
+    if (!t.label || at - lastY < MIN_Y_GAP) continue;
+    lastY = at;
+    ctx.fillStyle = faint;
+    drawTick(ctx, t.label, m.l - 8, at, "right", "middle", o.fonts);
   }
 
   // guide lines
@@ -136,40 +142,9 @@ export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, se
     ctx.restore();
   }
 
-  // in-plot band and guide labels
-  for (const band of (p.bands ?? []).filter((b) => b.label)) {
-    const r = bandRect(band);
-    if (!r) continue;
-    ctx.save(); clipPlot();
-    ctx.font = `600 10px ${sans}`;
-    ctx.fillStyle = band.color;
-    ctx.globalAlpha = 0.9;
-    ctx.textBaseline = "top";
-    if (band.axis === "x") { ctx.textAlign = "center"; ctx.fillText(band.label!, (r.a + r.b) / 2, m.t + 7); }
-    else { ctx.textAlign = "left"; ctx.fillText(band.label!, m.l + 7, Math.min(r.a, r.b) + 7); }
-    ctx.restore();
-  }
-  for (const g of (p.guides ?? []).filter((c) => c.label)) {
-    const side = g.labelSide ?? "after";
-    const v = g.axis === "x" ? tx(g.v) : ty(g.v);
-    if (!Number.isFinite(v)) continue;
-    ctx.save(); clipPlot();
-    ctx.font = `600 10px ${sans}`;
-    ctx.fillStyle = g.color ?? gridS;
-    ctx.globalAlpha = Math.max(0.8, g.alpha ?? 1);
-    ctx.textBaseline = "top";
-    if (g.axis === "x") {
-      ctx.textAlign = side === "before" ? "right" : "left";
-      ctx.fillText(g.label!, v + (side === "before" ? -6 : 6), m.t + 20);
-    } else {
-      ctx.textAlign = "left";
-      ctx.fillText(g.label!, m.l + 7, v + (side === "before" ? -15 : 5));
-    }
-    ctx.restore();
-  }
-
   // series (clipped to the plot area)
   paintSeries(ctx, L, series, { sans, dim: o.dim, clipPlot });
+  paintLabels(ctx, L, p, series, { sans, background: o.background, dim: o.dim, bandRect, clipPlot });
 
   // picked-cell outline (heat plots)
   if (p.heat && p.highlight) {
@@ -202,12 +177,11 @@ export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, se
       ctx.fillRect(bx, yy - bh / steps - 0.5, bw, bh / steps + 1);
     }
     ctx.strokeStyle = gridS; ctx.lineWidth = 1; ctx.strokeRect(bx, bt, bw, bh);
-    ctx.font = `10px ${mono}`;
-    ctx.fillStyle = faint; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillStyle = faint;
     ctx.strokeStyle = faint;
     const colorTicks = heatNorm.ticks ?? (() => {
       const ticks: Tick[] = [];
-      for (let e = 0; 10 ** e <= heatNorm!.zmax + 0.5; e++) ticks.push({ v: 10 ** e, label: e === 0 ? "1" : `10${supN(e)}` });
+      for (let e = 0; 10 ** e <= heatNorm!.zmax + 0.5; e++) ticks.push({ v: 10 ** e, label: formatPow10(e) });
       return ticks;
     })();
     for (const tick of colorTicks) {
@@ -217,10 +191,10 @@ export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, se
       if (t < 0 || t > 1) continue;
       const yy = bt + (1 - t) * bh;
       ctx.beginPath(); ctx.moveTo(bx + bw, yy); ctx.lineTo(bx + bw + 3, yy); ctx.stroke();
-      ctx.fillText(tick.label, bx + bw + 5, yy);
+      drawTick(ctx, tick.label, bx + bw + 5, yy, "left", "middle", o.fonts);
     }
     ctx.save();
-    ctx.translate(bx + bw + 34, bt + bh / 2); ctx.rotate(-Math.PI / 2);
+    ctx.translate(bx + bw + 38, bt + bh / 2); ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = dim; ctx.font = `500 11px ${sans}`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(heatNorm.label ?? "Pixels per cell", 0, 0);
@@ -230,9 +204,11 @@ export function paint(ctx: CanvasRenderingContext2D, L: Layout, p: PlotProps, se
   // axis labels
   ctx.fillStyle = dim;
   ctx.font = `500 12px ${sans}`;
-  if (p.xLabel) { ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(p.xLabel, m.l + iw / 2, H - 6); }
+  if (p.xLabel) { ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText(p.xLabel, m.l + iw / 2, H - 6, W - 8); }
   if (p.yLabel) {
     ctx.save(); ctx.translate(14, m.t + ih / 2); ctx.rotate(-Math.PI / 2);
-    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(p.yLabel, 0, 0); ctx.restore();
+    // squeezed rather than cut when the plot is shorter than the title
+    const room = 2 * Math.min(m.t + ih / 2, H - (m.t + ih / 2)) - 4;
+    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(p.yLabel, 0, 0, room); ctx.restore();
   }
 }

@@ -298,7 +298,9 @@ export const formatValue = (v: number): string => formatNumber(v, { sig: 4 });
 export function seriesToCSV(series: Series[]): string {
   const band = series.some((s) => s.low || s.high);
   const err = series.some((s) => s.errorLow || s.errorHigh);
-  const head = ["series", "x", "y", ...(band ? ["low", "high"] : []), ...(err ? ["errorLow", "errorHigh"] : [])];
+  const named = series.some((s) => s.pointLabels);
+  const head = ["series", "x", "y", ...(band ? ["low", "high"] : []), ...(err ? ["errorLow", "errorHigh"] : []),
+    ...(named ? ["label"] : [])];
   const lines = [head.join(",")];
   series.forEach((s, si) => {
     const name = seriesName(s, si);
@@ -306,6 +308,7 @@ export function seriesToCSV(series: Series[]): string {
       const row: (string | number | null | undefined)[] = [name, s.x[i], s.y[i]];
       if (band) row.push(s.low?.[i], s.high?.[i]);
       if (err) row.push(s.errorLow?.[i], s.errorHigh?.[i]);
+      if (named) row.push(s.pointLabels?.[i]);
       lines.push(row.map(csvCell).join(","));
     }
   });
