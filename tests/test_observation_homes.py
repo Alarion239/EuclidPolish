@@ -31,6 +31,9 @@ from euclid_polish.visualization import color
 
 EXPECTED = json.loads((Path(__file__).parent / "fixtures" / "observation_homes.json").read_text())
 
+#: Pinned outputs of floating-point fits, compared with a tolerance instead of exactly.
+APPROXIMATE = frozenset({"color_temperature"})
+
 SERSIC_N = (0.5, 1.0, 1.2, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0)
 SERSIC_R_E_PIX = (0.5, 1.9, 2.0, 3.0, 5.9, 6.0, 9.0, 10.0, 20.0)
 
@@ -85,7 +88,8 @@ def actual() -> dict[str, Any]:
         "color_solar_balance": {name: color._solar_balance(name) for name in ("VIS", "Y_E", "J_E", "H_E")},
         "color_lupton_rgb": {scheme: digest(color.lupton_rgb(color_cube(), scheme=scheme))
                              for scheme in ("vis_nisp", "nisp_only", "h_y_vis")},
-        "color_temperature": digest(color.fit_color_temperature(color.calibrate(color_cube()))),
+        # Values, not a digest: the fit goes through exp and log, whose last bit differs between machines.
+        "color_temperature": color.fit_color_temperature(color.calibrate(color_cube())).tolist(),
         "sersic_csub": [[n, r_e, profiles._default_csub(n, r_e)] for n in SERSIC_N for r_e in SERSIC_R_E_PIX],
         "sersic_stamp_radius": [[n, r_e, profiles._default_stamp_radius(r_e, n)]
                                 for n in SERSIC_N for r_e in SERSIC_R_E_PIX],
@@ -96,6 +100,9 @@ def actual() -> dict[str, Any]:
 
 @pytest.mark.parametrize("key", sorted(EXPECTED))
 def test_observation_default_keeps_value_and_type(key):
+    if key in APPROXIMATE:
+        np.testing.assert_allclose(actual()[key], EXPECTED[key], rtol=1e-9)
+        return
     # Comparing the JSON text tells 5 from 5.0 and True from 1.
     assert json.dumps(actual()[key]) == json.dumps(EXPECTED[key])
 
