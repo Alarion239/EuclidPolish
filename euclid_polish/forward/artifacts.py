@@ -17,8 +17,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from euclid_polish.config import Config
 from euclid_polish.sky.observation.artifacts import (
+    ArtifactConfig,
     CosmicRayHits,
     deposit_cosmic_rays,
     draw_cosmic_rays,
@@ -58,8 +58,8 @@ class CosmicRays(Artifact):
     """
 
     rate: float
-    charge_e: float = Config.CR_CHARGE_MEDIAN_E
-    length_pix: float = 3.0
+    charge_e: float = ArtifactConfig.cr_charge_median_e
+    length_pix: float = ArtifactConfig.cr_track_length_mean
     prob: float = 1.0
 
     def __post_init__(self) -> None:
@@ -73,7 +73,7 @@ class CosmicRays(Artifact):
         height, width, bands = context.lr.shape
         return [
             draw_cosmic_rays((height, width), self.rate * height * width, rng, charge_mean_e=self.charge_e,
-                             length_mean=self.length_pix, length_max=25)
+                             length_mean=self.length_pix, length_max=ArtifactConfig.cr_max_track_length)
             for _ in range(bands)
         ]
 
@@ -99,7 +99,7 @@ class HotPixels(Artifact):
     """
 
     fraction: float
-    charge_e: float = Config.HOT_PIXEL_CHARGE_MEAN_E
+    charge_e: float = ArtifactConfig.hot_pixel_charge_mean_e
     prob: float = 1.0
 
     def __post_init__(self) -> None:

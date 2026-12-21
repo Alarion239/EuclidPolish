@@ -17,6 +17,7 @@ from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
 from euclid_polish.psf.psf_extractor import PSFExtractionConfig
+from euclid_polish.sky.observation.artifacts import ArtifactConfig
 from tests._homes import same
 
 VIS = EUCLID["VIS"]
@@ -70,6 +71,21 @@ HOMES: dict[str, Any] = {
     "DEFAULT_PSF_MAX_ITERS": PSFExtractionConfig.max_iters,
     "DEFAULT_PSF_ACCURACY": PSFExtractionConfig.accuracy,
     "PSF_FAST_EPSF_BUILDER": PSFExtractionConfig.fast_builder,
+    # euclid_polish.sky.observation.artifacts
+    "CR_RATE_PER_S_PER_CM2": ArtifactConfig.cr_rate_per_s_per_cm2,
+    "CR_CHARGE_MEDIAN_E": ArtifactConfig.cr_charge_median_e,
+    "HOT_PIXEL_FRACTION": ArtifactConfig.hot_pixel_fraction,
+    "HOT_PIXEL_CHARGE_MEAN_E": ArtifactConfig.hot_pixel_charge_mean_e,
+    "DEAD_PIXEL_FRACTION": ArtifactConfig.dead_pixel_fraction,
+    "DEAD_PIXEL_JITTER_SIGMA": ArtifactConfig.dead_pixel_jitter_sigma,
+    "STREAK_RATE_PER_KPIX2": ArtifactConfig.streak_rate_per_kpix2,
+    "STREAK_LENGTH_MEAN_PIX": ArtifactConfig.streak_length_mean_pix,
+    "STREAK_LENGTH_MIN_PIX": ArtifactConfig.streak_length_min_pix,
+    "STREAK_LENGTH_MAX_PIX": ArtifactConfig.streak_length_max_pix,
+    "STREAK_WIDTH_PIX_MIN": ArtifactConfig.streak_width_pix_min,
+    "STREAK_WIDTH_PIX_MAX": ArtifactConfig.streak_width_pix_max,
+    "STREAK_AMP_SIGMA_MIN": ArtifactConfig.streak_amp_sigma_min,
+    "STREAK_AMP_SIGMA_MAX": ArtifactConfig.streak_amp_sigma_max,
 }
 
 

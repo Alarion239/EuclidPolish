@@ -586,32 +586,20 @@ class Config(metaclass=_ConfigType):
     # Detector artifacts
     # =====================================================================
 
-    # Cosmic rays at L2, over the whole spectrum (Holmes+ 1989 and 2012; Euclid noise budget). About 1.6%
-    # of the pixels of one VIS frame are flagged (Romelli+ 2025, arXiv:2503.15305), and the median over
-    # four dithers leaves ~0.1%, the fraction the simulated stack should show.
+    # Copies of the defaults of ArtifactConfig (euclid_polish/sky/observation/artifacts.py), where they are
+    # explained; the library reads ArtifactConfig.
     CR_RATE_PER_S_PER_CM2  = 5.0        # hits/cm²/s
-    # Scale, and so the mean, of the exponential distribution of the charge of one hit: a minimum-ionizing
-    # particle through the 100 µm depleted layer.
     CR_CHARGE_MEDIAN_E     = 1500.0     # e⁻
-    # Hot pixels left in a delivered mosaic, as a fraction and their mean charge. Real 256 x 256 tiles
-    # show well below one per band.
     HOT_PIXEL_FRACTION     = 5.0e-6
     HOT_PIXEL_CHARGE_MEAN_E = 10000.0   # e⁻
-    # Dead pixels lose their signal: they read ~0 with a scatter of this many local noise sigmas, so that
-    # the network learns the spatial anomaly and not a constant.
     DEAD_PIXEL_FRACTION     = 3.0e-4
     DEAD_PIXEL_JITTER_SIGMA = 0.3       # dead-pixel value ~ N(0, this·σ_floor)
-
-    # Long, faint, oblique streaks, seen in ~30-50% of Q1 VIS cutouts: ridges with little noise where
-    # MER interpolates over a masked trail. They are modeled as additive lines below 1 sigma, which show
-    # only under a tight stretch.
     STREAK_RATE_PER_KPIX2     = 4.0     # streaks per (1000×1000) LR-pixel area
     STREAK_LENGTH_MEAN_PIX    = 250.0   # exponentially distributed
     STREAK_LENGTH_MIN_PIX     = 40
     STREAK_LENGTH_MAX_PIX     = 2000
     STREAK_WIDTH_PIX_MIN      = 1
     STREAK_WIDTH_PIX_MAX      = 3
-    # Amplitude ~ Uniform(min, max) in units of the local noise sigma, with a random sign.
     STREAK_AMP_SIGMA_MIN      = 0.3
     STREAK_AMP_SIGMA_MAX      = 0.8
 

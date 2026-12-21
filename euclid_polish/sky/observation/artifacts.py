@@ -23,23 +23,27 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from euclid_polish.config import BandConfig, Config
+from euclid_polish.config import BandConfig
 
 
 @dataclass
 class ArtifactConfig:
     """Per-frame artifact injection knobs.
 
-    Defaults come from :class:`Config` and follow flight measurements
-    (Schirmer+ 2025 NISP Instrument paper; Holmes+ 2012 SREM CR rate).
-    Disable a class of artifacts by setting its ``add_*`` flag to False.
+    The defaults follow flight measurements (Schirmer+ 2025 NISP Instrument paper; Holmes+ 2012 SREM CR
+    rate). Disable a class of artifacts by setting its ``add_*`` flag to False.
     ``cr_charge_median_e`` is the mean charge of a hit despite its name,
     which stored configurations rely on.
     """
 
+    # Cosmic rays at L2, over the whole spectrum (Holmes+ 1989 and 2012; Euclid noise budget). About 1.6%
+    # of the pixels of one VIS frame are flagged (Romelli+ 2025, arXiv:2503.15305), and the median over
+    # four dithers leaves ~0.1%, the fraction the simulated stack should show.
     add_cosmic_rays:        bool  = True
-    cr_rate_per_s_per_cm2:  float = Config.CR_RATE_PER_S_PER_CM2
-    cr_charge_median_e:     float = Config.CR_CHARGE_MEDIAN_E
+    cr_rate_per_s_per_cm2:  float = 5.0             # hits/cm²/s
+    # Scale, and so the mean, of the exponential distribution of the charge of one hit: a minimum-ionizing
+    # particle through the 100 µm depleted layer.
+    cr_charge_median_e:     float = 1500.0          # e⁻
     # Track length is drawn from Exp(mean=cr_track_length_mean) and
     # rounded to int (≥1). Most CR hits are short (1-2 native pixels),
     # but oblique-incidence GCR muons leave long tracks — the exponential
@@ -48,25 +52,30 @@ class ArtifactConfig:
     cr_track_length_mean:   float = 3.0             # native pixels
     cr_max_track_length:    int   = 25              # native pixels
 
+    # Hot pixels left in a delivered mosaic, as a fraction and their mean charge. Real 256 x 256 tiles
+    # show well below one per band.
     add_hot_pixels:         bool  = True
-    hot_pixel_fraction:     float = Config.HOT_PIXEL_FRACTION
-    hot_pixel_charge_mean_e: float = Config.HOT_PIXEL_CHARGE_MEAN_E
+    hot_pixel_fraction:     float = 5.0e-6
+    hot_pixel_charge_mean_e: float = 10000.0        # e⁻
 
-    # Dead / unresponsive pixels (see :func:`inject_dead_pixels`).
+    # Dead pixels lose their signal: they read ~0 with a scatter of this many local noise sigmas, so that
+    # the network learns the spatial anomaly and not a constant (see :func:`inject_dead_pixels`).
     add_dead_pixels:         bool  = True
-    dead_pixel_fraction:     float = Config.DEAD_PIXEL_FRACTION
-    dead_pixel_jitter_sigma: float = Config.DEAD_PIXEL_JITTER_SIGMA
+    dead_pixel_fraction:     float = 3.0e-4
+    dead_pixel_jitter_sigma: float = 0.3            # dead-pixel value ~ N(0, this·σ_floor)
 
-    # Long faint masked-trail streaks (see module docstring).
+    # Long, faint, oblique streaks (see the module docstring): additive lines below 1 sigma, which show
+    # only under a tight stretch. The amplitude is Uniform(min, max) in units of the local noise sigma,
+    # with a random sign.
     add_streaks:               bool  = True
-    streak_rate_per_kpix2:     float = Config.STREAK_RATE_PER_KPIX2
-    streak_length_mean_pix:    float = Config.STREAK_LENGTH_MEAN_PIX
-    streak_length_min_pix:     int   = Config.STREAK_LENGTH_MIN_PIX
-    streak_length_max_pix:     int   = Config.STREAK_LENGTH_MAX_PIX
-    streak_width_pix_min:      int   = Config.STREAK_WIDTH_PIX_MIN
-    streak_width_pix_max:      int   = Config.STREAK_WIDTH_PIX_MAX
-    streak_amp_sigma_min:      float = Config.STREAK_AMP_SIGMA_MIN
-    streak_amp_sigma_max:      float = Config.STREAK_AMP_SIGMA_MAX
+    streak_rate_per_kpix2:     float = 4.0          # streaks per (1000×1000) LR-pixel area
+    streak_length_mean_pix:    float = 250.0        # exponentially distributed
+    streak_length_min_pix:     int   = 40
+    streak_length_max_pix:     int   = 2000
+    streak_width_pix_min:      int   = 1
+    streak_width_pix_max:      int   = 3
+    streak_amp_sigma_min:      float = 0.3
+    streak_amp_sigma_max:      float = 0.8
 
     def __post_init__(self) -> None:
         if self.cr_rate_per_s_per_cm2 < 0:
