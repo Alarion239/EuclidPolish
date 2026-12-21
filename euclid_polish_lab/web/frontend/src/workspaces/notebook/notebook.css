@@ -73,3 +73,9 @@
 .md th, .md td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; }
 .md th { background: var(--surface-2); }
 .nb-nowrap { flex-wrap: nowrap; }
+
+/* a link that changes the view in place */
+.nb-linkbtn {
+  padding: 0; border: 0; background: none; font: inherit; color: var(--accent);
+  text-decoration: underline; cursor: pointer;
+}

@@ -22,6 +22,7 @@ import {
 } from "../../../ui";
 import { dirtyFields, toForm, type FormState } from "../configModel";
 import { PageLead } from "../../shared/PageLead";
+import { Term } from "../../../ui/Term";
 import "../system.css";
 
 type Reply = { ok?: boolean; error?: string } & Record<string, unknown>;
@@ -342,10 +343,26 @@ function RemoteSecretCard({ kind }: { kind: "euclid" | "tng" }) {
   );
 }
 
+/** The page's answer in one line: the three sessions, as the cards read them
+ *  (unknown while FASRC is offline, never "not set"). */
+function Summary() {
+  const fasrc = useFasrcStatus();
+  const archive = useResource<AuthStatus>("/auth/status", [], { ttl: 30_000 });
+  const tng = useResource<RemoteSecretStatus>("/tng-auth/status", [], { ttl: 60_000 });
+  const cluster = !fasrc.data ? "not checked yet" : fasrc.data.ssh_connected ? "connected" : "offline";
+  const session = !archive.data ? "not checked yet" : archive.data.authenticated ? "logged in" : "logged out";
+  const token = !tng.data ? "not checked yet" : !tng.data.connected ? "unknown while offline" : tng.data.present ? "set" : "not set";
+  return (
+    <PageLead>
+      <Term id="fasrc">FASRC</Term> {cluster} · Euclid archive {session} · TNG token {token}. Local pages work with all of them down.
+    </PageLead>
+  );
+}
+
 export default function Connections() {
   return (
     <Page className="sys-page">
-      <PageLead>Sessions and credentials. Local pages work with all of them down.</PageLead>
+      <Summary />
       <div className="sys-column">
         <FasrcCard />
         <EuclidSessionCard />

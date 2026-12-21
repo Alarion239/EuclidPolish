@@ -130,6 +130,17 @@ describe("Notebook › Log", () => {
     await waitFor(() => expect(posts("/api/tracking/save")).toHaveLength(1));
   });
 
+  it("without an active campaign says what one is and offers one action", async () => {
+    routes["GET /api/tracking/state"] = () => ({ body: { active: null, archived: [], sandboxes: [], log_md: "",
+      backups: { models: [], fits: [], images: [] }, ssh_connected: false } });
+    show(<Log />);
+    expect(await screen.findByText("No active campaign")).toBeTruthy();
+    expect(screen.getByText(/is one line of work: its notes, model backups and cluster jobs together/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "New campaign…" })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: /saved campaign/ })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Campaign" })).toBeNull();
+  });
+
   it("starts a new campaign by saving the active one first", async () => {
     show(<Log />);
     fireEvent.click(await screen.findByRole("button", { name: "New campaign…" }));
@@ -149,7 +160,7 @@ describe("Notebook › Backups", () => {
     const chips = await screen.findByRole("radiogroup", { name: "Show" });
     await waitFor(() => expect(within(chips).getByRole("radio", { name: "FITS · 2" })).toBeTruthy());
     expect(within(chips).getByRole("radio", { name: "Archived campaigns · 1" })).toBeTruthy();
-    expect(await screen.findByText("member_196")).toBeTruthy();
+    expect(await screen.findByText("EuclidPOLISH 196")).toBeTruthy();
     fireEvent.click(within(chips).getByRole("radio", { name: "FITS · 2" }));
     await waitFor(() => expect(params().get("show")).toBe("fits"));
     expect((await screen.findByRole("link", { name: "Open sr.fits in Files" })).getAttribute("href"))
@@ -168,15 +179,15 @@ describe("Notebook › Backups", () => {
       { spec: "universal:member_279", kind: "universal", label: "Universal 279" },
       { spec: "universal:member_257", kind: "universal", label: "Universal 257" },
       { spec: "milestone:member_257@200000", kind: "milestone", label: "Milestone 257 @ 0.2M" },
-    ] } });
+    ], production: { name: "member_279", spec: "universal:member_279" } } });
     routes["POST /api/tracking/backup"] = () => ({ body: { ok: true, record: { name: "member_257" } } });
     const onOpenChange = vi.fn();
     show(<BackupDialog open onOpenChange={onOpenChange} />, "/notebook/backups");
     const dlg = await screen.findByRole("dialog");
     fireEvent.click(await within(dlg).findByRole("button", { name: /^Model / }));
-    expect(await screen.findByText("Universal 279")).toBeTruthy();
+    expect(await screen.findByText("EuclidPOLISH 279 · production")).toBeTruthy();
     expect(screen.queryByText(/Milestone/)).toBeNull();
-    fireEvent.click(screen.getByText("Universal 257"));
+    fireEvent.click(screen.getByText("EuclidPOLISH 257"));
     fireEvent.click(within(dlg).getByRole("button", { name: "Back up" }));
     await waitFor(() => expect(posts("/api/tracking/backup")[0]?.form).toMatchObject({ kind: "model", ckpt_dir: "ckpt/ensemble/member_257" }));
   });

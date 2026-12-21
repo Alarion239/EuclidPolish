@@ -184,7 +184,7 @@ describe("System › Storage", () => {
     expect(screen.getByText("low")).toBeTruthy();
     expect(screen.getByText(/171 GiB of 441 GiB used is ours/)).toBeTruthy();
     expect(screen.getByText(/Warns below 25 GiB free or at 95% used; red below 10 GiB; an experiment is refused when less than 5 GiB/)).toBeTruthy();
-    expect(screen.getByText("Experiments: SR cache 1 GiB of its 4 GiB budget, outputs 2 GiB; 5 GiB kept free.")).toBeTruthy();
+    expect(screen.getByText("Experiments: SR cache 1 GiB of its 4 GiB budget, outputs 2 GiB.")).toBeTruthy();
   });
 
   it("shows no badge when the disk is fine", async () => {

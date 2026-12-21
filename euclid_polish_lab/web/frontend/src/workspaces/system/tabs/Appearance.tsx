@@ -40,7 +40,7 @@ export default function Appearance() {
   ]);
   return (
     <Page className="sys-page">
-      <PageLead>Theme and layout. Saved in this browser only.</PageLead>
+      <PageLead>Saved in this browser only.</PageLead>
       <div className="sys-cards">
         <Card>
           <CardHead title="Theme" sub={prefs.theme === "system" ? `following the system (now ${resolved})` : undefined} />

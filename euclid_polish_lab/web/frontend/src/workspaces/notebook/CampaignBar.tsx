@@ -2,16 +2,19 @@
  * the commit it started at, Back up…, Push (the store to holylabs) and New
  * campaign…; Save snapshot is secondary (the menu). A new campaign while one
  * is active saves that one first — the dialog says so. Every write is
- * confirmed or goes through a dialog. */
-import { useState } from "react";
+ * confirmed or goes through a dialog. With no active campaign there is no
+ * bar: <NoCampaign> says what one is and holds the single New campaign… */
+import { useState, type ReactNode } from "react";
 import { apiPost } from "../../api/client";
 import { invalidate } from "../../api/query";
 import { usePageActions } from "../../app/palette";
+import { WorkspaceActions } from "../../app/workspace";
 import { formatDateTime, formatRelative } from "../../format";
 import {
-  Badge, Button, Dialog, Field, IconButton, Input, Menu, Textarea, Toolbar, ToolbarSpacer, ToolbarText, Tooltip,
-  confirm, toast,
+  Button, Card, CardBody, Dialog, EmptyState, Field, IconButton, Input, Menu, Textarea, Toolbar, ToolbarSpacer,
+  ToolbarText, Tooltip, confirm, toast,
 } from "../../ui";
+import { Term } from "../../ui/Term";
 import { TRACKING_STATE_URL, type TrackingState } from "./api";
 import { BackupDialog } from "./Backups";
 import { commitText } from "./model";
@@ -67,6 +70,24 @@ function NewCampaignDialog({ open, onOpenChange, active }: {
   );
 }
 
+/** The empty state of a page that needs an active campaign: what a campaign
+ *  is, what to do (`children`) and the one action that starts it. */
+export function NoCampaign({ children }: { children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Card><CardBody>
+        <EmptyState icon="info" title="No active campaign"
+          action={<Button variant="primary" icon="plus" onClick={() => setOpen(true)}>New campaign…</Button>}>
+          A <Term id="campaign">campaign</Term> is one line of work: its notes, model backups and cluster jobs together.
+          {children}
+        </EmptyState>
+      </CardBody></Card>
+      <NewCampaignDialog open={open} onOpenChange={setOpen} active={null} />
+    </>
+  );
+}
+
 export function CampaignBar({ state }: { state: TrackingState | null }) {
   const [newOpen, setNewOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
@@ -101,28 +122,33 @@ export function CampaignBar({ state }: { state: TrackingState | null }) {
     { id: "nb-push", label: "Push the notebook store to holylabs", group: "Notebook", disabled: !state?.ssh_connected, run: () => void push() },
   ]);
 
+  const pushButton = (
+    <Tooltip content={state?.ssh_connected ? `→ ${state?.remote_dir ?? "holylabs"}` : "Needs FASRC"}>
+      <span><Button size="sm" loading={busy === "push"} disabled={!state?.ssh_connected} onClick={() => void push()}>Push</Button></span>
+    </Tooltip>
+  );
+
   return (
     <>
-      <Toolbar label="Campaign">
-        {active ? (
-          <span className="nb-campaign">
-            <Tooltip content={active.description || "No description"}><strong tabIndex={0}>{active.title}</strong></Tooltip>
-            <ToolbarText>
-              started <span title={formatDateTime(active.created_at)}>{formatRelative(active.created_at)}</span> at{" "}
-              <code className="mono">{commitText(active.created_commit)}</code>
-            </ToolbarText>
-          </span>
-        ) : state ? <Badge tone="warn">No active campaign</Badge> : null}
-        <ToolbarSpacer />
-        <Button size="sm" icon="plus" disabled={!active} onClick={() => setBackupOpen(true)}>Back up…</Button>
-        <Tooltip content={state?.ssh_connected ? `→ ${state?.remote_dir ?? "holylabs"}` : "Needs FASRC"}>
-          <span><Button size="sm" loading={busy === "push"} disabled={!state?.ssh_connected} onClick={() => void push()}>Push</Button></span>
-        </Tooltip>
-        <Button size="sm" variant={active ? "default" : "primary"} icon="plus" onClick={() => setNewOpen(true)}>New campaign…</Button>
-        <Menu label="More campaign actions" align="end" items={[
-          { label: busy === "save" ? "Saving…" : "Save snapshot", disabled: !active || busy != null, onSelect: () => void saveSnapshot() },
-        ]} trigger={<IconButton size="sm" icon="more" label="More campaign actions" />} />
-      </Toolbar>
+      {active && (
+        <Toolbar label="Campaign">
+            <span className="nb-campaign">
+              <Tooltip content={active.description || "No description"}><strong tabIndex={0}>{active.title}</strong></Tooltip>
+              <ToolbarText>
+                started <span title={formatDateTime(active.created_at)}>{formatRelative(active.created_at)}</span> at{" "}
+                <code className="mono">{commitText(active.created_commit)}</code>
+              </ToolbarText>
+            </span>
+          <ToolbarSpacer />
+          <Button size="sm" icon="plus" onClick={() => setBackupOpen(true)}>Back up…</Button>
+          {pushButton}
+          <Button size="sm" icon="plus" onClick={() => setNewOpen(true)}>New campaign…</Button>
+          <Menu label="More campaign actions" align="end" items={[
+            { label: busy === "save" ? "Saving…" : "Save snapshot", disabled: busy != null, onSelect: () => void saveSnapshot() },
+          ]} trigger={<IconButton size="sm" icon="more" label="More campaign actions" />} />
+        </Toolbar>
+      )}
+      {state && !active && state.ssh_connected && <WorkspaceActions>{pushButton}</WorkspaceActions>}
       <NewCampaignDialog open={newOpen} onOpenChange={setNewOpen} active={active?.title ?? null} />
       <BackupDialog open={backupOpen} onOpenChange={setBackupOpen} />
     </>

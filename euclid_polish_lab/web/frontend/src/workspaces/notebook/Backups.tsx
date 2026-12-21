@@ -10,6 +10,7 @@ import {
   Badge, Button, Callout, DataTable, Dialog, Field, IconButton, Input, Segmented, Select, Textarea, Tooltip, toast,
   type DataColumn,
 } from "../../ui";
+import { modelName } from "../shared/modelName";
 import { TRACKING_STATE_URL, type BackupRec, type Backups } from "./api";
 import { commitText, storedPath } from "./model";
 import type { TimeTravelTarget } from "./TimeTravel";
@@ -29,7 +30,8 @@ export function BackupTable({ backups, kind, campaign, trackingDir, title, onTim
 }) {
   const rows = backups[kind] ?? [];
   const columns = useMemo<DataColumn<BackupRec>[]>(() => [
-    { id: "name", header: "Name", cell: (r) => <code className="mono">{r.name}</code> },
+    { id: "name", header: "Name", cell: (r) => (kind === "models"
+      ? <span title={r.name}>{modelName(r.name)}</span> : <code className="mono">{r.name}</code>) },
     { id: "comment", header: "Comment", priority: 3, cell: (r) => <span className="nb-ellipsis" title={r.comment}>{r.comment || <span className="nb-dim">—</span>}</span> },
     { id: "size_bytes", header: "Size", numeric: true, width: 90, priority: 1, cell: (r) => formatBytes(r.size_bytes) },
     { id: "commit", header: "Commit", width: 140, accessor: (r) => commitText(r.commit),
@@ -79,7 +81,7 @@ export function BackupTables(props: {
   );
 }
 
-type ModelsResp = { models?: { spec: string; kind: string; label: string }[] };
+type ModelsResp = { models?: { spec: string; kind: string }[]; production?: { spec?: string | null } | null };
 const UNIVERSAL = "universal:";
 type BackupKind = "model" | "fits" | "image";
 
@@ -95,7 +97,11 @@ export function BackupDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const [warning, setWarning] = useState<string | null>(null);
   // A model's spec ends with the name of its checkpoint folder.
   const options = (models.data?.models ?? []).filter((m) => m.kind === "universal")
-    .map((m) => ({ value: m.spec.slice(UNIVERSAL.length), label: m.label }));
+    .map((m) => ({
+      value: m.spec.slice(UNIVERSAL.length),
+      // a Select row holds text only, so production is a word here, not a badge
+      label: `${modelName(m.spec)}${m.spec === models.data?.production?.spec ? " · production" : ""}`,
+    }));
   const ckpt = kind === "model" ? (model ? `ckpt/ensemble/${model}` : path) : "";
 
   async function save() {

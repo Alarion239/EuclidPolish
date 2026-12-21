@@ -104,13 +104,13 @@ export function diskThresholdText(
 }
 
 /** The experiments' share of the disk as one line: the SR cache and
- *  the outputs only when they hold something (a 0 B row says nothing), then
- *  the space the experiments keep free. */
-export function experimentsLine(e: { cache_budget_bytes: number; min_free_bytes: number; cache_bytes: number | null; outputs_bytes: number | null }): string {
+ *  the outputs only when they hold something (a 0 B row says nothing). The
+ *  space they keep free is in diskThresholdText. */
+export function experimentsLine(e: { cache_budget_bytes: number; cache_bytes: number | null; outputs_bytes: number | null }): string {
   const parts: string[] = [];
   if (e.cache_bytes) parts.push(`SR cache ${formatBytes(e.cache_bytes)} of its ${formatBytes(e.cache_budget_bytes)} budget`);
   if (e.outputs_bytes) parts.push(`outputs ${formatBytes(e.outputs_bytes)}`);
-  return `Experiments: ${parts.length ? parts.join(", ") : "nothing cached"}; ${formatBytes(e.min_free_bytes)} kept free.`;
+  return `Experiments: ${parts.length ? parts.join(", ") : "nothing cached"}.`;
 }
 
 /* ── Config ──────────────────────────────────────────────────────────────── */

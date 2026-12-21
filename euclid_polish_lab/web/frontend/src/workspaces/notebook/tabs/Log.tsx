@@ -9,9 +9,9 @@ import { Link } from "react-router-dom";
 import { useResource } from "../../../api/query";
 import { pagePath } from "../../../app/nav";
 import { useUrlState } from "../../../hooks/useUrlState";
-import { Button, Callout, Card, CardBody, EmptyState, Page, Skeleton } from "../../../ui";
+import { Callout, Page, Skeleton } from "../../../ui";
 import { TRACKING_STATE_URL, type TrackingState } from "../api";
-import { CampaignBar } from "../CampaignBar";
+import { CampaignBar, NoCampaign } from "../CampaignBar";
 import { NotebookView } from "../NotebookView";
 import "../notebook.css";
 
@@ -27,14 +27,11 @@ export default function Log() {
       {res.loading && !s && <Skeleton lines={8} />}
       {res.error && !s && <Callout tone="bad" title="Could not read the notebook store">{res.error.message}</Callout>}
       {s && !active && (
-        <Card><CardBody>
-          <EmptyState icon="info" title="No active campaign"
-            action={entry ? undefined : <Button asChild variant="ghost"><Link to={`${pagePath("notebook", { tab: "backups" })}?show=campaigns`}>Archived campaigns</Link></Button>}>
-            {entry ? "Start a campaign (New campaign… above) to add this entry." : s.archived.length
-              ? `${s.archived.length} saved campaigns are under Backups › Archived campaigns. Start one to collect backups, notes and FASRC jobs.`
-              : "Start one to collect backups, notes and FASRC jobs."}
-          </EmptyState>
-        </CardBody></Card>
+        <NoCampaign>
+          {entry ? " Start one to add this entry." : ""}
+          {s.archived.length > 0 && <>{" "}<Link to={`${pagePath("notebook", { tab: "backups" })}?show=campaigns`}>
+            {s.archived.length} saved {s.archived.length === 1 ? "campaign" : "campaigns"}</Link> can be read in Backups.</>}
+        </NoCampaign>
       )}
       {s && active && (
         <NotebookView key={entry ? `entry:${entry.length}` : "log"} text={s.log_md} editable title={`Notebook · ${active.title}`}

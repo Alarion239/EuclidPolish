@@ -7,11 +7,12 @@ import { useCallback, useState } from "react";
 import { useResource } from "../../../api/query";
 import { useUrlState } from "../../../hooks/useUrlState";
 import {
-  Button, Callout, EmptyState, Page, Segmented, Skeleton, Toolbar, ToolbarGroup, ToolbarSpacer,
+  Button, Callout, Page, Segmented, Skeleton, Toolbar, ToolbarGroup, ToolbarSpacer,
 } from "../../../ui";
 import { TRACKING_STATE_URL, type TrackingState } from "../api";
 import { ArchiveTable } from "../Archive";
 import { BackupDialog, BackupTable } from "../Backups";
+import { NoCampaign } from "../CampaignBar";
 import { SHOWS, SHOW_LABEL, backupCounts, parseShow, type Show } from "../model";
 import { TimeTravelDialog, type TimeTravelTarget } from "../TimeTravel";
 import "../notebook.css";
@@ -35,7 +36,7 @@ export default function Backups() {
             options={SHOWS.map((k) => ({ value: k, label: s ? `${SHOW_LABEL[k]} · ${counts[k]}` : SHOW_LABEL[k] }))} />
         </ToolbarGroup>
         <ToolbarSpacer />
-        <Button size="sm" icon="plus" disabled={!s?.active} onClick={() => setBackupOpen(true)}>Back up…</Button>
+        {s?.active && <Button size="sm" icon="plus" onClick={() => setBackupOpen(true)}>Back up…</Button>}
       </Toolbar>
       {res.loading && !s && <Skeleton lines={8} />}
       {res.error && !s && <Callout tone="bad" title="Could not read the notebook store">{res.error.message}</Callout>}
@@ -44,10 +45,11 @@ export default function Backups() {
         <BackupTable backups={s.backups} kind={show} campaign="current" trackingDir={s.tracking_dir}
           title={s.active.title} onTimeTravel={onTimeTravel} height={560} countText={null} />
       ) : (
-        <EmptyState icon="database" title="No active campaign"
-          action={<Button size="sm" onClick={() => pick("campaigns")}>Archived campaigns</Button>}>
-          Backups belong to a campaign: the archived campaigns carry theirs.
-        </EmptyState>
+        <NoCampaign>
+          {" "}Backups belong to the campaign they were made in.
+          {s.archived.length > 0 && <>{" "}<button type="button" className="nb-linkbtn" onClick={() => pick("campaigns")}>
+            {s.archived.length} saved {s.archived.length === 1 ? "campaign" : "campaigns"}</button> carry theirs.</>}
+        </NoCampaign>
       ))}
       <TimeTravelDialog target={target} onClose={() => setTarget(null)} fasrcConnected={!!s?.ssh_connected} />
       <BackupDialog open={backupOpen} onOpenChange={setBackupOpen} />

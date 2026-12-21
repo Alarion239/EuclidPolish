@@ -68,12 +68,12 @@ describe("storage", () => {
   it("experiments line: nothing cached reads as words, not 0 B rows", () => {
     const GiB = 1024 ** 3;
     const e = { cache_budget_bytes: 4 * GiB, min_free_bytes: 5 * GiB, cache_bytes: 0, outputs_bytes: 0 };
-    expect(experimentsLine(e)).toBe("Experiments: nothing cached; 5 GiB kept free.");
-    expect(experimentsLine({ ...e, cache_bytes: null, outputs_bytes: null })).toBe("Experiments: nothing cached; 5 GiB kept free.");
+    expect(experimentsLine(e)).toBe("Experiments: nothing cached.");
+    expect(experimentsLine({ ...e, cache_bytes: null, outputs_bytes: null })).toBe("Experiments: nothing cached.");
     expect(experimentsLine({ ...e, cache_bytes: 1.5 * GiB, outputs_bytes: 0 }))
-      .toBe("Experiments: SR cache 1.5 GiB of its 4 GiB budget; 5 GiB kept free.");
+      .toBe("Experiments: SR cache 1.5 GiB of its 4 GiB budget.");
     expect(experimentsLine({ ...e, cache_bytes: 0, outputs_bytes: 2 * GiB }))
-      .toBe("Experiments: outputs 2 GiB; 5 GiB kept free.");
+      .toBe("Experiments: outputs 2 GiB.");
   });
 });
 
