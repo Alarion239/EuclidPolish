@@ -8,6 +8,7 @@ import re
 import threading
 from pathlib import Path
 from types import MappingProxyType
+from typing import get_args
 
 import pytest
 
@@ -16,6 +17,7 @@ from euclid_polish.settings import (
     DATA_PATHS,
     SETTING_NAMES,
     VARIABLES,
+    DataPath,
     Settings,
     get_settings,
     settings_context,
@@ -108,16 +110,17 @@ def test_data_paths_follow_the_data_folder_unless_given():
         "/d/population_comparison/cosmos2025/cosmos2025_population_prior.npz")
 
 
-def test_the_archive_fields_follow_the_sky_folder():
+def test_every_data_path_follows_only_the_data_folder():
+    """As before the settings: a sky folder given explicitly does not move the archive fields."""
     assert Settings(data_dir="/d").path("euclid_archive_fields_dir") == "/d/euclid_sky/archive_fields"
     moved = Settings(data_dir="/d", paths={"euclid_sky_dir": "/sky"})
-    assert moved.path("euclid_archive_fields_dir") == "/sky/archive_fields"
+    assert moved.path("euclid_archive_fields_dir") == "/d/euclid_sky/archive_fields"
 
 
-def test_every_data_path_is_in_a_known_folder():
-    for name, (parent, parts) in DATA_PATHS.items():
-        assert parent is None or parent in DATA_PATHS, name
+def test_every_data_path_has_a_place():
+    for name, parts in DATA_PATHS.items():
         assert parts and all(parts), name
+    assert set(get_args(DataPath)) == set(DATA_PATHS)
     assert len(set(SETTING_NAMES)) == len(SETTING_NAMES)
 
 

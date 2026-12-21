@@ -47,37 +47,35 @@ DataPath = Literal[
     "euclid_archive_fields_dir", "tng_skirt_dir", "fasrc_cache_dir",
 ]
 
-#: Where each data path is when it is not given: the path it is in (``None``: the data folder) and the parts
-#: joined onto it.
-DATA_PATHS: Mapping[DataPath, tuple[DataPath | None, tuple[str, ...]]] = MappingProxyType({
-    "cosmos_population_prior_path": (None, ("population_comparison", "cosmos2025",
-                                            "cosmos2025_population_prior.npz")),
-    "joint_galaxy_population_fit_path": (None, ("population_comparison", "cosmos2025",
-                                                "joint_population_fit.json")),
-    "euclid_population_catalog_path": (None, ("population_comparison", "euclid_population.csv")),
-    "euclid_population_meta_path": (None, ("population_comparison", "euclid_population_meta.json")),
-    "euclid_phz_pdf_path": (None, ("population_comparison", "euclid_population_phz_pdf.npz")),
-    "cosmos2025_catalog_path": (None, ("COSMOS2025/cosmos2025.fits",)),
-    "default_output_dir": (None, ("euclid_stars",)),
-    "euclid_psf_dir": (None, ("euclid_psf",)),
-    "vis_dir": (None, ("vis",)),
-    "vis_cutouts_dir": (None, ("vis/cutouts",)),
-    "vis_psf_dir": (None, ("vis/psf",)),
-    "vis_clean_dir": (None, ("vis/clean",)),
-    "vis_dirty_dir": (None, ("vis/dirty",)),
-    "vis_star_positions": (None, ("vis/star_positions.png",)),
-    "records_dir": (None, ("images/records",)),
-    "vis_reconstruction_dir": (None, ("vis/reconstruction",)),
-    "euclid_inference_dir": (None, ("euclid_inference",)),
-    "eval_catalog_dir": (None, ("eval_catalogs",)),
-    "eval_results_dir": (None, ("eval_results",)),
-    "records_dir_v2": (None, ("images/records_v2",)),
-    "prov_dir": (None, ("_prov",)),
-    "star_cutouts_root": (None, ("euclid_stars/cutouts",)),
-    "euclid_sky_dir": (None, ("euclid_sky",)),
-    "euclid_archive_fields_dir": ("euclid_sky_dir", ("archive_fields",)),
-    "tng_skirt_dir": (None, ("tng_skirt",)),
-    "fasrc_cache_dir": (None, ("_fasrc_cache",)),
+#: Where each data path is when it is not given: the parts joined onto the data folder.
+DATA_PATHS: Mapping[DataPath, tuple[str, ...]] = MappingProxyType({
+    "cosmos_population_prior_path": ("population_comparison", "cosmos2025",
+                                     "cosmos2025_population_prior.npz"),
+    "joint_galaxy_population_fit_path": ("population_comparison", "cosmos2025", "joint_population_fit.json"),
+    "euclid_population_catalog_path": ("population_comparison", "euclid_population.csv"),
+    "euclid_population_meta_path": ("population_comparison", "euclid_population_meta.json"),
+    "euclid_phz_pdf_path": ("population_comparison", "euclid_population_phz_pdf.npz"),
+    "cosmos2025_catalog_path": ("COSMOS2025/cosmos2025.fits",),
+    "default_output_dir": ("euclid_stars",),
+    "euclid_psf_dir": ("euclid_psf",),
+    "vis_dir": ("vis",),
+    "vis_cutouts_dir": ("vis/cutouts",),
+    "vis_psf_dir": ("vis/psf",),
+    "vis_clean_dir": ("vis/clean",),
+    "vis_dirty_dir": ("vis/dirty",),
+    "vis_star_positions": ("vis/star_positions.png",),
+    "records_dir": ("images/records",),
+    "vis_reconstruction_dir": ("vis/reconstruction",),
+    "euclid_inference_dir": ("euclid_inference",),
+    "eval_catalog_dir": ("eval_catalogs",),
+    "eval_results_dir": ("eval_results",),
+    "records_dir_v2": ("images/records_v2",),
+    "prov_dir": ("_prov",),
+    "star_cutouts_root": ("euclid_stars/cutouts",),
+    "euclid_sky_dir": ("euclid_sky",),
+    "euclid_archive_fields_dir": ("euclid_sky", "archive_fields"),
+    "tng_skirt_dir": ("tng_skirt",),
+    "fasrc_cache_dir": ("_fasrc_cache",),
 })
 
 
@@ -154,7 +152,7 @@ class Settings:
         object.__setattr__(self, "paths", MappingProxyType(dict(self.paths)))
 
     def path(self, name: DataPath) -> str:
-        """The data path ``name``: given explicitly, else under the folder it belongs in.
+        """The data path ``name``: given explicitly, else under the data folder.
 
         Examples
         --------
@@ -163,8 +161,7 @@ class Settings:
         """
         if name in self.paths:
             return self.paths[name]
-        parent, parts = DATA_PATHS[name]
-        return os.path.join(self.data_dir if parent is None else self.path(parent), *parts)
+        return os.path.join(self.data_dir, *DATA_PATHS[name])
 
 
 #: The type of each field of :class:`Settings` but ``paths``.

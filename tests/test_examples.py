@@ -206,8 +206,8 @@ def variables_table() -> str:
 def data_paths_table() -> str:
     """The table of the data paths in ``docs/configuration.md``, from the code."""
     rows = ["| Data path | `Config` name | Default |", "|---|---|---|"]
-    for name, (parent, parts) in DATA_PATHS.items():
-        rows.append(f"| `{name}` | `{name.upper()}` | `<{parent or 'data_dir'}>/{'/'.join(parts)}` |")
+    for name, parts in DATA_PATHS.items():
+        rows.append(f"| `{name}` | `{name.upper()}` | `<data_dir>/{'/'.join(parts)}` |")
     return "\n".join(rows)
 
 

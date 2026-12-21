@@ -18,7 +18,8 @@ What behaves differently for code that already used the package:
   used, not when `euclid_polish.config` is imported, so a variable set later counts. The viewer results already
   read `EUCLID_POLISH_DATA_DIR` at every call and `Config` read it at import; both now read it at every call.
 - **Writing `Config.DATA_DIR` moves every data path that was not written**, such as `EUCLID_PSF_DIR` or
-  `RECORDS_DIR_V2`; it used to move none. A data path written explicitly stays.
+  `RECORDS_DIR_V2`; it used to move none. A data path written explicitly stays, and writing a data path moves no
+  other one (writing `EUCLID_SKY_DIR` leaves `EUCLID_ARCHIVE_FIELDS_DIR`, as before).
 - **A value written to `Config` wins over the variable everywhere.** The viewer results used to follow
   `EUCLID_POLISH_DATA_DIR` over a written `Config.DATA_DIR`. With `EUCLID_POLISH_DATA_DIR` set but empty, they
   are now in `viewer_results` of the working folder, like every other data path, instead of in `Config.DATA_DIR`.

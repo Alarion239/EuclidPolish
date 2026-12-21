@@ -96,7 +96,7 @@ move to the settings of the TNG scenes.
 | `prov_dir` | `PROV_DIR` | `<data_dir>/_prov` |
 | `star_cutouts_root` | `STAR_CUTOUTS_ROOT` | `<data_dir>/euclid_stars/cutouts` |
 | `euclid_sky_dir` | `EUCLID_SKY_DIR` | `<data_dir>/euclid_sky` |
-| `euclid_archive_fields_dir` | `EUCLID_ARCHIVE_FIELDS_DIR` | `<euclid_sky_dir>/archive_fields` |
+| `euclid_archive_fields_dir` | `EUCLID_ARCHIVE_FIELDS_DIR` | `<data_dir>/euclid_sky/archive_fields` |
 | `tng_skirt_dir` | `TNG_SKIRT_DIR` | `<data_dir>/tng_skirt` |
 | `fasrc_cache_dir` | `FASRC_CACHE_DIR` | `<data_dir>/_fasrc_cache` |
 

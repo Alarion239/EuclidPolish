@@ -96,8 +96,7 @@ class _ConfigType(type):
 
 def _folder_name(path: DataPath) -> str:
     """The name of the folder of a data path, which ``euclid_polish.settings`` declares."""
-    _, (name,) = DATA_PATHS[path]
-    return name
+    return DATA_PATHS[path][-1]
 
 
 class Config(metaclass=_ConfigType):

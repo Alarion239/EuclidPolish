@@ -91,6 +91,12 @@ def test_a_written_path_stays_when_the_data_folder_moves(monkeypatch):
     assert get_settings().path("euclid_psf_dir") == "/psfs"
 
 
+def test_writing_the_sky_folder_leaves_the_archive_fields(monkeypatch):
+    monkeypatch.setattr(Config, "DATA_DIR", "/data")
+    monkeypatch.setattr(Config, "EUCLID_SKY_DIR", "/sky")
+    assert Config.EUCLID_ARCHIVE_FIELDS_DIR == "/data/euclid_sky/archive_fields"
+
+
 def test_a_context_wins_over_a_written_folder(monkeypatch):
     monkeypatch.setattr(Config, "DATA_DIR", "/written")
     with settings_context(data_dir="/context"):
