@@ -136,3 +136,13 @@ export function clusterMapGroups(clusters: readonly PsfCluster[], band: string):
   const shown = [...groups.filter((g) => g.x.length), ...(none.x.length ? [none] : [])];
   return { groups: shown, domain: values.length ? [edges[0], edges[edges.length - 1]] : null };
 }
+
+/** The warp settings that the console's /api/config sends. */
+export type WarpSettings = { psf_warp_alpha_max?: number; psf_warp_sigma?: number };
+
+/** The tooltip of the live PSF warps: the console's warp settings, and no numbers before they arrive. */
+export function warpTooltip(warp: WarpSettings | null | undefined): string {
+  const lead = "The training-time elastic PSF warps on this preview";
+  if (warp?.psf_warp_alpha_max == null || warp.psf_warp_sigma == null) return `${lead} (replayable seeds)`;
+  return `${lead}: displacement α up to ${warp.psf_warp_alpha_max}, smoothed over σ ${warp.psf_warp_sigma} px (replayable seeds)`;
+}

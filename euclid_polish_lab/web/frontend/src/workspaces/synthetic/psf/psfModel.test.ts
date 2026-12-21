@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PsfBand, PsfCluster, StarsPayload } from "../dataApi";
 import {
   catalogueHeadline, clusterMapGroups, generationPsfLine, magnitudeWindowCaption, psfFwhmRows, starMarker, validityBars,
+  warpTooltip,
 } from "./psfModel";
 
 type Summary = NonNullable<StarsPayload["summary"]>;
@@ -85,5 +86,15 @@ describe("PSF › ePSF", () => {
     expect(groups.flatMap((g) => g.ids).sort()).toEqual([0, 1, 2]);        // no position → not on the map
     expect(groups.find((g) => g.key === "none")?.ids).toEqual([2]);
     expect(domain).toEqual([0.16, 0.18]);
+  });
+});
+
+describe("PSF › live warps", () => {
+  it("names the console's warp settings, and no numbers before they arrive", () => {
+    expect(warpTooltip({ psf_warp_alpha_max: 20, psf_warp_sigma: 3 }))
+      .toBe("The training-time elastic PSF warps on this preview: displacement α up to 20, smoothed over σ 3 px (replayable seeds)");
+    expect(warpTooltip({ psf_warp_alpha_max: 5, psf_warp_sigma: 1.5 })).toMatch(/α up to 5, smoothed over σ 1\.5 px/);
+    expect(warpTooltip(undefined)).toBe("The training-time elastic PSF warps on this preview (replayable seeds)");
+    expect(warpTooltip({ psf_warp_alpha_max: 20 })).toBe("The training-time elastic PSF warps on this preview (replayable seeds)");
   });
 });

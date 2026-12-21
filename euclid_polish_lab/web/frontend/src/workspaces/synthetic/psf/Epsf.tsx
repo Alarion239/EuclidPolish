@@ -28,9 +28,9 @@ import { ImageViewer, type ViewerApi, type ViewerState } from "../../../viewer";
 import { URLS, type PsfBand, type PsfCluster, type PsfInventory } from "../dataApi";
 import { SkyButton } from "../dataCommon";
 import { BANDS, axisDomain, bandShort, clusterObjectId, nearestPoint, parseClusterId } from "../dataModel";
-import { clusterMapGroups, generationPsfLine, psfFwhmRows, type FwhmRow } from "./psfModel";
+import { clusterMapGroups, generationPsfLine, psfFwhmRows, warpTooltip, type FwhmRow, type WarpSettings } from "./psfModel";
 
-type ConfigResp = { config?: { psf_warp_alpha_max?: number; psf_warp_sigma?: number } };
+type ConfigResp = { config?: WarpSettings };
 
 /** Live elastic warps of the PSF preview (the training-time distribution). */
 function WarpControls({ api, ready }: { api: MutableRefObject<ViewerApi | null>; ready: boolean }) {
@@ -42,8 +42,6 @@ function WarpControls({ api, ready }: { api: MutableRefObject<ViewerApi | null>;
   const [loading, setLoading] = useState(false);
   const seed = useRef(Math.floor(Math.random() * 0xffff_ffff));
   const inFlight = useRef(false);
-  const alphaMax = config.data?.config?.psf_warp_alpha_max ?? 20;
-  const sigma = config.data?.config?.psf_warp_sigma ?? 3;
 
   const next = useCallback(async () => {
     const viewer = api.current;
@@ -78,7 +76,7 @@ function WarpControls({ api, ready }: { api: MutableRefObject<ViewerApi | null>;
   };
   return (
     <div className="dt-warp">
-      <Tooltip content={`The training-time elastic PSF warps on this preview: displacement α up to ${alphaMax}, smoothed over σ ${sigma} px (replayable seeds)`}>
+      <Tooltip content={warpTooltip(config.data?.config)}>
         <span><Switch size="sm" checked={on} disabled={!ready} onChange={toggle}>Live warps</Switch></span>
       </Tooltip>
       {on && (
