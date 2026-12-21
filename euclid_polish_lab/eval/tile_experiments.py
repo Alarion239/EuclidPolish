@@ -95,7 +95,8 @@ def get_experiment(identifier: str) -> dict[str, Any]:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise KeyError(f"unknown experiment {identifier!r}") from exc
-    return {**payload, "resolved": experiment_models.resolved(payload, experiment_models.current_production())}
+    now = experiment_models.current_production()
+    return {**payload, "resolved": experiment_models.resolved(payload, now)}
 
 
 def list_experiments(limit: int = 200) -> list[dict[str, Any]]:

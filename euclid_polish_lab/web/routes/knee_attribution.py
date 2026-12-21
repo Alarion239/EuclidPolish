@@ -43,8 +43,9 @@ def api_knee_attribution_get(run_id: str) -> Response:
 
 @ROUTES.get("/api/knee-attribution/<run_id>/samples")
 def api_knee_attribution_samples(run_id: str) -> Response:
+    model, ref = request.args.get("model", ""), request.args.get("field", "")
     try:
-        return jsonify(runs.field_samples(run_id, request.args.get("model", ""), request.args.get("field", "")))
+        return jsonify(runs.field_samples(run_id, model, ref))
     except KeyError as error:
         raise _not_found(error) from error
 
