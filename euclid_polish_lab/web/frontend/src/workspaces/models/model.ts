@@ -162,7 +162,7 @@ export const isTruthy = (v: unknown): boolean => TRUTHY.includes(String(v).toLow
  *  the registry lists it as again). */
 export function restoreText(t: Pick<Tombstone, "class"> | null | undefined): string {
   return t?.class === "universal"
-    ? "Unzips the archive and registers it as a universal model again."
+    ? "Unzips the archive and registers it as a model again."
     : "Unzips the archive and registers the model as active again.";
 }
 

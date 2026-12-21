@@ -4,10 +4,11 @@
    `member:<name>` — one universal model (member_257, 257 or 257·psnr). */
 import { lazy } from "react";
 import { registerInspector } from "../../app/inspector";
-import { memberNumber } from "./model";
+import { modelName } from "../shared/modelName";
+import { memberName } from "./model";
 
 const MemberInspector = lazy(() => import("./MemberInspector"));
 
 registerInspector("member", MemberInspector, {
-  title: (id) => `Model #${memberNumber(id) ?? id}`,
+  title: (id) => modelName(memberName(id) ?? id),
 });

@@ -1,4 +1,4 @@
-/* The Models tabs against a mocked Flask: Universal (summary, confirmed
+/* The Models tabs against a mocked Flask: Scores (summary, confirmed
  * score / pull / pull again / try pull, the plots' legends, the models table
  * with stale marks, real fields from the newest run of THIS model, the Sky ›
  * Compare links, make production), Train (preview, the count in the button,
@@ -124,7 +124,7 @@ async function answer(title: RegExp | string, button: string) {
 }
 
 /* ── Universal ─────────────────────────────────────────────────────────── */
-describe("universal", () => {
+describe("scores", () => {
   const URL_ = "GET /ensemble/universal.json";
   const grid = (name: string) => screen.findByRole("grid", { name });
   beforeEach(() => {
@@ -141,8 +141,8 @@ describe("universal", () => {
       return el as HTMLElement;
     });
     expect(line.textContent?.replace(/\u00a0/g, " ")).toBe(
-      "5 universal models; the best, #211, scores 61.60 dB integrated PSNR after 12.7 h of training, +1.10 dB over production, Universal 257 (60.50 dB)");
-    await grid("Universal models");
+      "Best on the 100 test fields: EuclidPOLISH 211 at 61.60 dB integrated PSNR after 12.7 h of training, +1.10 dB against EuclidPOLISH 257 production (60.50 dB).");
+    await grid("Models and unscored milestones");
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     expect(document.querySelector(".ui-kpi")).toBeNull();
   });
@@ -150,18 +150,18 @@ describe("universal", () => {
   it("scores the models without a current score only after the confirm", async () => {
     show(<Universal />, "/models/universal");
     const btn = await screen.findByRole("button", { name: "Score 1 model on the 100 test fields" });
-    expect(screen.getByText("1 universal model has no current score: 215.")).toBeTruthy();
+    expect(screen.getByText("1 model has no current score: 215.")).toBeTruthy();
     fireEvent.click(btn);
-    await answer("Score 1 universal model on the 100 test fields?", "Cancel");
+    await answer("Score 1 model on the 100 test fields?", "Cancel");
     expect(posts("/ensemble/universal/score")).toHaveLength(0);
     fireEvent.click(btn);
-    await answer("Score 1 universal model on the 100 test fields?", "Score");
+    await answer("Score 1 model on the 100 test fields?", "Score");
     await waitFor(() => expect(posts("/ensemble/universal/score")[0]?.form).toEqual({ members: "member_215", force: "0" }));
   });
 
   it("pulls what finished on FASRC only when connected, and only after the confirm", async () => {
     const view = show(<Universal />, "/models/universal");
-    expect(await screen.findByText("1 universal model finished on FASRC and is not here: 213; 1 model still training: 218.")).toBeTruthy();
+    expect(await screen.findByText("1 model finished on FASRC and is not here: 213; 1 model still training: 218.")).toBeTruthy();
     const off = await screen.findByRole("button", { name: "Pull 1 model from FASRC" });
     await waitFor(() => expect((off as HTMLButtonElement).disabled).toBe(true));
     view.unmount();
@@ -171,20 +171,53 @@ describe("universal", () => {
     const on = await screen.findByRole("button", { name: "Pull 1 model from FASRC" });
     await waitFor(() => expect((on as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(on);
-    await answer("Pull 1 universal model from FASRC?", "Pull");
+    await answer("Pull 1 model from FASRC?", "Pull");
     await waitFor(() => expect(posts("/ensemble/universal/pull")[0]?.form).toEqual({ members: "member_213" }));
-    expect(screen.getByRole("table", { name: "Universal models on FASRC" })).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Models on FASRC" })).toBeTruthy();
+  });
+
+  it("never ranks across test fields older than the priors or different noise models", async () => {
+    routes[URL_] = () => ({ body: universalPayload({
+      test_fields: { generated_at: "2026-10-21T12:00:00Z", predates: ["galaxy model", "stellar prior"] },
+    }) });
+    show(<Universal />, "/models/universal");
+    const line = await waitFor(() => {
+      const el = document.querySelector(".ui-summary");
+      if (!el) throw new Error("not yet");
+      return el as HTMLElement;
+    });
+    expect(line.textContent).toMatch(/^Highest on the 100 test fields of .*2026.*: EuclidPOLISH 211 at /);
+    expect(line.textContent).toMatch(/This does not rank it against EuclidPOLISH 257 production .*: these fields are older than the galaxy model and the stellar prior\.$/);
+    expect(line.textContent).not.toMatch(/Best|dB against/);
+    expect(screen.getByRole("link", { name: "Synthetic › Records" }).getAttribute("href")).toBe("/synthetic/records");
+  });
+
+  it("lists unscored milestones with their own actions and compares the ticked rows", async () => {
+    routes[URL_] = () => ({ body: universalPayload({ unscored: [
+      { spec: "milestone:member_270@100000", model_id: "member_270", step: 100_000, final: true },
+    ] }) });
+    show(<Universal />, "/models/universal");
+    const table = await grid("Models and unscored milestones");
+    const row = within(table).getByText("270 @ 100k").closest("tr") as HTMLElement;
+    expect(row.textContent).toContain("not scored");
+    fireEvent.click(within(row).getByRole("checkbox"));
+    const link = await screen.findByRole("link", { name: "Compare 1 on real sky" });
+    expect(link.getAttribute("href")).toBe("/sky/compare?new=1&models=production,milestone:member_270%40100000");
+    fireEvent.pointerDown(within(row).getByRole("button", { name: "270 @ 100k actions" }), { button: 0 });
+    expect(await screen.findByRole("menuitem", { name: "Pull the model from FASRC to score it…" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Copy the scoring command" })).toBeTruthy();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
   it("links Sky › Compare's new comparison for all local models and for one", async () => {
     show(<Universal />, "/models/universal");
-    const all = await screen.findByRole("link", { name: "Compare all on real fields" });
+    const all = await screen.findByRole("link", { name: "Compare on real sky" });
     expect(all.getAttribute("href")).toBe(
       "/sky/compare?new=1&models=production,universal:member_211,universal:member_210,universal:member_208,universal:member_215");
-    const table = await grid("Universal models");
-    const r211 = within(table).getByText("#211").closest("tr") as HTMLElement;
-    fireEvent.pointerDown(within(r211).getByRole("button", { name: "#211 actions" }), { button: 0 });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Compare on real fields" }));
+    const table = await grid("Models and unscored milestones");
+    const r211 = within(table).getByText("211").closest("tr") as HTMLElement;
+    fireEvent.pointerDown(within(r211).getByRole("button", { name: "211 actions" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Compare on real sky" }));
     await waitFor(() => expect(lastLocation).toBe("/sky/compare?new=1&models=production,universal:member_211"));
   });
 
@@ -199,13 +232,13 @@ describe("universal", () => {
     routes["GET /api/experiments/e1"] = () => ({ body: { id: "e1", fingerprints: { "universal:member_211": "u211" } } });
     routes["GET /api/models"] = () => ({ body: { models: [{ spec: "universal:member_211", fingerprint: "u211" }, { spec: "universal:member_210", fingerprint: "u210" }] } });
     show(<Universal />, "/models/universal");
-    const table = await grid("Universal models");
-    const r211 = within(table).getByText("#211").closest("tr") as HTMLElement;
-    const r210 = within(table).getByText("#210").closest("tr") as HTMLElement;
+    const table = await grid("Models and unscored milestones");
+    const r211 = within(table).getByText("211").closest("tr") as HTMLElement;
+    const r210 = within(table).getByText("210").closest("tr") as HTMLElement;
     await waitFor(() => expect(within(r211).getByRole("link", { name: "VIS 6" }).getAttribute("href")).toBe("/sky/compare?exp=e1"));
     expect(within(r211).getByText("1.03")).toBeTruthy();
     expect(within(r210).getByRole("link", { name: "VIS 12" }).getAttribute("href")).toBe("/sky/compare?exp=e2");
-    expect(within(table).getByText("#208").closest("tr")?.textContent).not.toMatch(/checking/);
+    expect(within(table).getByText("208").closest("tr")?.textContent).not.toMatch(/checking/);
   });
 
   it("pulls only what left a checkpoint; a failed job is tried from its row, a registered model with none here pulled again", async () => {
@@ -220,26 +253,26 @@ describe("universal", () => {
     ];
     routes[URL_] = () => ({ body: universalPayload({ fasrc }) });
     show(<Universal />, "/models/universal");
-    expect(await screen.findByText("1 universal model finished on FASRC and is not here: 213; 1 model registered here with no checkpoint "
+    expect(await screen.findByText("1 model finished on FASRC and is not here: 213; 1 model registered here with no checkpoint "
       + "(the last pull failed): 216; 1 model ended without a clean finish (220 out_of_memory): try it from the table below.")).toBeTruthy();
     const pull = await screen.findByRole("button", { name: "Pull 1 model from FASRC" });
     await waitFor(() => expect((pull as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(pull);
-    await answer("Pull 1 universal model from FASRC?", "Pull");
+    await answer("Pull 1 model from FASRC?", "Pull");
     await waitFor(() => expect(posts("/ensemble/universal/pull")[0]?.form).toEqual({ members: "member_213" }));
-    const table = screen.getByRole("table", { name: "Universal models on FASRC" });
+    const table = screen.getByRole("table", { name: "Models on FASRC" });
     expect(within(table).getByText("out_of_memory")).toBeTruthy();
     expect(within(table).getByText("completed · not pulled")).toBeTruthy();
     // the running row has no action; the failed one is a try, its state in the confirm
     act(() => useJobsStore.getState().reset());
-    fireEvent.click(within(table).getByRole("button", { name: "Try pull #220" }));
-    const tryDlg = await screen.findByRole("alertdialog", { name: "Pull 1 universal model from FASRC?" });
+    fireEvent.click(within(table).getByRole("button", { name: "Try pull 220" }));
+    const tryDlg = await screen.findByRole("alertdialog", { name: "Pull 1 model from FASRC?" });
     expect(tryDlg.textContent).toMatch(/Its job ended OUT_OF_MEMORY: when FASRC holds no checkpoint the pull refuses and registers nothing/);
     fireEvent.click(within(tryDlg).getByRole("button", { name: "Pull" }));
     await waitFor(() => expect(posts("/ensemble/universal/pull")[1]?.form).toEqual({ members: "member_220" }));
     act(() => useJobsStore.getState().reset());
-    fireEvent.click(within(table).getByRole("button", { name: "Pull again #216" }));
-    await answer("Pull again 1 universal model from FASRC?", "Pull again");
+    fireEvent.click(within(table).getByRole("button", { name: "Pull again 216" }));
+    await answer("Pull again 1 model from FASRC?", "Pull again");
     await waitFor(() => expect(posts("/ensemble/universal/pull")[2]?.form).toEqual({ members: "member_216" }));
   });
 
@@ -254,11 +287,11 @@ describe("universal", () => {
     routes["GET /api/models"] = () => ({ body: { models: [{ spec: "production", fingerprint: "u210" },
       { spec: "universal:member_211", fingerprint: "u211" }, { spec: "universal:member_210", fingerprint: "u210" }] } });
     show(<Universal />, "/models/universal");
-    const table = await grid("Universal models");
-    const r210 = within(table).getByText("#210").closest("tr") as HTMLElement;
+    const table = await grid("Models and unscored milestones");
+    const r210 = within(table).getByText("210").closest("tr") as HTMLElement;
     await waitFor(() => expect(within(r210).getByRole("link", { name: "VIS 5" }).getAttribute("href")).toBe("/sky/compare?exp=e5"));
     expect(within(r210).getByText("1.01")).toBeTruthy();
-    const r211 = within(table).getByText("#211").closest("tr") as HTMLElement;
+    const r211 = within(table).getByText("211").closest("tr") as HTMLElement;
     expect(within(r211).getByRole("link", { name: "VIS 8" })).toBeTruthy();
   });
 
@@ -266,22 +299,22 @@ describe("universal", () => {
     routes[URL_] = () => ({ body: universalProduction() });
     routes["POST /ensemble/production"] = () => ({ body: { ok: true, production: "member_211", spec: "universal:member_211" } });
     show(<Universal />, "/models/universal");
-    const table = await grid("Universal models");
+    const table = await grid("Models and unscored milestones");
     const menuOf = async (num: string) => {
-      const row = within(table).getByText(`#${num}`).closest("tr") as HTMLElement;
-      fireEvent.pointerDown(within(row).getByRole("button", { name: `#${num} actions` }), { button: 0 });
+      const row = within(table).getByText(num).closest("tr") as HTMLElement;
+      fireEvent.pointerDown(within(row).getByRole("button", { name: `${num} actions` }), { button: 0 });
       await screen.findByRole("menuitem", { name: "Inspect" });
     };
     // Escape hands focus back to the trigger a tick later: a menu opened before
     // that loses focus to it and closes (the kit's menus are not modal).
     const closeMenuOf = async (num: string) => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
-      await waitFor(() => expect(document.activeElement).toBe(within(table).getByRole("button", { name: `#${num} actions` })));
+      await waitFor(() => expect(document.activeElement).toBe(within(table).getByRole("button", { name: `${num} actions` })));
     };
     await menuOf("211");
     fireEvent.click(screen.getByRole("menuitem", { name: "Make production…" }));
-    const dlg = await screen.findByRole("alertdialog", { name: "Make Universal 211 production?" });
-    expect(dlg.textContent).toMatch(/Every page that defaults to “production” — Sky, the NEXUS plates, the figures and inference — will run Universal 211 instead of Universal 210\./);
+    const dlg = await screen.findByRole("alertdialog", { name: "Make EuclidPOLISH 211 production?" });
+    expect(dlg.textContent).toMatch(/Every page that defaults to “production” — Sky, the NEXUS plates, the figures and inference — will run EuclidPOLISH 211 instead of EuclidPOLISH 210\./);
     expect(dlg.textContent).toMatch(/The production outputs made so far \(real SR tiles, plates, figures\) turn stale until they are run again\./);
     fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -289,7 +322,7 @@ describe("universal", () => {
     const before = { universal: gets("/ensemble/universal.json").length, models: gets("/api/models").length };
     await menuOf("211");
     fireEvent.click(screen.getByRole("menuitem", { name: "Make production…" }));
-    await answer("Make Universal 211 production?", "Make production");
+    await answer("Make EuclidPOLISH 211 production?", "Make production");
     await waitFor(() => expect(posts("/ensemble/production")[0]?.form).toEqual({ model: "universal:member_211" }));
     await waitFor(() => expect(gets("/ensemble/universal.json").length).toBeGreaterThan(before.universal));
     await waitFor(() => expect(gets("/api/models").length).toBeGreaterThan(before.models));
@@ -301,19 +334,18 @@ describe("universal", () => {
     expect(screen.getByRole("menuitem", { name: "Make production…" }).getAttribute("aria-disabled")).toBe("true");
   });
 
-  it("says when there is no universal model yet, and when production's score is stale", async () => {
+  it("says when there is no model yet, and when production's score is stale", async () => {
     routes[URL_] = () => ({ body: universalPayload({ available: false, models: [], fasrc: [] }) });
     const view = show(<Universal />, "/models/universal");
-    expect(await screen.findByText("No universal models yet")).toBeTruthy();
+    expect(await screen.findByText("No models yet")).toBeTruthy();
     view.unmount();
     routes[URL_] = () => ({ body: universalPayload({ production: { integrated: [55, 64, 62, 61], mean: 60.5, stale: true, model: "member_257" },
       notes: ["no universal model is production — make one production from its row", "Done."] }) });
     queryClient.clear();
     show(<Universal />, "/models/universal");
-    expect(await screen.findByText(/Production's ∫PSNR \(Universal 257\) is stale/)).toBeTruthy();
+    expect(await screen.findByText(/Production's ∫PSNR \(EuclidPOLISH 257\) is stale/)).toBeTruthy();
     // the server's notes, as sentences
-    expect(screen.getByText("No universal model is production — make one production from its row.")).toBeTruthy();
-    expect(screen.getByText("Done.")).toBeTruthy();
+    expect(screen.getByText("No model is production — make one production from its row. Done.")).toBeTruthy();
   });
 });
 
@@ -528,22 +560,28 @@ describe("train", () => {
 /* ── inspector ─────────────────────────────────────────────────────────── */
 describe("model inspector", () => {
 
-  it("opens a registered universal model as one (not archived): Universal, Sky › Compare, Archive after confirm", async () => {
+  it("opens a registered model (not archived): Compare with production, Scores, Archive in its menu after confirm", async () => {
     routes["GET /ensemble/member/member_211.json"] = () => ({ body: {
       ...DETAIL, name: "member_211", label: "211·psnr", active: false, archived: null, knee: null,
       row: member(211, { class: "universal", asinh_knee: null, asinh_knees: [0.1, 1, 10, 100, 1000, 10000], output_knee: null,
         learned_output_knee: true, blocks: 16, knee_integrated: null }),
     } });
+    routes["GET /ensemble/universal.json"] = () => ({ body: universalPayload() });
     show(<MemberInspector id="member_211" />);
     await screen.findByText("Training curves");
-    expect(screen.getByText("universal")).toBeTruthy();
+    expect(screen.getByText("EuclidPOLISH 211")).toBeTruthy();
+    expect(screen.queryByText("universal")).toBeNull();
     expect(screen.queryByText("archived")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    const facts = await screen.findByRole("table", { name: "Against production" });
+    expect(within(facts).getByText("∫PSNR VIS")).toBeTruthy();
+    expect(within(facts).getByText("Real holes")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "EuclidPOLISH 211 actions" }), { button: 0 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Archive…" }));
     await answer("Archive member_211?", "Archive");
     await waitFor(() => expect(posts("/ensemble/archive-member")[0]?.form).toEqual({ member: "member_211" }));
-    fireEvent.click(screen.getByRole("button", { name: "Compare on real fields" }));
-    await waitFor(() => expect(lastLocation).toBe("/sky/compare?new=1&models=production,universal:member_211"));
+    fireEvent.click(screen.getByRole("button", { name: "Compare with production…" }));
+    await waitFor(() => expect(lastLocation).toContain("universal:member_211"));
   });
 
   it("says what a restore registers: an archived network that is not a universal model is active again", async () => {
@@ -566,7 +604,7 @@ describe("model inspector", () => {
     expect(await screen.findByText("archived", { selector: ".ui-badge" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Restore from zip" }));
     const dlg = await screen.findByRole("alertdialog", { name: "Restore member_211?" });
-    expect(dlg.textContent).toMatch(/registers it as a universal model again/);
+    expect(dlg.textContent).toMatch(/registers it as a model again/);
     fireEvent.click(within(dlg).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(posts("/ensemble/restore-member")[0]?.form).toEqual({ member: "member_211" }));
   });

@@ -1,7 +1,7 @@
 /* Pure logic of Models › Universal (unit-tested in universal.test.ts): the
    toolbar's choices (x axis, metric), the universal models' rows (status,
    the chosen metric, hardware, Δ vs production), the two plots' points and
-   per-depth lines with their depth color slots, the nearest point to a
+   per-depth lines, the nearest point to a
    click, the real-field facts of each spec from the newest Sky › Compare
    run that scored THIS model, the Sky › Compare deep link, what to score
    and what to pull, and the summary. No React, no DOM.
@@ -16,7 +16,7 @@ import type {
   ExperimentSummary, UniversalFasrcRow, UniversalHardware, UniversalPayload, UniversalReference, UniversalRow,
 } from "./api";
 import { benchmarkExperiment, kneeNum, memberNumber, type Bench } from "./model";
-import { universalLabel } from "./production";
+import { modelName } from "../shared/modelName";
 
 /* ── toolbar choices (URL state) ───────────────────────────────────────── */
 
@@ -120,9 +120,9 @@ export function productionReference(p: Pick<UniversalPayload, "production"> | nu
   return p?.production ?? null;
 }
 
-/** The universal model that is production, by its label ("Universal 257"). */
+/** The model that is production, by name ("EuclidPOLISH 257"). */
 export function productionLabel(p: Pick<UniversalPayload, "production_model"> | null | undefined): string | null {
-  return p?.production_model ? universalLabel(p.production_model) : null;
+  return p?.production_model ? modelName(p.production_model) : null;
 }
 
 export function shapeRows(p: UniversalPayload, opts: { metric: Metric }): ShapedRow[] {
@@ -153,11 +153,7 @@ export function shapeRows(p: UniversalPayload, opts: { metric: Metric }): Shaped
   });
 }
 
-/* ── depth colors ─────────────────────────────────────────────────────── */
-
-/** The categorical slots a depth takes, skipping --cat-0 and --cat-2 (the
- *  production line's colors elsewhere in the console) in both themes. */
-export const DEPTH_SLOTS: readonly number[] = [1, 3, 4, 5, 6, 7];
+/* ── depths ───────────────────────────────────────────────────────────── */
 
 /** The depths present, shallow to deep; unknown last. */
 export function depthOrder(rows: readonly { depth: number | null }[]): (number | null)[] {
@@ -166,9 +162,6 @@ export function depthOrder(rows: readonly { depth: number | null }[]): (number |
 }
 export const depthKey = (d: number | null) => `depth:${d ?? "?"}`;
 export const depthLabel = (d: number | null) => (d == null ? "unknown depth" : `depth ${d}`);
-export function depthSlot(order: readonly (number | null)[], d: number | null): number {
-  return DEPTH_SLOTS[Math.max(0, order.indexOf(d)) % DEPTH_SLOTS.length];
-}
 
 /* ── plots ─────────────────────────────────────────────────────────────── */
 
@@ -181,7 +174,7 @@ export type ModelPoint = {
 /** "#211 · depth 16 · 1.0M steps · 12.7 h · MIG slice" (the tooltip name),
  *  "… (stale score)" for a stale one; the steps and hours where it sits. */
 export function pointLabel(r: Pick<ShapedRow, "num" | "depth" | "mig"> & { stale?: boolean; steps: number | null; hours: number | null }): string {
-  const text = [`#${r.num}`, r.depth != null ? `depth ${r.depth}` : null, r.steps ? `${stepsShort(r.steps)} steps` : null,
+  const text = [modelName(`member_${r.num}`), r.depth != null ? `depth ${r.depth}` : null, r.steps ? `${stepsShort(r.steps)} steps` : null,
     r.hours ? hoursText(r.hours) : null, r.mig ? "MIG slice" : null].filter(Boolean).join(" · ");
   return r.stale ? `${text} (stale score)` : text;
 }
@@ -382,7 +375,7 @@ export function universalSummary(rows: readonly ShapedRow[],
     nScored: rows.filter((r) => r.status === "scored").length,
     best, bestStale: !current && !!best,
     production: ref || name ? {
-      name, label: name ? universalLabel(name) : null,
+      name, label: name ? modelName(name) : null,
       mean: prodMean, hours: name ? rows.find((r) => r.name === name)?.hours ?? null : null, stale: !!ref?.stale,
     } : null,
     gain: best?.mean != null && prodMean != null && isComparable(p) ? best.mean - prodMean : null,

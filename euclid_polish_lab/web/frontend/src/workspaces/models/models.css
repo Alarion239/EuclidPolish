@@ -32,6 +32,8 @@
 .mdl-member { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); }
 .mdl-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; background: var(--sw, var(--series-muted)); }
 /* a model trained on a MIG slice: a ring, as its plot marker */
+/* an unscored milestone: its run's color, hollow */
+.mdl-swatch[data-bare] { box-sizing: border-box; background: transparent; border: 1px dashed var(--sw, var(--series-muted)); }
 .mdl-swatch[data-ring] { box-sizing: border-box; border-radius: 50%; background: transparent; border: 2px solid var(--sw, var(--series-muted)); }
 
 /* charts */
@@ -107,3 +109,6 @@
   font-size: var(--fs-sm);
 }
 .mdl-batch__line > span:not(.mdl-dot) { color: var(--text-dim); min-width: 0; overflow-wrap: anywhere; }
+
+/* Scores: ten numeric columns must fit 1100 px */
+.mdl-scores .ui-dt__table th, .mdl-scores .ui-dt__table td { padding-inline: var(--s2); }

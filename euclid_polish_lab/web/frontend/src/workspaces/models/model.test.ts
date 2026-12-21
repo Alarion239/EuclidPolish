@@ -80,7 +80,7 @@ describe("the Train tab's helpers", () => {
 
 describe("restoring an archived model", () => {
   it("says what the registry lists it as again", () => {
-    expect(restoreText({ class: "universal" })).toBe("Unzips the archive and registers it as a universal model again.");
+    expect(restoreText({ class: "universal" })).toBe("Unzips the archive and registers it as a model again.");
     expect(restoreText({})).toBe("Unzips the archive and registers the model as active again.");
   });
 });

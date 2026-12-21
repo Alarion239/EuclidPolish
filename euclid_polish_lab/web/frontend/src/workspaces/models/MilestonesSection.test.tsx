@@ -52,7 +52,7 @@ describe("milestones", () => {
     show();
     expect(await screen.findByRole("heading", { name: "Milestones of a long run" })).toBeTruthy();
     expect(document.querySelector(".ui-summary")?.textContent).toMatch(
-      /#257 at 8M steps \(36\.9 h\): ∫PSNR 62\.50 dB \(\+0\.37 dB vs production\); H at 1σ: 16\.7% sharper than production on JWST\./);
+      /EuclidPOLISH 257 at 8M steps \(36\.9 h\): ∫PSNR 62\.50 dB \(\+0\.37 dB vs production\); H at 1σ: 16\.7% sharper than production on JWST\./);
     for (const name of ["Milestone integrated PSNR vs training steps", "Resolution vs surface brightness, H",
       "Resolution at 1 sigma vs training steps, H", "Learned output knee vs training steps"]) {
       expect(screen.getByRole("figure", { name })).toBeTruthy();

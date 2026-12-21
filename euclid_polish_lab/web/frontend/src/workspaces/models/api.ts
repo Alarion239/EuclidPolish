@@ -69,7 +69,7 @@ export type MemberDetail = {
   row: MemberRow | null; curves: MemberCurves | null;
 };
 
-/* ── universal.json (the Universal tab) ─────────────────────────────────── */
+/* ── universal.json (the Scores tab) ─────────────────────────────────── */
 /** A score on the test fields: ∫PSNR per band (VIS Y J H) and their mean. */
 export type UniversalScore = {
   integrated: (number | null)[]; mean: number | null; n_fields?: number | null; stale: boolean; scored_at?: string | null;
@@ -98,7 +98,15 @@ export type UniversalRow = {
   score: UniversalScore | null;
   vs_production_db: number | null;
   created_at?: string | null; commit?: string | null;
+  /** The noise model it was trained on ("…-v5", "…-median-v6"). */
+  noise_model?: string | null;
+  /** The model it was forked from, with that one's training time (not in `train_hours`). */
+  forked_from?: { id: string; hours: number | null } | null;
 };
+/** A local milestone without a score (`final`: the last step pulled for its model). */
+export type UnscoredMilestone = { spec: string; model_id: string; step: number; final: boolean };
+/** When the test fields were made and what they are older than ("galaxy model" …; empty: current or unknown). */
+export type TestFields = { generated_at: string | null; predates: string[] };
 /** A universal model trained on FASRC that is not here (not active, not
  *  archived; registered only when its pull left no checkpoint here). */
 export type UniversalFasrcRow = {
@@ -128,6 +136,8 @@ export type UniversalPayload = {
   models: UniversalRow[];
   fasrc: UniversalFasrcRow[];
   notes: string[];
+  test_fields?: TestFields | null;
+  unscored?: UnscoredMilestone[];
 };
 
 /* ── experiments (Sky › Compare; the real-data benchmark) ─────────────── */

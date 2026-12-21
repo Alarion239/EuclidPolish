@@ -1,9 +1,9 @@
 /* The tracking-notebook note of Models › Universal (pure; notes.test.ts):
    the markdown its "Log to notebook" button (workspaces/shared/LogToNotebook)
-   opens with — the universal models table with its definitions; the user
+   opens with — the models table with its definitions; the user
    edits it before appending. */
 import { kneeNum, db, dbDelta } from "./model";
-import { universalLabel } from "./production";
+import { modelName } from "../shared/modelName";
 import { hardwareText, hoursText, kneeWords, stepImplText, stepsShort, type ShapedRow } from "./universal";
 
 const range = (from: number, to: number) => `${kneeNum(from)}–${kneeNum(to)} e⁻`;
@@ -16,11 +16,11 @@ export function universalNote(rows: readonly ShapedRow[], opts: {
   const production = opts.production ?? null;
   const sorted = [...rows].sort((a, b) => (b.mean ?? -Infinity) - (a.mean ?? -Infinity));
   const lines = [
-    `**Universal models** — ${rows.length} model${rows.length === 1 ? "" : "s"}${production ? ` · production: ${universalLabel(production)}` : ""} · ∫PSNR over ${range(from, to)}, mean of the bands, on ${opts.nFields} test fields`, "",
+    `**EuclidPOLISH models** — ${rows.length} model${rows.length === 1 ? "" : "s"}${production ? ` · production: ${modelName(production)}` : ""} · ∫PSNR over ${range(from, to)}, mean of the bands, on ${opts.nFields} test fields`, "",
     row(["Model", "Depth", "Steps", "Batch × crops", "Knee", "Step", "Hardware", "Train h", "∫PSNR", "vs production"]),
     row(["---", "---:", "---:", "---", "---", "---", "---", "---:", "---:", "---:"]),
     ...sorted.map((r) => row([
-      `#${r.num}${r.name === production ? " (production)" : ""}`, r.depth == null ? "—" : String(r.depth), stepsShort(r.stepsDone),
+      `${modelName(r.name, "short")}${r.name === production ? " (production)" : ""}`, r.depth == null ? "—" : String(r.depth), stepsShort(r.stepsDone),
       `${r.batch_size ?? "—"} × ${r.crops_per_field ?? "—"}`, kneeWords(r), stepImplText(r), hardwareText(r.hardware),
       r.hours == null ? "—" : hoursText(r.hours).replace(/ h$/, ""), `${db(r.mean)}${r.status === "stale" ? " (stale)" : ""}`,
       `${dbDelta(r.vsProduction)}${r.stale && r.vsProduction != null ? " (stale)" : ""}`,

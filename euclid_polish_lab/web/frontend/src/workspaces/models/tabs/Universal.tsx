@@ -1,544 +1,197 @@
-/* Models › Universal (`/models/universal`): the universal models — trained
-   at several knees at once with ONE output image (a fixed or a learned
-   output knee). From the top:
-   - one summary line: how many, the best and its training time, against
-     production; its caption defines ∫PSNR and the training time;
-   - callouts with their confirmed jobs: "Score N models on the 100 test
-     fields" (those without a current score), "Pull N models from FASRC"
-     (the universal models that finished there COMPLETED / TIMEOUT; needs
-     FASRC; the failed ones and the registered ones whose pull left no
-     checkpoint are named, each pulled from its row of the FASRC table), a
-     stale production score; the payload's own notes;
-   - the toolbar (URL state): x axis training time | steps (?x=), the metric
-     ∫PSNR mean | VIS | Y | J | H (?y=), "Compare all on real fields" (Sky ›
-     Compare's new comparison with production and every local universal
-     spec), Log to notebook and the Run menu;
-   - the plot by training time (log hours: a dot per model colored by depth,
-     a ring for a MIG slice of gpu_test, faded for a stale score at the hours
-     it was scored; production as a line) or by training length (log steps:
-     a line per depth through its models); a click opens the nearest model;
-   - the long runs' milestones;
-   - the models table (per band ∫PSNR hidden; Δ vs production, a stale
-     model's Δ marked; real holes / R̃ from the newest Sky › Compare run that
-     scored THIS model; a row opens the model inspector; "Compare on real
-     fields", "Make production…") and the universal models on FASRC (Pull,
-     Try pull, Pull again per row).
+/* Models › Scores (`/models/universal`): how each model scores on the
+   synthetic test fields. From the top:
+   - one sentence: the highest score and how it compares with production; it
+     does not rank the models when the test fields are older than a prior or
+     the models were trained on different noise (scores.ts caveats), and then
+     a warning links to Synthetic › Records;
+   - callouts with their confirmed jobs: score the models without a current
+     score, pull the models that finished on FASRC, a stale production score;
+   - the table of the models and of the milestones without a score (?ml=all:
+     every milestone, else each run's last): per band ∫PSNR, the difference
+     from production, the noise trained on, and an action that scores it; a
+     row opens the model, ticked rows open in Sky › Compare;
+   - the plot by training time (?x=) or length, of one metric (?y=);
+   - the milestones of a long run, and the models still on FASRC.
    The panel lists models from #257 on (helpers/universal_models.py).
    Opening the page reads caches only (GETs: the payload, the Sky › Compare
-   runs and their records, the catalog); every job and the production
-   switch ask first. */
-import { useMemo, useState, type ReactNode } from "react";
+   runs and their records, the catalog); every job and the production switch
+   ask first. */
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import Plot, { Legend, useLegend, type Guide, type LegendItem, type Series } from "../../../charts/Plot";
-import { categorical } from "../../../colors";
 import { useJob } from "../../../api/jobs";
-import { openInspector } from "../../../app/inspector";
+import { modelColor } from "../../../charts/Plot";
 import { pagePath } from "../../../app/nav";
 import { usePageActions } from "../../../app/palette";
 import { useFasrcStatus } from "../../../app/status";
-import { formatDate, formatRelative } from "../../../format";
+import { WorkspaceActions } from "../../../app/workspace";
 import { useUrlState } from "../../../hooks/useUrlState";
-import { logTicks, paddedDomain } from "../../../ticks";
-import {
-  Badge, Button, Callout, Caption, DataTable, EmptyState, IconButton, JobProgress, Menu, Num, Page, Segmented, SummaryLine, Table, Toolbar,
-  ToolbarGroup, ToolbarSpacer, Tooltip, type Column, type DataColumn,
-} from "../../../ui";
-import {
-  BAND_SHORT, BANDS, useExperimentDetails, useExperiments, useModelCatalog, useUniversal,
-  type UniversalFasrcRow, type UniversalPayload,
-} from "../api";
-import { LoadState, openMember } from "../common";
-import { JOB, pullUniversal, scoreUniversal, setProduction, useOnJobEnd } from "../jobs";
-import { compareRunPath, db, dbDelta, kneeNum, memberNumber } from "../model";
-import { universalNote } from "../notes";
-import { universalLabel } from "../production";
-import {
-  METRICS, X_AXES, compareHref, depthKey, depthLabel, depthOrder, depthSlot, fasrcKind, fasrcSplit, hardwareText, hoursText, kneeWords,
-  learnedKneesText, lengthLines, logDomain, nearestPoint, numbersText, parseMetric, parseXAxis, preferCurrent, productionLabel, productionReference,
-  metricValue, realPicks, scoredFields, shapeRows, stepImplText, stepsShort, STATUS_TEXT, timePoints, toScore, universalSummary, type Metric, type ModelPoint,
-  type RealPick, type ShapedRow, type XAxis,
-} from "../universal";
+import { Button, Callout, Caption, EmptyState, JobProgress, Menu, Page, Tooltip } from "../../../ui";
+import { Term } from "../../../ui/Term";
 import { LogToNotebookButton } from "../../shared/LogToNotebook";
+import { modelName } from "../../shared/modelName";
+import { BANDS, useUniversal, type UniversalPayload } from "../api";
+import { LoadState } from "../common";
+import { JOB, pullUniversal, scoreUniversal, useOnJobEnd } from "../jobs";
 import { MilestonesSection, type MilestoneReference } from "../MilestonesSection";
+import { universalNote } from "../notes";
+import { useRealFacts } from "../realFacts";
+import { caveats, scoreRows } from "../scores";
+import { FasrcCallout, FasrcTable } from "../scoresView/Fasrc";
+import { Lead, PredatesWarning } from "../scoresView/Lead";
+import { ScoresPlot } from "../scoresView/ScoresPlot";
+import { ScoresTable } from "../scoresView/ScoresTable";
+import {
+  compareHref, fasrcSplit, metricValue, numbersText, parseMetric, parseXAxis, productionReference, scoredFields, shapeRows, toScore,
+  universalSummary, type Metric, type XAxis,
+} from "../universal";
 import "../models.css";
 
-const tabPath = (tab: string) => pagePath("models", { tab });
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const hoursNum = (h: number) => hoursText(h).replace(/ h$/, "");
-/** A server note as a sentence: capitalized, with a full stop. */
-const sentence = (t: string) => {
-  const s = t.trim();
-  return s ? `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}` : s;
-};
 
-/* ── summary ───────────────────────────────────────────────────────────── */
-
-/** The best model against production (its own score and hours; "is
- *  production" when it is the best). */
-function Summary({ s }: { s: ReturnType<typeof universalSummary> }) {
-  if (!s.n) return null;
-  const b = s.best;
-  if (!b || b.mean == null) {
-    return <SummaryLine>{plural(s.n, "universal model")}, none scored on the test fields yet.</SummaryLine>;
-  }
-  const prod = s.production;
-  const gain = s.gain;
-  const isProd = !!prod?.name && b.name === prod.name;
-  const prodText = prod?.mean != null ? ` (${db(prod.mean)} dB${prod.hours == null ? "" : `; ${hoursText(prod.hours)}`})` : "";
-  const what = prod?.label ? `production, ${prod.label}` : "production";
-  return (
-    <SummaryLine>
-      {plural(s.n, "universal model")}; the best, <Num>#{b.num}</Num>, {isProd ? "is production and scores" : "scores"}{" "}
-      <Num unit="dB">{db(b.mean)}</Num> integrated PSNR
-      {b.hours != null && <> after <Num unit="h">{hoursNum(b.hours)}</Num> of training</>}
-      {!isProd && gain != null && (gain >= 0
-        ? <>, <Num>{dbDelta(gain)}</Num> dB over {what}{prodText}</>
-        : <>, <Num tone="warn">{db(-gain)}</Num> dB under {what}{prodText}</>)}
-      {s.bestStale && " (a stale score)"}
-    </SummaryLine>
-  );
+/** The server's notes the page does not already say, without the old family word. */
+export function pageNotes(notes: readonly string[]): string[] {
+  return notes.filter((n) => !/^(training time =|\d+ universal model\(s\) not scored|\d+ score\(s\) stale)/.test(n))
+    .map((n) => {
+      const s = n.trim().replace(/universal model/g, "model");
+      return `${s[0]?.toUpperCase() ?? ""}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`;
+    });
 }
-
-/* ── real-field cells ──────────────────────────────────────────────────── */
-
-function RealHoles({ pick }: { pick: RealPick | undefined }) {
-  if (!pick || pick.state === "none") return <span className="mdl-faint">—</span>;
-  if (pick.state === "loading") return <span className="mdl-faint">checking…</span>;
-  if (pick.state === "earlier") {
-    return (
-      <Tooltip content={`The newest Sky › Compare run of this model${pick.created ? ` (${formatDate(pick.created)})` : ""} scored an earlier checkpoint. Compare it on real fields again.`}>
-        <span tabIndex={0} className="mdl-faint">earlier fit</span>
-      </Tooltip>
-    );
-  }
-  const b = pick.bench;
-  const w = b.worst;
-  const per = b.bands.map((x) => `${x.short} ${x.pct == null ? "—" : x.pct.toFixed(1)}`).join(" · ");
-  return (
-    <Tooltip content={`Holes per band: ${per || "—"} % · from the Sky › Compare run ${pick.label ? `“${pick.label}”` : pick.expId} on ${pick.tileSet}${pick.created ? ` (${formatDate(pick.created)})` : ""}`}>
-      <Link className="mdl-tnum" to={compareRunPath(pick.expId)}>
-        {w?.pct != null ? `${w.short} ${w.pct.toFixed(0)}` : b.holeMean != null ? b.holeMean.toFixed(0) : "—"}
-      </Link>
-    </Tooltip>
-  );
-}
-
-function statusCell(r: ShapedRow): ReactNode {
-  if (r.status === "stale") return <Badge tone="warn" size="sm">{STATUS_TEXT.stale}</Badge>;
-  if (r.status === "scored") return <span className="mdl-muted">{STATUS_TEXT.scored}</span>;
-  return <span className="mdl-faint">{STATUS_TEXT[r.status]}</span>;
-}
-
-/* ── FASRC rows ────────────────────────────────────────────────────────── */
-
-const stateText = (r: UniversalFasrcRow) => (r.state ?? (r.finished ? "finished" : "running")).toLowerCase();
-
-function fasrcState(r: UniversalFasrcRow): ReactNode {
-  const kind = fasrcKind(r);
-  if (kind === "training") return <Badge tone="info" size="sm" dot>{stateText(r)}</Badge>;
-  if (kind === "try") return <Badge tone="warn" size="sm">{stateText(r)}</Badge>;
-  if (kind === "again") {
-    return (
-      <Tooltip content="Registered as a universal model, but its last pull left no checkpoint here">
-        <span tabIndex={0} className="mdl-warn">{stateText(r)} · not pulled</span>
-      </Tooltip>
-    );
-  }
-  return <span className="mdl-muted">{stateText(r)}</span>;
-}
-
-const FASRC_COLUMNS: Column<UniversalFasrcRow>[] = [
-  { header: "Model", cell: (r) => <span className="mdl-member">#{r.name.replace(/^member_/, "")}</span> },
-  { header: "Depth", align: "right", cell: (r) => <span className="mdl-tnum">{r.num_res_blocks ?? "—"}</span> },
-  { header: "Steps", align: "right", cell: (r) => <span className="mdl-tnum">{stepsShort(r.steps)}</span> },
-  { header: "Knee", cell: (r) => r.knee ?? "—" },
-  { header: "State", cell: fasrcState },
-  { header: "Partition", cell: (r) => r.partition ?? "—" },
-  { header: "Jobs", cell: (r) => <span className="mdl-mono">{r.jobids.join(", ") || "—"}</span> },
-  { header: "Submitted", cell: (r) => (r.submitted_at ? formatRelative(r.submitted_at) : "—") },
-];
-
-/** "A stale score: …" — the tooltip of a stale model's Δ cells. */
-const STALE_DELTA = "A stale score (an earlier checkpoint or other test fields): re-score the model before reading this Δ";
-
-/* ── the tab ───────────────────────────────────────────────────────────── */
-
-type Drawn = ModelPoint & { inspect: { kind: "member"; id: string } };
 
 export default function Universal() {
   const navigate = useNavigate();
   const res = useUniversal();
   const fasrc = useFasrcStatus().data;
   const offline = fasrc ? !fasrc.ssh_connected : false;
-  const exps = useExperiments();
-  const catalog = useModelCatalog();
+  const offlineTip = `FASRC offline: ${fasrc?.last_error ?? "not connected"}`;
   const scoreJob = useJob(JOB.universalScore);
   const pullJob = useJob(JOB.universalPull);
   useOnJobEnd(scoreJob.job);
   useOnJobEnd(pullJob.job);
   const [x, setX] = useUrlState<XAxis>("x", "time", { parse: parseXAxis });
   const [metric, setMetric] = useUrlState<Metric>("y", "mean", { parse: parseMetric });
-  const lg = useLegend();
+  const [ml, setMl] = useUrlState("ml", "final");
+  const [selected, setSelected] = useState<string[]>([]);
 
   const data = res.data;
   const bands = useMemo(() => (data?.bands?.length ? data.bands : [...BANDS]), [data]);
-  const rows = useMemo(() => (data ? shapeRows(data, { metric }) : []), [data, metric]);
-  const order = useMemo(() => depthOrder(rows), [rows]);
-  const colorOf = (d: number | null) => categorical(depthSlot(order, d));
-  const summary = useMemo(() => (data ? universalSummary(rows, data) : null), [data, rows]);
+  const byMean = useMemo(() => (data ? shapeRows(data, { metric: "mean" }) : []), [data]);
+  const byMetric = useMemo(() => (data ? shapeRows(data, { metric }) : []), [data, metric]);
+  const tableRows = useMemo(() => (data ? scoreRows(data, byMean, ml === "all") : []), [data, byMean, ml]);
+  const ids = useMemo(() => byMean.map((r) => r.name), [byMean]);
+  const summary = useMemo(() => (data ? universalSummary(byMean, data) : null), [data, byMean]);
+  const why = useMemo(() => (data ? caveats(data) : null), [data]);
   const nFields = scoredFields(data);
   const scoreNames = useMemo(() => toScore(data?.models ?? []), [data]);
   const split = useMemo(() => fasrcSplit(data?.fasrc ?? []), [data]);
-  const localSpecs = useMemo(() => rows.filter((r) => r.fingerprint).map((r) => r.spec), [rows]);
-  const metricInfo = METRICS.find((m) => m.value === metric) ?? METRICS[0];
-  // Production: one of these models (its own score is the reference).
+  const localSpecs = useMemo(() => byMean.filter((r) => r.fingerprint).map((r) => r.spec), [byMean]);
   const prodName = data?.production_model ?? null;
-  const prodLabel = productionLabel(data);
   const prodSpec = prodName ? `universal:${prodName}` : null;
-  const prodRow = prodName ? rows.find((r) => r.name === prodName) ?? null : null;
-  const prodRef = data ? productionReference(data) : null;
-  const prodValue = metricValue(prodRef, metric, bands);
+  const prodValue = metricValue(data ? productionReference(data) : null, metric, bands);
+  const pickOf = useRealFacts(useMemo(() => byMean.map((r) => r.spec), [byMean]), prodSpec);
 
-  /* real fields: each spec's newest Sky › Compare run that scored THIS model
-     (the walk names the run records it needs; it grows as they arrive); the
-     production model's row also takes a run of `production`, which runs it */
-  const specs = useMemo(() => [...rows.map((r) => r.spec), ...(prodName ? ["production"] : [])], [rows, prodName]);
-  const [ids, setIds] = useState<string[]>([]);
-  const records = useExperimentDetails(ids);
-  // An unreadable catalog leaves every run "earlier" (nothing proven current), never "checking…" forever.
-  const catalogFailed = !!catalog.error && !catalog.data;
-  const real = useMemo(() => realPicks(specs, exps.data?.experiments, records.details,
-    catalog.data ?? (catalogFailed ? { models: [] } : null), undefined, records.failed), [specs, exps.data, records, catalog.data, catalogFailed]);
-  if (real.ids.join(",") !== ids.join(",")) setIds(real.ids); // state derived from the previous render
-  const pickOf = (spec: string): RealPick | undefined => (!exps.data && exps.loading ? { state: "loading" }
-    : spec === prodSpec ? preferCurrent(real.picks.get(spec), real.picks.get("production")) : real.picks.get(spec));
-
-  /* jobs */
   const score = () => void scoreUniversal(scoreNames, nFields);
   const rescore = () => void scoreUniversal([], nFields, true);
-  const pull = () => void pullUniversal(split.finished);
-  const pullAgain = () => void pullUniversal(split.again, { again: true });
-  const pullRow = (r: UniversalFasrcRow) => {
-    const kind = fasrcKind(r);
-    void pullUniversal([r.name], kind === "again" ? { again: true } : kind === "try" ? { state: r.state ?? "unfinished" } : {});
-  };
-  /** Only a registered universal model with a checkpoint here can be production. */
-  const canProduce = (r: ShapedRow) => r.class === "universal" && !!r.fingerprint;
-  const makeProduction = (r: ShapedRow) => void setProduction({ spec: r.spec, label: universalLabel(r.name) }, prodLabel ?? "the current production model");
-  const compareAll = compareHref(localSpecs, prodSpec);
+  const ticked = tableRows.filter((r) => selected.includes(r.key)).map((r) => r.spec);
+  const compare = compareHref(ticked.length ? ticked : localSpecs, prodSpec);
+  const canCompare = ticked.length > 0 || localSpecs.length > 0;
   usePageActions([
-    { id: "uni-score", label: "Universal: score the models without a current score…", group: "Models", keywords: ["universal", "knee", "psnr"],
+    { id: "uni-score", label: "Scores: score the models without a current score…", group: "Models", keywords: ["universal", "knee", "psnr"],
       disabled: !scoreNames.length, run: score },
-    { id: "uni-rescore", label: "Universal: re-score every universal model…", group: "Models", keywords: ["universal", "force"], disabled: !rows.some((r) => r.fingerprint), run: rescore },
-    { id: "uni-pull", label: "Universal: pull the finished models from FASRC…", group: "Models", keywords: ["universal", "download", "rsync"],
-      disabled: offline || !split.finished.length, run: pull },
-    { id: "uni-pull-again", label: "Universal: pull again the registered models with no checkpoint here…", group: "Models",
-      keywords: ["universal", "download", "rsync", "retry"], disabled: offline || !split.again.length, run: pullAgain },
-    { id: "uni-compare", label: "Universal: compare every universal model on real fields", group: "Models", keywords: ["sky", "real", "holes"],
-      disabled: !localSpecs.length, run: () => navigate(compareAll) },
-    { id: "uni-x-time", label: "Universal: plot by training time", group: "Models", disabled: x === "time", run: () => setX("time") },
-    { id: "uni-x-steps", label: "Universal: plot by training length (steps)", group: "Models", disabled: x === "steps", run: () => setX("steps") },
+    { id: "uni-rescore", label: "Scores: re-score every model…", group: "Models", keywords: ["universal", "force"],
+      disabled: !localSpecs.length, run: rescore },
+    { id: "uni-pull", label: "Scores: pull the finished models from FASRC…", group: "Models", keywords: ["universal", "download", "rsync"],
+      disabled: offline || !split.finished.length, run: () => void pullUniversal(split.finished) },
+    { id: "uni-pull-again", label: "Scores: pull again the registered models with no checkpoint here…", group: "Models",
+      keywords: ["universal", "download", "rsync", "retry"], disabled: offline || !split.again.length,
+      run: () => void pullUniversal(split.again, { again: true }) },
+    { id: "uni-compare", label: "Scores: compare the models on real sky", group: "Models", keywords: ["sky", "real", "holes", "universal"],
+      disabled: !canCompare, run: () => navigate(compare) },
+    { id: "uni-x-time", label: "Scores: plot by training time", group: "Models", disabled: x === "time", run: () => setX("time") },
+    { id: "uni-x-steps", label: "Scores: plot by training length (steps)", group: "Models", disabled: x === "steps", run: () => setX("steps") },
   ]);
 
-  /* the plot */
-  const plot = useMemo(() => {
-    const series: Series[] = [];
-    const drawn: Drawn[] = [];
-    const items: LegendItem[] = [];
-    const seenDepth = new Set<string>();
-    const depthItem = (d: number | null, line: boolean) => {
-      if (seenDepth.has(depthKey(d))) return;
-      seenDepth.add(depthKey(d));
-      items.push({ label: depthLabel(d), key: depthKey(d), color: colorOf(d), marker: "filled", line });
-    };
-    const point = (p: ModelPoint) => {
-      series.push({ x: [p.x], y: [p.y], mode: "scatter", marker: p.mig ? "ring" : "filled", color: colorOf(p.depth), width: 2.6,
-        alpha: p.stale ? 0.35 : undefined, name: p.label, key: p.key });
-      drawn.push({ ...p, inspect: { kind: "member", id: p.name } });
-    };
-    let xs: number[] = [];
-    let missing: { unscored: string[]; unplaced: string[] };
-    if (x === "time") {
-      const t = timePoints(rows);
-      missing = { unscored: t.unscored, unplaced: t.untimed };
-      for (const d of order) if (t.points.some((p) => p.depth === d)) depthItem(d, false);
-      t.points.forEach(point);
-      xs = t.points.map((p) => p.x);
-    } else {
-      const lines = lengthLines(rows);
-      missing = { unscored: rows.filter((r) => r.value == null).map((r) => r.num),
-        unplaced: rows.filter((r) => r.value != null && r.stepsDone == null).map((r) => r.num) };
-      for (const l of lines) {
-        depthItem(l.depth, true);
-        if (l.points.length > 1) {
-          series.push({ x: l.points.map((p) => p.x), y: l.points.map((p) => p.y), color: colorOf(l.depth), width: 1.6, alpha: 0.8,
-            name: depthLabel(l.depth), key: l.key });
-        }
-        l.points.forEach(point);
-        xs = xs.concat(l.points.map((p) => p.x));
-      }
-    }
-    const guides: Guide[] = [];
-    // production's line, in its depth color (as its dot)
-    if (prodValue != null) {
-      guides.push({ axis: "y", v: prodValue, color: colorOf(prodRow?.depth ?? null), dash: [6, 3], width: 1.4,
-        label: prodLabel ? `production · ${prodLabel}` : "production" });
-    }
-    const xDomain = logDomain(xs, x === "time" ? [0.1, 100] : [1e4, 1e7]);
-    const yDomain = paddedDomain([...series.flatMap((s) => s.y), ...guides.map((g) => g.v)], { pad: 0.08, minSpan: 0.2 });
-    return { series, drawn, items, guides, xDomain, yDomain, missing };
-  }, [rows, order, x, prodValue, prodLabel]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const onPlotClick = (at: { x: number; y: number }) => {
-    const hit = nearestPoint(plot.drawn, at, plot.xDomain, plot.yDomain, true);
-    if (hit) openInspector(hit.inspect);
-  };
-
-  /* tables */
-  const columns = useMemo<DataColumn<ShapedRow>[]>(() => [
-    { id: "model", header: "Model", accessor: (r) => Number(r.num), width: prodName ? 156 : 86,
-      cell: (r) => (
-        <span className="mdl-member">
-          <span className="mdl-swatch" data-ring={r.mig || undefined} style={{ ["--sw" as string]: colorOf(r.depth) }} />#{r.num}
-          {r.name === prodName && <Badge tone="accent" size="sm">production</Badge>}
-        </span>
-      ) },
-    { id: "depth", header: "Depth", numeric: true, accessor: (r) => r.depth, width: 70 },
-    { id: "steps", header: "Steps", numeric: true, accessor: (r) => r.stepsDone, width: 80,
-      cell: (r) => (
-        <Tooltip content={[r.served_step != null ? `served checkpoint at step ${r.served_step.toLocaleString()}` : null,
-          r.target_steps != null ? `target ${r.target_steps.toLocaleString()}` : null].filter(Boolean).join(" · ") || "steps trained"}>
-          <span tabIndex={0}>{stepsShort(r.stepsDone)}</span>
-        </Tooltip>
-      ) },
-    { id: "batch", header: "Batch", numeric: true, accessor: (r) => r.batch_size ?? null, width: 70, priority: 4 },
-    { id: "crops", header: "Crops/field", numeric: true, accessor: (r) => r.crops_per_field ?? null, width: 92, priority: 4 },
-    { id: "knee", header: "Knee", accessor: (r) => kneeWords(r), width: 100, priority: 3,
-      cell: (r) => {
-        const learned = learnedKneesText(r, bands);
-        return learned ? <Tooltip content={`Learned output knee: ${learned}`}><span tabIndex={0}>{kneeWords(r)}</span></Tooltip> : kneeWords(r);
-      } },
-    { id: "impl", header: "Step", headerText: "how the training step ran (XLA / bf16)", accessor: (r) => stepImplText(r), width: 96, priority: 4 },
-    { id: "hardware", header: "Hardware", accessor: (r) => hardwareText(r.hardware), width: 130, priority: 3,
-      cell: (r) => (
-        <Tooltip content={`${r.hardware.partition ? `partition ${r.hardware.partition}` : "partition unknown"}${r.hardware.jobs.length ? ` · jobs ${r.hardware.jobs.join(", ")}` : ""}`}>
-          <span tabIndex={0}>{hardwareText(r.hardware)}</span>
-        </Tooltip>
-      ) },
-    { id: "hours", header: "Train h", headerText: "training time in hours", numeric: true, width: 80,
-      accessor: (r) => (r.hours == null ? null : Number(r.hours.toFixed(3))), cell: (r) => (r.hours == null ? "—" : hoursNum(r.hours)) },
-    { id: "value", header: metric === "mean" ? "∫PSNR" : `∫${BAND_SHORT[metric] ?? metric}`,
-      headerText: metric === "mean" ? "∫PSNR, mean of the bands [dB]" : metricInfo.axis, numeric: true, width: 84,
-      accessor: (r) => (r.value == null ? null : Number(r.value.toFixed(4))),
-      cell: (r) => <span className={r.status === "stale" ? "mdl-faint" : undefined}><b>{db(r.value)}</b></span> },
-    ...bands.map((b, i): DataColumn<ShapedRow> => ({
-      id: `b_${b}`, header: `∫${BAND_SHORT[b] ?? b}`, numeric: true, hidden: true, width: 76,
-      accessor: (r) => (r.bandValues[i] == null ? null : Number((r.bandValues[i] as number).toFixed(4))), cell: (r) => db(r.bandValues[i]),
-    })),
-    { id: "vsProduction", header: "vs production",
-      headerText: `∫PSNR minus ${prodLabel ? `production's (${prodLabel})` : "production's"} (dB)`, numeric: true, width: 104,
-      accessor: (r) => r.vsProduction,
-      cell: (r) => (r.stale && r.vsProduction != null ? (
-        <Tooltip content={STALE_DELTA}><span tabIndex={0} className="mdl-faint">{dbDelta(r.vsProduction)}*</span></Tooltip>
-      ) : <span className={r.vsProduction != null && r.vsProduction > 0 ? "mdl-good" : undefined}>{dbDelta(r.vsProduction)}</span>) },
-    { id: "holes", header: "Real holes [%]", headerText: "real-data holes in the worst band (%), newest Sky › Compare run of this model", numeric: true, width: 110,
-      accessor: (r) => { const p = pickOf(r.spec); return p?.state === "current" ? p.bench.worst?.pct ?? p.bench.holeMean : null; },
-      cell: (r) => <RealHoles pick={pickOf(r.spec)} /> },
-    { id: "medianR", header: "R̃", headerText: "median SR/LR peak flux ratio on real fields", numeric: true, width: 64,
-      accessor: (r) => { const p = pickOf(r.spec); return p?.state === "current" ? p.bench.medianR : null; },
-      cell: (r) => { const p = pickOf(r.spec); const v = p?.state === "current" ? p.bench.medianR : null; return v == null ? "—" : v.toFixed(2); } },
-    { id: "status", header: "Status", accessor: (r) => STATUS_TEXT[r.status], width: 104, cell: statusCell },
-    { id: "actions", header: "", sortable: false, filterable: false, csv: false, hideable: false, width: 48,
-      cell: (r) => (
-        <Menu label={`#${r.num} actions`} trigger={<IconButton size="sm" icon="more" label={`#${r.num} actions`} />} items={[
-          { label: "Inspect", onSelect: () => openMember(r.name) },
-          { label: "Compare on real fields", disabled: !r.fingerprint, onSelect: () => navigate(compareHref([r.spec], prodSpec)) },
-          ...(r.fingerprint ? [{ label: r.status === "scored" ? "Re-score…" : "Score…",
-            onSelect: () => void scoreUniversal([r.name], nFields, r.status === "scored") }] : []),
-          // a registered universal model with a checkpoint here
-          ...(r.class === "universal" && r.name !== prodName ? [{ type: "separator" as const },
-            { label: "Make production…", disabled: !canProduce(r), onSelect: () => makeProduction(r) }] : []),
-        ]} />
-      ) },
-  ], [bands, metric, metricInfo, real, exps.data, exps.loading, order, nFields, prodName, prodLabel]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const note = () => (data ? universalNote(shapeRows(data, { metric: "mean" }),
-    { nFields, integration: data.integration, production: data.production_model ?? null }) : "");
-  const integration = data?.integration;
-  const kneeRange = `${kneeNum(integration?.from_e ?? 0.1)}–${kneeNum(integration?.to_e ?? 1e4)} e⁻`;
-  const runMenu = (
-    <Menu label="Run" trigger={<Button size="sm" iconRight="chevronDown" loading={scoreJob.busy || pullJob.busy}>Run</Button>} items={[
-      { label: scoreNames.length ? `Score ${plural(scoreNames.length, "model")}…` : "Every model has a current score", disabled: !scoreNames.length, onSelect: score },
-      { label: "Re-score every model…", disabled: !rows.some((r) => r.fingerprint), onSelect: rescore },
-      { type: "separator" },
-      { label: split.finished.length ? `Pull ${plural(split.finished.length, "model")} from FASRC…` : "Nothing to pull from FASRC",
-        disabled: offline || !split.finished.length, onSelect: pull },
-      ...(split.again.length ? [{ label: `Pull ${plural(split.again.length, "model")} again…`, disabled: offline, onSelect: pullAgain }] : []),
-    ]} />
+  const note = () => (data ? universalNote(byMean, { nFields, integration: data.integration, production: prodName }) : "");
+  const compareLabel = ticked.length ? `Compare ${ticked.length} on real sky` : "Compare on real sky";
+  const actions = (
+    <WorkspaceActions>
+      {canCompare
+        ? (
+          <Tooltip content={`Sky › Compare: ${ticked.length ? "the ticked rows" : "every model here"} and production on real tiles`}>
+            <Button size="sm" variant={ticked.length ? "primary" : undefined} icon="external" asChild><Link to={compare}>{compareLabel}</Link></Button>
+          </Tooltip>
+        )
+        : <Button size="sm" icon="external" disabled>{compareLabel}</Button>}
+      <LogToNotebookButton from="Models › Scores" disabled={!byMean.length} note={note}
+        title="Open Notebook › Log with the models table; you edit it there first" />
+      <Menu label="Run" trigger={<Button size="sm" iconRight="chevronDown" loading={scoreJob.busy || pullJob.busy}>Run</Button>} items={[
+        { label: scoreNames.length ? `Score ${plural(scoreNames.length, "model")}…` : "Every model has a current score",
+          disabled: !scoreNames.length, onSelect: score },
+        { label: "Re-score every model…", disabled: !localSpecs.length, onSelect: rescore },
+        { type: "separator" },
+        { label: split.finished.length ? `Pull ${plural(split.finished.length, "model")} from FASRC…` : "Nothing to pull from FASRC",
+          disabled: offline || !split.finished.length, onSelect: () => void pullUniversal(split.finished) },
+        ...(split.again.length ? [{ label: `Pull ${plural(split.again.length, "model")} again…`, disabled: offline,
+          onSelect: () => void pullUniversal(split.again, { again: true }) }] : []),
+      ]} />
+    </WorkspaceActions>
   );
-  const jobs = (scoreJob.job || pullJob.job || scoreJob.error || pullJob.error) && (
-    <div className="mdl-jobs">
-      <JobProgress job={scoreJob.job} error={scoreJob.error} />
-      <JobProgress job={pullJob.job} error={pullJob.error} />
-    </div>
-  );
-  const failedText = (data?.fasrc ?? []).filter((r) => fasrcKind(r) === "try")
-    .map((r) => `${numbersText([r.name])} ${stateText(r)}`).join(", ");
-  const fasrcText = [
-    split.finished.length ? `${plural(split.finished.length, "universal model")} finished on FASRC and ${split.finished.length === 1 ? "is" : "are"} not here: ${numbersText(split.finished)}` : null,
-    split.again.length ? `${plural(split.again.length, "model")} registered here with no checkpoint (the last pull failed): ${numbersText(split.again)}` : null,
-    split.failed.length ? `${plural(split.failed.length, "model")} ended without a clean finish (${failedText}): try ${split.failed.length === 1 ? "it" : "each"} from the table below` : null,
-    split.training.length ? `${plural(split.training.length, "model")} still training: ${numbersText(split.training)}` : null,
-  ].filter(Boolean).join("; ");
-  const offlineTip = `FASRC offline: ${fasrc?.last_error ?? "not connected"}`;
-  const fasrcColumns: Column<UniversalFasrcRow>[] = [...FASRC_COLUMNS, {
-    header: "", cell: (r) => {
-      const kind = fasrcKind(r);
-      if (kind === "training") return null;
-      const label = kind === "again" ? "Pull again" : kind === "try" ? "Try pull" : "Pull";
-      return (
-        <Tooltip content={offline ? offlineTip : kind === "try" ? `Its job ended ${stateText(r)}: FASRC may hold no checkpoint (then nothing is registered)`
-          : kind === "again" ? "Copies its checkpoint again (it is registered as a universal model)" : "Registers it as a universal model and copies its checkpoint"}>
-          <span><Button size="sm" variant="ghost" disabled={offline || pullJob.busy} aria-label={`${label} #${memberNumber(r.name) ?? r.name}`}
-            onClick={() => pullRow(r)}>{label}</Button></span>
-        </Tooltip>
-      );
-    },
-  }];
-  const empty = data && !data.models.length && !data.fasrc.length;
-  const { unscored, unplaced } = plot.missing;
+  const empty = data && !data.models.length && !data.fasrc.length && !data.unscored?.length;
+  const notes = data ? pageNotes(data.notes) : [];
 
   return (
     <Page className="mdl-page">
       <LoadState loading={res.loading} error={res.error} onRetry={res.reload}
         empty={empty && (
-          <EmptyState icon="layers" title="No universal models yet"
-            action={<Button variant="primary" asChild><Link to={tabPath("train")}>Train</Link></Button>}>
-            A universal model is trained at several knees at once and outputs ONE image (a fixed output knee or one learned per band).
-            Train one in Models › Train; when it finishes on FASRC, pull it here.
-            {data?.notes.length ? <> {data.notes.map((n) => sentence(n)).join(" ")}</> : null}
+          <EmptyState icon="layers" title="No models yet"
+            action={<Button variant="primary" asChild><Link to={pagePath("models", { tab: "train" })}>Train</Link></Button>}>
+            Train a model in Models › Train; when it finishes on FASRC, pull it here.
+            {notes.length ? ` ${notes.join(" ")}` : ""}
           </EmptyState>
         )}>
-        {data && (
+        {data && why && (
           <div className="mdl-stack">
-            <section className="mdl-result" aria-label="Universal models">
-              {summary && <Summary s={summary} />}
-              <Caption>
-                ∫PSNR: PSNR averaged over log knee {kneeRange} on {nFields} test fields (mean of VIS · Y · J · H). Training time:
-                the training log's windows summed (rolled-back ones included), in hours on the hardware named.
-              </Caption>
-            </section>
+            {actions}
+            {summary && <div className="mdl-result"><Lead s={summary} why={why} nFields={nFields} /></div>}
+            <PredatesWarning why={why} />
             {scoreNames.length > 0 && (
               <Callout tone="info" dense action={(
                 <Button size="sm" variant="primary" loading={scoreJob.busy} onClick={score}>
                   Score {plural(scoreNames.length, "model")} on the {nFields} test fields
                 </Button>
               )}>
-                {`${plural(scoreNames.length, "universal model")} ${scoreNames.length === 1 ? "has" : "have"} no current score: ${numbersText(scoreNames)}.`}
+                {`${plural(scoreNames.length, "model")} ${scoreNames.length === 1 ? "has" : "have"} no current score: ${numbersText(scoreNames)}.`}
               </Callout>
             )}
-            {fasrcText && (
-              <Callout tone={split.again.length || split.failed.length ? "warn" : "info"} dense action={(split.finished.length > 0 || split.again.length > 0) && (
-                <span className="mdl-row">
-                  {split.finished.length > 0 && (
-                    <Tooltip content={offline ? offlineTip : "Registers them as universal models and copies their checkpoints"}>
-                      <span><Button size="sm" icon="download" disabled={offline || pullJob.busy} loading={pullJob.busy} onClick={pull}>
-                        Pull {plural(split.finished.length, "model")} from FASRC
-                      </Button></span>
-                    </Tooltip>
-                  )}
-                  {split.again.length > 0 && (
-                    <Tooltip content={offline ? offlineTip : "Copies their checkpoints again: they are registered, but the last pull left none here"}>
-                      <span><Button size="sm" icon="download" disabled={offline || pullJob.busy} onClick={pullAgain}>
-                        Pull {plural(split.again.length, "model")} again
-                      </Button></span>
-                    </Tooltip>
-                  )}
-                </span>
-              )}>
-                {fasrcText}.
-              </Callout>
-            )}
+            <FasrcCallout rows={data.fasrc} offline={offline} offlineTip={offlineTip} busy={pullJob.busy} />
             {data.production?.stale && (
               <Callout tone="warn" dense>
-                Production's ∫PSNR{prodLabel ? ` (${prodLabel})` : ""} is stale (an earlier checkpoint or other test fields): Δ vs
-                production may be off until it is scored again.
+                Production's ∫PSNR{prodName ? ` (${modelName(prodName)})` : ""} is stale (an earlier checkpoint or other test
+                fields): score it again before reading the differences from it.
               </Callout>
             )}
-            {data.notes.length > 0 && (
-              <Caption>{data.notes.map((n, i) => <span key={i}>{sentence(n)} </span>)}</Caption>
+            {notes.length > 0 && <Caption>{notes.join(" ")}</Caption>}
+            {(scoreJob.job || pullJob.job || scoreJob.error || pullJob.error) && (
+              <div className="mdl-jobs">
+                <JobProgress job={scoreJob.job} error={scoreJob.error} />
+                <JobProgress job={pullJob.job} error={pullJob.error} />
+              </div>
             )}
-            {jobs}
-            <Toolbar label="Universal plot">
-              <ToolbarGroup label="X axis">
-                <Segmented<XAxis> size="sm" aria-label="X axis" value={x} onChange={setX} options={[...X_AXES]} />
-              </ToolbarGroup>
-              <ToolbarGroup label="Metric">
-                <Segmented<Metric> size="sm" aria-label="Metric" value={metric} onChange={setMetric}
-                  options={METRICS.map(({ value, label }) => ({ value, label }))} />
-              </ToolbarGroup>
-              <ToolbarSpacer />
-              {localSpecs.length
-                ? (
-                  <Tooltip content="Sky › Compare: a new comparison of production and every local universal model on real tiles">
-                    <Button size="sm" icon="external" asChild><Link to={compareAll}>Compare all on real fields</Link></Button>
-                  </Tooltip>
-                )
-                : <Button size="sm" icon="external" disabled>Compare all on real fields</Button>}
-              <LogToNotebookButton from="Models › Universal" disabled={!rows.length} note={note}
-                title="Open Notebook › Log with the models table; you edit it there first" />
-              {runMenu}
-            </Toolbar>
-            <section className="mdl-stack mdl-stack--tight" aria-label={x === "time" ? "By training time" : "By training length"}>
-              {plot.drawn.length ? (
-                <>
-                  <Legend items={plot.items} {...lg.legendProps} />
-                  <Plot {...lg.plotProps} xScale="log" xDomain={plot.xDomain} xTicks={logTicks(plot.xDomain)} yDomain={plot.yDomain}
-                    xLabel={x === "time" ? "training time [h]" : "training steps"} yLabel={metricInfo.axis}
-                    series={plot.series} guides={plot.guides} aspect={0.45} onPlotClick={onPlotClick}
-                    xFormat={(v) => (x === "time" ? hoursText(v) : stepsShort(v))} yFormat={(v) => v.toFixed(2)}
-                    exportName={x === "time" ? "universal-by-time" : "universal-by-steps"}
-                    aria-label={x === "time" ? `${metricInfo.label} by training time` : `${metricInfo.label} by training steps`} />
-                </>
-              ) : <EmptyState compact icon="activity" title="Nothing to draw yet">Score the models on the test fields to place them.</EmptyState>}
-              {(plot.drawn.length > 0 || unscored.length > 0 || unplaced.length > 0) && (
-                <Caption>
-                  {plot.drawn.length > 0 && <>
-                    {x === "time"
-                      ? <>One dot per model, coloured by depth (a ring: trained on a MIG slice of gpu_test, a fraction of an A100;
-                        faded: a stale score, at the hours it was scored). Click a point to open it.</>
-                      : <>One line per depth through its models by steps trained; the dots are the models (a ring: a MIG slice;
-                        faded: a stale score, at the steps it was scored).</>}
-                    {" "}The line across is production{prodLabel ? ` (${prodLabel})` : ""}.{" "}
-                  </>}
-                  {unscored.length > 0 && `Not drawn: ${unscored.map((n) => `#${n}`).join(", ")} (no score). `}
-                  {unplaced.length > 0 && `Not drawn: ${unplaced.map((n) => `#${n}`).join(", ")} (${x === "time" ? "no training time" : "no step count"}).`}
-                </Caption>
-              )}
-            </section>
-            <MilestonesSection references={milestoneRefs(data)} />
-            <section className="mdl-stack mdl-stack--tight" aria-labelledby="uni-models-title">
-              <h2 id="uni-models-title" className="mdl-h2">Models</h2>
-              <DataTable rows={rows} columns={columns} rowKey={(r) => r.name} aria-label="Universal models" urlKey="u"
-                defaultSort={[{ id: "value", desc: true }]} exportName="universal-models" height="auto"
-                inspect={(r) => ({ kind: "member", id: r.name })} empty="No universal model here yet." />
+            <section className="mdl-stack mdl-stack--tight" aria-label="Models">
+              <ScoresTable rows={tableRows} bands={bands} ids={ids} prodName={prodName} nFields={nFields} offline={offline}
+                pickOf={pickOf} selected={selected} onSelected={setSelected} all={ml === "all"} onAll={(all) => setMl(all ? "all" : "final")}
+                nMilestones={data.unscored?.length ?? 0} />
               <Caption>
-                * a stale model score (an earlier checkpoint): its Δs are not current. Real holes
-                (worst band) and R̃ come from the newest Sky › Compare run that scored the current checkpoint;{" "}
-                “earlier fit” when it scored an older one. “Compare on real fields” opens Sky › Compare with production and the model.
+                ∫PSNR in dB, averaged over log <Term id="knee">knee</Term> on the test fields; the best current value of a column is
+                bold. A{" "}
+                <Term id="milestone">milestone</Term> is scored with its run by scripts/process_milestones.py (its row copies the
+                command). * marks a stale score. Real holes (worst band) and R̃ come from the newest Sky › Compare run of the current
+                checkpoint.
               </Caption>
             </section>
-            {data.fasrc.length > 0 && (
-              <section className="mdl-stack mdl-stack--tight" aria-labelledby="uni-fasrc-title">
-                <h2 id="uni-fasrc-title" className="mdl-h2">On FASRC, not here</h2>
-                <Caption>
-                  Pull: finished COMPLETED or TIMEOUT. Try pull: the job ended otherwise, so FASRC may hold no checkpoint (the pull
-                  then refuses and registers nothing). Pull again: registered here, but the last pull left no checkpoint.
-                </Caption>
-                <Table className="mdl-table-mini" aria-label="Universal models on FASRC" columns={fasrcColumns} rows={data.fasrc}
-                  rowKey={(r) => r.name} />
-              </section>
-            )}
+            <ScoresPlot rows={byMetric} ids={ids} prodName={prodName} prodValue={prodValue} x={x} onX={setX}
+              metric={metric} onMetric={setMetric} />
+            <MilestonesSection references={milestoneRefs(data, ids)} />
+            <FasrcTable rows={data.fasrc} offline={offline} offlineTip={offlineTip} busy={pullJob.busy} />
           </div>
         )}
       </LoadState>
@@ -546,18 +199,19 @@ export default function Universal() {
   );
 }
 
-/** The milestone charts' reference lines: production and the best
- *  universal model. */
-function milestoneRefs(data: UniversalPayload): MilestoneReference[] {
+/** The milestone charts' reference lines: production and the highest score
+ *  of the other models. */
+function milestoneRefs(data: UniversalPayload, ids: readonly string[]): MilestoneReference[] {
   const out: MilestoneReference[] = [];
   if (data.production?.mean != null) {
-    out.push({ label: `production${data.production_model ? ` (#${data.production_model.replace("member_", "")})` : ""}`,
-      mean: data.production.mean, integrated: data.production.integrated });
+    out.push({ label: `production${data.production_model ? ` (${modelName(data.production_model, "short")})` : ""}`,
+      mean: data.production.mean, integrated: data.production.integrated,
+      color: data.production_model ? modelColor(data.production_model, ids) : undefined });
   }
   const scored = data.models.filter((r) => r.score?.mean != null && !r.score.stale);
   const best = [...scored].sort((a, b) => (b.score?.mean ?? 0) - (a.score?.mean ?? 0))[0];
   if (best && best.name !== data.production_model) {
-    out.push({ label: `#${best.name.replace("member_", "")}`, mean: best.score?.mean ?? null, integrated: best.score?.integrated ?? null });
+    out.push({ label: modelName(best.name, "short"), mean: best.score?.mean ?? null, integrated: best.score?.integrated ?? null, color: modelColor(best.name, ids) });
   }
   return out;
 }

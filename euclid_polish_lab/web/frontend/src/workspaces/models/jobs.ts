@@ -38,7 +38,7 @@ const numbers = (names: readonly string[]) => names.map((n) => n.replace(/^membe
  *  whose score is missing or stale. `force` re-scores them even when their
  *  score is current. */
 export function scoreUniversal(names: readonly string[], nFields: number, force = false) {
-  const what = names.length ? plural(names.length, "universal model") : force ? "every universal model" : "the unscored universal models";
+  const what = names.length ? plural(names.length, "model") : force ? "every model" : "the unscored models";
   const verb = force ? "Re-score" : "Score";
   return startJob({
     key: JOB.universalScore, url: url.universalScore(),
@@ -46,7 +46,7 @@ export function scoreUniversal(names: readonly string[], nFields: number, force 
     data: { ...(names.length ? { members: names.join(",") } : {}), force: force ? "1" : "0" },
     question: {
       title: `${verb} ${what} on the ${nFields} test fields?`,
-      message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the Leaderboard's metric. It writes only the universal scores. Minutes per model.`,
+      message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the Leaderboard's metric. It writes only the scores. Minutes per model.`,
       confirmLabel: verb,
     },
   });
@@ -61,8 +61,8 @@ export function computeSpectra(missing: readonly string[], nFields: number, esti
     key: JOB.universalScore, url: url.universalScore(), label: "Compute spectra",
     data: { spectra: "1" },
     question: {
-      title: `Compute the spectra of ${plural(missing.length, "universal model")}?`,
-      message: `${estimate.charAt(0).toUpperCase()}${estimate.slice(1)}. The universal score job loads ${numbersText(missing)} on this machine (TensorFlow, never FASRC) and measures their power spectra and direction diagnostics on the ${nFields} test fields; a model without a current score is scored too (minutes per model). It writes only the universal scores and spectra.`,
+      title: `Compute the spectra of ${plural(missing.length, "model")}?`,
+      message: `${estimate.charAt(0).toUpperCase()}${estimate.slice(1)}. The score job loads ${numbersText(missing)} on this machine (TensorFlow, never FASRC) and measures their power spectra and direction diagnostics on the ${nFields} test fields; a model without a current score is scored too (minutes per model). It writes only the scores and spectra.`,
       confirmLabel: "Compute",
     },
   });
@@ -73,10 +73,10 @@ export function computeSpectra(missing: readonly string[], nFields: number, esti
  *  `state`: a job that ended without COMPLETED / TIMEOUT (a try: FASRC may
  *  hold no checkpoint, and then nothing is registered). */
 export function pullUniversal(names: readonly string[], opts: { again?: boolean; state?: string | null } = {}) {
-  const what = plural(names.length, "universal model");
+  const what = plural(names.length, "model");
   const message = opts.again
-    ? `Copies ${numbers(names)} from FASRC again: ${names.length === 1 ? "it is" : "they are"} registered as universal ${names.length === 1 ? "model" : "models"}, but the last pull left no checkpoint here.`
-    : `Registers ${numbers(names)} as universal models and copies ${names.length === 1 ? "its checkpoint" : "their checkpoints"} here.`;
+    ? `Copies ${numbers(names)} from FASRC again: ${names.length === 1 ? "it is" : "they are"} registered as ${names.length === 1 ? "a model" : "models"}, but the last pull left no checkpoint here.`
+    : `Registers ${numbers(names)} as ${names.length === 1 ? "a model" : "models"} and copies ${names.length === 1 ? "its checkpoint" : "their checkpoints"} here.`;
   const tried = opts.state ? ` ${names.length === 1 ? "Its job" : "Their jobs"} ended ${opts.state}: when FASRC holds no checkpoint the pull refuses and registers nothing.` : "";
   return startJob({
     key: JOB.universalPull, url: url.universalPull(),
@@ -136,11 +136,11 @@ export function startPixelCompare(fields: Record<string, string>, what: string) 
  *  (Home reads both). */
 const PRODUCTION_READS = [url.models(), url.universal()];
 
-/** Make a registered universal model production — `target` its spec and
- *  label (universal:member_257, "Universal 257") — after a confirm. An
+/** Make a registered model production — `target` its spec and
+ *  label (universal:member_257, "EuclidPOLISH 257") — after a confirm. An
  *  instant POST (no job, nothing deleted); then every read that names
  *  production is refreshed. `current`: what production is now, in words
- *  ("Universal 257"). Resolves true when production changed; a refusal (the
+ *  ("EuclidPOLISH 257"). Resolves true when production changed; a refusal (the
  *  server's 400) is toasted. */
 export async function setProduction(target: { spec: string; label: string }, current: string): Promise<boolean> {
   const ok = await confirm({

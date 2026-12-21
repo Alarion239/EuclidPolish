@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExperimentSummary, UniversalFasrcRow } from "./api";
 import { payload, score, universalProduction, urow } from "./testing/universalFixture";
-import { DEPTH_SLOTS, compareHref, isComparable, isMig, parseMetric, parseXAxis, productionLabel, productionReference, depthOrder, depthSlot, fasrcKind, fasrcSplit, hoursText, kneeWords, learnedKneesText, lengthLines, logDomain, metricValue, nearestPoint, numbersText, pointLabel, preferCurrent, realPicks, scoredFields, shapeRows, stepImplText, stepsShort, timePoints, toScore, universalStatus, universalSummary } from "./universal";
+import { compareHref, isComparable, isMig, parseMetric, parseXAxis, productionLabel, productionReference, depthOrder, fasrcKind, fasrcSplit, hoursText, kneeWords, learnedKneesText, lengthLines, logDomain, metricValue, nearestPoint, numbersText, pointLabel, preferCurrent, realPicks, scoredFields, shapeRows, stepImplText, stepsShort, timePoints, toScore, universalStatus, universalSummary } from "./universal";
 
 describe("values", () => {
   it("reads the band mean or one band", () => {
@@ -41,15 +41,9 @@ describe("rows", () => {
   });
 });
 
-describe("depth colours", () => {
-  it("orders the depths shallow to deep, unknown last, and never gives one the mean's or the combiner's slot", () => {
-    const order = depthOrder([{ depth: 32 }, { depth: null }, { depth: 8 }, { depth: 16 }, { depth: 32 }]);
-    expect(order).toEqual([8, 16, 32, null]);
-    expect(order.map((d) => depthSlot(order, d))).toEqual([1, 3, 4, 5]);
-    expect(DEPTH_SLOTS).toEqual([1, 3, 4, 5, 6, 7]);
-    // --cat-0 is the plain mean's blue (its y guide), --cat-2 the combiner's orange
-    expect(DEPTH_SLOTS).not.toContain(0);
-    expect(DEPTH_SLOTS).not.toContain(2);
+describe("depths", () => {
+  it("orders the depths shallow to deep, unknown last", () => {
+    expect(depthOrder([{ depth: 32 }, { depth: null }, { depth: 8 }, { depth: 16 }, { depth: 32 }])).toEqual([8, 16, 32, null]);
   });
 });
 
@@ -59,9 +53,9 @@ describe("plots", () => {
   it("draws the scored, timed models and names the rest", () => {
     const t = timePoints(rows);
     expect(t.points.map((p) => p.num)).toEqual(["211", "210", "208", "215"]);
-    expect(t.points[0]).toMatchObject({ x: 12.7, y: 61.6, key: "depth:16", mig: false, stale: false, label: "#211 · depth 16 · 1.0M steps · 12.7 h" });
+    expect(t.points[0]).toMatchObject({ x: 12.7, y: 61.6, key: "depth:16", mig: false, stale: false, label: "EuclidPOLISH 211 · depth 16 · 1.0M steps · 12.7 h" });
     // the stale score: at the hours it was scored, named so
-    expect(t.points[3]).toMatchObject({ x: 1.2, stale: true, label: "#215 · depth 16 · 120k steps · 1.20 h · MIG slice (stale score)" });
+    expect(t.points[3]).toMatchObject({ x: 1.2, stale: true, label: "EuclidPOLISH 215 · depth 16 · 120k steps · 1.20 h · MIG slice (stale score)" });
     expect(t.unscored).toEqual(["212"]);
     expect(t.untimed).toEqual([]);
     const untimed = timePoints(shapeRows(payload({ models: [urow(220, { train_hours: null })] }), { metric: "mean" }));
@@ -91,9 +85,9 @@ describe("plots", () => {
   });
 
   it("labels a point with what it is", () => {
-    expect(pointLabel({ num: "207", depth: 64, steps: 200_000, hours: 7.76, mig: false })).toBe("#207 · depth 64 · 200k steps · 7.76 h");
-    expect(pointLabel({ num: "x", depth: null, steps: null, hours: null, mig: false })).toBe("#x");
-    expect(pointLabel({ num: "215", depth: 16, steps: null, hours: 1.2, mig: false, stale: true })).toBe("#215 · depth 16 · 1.20 h (stale score)");
+    expect(pointLabel({ num: "207", depth: 64, steps: 200_000, hours: 7.76, mig: false })).toBe("EuclidPOLISH 207 · depth 64 · 200k steps · 7.76 h");
+    expect(pointLabel({ num: "x", depth: null, steps: null, hours: null, mig: false })).toBe("member_x");
+    expect(pointLabel({ num: "215", depth: 16, steps: null, hours: 1.2, mig: false, stale: true })).toBe("EuclidPOLISH 215 · depth 16 · 1.20 h (stale score)");
   });
 });
 
@@ -186,7 +180,7 @@ describe("a universal model as production", () => {
 
   it("names production in the summary, with its own hours; the best may be production itself", () => {
     const s = universalSummary(shapeRows(p, { metric: "mean" }), p);
-    expect(s.production).toEqual({ name: "member_210", label: "Universal 210", mean: 61, hours: 2.5, stale: false });
+    expect(s.production).toEqual({ name: "member_210", label: "EuclidPOLISH 210", mean: 61, hours: 2.5, stale: false });
     expect(s.best?.name).toBe("member_211");
     expect(s.gain).toBeCloseTo(0.6, 9);
     const top = universalProduction("member_211");
@@ -239,7 +233,7 @@ describe("toolbar choices and production", () => {
   it("takes production's own score and label, comparable only when the server says so", () => {
     const p = universalProduction();
     expect(productionReference(p)).toMatchObject({ mean: 61, model: "member_210" });
-    expect(productionLabel(p)).toBe("Universal 210");
+    expect(productionLabel(p)).toBe("EuclidPOLISH 210");
     expect(isComparable(p)).toBe(true);
     expect(isComparable({ ...p, production_comparable: false })).toBe(false);
     expect(productionReference({ production: null })).toBeNull();

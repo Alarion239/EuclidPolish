@@ -1,10 +1,10 @@
 /* Inspector kind `member` (`member:member_257`, also `257` / `257·psnr`):
-   one universal model — status and recipe (origin.json), its training
-   curves (per-band PSNR, loss, gradient norm, step time), Models ›
-   Universal, Sky › Compare and Archive (a stale ∫PSNR marked); an archived
-   one restores from its zip as a universal model. The production model
-   (the catalog's `production`, GET /api/models) is badged and cannot be
-   archived. GET /ensemble/member/<name>.json. */
+   one model — its score beside production's (per band, real holes, noise
+   trained on), "Compare with production" (Sky › Compare), status and recipe
+   (origin.json), its training curves (per-band PSNR, loss, gradient norm,
+   step time), and in the "…" menu Archive; an archived one restores from its
+   zip. The production model (the catalog's `production`, GET /api/models) is
+   badged and cannot be archived. GET /ensemble/member/<name>.json. */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Plot, { type Series } from "../../charts/Plot";
@@ -15,11 +15,13 @@ import { openInspector, type InspectorProps } from "../../app/inspector";
 import { pagePath } from "../../app/nav";
 import { formatDateTime, formatDuration, formatRelative } from "../../format";
 import {
-  Badge, Button, DefList, EmptyState, JobProgress, JsonTree, Section, Segmented, Skeleton, confirm,
+  Badge, Button, DefList, EmptyState, IconButton, JobProgress, JsonTree, Menu, Section, Segmented, Skeleton, confirm,
 } from "../../ui";
+import { modelName } from "../shared/modelName";
 import { BAND_SHORT, BANDS, url, useModelCatalog, type MemberDetail } from "./api";
 import { JOB, useOnJobEnd } from "./jobs";
-import { db, kneeText, memberName, memberNumber, restoreText, stepsText, xy } from "./model";
+import { db, kneeText, memberName, restoreText, stepsText, xy } from "./model";
+import { ProductionCompare } from "./ProductionCompare";
 import { compareHref } from "./universal";
 import "./models.css";
 
@@ -35,7 +37,7 @@ function CurvesPlot({ d }: { d: MemberDetail }) {
   let log = false;
   if (metric === "bands") {
     series = [
-      { ...xy(c.psnr), color: C.main, width: 2.2, name: "joint (asinh)" },
+      { ...xy(c.psnr), color: C.muted, width: 2.2, name: "joint (asinh)" },
       ...BANDS.map((b) => ({ ...xy(c.band_psnr?.[b]), color: bandColor(b), width: 1.3, name: BAND_SHORT[b] })),
     ];
   } else if (metric === "loss") {
@@ -82,8 +84,7 @@ export default function MemberInspector({ id }: InspectorProps) {
   }
   const d = res.data;
   const r = d.row;
-  const num = memberNumber(d.name);
-  const tab = (t: string, q = "") => navigate(`${pagePath("models", { tab: t })}${q}`);
+  const tab = (t: string) => navigate(pagePath("models", { tab: t }));
   const k = r ? kneeText(r) : null;
   const here = !d.archived;
   const universal = here && r?.class === "universal";
@@ -91,16 +92,15 @@ export default function MemberInspector({ id }: InspectorProps) {
   const isProduction = here && production?.name === d.name;
   const doArchive = async () => {
     if (await confirm({ title: `Archive ${d.name}?`, tone: "danger", confirmLabel: "Archive",
-      message: `Zipped to the tracking campaign, tombstoned and deleted (also on FASRC when connected). Restorable from the zip${universal ? ", as a universal model again" : ""}.` })) {
+      message: `Zipped to the tracking campaign, tombstoned and deleted (also on FASRC when connected). Restorable from the zip.` })) {
       await archive.run("/ensemble/archive-member", { member: d.name });
     }
   };
   return (
     <div className="mdl-insp">
       <div className="mdl-insp__head">
-        <span className="mdl-insp__title">#{num}</span>
+        <span className="mdl-insp__title" title={d.name}>{modelName(d.name)}</span>
         {isProduction && <Badge tone="accent">production</Badge>}
-        {universal && <Badge tone="accent">universal</Badge>}
         {d.archived && <Badge tone="warn">archived</Badge>}
         {r?.status === "timeout" && <Badge tone="warn">TIMEOUT</Badge>}
         {r?.status === "running" && <Badge tone="info" dot>training</Badge>}
@@ -110,13 +110,18 @@ export default function MemberInspector({ id }: InspectorProps) {
       {here && (
         <div className="mdl-row">
           {universal && <>
-            <Button size="sm" onClick={() => tab("universal")}>Universal</Button>
-            <Button size="sm" variant="ghost" onClick={() => navigate(compareHref([`universal:${d.name}`], production?.spec ?? null))}>Compare on real fields</Button>
+            <Button size="sm" variant="primary" onClick={() => navigate(compareHref([`universal:${d.name}`], production?.spec ?? null))}>
+              {isProduction ? "Compare on real sky" : "Compare with production…"}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => tab("universal")}>Scores</Button>
           </>}
-          <Button size="sm" variant="danger" loading={archive.busy} onClick={doArchive} disabled={isProduction}
-            title={isProduction ? "The production model: make another model production first (Models › Universal)" : undefined}>Archive</Button>
+          <Menu label={`${modelName(d.name)} actions`}
+            trigger={<IconButton size="sm" icon="more" label={`${modelName(d.name)} actions`} loading={archive.busy} />}
+            items={[{ label: isProduction ? "Archive (production cannot be archived)" : "Archive…", tone: "danger", disabled: isProduction,
+              onSelect: () => void doArchive() }]} />
         </div>
       )}
+      {universal && <ProductionCompare name={d.name} />}
       {d.archived && (
         <div className="mdl-stack" style={{ gap: "var(--s2)" }}>
           <DefList dense items={[
@@ -136,14 +141,15 @@ export default function MemberInspector({ id }: InspectorProps) {
       {r && (
         <DefList dense items={[
           ["steps", `${stepsText(r.step, r.target_steps)}${r.status === "timeout" ? " · stopped short" : ""}`],
-          ["∫PSNR", r.knee_integrated ? <span key="k" className={stale ? "mdl-faint" : undefined}>
+          // a registered model's ∫PSNR stands in the table against production above
+          universal ? null : ["∫PSNR", r.knee_integrated ? <span key="k" className={stale ? "mdl-faint" : undefined}>
             {`${db(r.knee_integrated.mean)} dB · ${BANDS.map((b) => `${BAND_SHORT[b]} ${db(r.knee_integrated?.[b])}`).join(" · ")}`}
             {stale && <> <Badge tone="warn" size="sm">stale score</Badge></>}
           </span> : "—"],
           ["knee", k ? k.title : "—"],
           ["depth", r.blocks != null ? `${r.blocks} blocks` : "—"],
           ["ICNR", r.icnr ? "yes" : "no"],
-          r.forked_from ? ["forked from", r.forked_from] : null,
+          r.forked_from ? ["forked from", modelName(r.forked_from)] : null,
           ["seed", r.seed != null ? String(r.seed) : "—"],
           ["commit", <code key="c">{r.commit ?? "—"}</code>],
           ["created", r.created_at ? formatDateTime(r.created_at) : "—"],
