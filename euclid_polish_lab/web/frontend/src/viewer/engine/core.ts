@@ -61,7 +61,7 @@ export abstract class EngineCore {
       pixelExact: readStorage(PIXEL_EXACT_STORAGE_KEY) === "1",
       bar: { rows: reservedBarRows(props.collection, 0, safeStorage()), compact: false, wrap: [], overflow: [], collapsed: [] }, mags: {},
       playing: false, playMs: PLAY_INTERVAL_MS,
-      save: { text: "", tone: "" }, saveInFlight: false, recording: false, hot: false, drawn: 0,
+      save: { text: "", tone: "" }, saveInFlight: false, saveBlocked: null, saved: null, recording: false, hot: false, drawn: 0,
     }));
   }
 
@@ -78,6 +78,10 @@ export abstract class EngineCore {
   linked(): boolean { return useDisplay.getState().linked && !this.s.unlinked; }
   K0(): number { return (this.s.meta && this.s.meta.color && this.s.meta.color.default_asinh) || 100; }
 
+  /** The name of a tier where space is short ("257 @ 4M"). */
+  tierShort(key: string): string {
+    return this.tierMeta(key)?.short_label ?? this.tierLabel(key);
+  }
   tierMeta(key: string) { return (this.s.meta?.tiers ?? []).find((t) => t.key === key); }
   tierLabel(key: string): string {
     const r = parseResidualKey(key);

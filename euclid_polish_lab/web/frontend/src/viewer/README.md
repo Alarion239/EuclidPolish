@@ -476,3 +476,17 @@ which viewer owns the keys.
   export without navigation, single-plane band chips, and a remount that
   issues no request). Tests clear `queryClient` (the meta) and
   `resetMetaNotes()` between cases.
+
+## Saving, the frozen crop and surface brightness
+
+- A frozen crop is a strip under the frames (`Lens.tsx` `FrozenStrip`): one
+  crop per tier in tier order, named by `tierLabel`, with Save crop, Export and
+  Unfreeze. Floating popups are for hovering only and carry the tier's name.
+- A save that cannot happen says why at once: the readout status and
+  `saveBlocked` (with smaller sets of frames that can be saved), which
+  `SaveToasts.tsx` shows. A saved crop offers the way to its sheet. One crop
+  may hold several models (at most `RESULT_MAX_TIERS` tiers).
+- `matchSurfaceBrightness` is null until the user chooses; then a viewer
+  matches on real sky (`meta.real_sky`) and not elsewhere. Readouts and
+  exports stay in e⁻ per native pixel.
+

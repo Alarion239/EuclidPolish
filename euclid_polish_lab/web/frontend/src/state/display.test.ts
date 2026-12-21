@@ -26,7 +26,7 @@ describe("display store (C7)", () => {
     expect(s.residualColormap).toBe("rdbu");
     expect(s.invert).toBe(false);
     expect(s.nanColor).toBe("#404040");                  // neutral dark gray (untinted)
-    expect(s.matchSurfaceBrightness).toBe(false);         // opt-in (the user has not decided the default)
+    expect(s.matchSurfaceBrightness).toBeNull();          // not chosen: viewers match on real sky
     expect(s.linked).toBe(true);
     expect(s.wheel).toBe("zoom-when-focused");
     expect(Object.keys(s.groups).sort()).toEqual(["default", "euclid", "jwst"]);
@@ -105,7 +105,7 @@ describe("display store (C7)", () => {
 
   it("sanitises the surface-brightness option to a boolean", () => {
     expect(sanitizeDisplay({ matchSurfaceBrightness: true }).matchSurfaceBrightness).toBe(true);
-    expect(sanitizeDisplay({ matchSurfaceBrightness: "yes" }).matchSurfaceBrightness).toBe(false);
+    expect(sanitizeDisplay({ matchSurfaceBrightness: "yes" }).matchSurfaceBrightness).toBeNull();
     useDisplay.getState().set({ matchSurfaceBrightness: true });
     expect(useDisplay.getState().matchSurfaceBrightness).toBe(true);
     expect(mergeDisplay(DEFAULT_DISPLAY, { matchSurfaceBrightness: true }).matchSurfaceBrightness).toBe(true);
@@ -127,7 +127,20 @@ describe("display store (C7)", () => {
     await useDisplay.persist.rehydrate();
     expect(useDisplay.getState().nanColor).toBe("#5b6475");
     useDisplay.getState().set({ colormap: "gray" });
-    expect(JSON.parse(localStorage.getItem(DISPLAY_STORAGE_KEY)!).version).toBe(3);
+    expect(JSON.parse(localStorage.getItem(DISPLAY_STORAGE_KEY)!).version).toBe(4);
+  });
+
+  it("v4: a stored 'off' was the old default and is no choice; a stored 'on' stays", async () => {
+    localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify({ state: { matchSurfaceBrightness: false }, version: 3 }));
+    await useDisplay.persist.rehydrate();
+    expect(useDisplay.getState().matchSurfaceBrightness).toBeNull();
+    localStorage.setItem(DISPLAY_STORAGE_KEY, JSON.stringify({ state: { matchSurfaceBrightness: true }, version: 3 }));
+    await useDisplay.persist.rehydrate();
+    expect(useDisplay.getState().matchSurfaceBrightness).toBe(true);
+    // "off" chosen from v4 on is kept
+    useDisplay.getState().set({ matchSurfaceBrightness: false });
+    await useDisplay.persist.rehydrate();
+    expect(useDisplay.getState().matchSurfaceBrightness).toBe(false);
   });
 
   it("migrates the v1 magenta NaN default to the muted default but keeps a chosen colour", async () => {

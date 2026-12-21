@@ -12,6 +12,8 @@ export type TierMeta = {
   key: string; label: string; unit?: string; hidden?: boolean; disabled?: boolean;
   /** What the tier is, in one sentence: its chip's tooltip. */
   hint?: string;
+  /** The chip's name where it differs from the label ("257 @ 4M"). */
+  short_label?: string;
 };
 
 export type ViewerObject = {
@@ -28,6 +30,8 @@ export type ViewerObject = {
 export type ViewerMeta = {
   collection?: string;
   count: number;
+  /** Whether the collection shows real sky (viewer_data.get_meta). */
+  real_sky?: boolean;
   tiers: TierMeta[];
   default_tier?: string;
   band_names: string[];
@@ -90,6 +94,9 @@ export type ProfileGeom =
   | { kind: "radial"; tier: string; c: { x: number; y: number } };
 
 export type LensPlacement = { left: number; top: number; corner: string | null };
+
+/** A smaller set of frames that can be saved instead. */
+export type SaveChoice = { label: string; tiers: string[] };
 
 export type SaveStatus = { text: string; tone: "" | "busy" | "saved" | "error"; kind?: "save-blocker" };
 

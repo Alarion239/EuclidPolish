@@ -62,7 +62,12 @@ export abstract class EngineDisplay extends EngineCore {
    *  surface brightness across pixel scales" is on (and the shown e⁻ tiers
    *  have different pixel scales). */
   areaFactorOf(rec: { pixscale?: number; unit?: string }, s: ViewerStoreState = this.s, settings = this.settings()): number {
-    return areaFactor(rec, this.areaRef(s), settings.matchSurfaceBrightness);
+    return areaFactor(rec, this.areaRef(s), this.surfaceMatched(settings, s));
+  }
+  /** Whether e⁻ frames of different pixel scales are matched: the user's choice
+   *  when there is one, else yes on real sky (meta.real_sky). */
+  surfaceMatched(settings = this.settings(), s: ViewerStoreState = this.s): boolean {
+    return settings.matchSurfaceBrightness ?? !!s.meta?.real_sky;
   }
   /** Native → display units of a cube: its served display scale × the per-area
    *  and f_ν factors (for a JWST frame following Euclid: φ, fnu.ts). */

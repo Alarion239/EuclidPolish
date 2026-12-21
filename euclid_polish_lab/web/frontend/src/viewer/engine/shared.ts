@@ -7,10 +7,10 @@ import { COLOR_KEYS, COLOR_MODES_EXTRA, type BarLayout } from "../barModel";
 import { type Params } from "../cube";
 import { LAYOUT_STORAGE_KEY, LEGACY_LAYOUT_STORAGE_KEY, parseLayout, type Fit } from "../fit";
 import { type Selection } from "../selection";
-import type { Compare, FrameStatus, Layout, LensPlacement, ProfileGeom, Readout, SaveStatus, Shown, Tool, ViewerMeta } from "../types";
+import type { Compare, FrameStatus, Layout, LensPlacement, ProfileGeom, Readout, SaveStatus, Shown, Tool, ViewerMeta, SaveChoice } from "../types";
 
 export const PLAY_INTERVAL_MS = 1500;
-export const RESULT_MAX_TIERS = 4;
+export const RESULT_MAX_TIERS = 8;
 export const RESULT_SAVEABLE_TIERS = new Set(["dirty", "lr", "real", "original", "original_stack", "sr", "hr", "jwst"]);
 export const NATIVE_F200W_SAVE_REASON = "Choose native F200W first.";
 export { COLOR_KEYS, COLOR_MODES_EXTRA };
@@ -86,6 +86,10 @@ export type ViewerStoreState = {
   playMs: number;
   save: SaveStatus;
   saveInFlight: boolean;
+  /** The last save that could not happen, and the last one that did (`seq`
+   *  grows, so a repeat is announced again). */
+  saveBlocked: { seq: number; reason: string; choices: SaveChoice[] } | null;
+  saved: { seq: number; id: string; regime: string } | null;
   recording: boolean;
   hot: boolean;
   /** Bumped when a frame's pixels change (lens popups redraw). */

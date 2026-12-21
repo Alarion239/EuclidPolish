@@ -8,5 +8,5 @@
 
 /** Whether a viewer inside `root` is in a state it leaves on Escape. */
 export function viewerTakesEscape(root: ParentNode | null | undefined): boolean {
-  return !!root?.querySelector(".cv-root[data-focus], .cv-lens--frozen, .cv-body[data-dock], .cv-svg .cv-prof");
+  return !!root?.querySelector(".cv-root[data-focus], .cv-strip, .cv-body[data-dock], .cv-svg .cv-prof");
 }

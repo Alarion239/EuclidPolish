@@ -325,7 +325,7 @@ export function Frame({ tier, hidden = false, clip, label, labelRight = false }:
   // A minimal label: the tier's short name; the full label (cube label +
   // magnitude) on hover, in the frame's accessible name and in the readout.
   const residualTier = tier.startsWith("res:");
-  const name = label ?? (residualTier ? ctrl.tierLabel(tier) : shortTierLabel(ctrl.tierLabel(tier)));
+  const name = label ?? (residualTier ? ctrl.tierLabel(tier) : shortTierLabel(ctrl.tierShort(tier)));
   const detail = message ? "" : (overlay ?? "");
 
   return (

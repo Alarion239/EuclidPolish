@@ -157,7 +157,8 @@ export class ViewerController extends EngineSave {
     if (e.shiftKey && /^[a-z]$/.test(key) && shiftComboClaimed(key)) return;
     // A frozen viewer keeps S even after the pointer left its tiles.
     if (key === "s") {
-      if (keyboard.active === this && this.s.frozen) { void this.saveCropToResults(); e.preventDefault(); }
+      // Without a frozen crop the hovered viewer says what to do first.
+      if (keyboard.active === this && (this.s.frozen || this.s.hot || this.s.focus)) { void this.saveCropToResults(); e.preventDefault(); }
       return;
     }
     if (keyboard.active !== this || !(this.s.hot || this.s.focus)) return;

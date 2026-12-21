@@ -1,24 +1,25 @@
-/* The magnifier lens: one popup per ready frame showing the SAME sky region
- * (a shared selection matched in arcsec across pixel scales), laid out at the
- * source crop's corners without collisions. Hover popups are fixed to the
- * viewport; a frozen crop's popups keep their document position. Drawn with
- * nearest-neighbour sampling from each frame's natural-resolution canvas. */
+/* The magnifier lens: the SAME sky region of every ready frame (a shared
+ * selection matched in arcsec across pixel scales). While hovering, one popup
+ * per frame floats at the source crop's corners without collisions; a frozen
+ * crop is a strip under the frames, in tier order, at one size, each crop
+ * named. Drawn with nearest-neighbour sampling from each frame's
+ * natural-resolution canvas. */
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { Button } from "../ui/Button";
 import { useController, useViewer } from "./hooks";
 import { LENS_CANVAS, currentViewport, lensSide, receptiveFieldLabels, type Selection } from "./selection";
 import type { LensPlacement } from "./types";
 
-function LensPopup({ tier, placement, selection, frozen, order }: {
-  tier: string; placement: LensPlacement; selection: Selection; frozen: boolean; order: number;
-}) {
+/** The CSS width of a crop in the strip (viewer.css .cv-strip__crop). */
+const STRIP_CROP_PX = 220;
+
+/** The crop of `selection` on one tier, drawn into a canvas. */
+function CropCanvas({ tier, selection, className }: { tier: string; selection: Selection; className: string }) {
   const ctrl = useController();
   const drawn = useViewer((s) => s.drawn);
   const shown = useViewer((s) => s.shown[tier]);
-  const meta = useViewer((s) => s.meta);
   const ref = useRef<HTMLCanvasElement>(null);
-  const vp = currentViewport();
-  const side = lensSide(vp);
   // The shared selection resolved on this tier (center matched through the WCS).
   const crop = ctrl.cropOf(tier, selection);
 
@@ -31,18 +32,73 @@ function LensPopup({ tier, placement, selection, frozen, order }: {
     ctx.drawImage(h.source, crop.x, crop.y, crop.side, crop.side, 0, 0, cv.width, cv.height);
   });
   void drawn; void shown;
+  return <canvas ref={ref} className={className} width={LENS_CANVAS} height={LENS_CANVAS} />;
+}
 
-  if (!crop) return null;
-  const labels = [`${(side / crop.side).toFixed(1)}×`, ...receptiveFieldLabels(crop.angularSideArcsec, meta?.receptive_fields).map((l) => `${l} RF`)];
-  if (frozen) labels.push("click to unfreeze");
-  const style = frozen
-    ? { position: "absolute" as const, left: placement.left, top: placement.top, width: side, height: side, zIndex: 1000 + order }
-    : { position: "fixed" as const, left: placement.left - vp.scrollX, top: placement.top - vp.scrollY, width: side, height: side, zIndex: 1000 + order };
+/** "16.0× · 1.2″ RF" of a tier's crop, drawn `side` px wide. */
+function useCropNotes(selection: Selection): (tier: string, side: number) => string[] {
+  const ctrl = useController();
+  const meta = useViewer((s) => s.meta);
+  return (tier, side) => {
+    const crop = ctrl.cropOf(tier, selection);
+    return crop ? [`${(side / crop.side).toFixed(1)}×`,
+      ...receptiveFieldLabels(crop.angularSideArcsec, meta?.receptive_fields).map((l) => `${l} RF`)] : [];
+  };
+}
+
+function LensPopup({ tier, placement, selection, order }: {
+  tier: string; placement: LensPlacement; selection: Selection; order: number;
+}) {
+  const ctrl = useController();
+  const notes = useCropNotes(selection);
+  const vp = currentViewport();
+  const side = lensSide(vp);
+  if (!ctrl.cropOf(tier, selection)) return null;
+  const style = { position: "fixed" as const, left: placement.left - vp.scrollX, top: placement.top - vp.scrollY, width: side, height: side, zIndex: 1000 + order };
   return (
-    <div className={`cv-lens${frozen ? " cv-lens--frozen" : ""}`} style={{ ...style, display: "block" }} aria-hidden="true" data-tier={tier}>
-      <canvas ref={ref} className="cv-lens__canvas" width={LENS_CANVAS} height={LENS_CANVAS} />
-      <span className="cv-lens__label">{labels.join(" · ")}</span>
+    <div className="cv-lens" style={{ ...style, display: "block" }} aria-hidden="true" data-tier={tier}>
+      <CropCanvas tier={tier} selection={selection} className="cv-lens__canvas" />
+      <span className="cv-lens__label">{[ctrl.tierShort(tier), ...notes(tier, side)].join(" · ")}</span>
     </div>
+  );
+}
+
+/** The frozen crop of every frame, docked under the frames. */
+export function FrozenStrip() {
+  const frozen = useViewer((s) => s.frozen);
+  return frozen ? <Strip selection={frozen} /> : null;
+}
+
+function Strip({ selection }: { selection: Selection }) {
+  const ctrl = useController();
+  const saving = useViewer((s) => s.saveInFlight);
+  useViewer((s) => s.status);
+  useViewer((s) => s.shown);
+  const notes = useCropNotes(selection);
+  const ref = useRef<HTMLElement>(null);
+  const keys = ctrl.frameKeys().filter((k) => ctrl.cropOf(k, selection));
+  // Freezing shows the strip: bring it into view if the frames fill the screen.
+  useEffect(() => { ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [selection.revision]);
+  return (
+    <section ref={ref} className="cv-strip" aria-label="Frozen crop">
+      <div className="cv-strip__bar">
+        <span className="cv-strip__title">Frozen crop</span>
+        <Button size="sm" variant="primary" disabled={saving} onClick={() => { void ctrl.saveCropToResults(); }}>
+          {saving ? "Saving…" : "Save crop"}
+        </Button>
+        <Button size="sm" onClick={() => ctrl.onExportFigure?.()}>Export</Button>
+        <Button size="sm" onClick={() => ctrl.clearAllLenses()}>Unfreeze</Button>
+      </div>
+      <div className="cv-strip__crops">
+        {keys.map((k) => (
+          <figure key={k} className="cv-strip__crop" data-tier={k}>
+            <figcaption title={ctrl.tierLabel(k)}>{ctrl.tierLabel(k)}</figcaption>
+            <CropCanvas tier={k} selection={selection} className="cv-strip__canvas" />
+            <span className="cv-strip__note">{notes(k, STRIP_CROP_PX).join(" · ")}</span>
+          </figure>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -51,7 +107,7 @@ export function LensLayer() {
   const hover = useViewer((s) => s.hover);
   const frozen = useViewer((s) => s.frozen);
   const lens = useViewer((s) => s.lens);
-  const selection = frozen || hover;
+  const selection = frozen ? null : hover;
 
   // Hover popups follow page scroll and resize (fixed → recompute placements).
   useEffect(() => {
@@ -68,7 +124,7 @@ export function LensLayer() {
   if (!selection || typeof document === "undefined") return null;
   const keys = ctrl.frameKeys().filter((k) => lens[k]);
   return createPortal(
-    <>{keys.map((k, i) => <LensPopup key={k} tier={k} placement={lens[k]} selection={selection} frozen={!!frozen} order={i} />)}</>,
+    <>{keys.map((k, i) => <LensPopup key={k} tier={k} placement={lens[k]} selection={selection} order={i} />)}</>,
     document.body,
   );
 }

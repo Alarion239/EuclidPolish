@@ -34,9 +34,10 @@ export type DisplaySettings = {
   nanColor: string;
   /** Show every e⁻ tier per unit area of the coarsest linked pixel scale
    *  (viewer/area.ts): values × (ref / pixscale)² before the stretch, so HR
-   *  and SR at 0.05″ read as bright as LR at 0.1″. Off by default; the
-   *  readout stays native e⁻ per pixel. */
-  matchSurfaceBrightness: boolean;
+   *  and SR at 0.05″ read as bright as LR at 0.1″. null (the default): the
+   *  user has not chosen, so a viewer matches on real sky and not elsewhere.
+   *  The readout stays native e⁻ per pixel. */
+  matchSurfaceBrightness: boolean | null;
   /** Show a JWST frame in MJy/sr on the Euclid f_ν scale (viewer/fnu.ts):
    *  converted through the shown Euclid band into electrons of the reference
    *  pixel, with the Euclid knee. On by default; off: its own robust scale
@@ -76,7 +77,7 @@ const DEFAULTS: DisplaySettings = {
   residualColormap: "rdbu",
   invert: false,
   nanColor: "#404040",
-  matchSurfaceBrightness: false,
+  matchSurfaceBrightness: null,
   jwstFollowsEuclid: true,
   linked: true,
   wheel: "zoom-when-focused",
@@ -144,7 +145,8 @@ export function sanitizeDisplay(raw: unknown, fallback: DisplaySettings = DEFAUL
     residualColormap: oneOf(r.residualColormap, COLORMAPS, f.residualColormap),
     invert: typeof r.invert === "boolean" ? r.invert : f.invert,
     nanColor: hexColor(r.nanColor, f.nanColor),
-    matchSurfaceBrightness: typeof r.matchSurfaceBrightness === "boolean" ? r.matchSurfaceBrightness : f.matchSurfaceBrightness,
+    matchSurfaceBrightness: typeof r.matchSurfaceBrightness === "boolean" || r.matchSurfaceBrightness === null
+      ? r.matchSurfaceBrightness : f.matchSurfaceBrightness,
     jwstFollowsEuclid: typeof r.jwstFollowsEuclid === "boolean" ? r.jwstFollowsEuclid : f.jwstFollowsEuclid,
     linked: typeof r.linked === "boolean" ? r.linked : f.linked,
     wheel: oneOf(r.wheel, WHEEL_MODES, f.wheel),
@@ -188,15 +190,18 @@ export const useDisplay = create<DisplayStore>()(
     }),
     {
       name: DISPLAY_STORAGE_KEY,
-      version: 3,
+      version: 4,
       storage: safeJSONStorage,
       // A state before v3 that still has the default NaN color of its version
-      // gets the neutral gray; a color the user picked stays.
+      // gets the neutral gray; a color the user picked stays. Before v4 "off"
+      // was the default of surface-brightness matching and was stored with
+      // every other setting, so it becomes "not chosen"; "on" was a choice.
       migrate: (persisted, version) => {
         const p = (persisted && typeof persisted === "object" ? { ...persisted } : {}) as Record<string, unknown>;
         if (version < 3 && typeof p.nanColor === "string" && LEGACY_NAN_DEFAULTS.includes(p.nanColor.trim().toLowerCase())) {
           p.nanColor = DEFAULTS.nanColor;
         }
+        if (version < 4 && p.matchSurfaceBrightness === false) p.matchSurfaceBrightness = null;
         return p as unknown as DisplayStore;
       },
       partialize: (s) => settingsOf(s),

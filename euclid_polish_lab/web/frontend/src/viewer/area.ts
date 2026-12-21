@@ -6,7 +6,8 @@
  * than LR even when their integrated magnitudes match (Records record 0:
  * galaxy center LR 1323 e⁻ vs HR 433.7 e⁻ at VIS 21.48 vs 21.51 AB). The
  * Display option "Match surface brightness across pixel scales"
- * (`DisplaySettings.matchSurfaceBrightness`, OFF by default) DISPLAYS every
+ * (`DisplaySettings.matchSurfaceBrightness`; until the user chooses, on for real
+ * sky and off elsewhere) DISPLAYS every
  * e⁻ frame as if it had the coarsest shown pixel: its values × (ref /
  * pixscale)² before the stretch (knee, black point and white reference ÷
  * that factor — the same image). The readout, magnitudes, histogram values

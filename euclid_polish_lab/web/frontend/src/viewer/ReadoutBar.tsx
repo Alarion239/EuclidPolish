@@ -46,8 +46,8 @@ function bandIndex(t: ReadoutTier, color: string, bands?: Record<string, BandCon
 }
 
 /** Unique readout names of these tiers (a residual tier keeps its label). */
-function tierNamesOf(ctrl: { tierLabel: (k: string) => string }, keys: readonly string[]): string[] {
-  const short = readoutTierNames(keys.map((k) => ctrl.tierLabel(k)));
+function tierNamesOf(ctrl: { tierLabel: (k: string) => string; tierShort: (k: string) => string }, keys: readonly string[]): string[] {
+  const short = readoutTierNames(keys.map((k) => ctrl.tierShort(k)));
   return keys.map((k, i) => (k.startsWith("res:") ? ctrl.tierLabel(k) : short[i]));
 }
 

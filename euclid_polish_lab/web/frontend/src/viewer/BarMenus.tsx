@@ -187,7 +187,7 @@ export function DisplayRow({ basic = false }: { basic?: boolean }) {
   const u = groupUnit(recs, (r) => ctrl.groupOf(r as never) === group && !ctrl.followsEuclid(r as never), group === "jwst" ? "" : fallbackUnit);
   const t = ctrl.transfer(group, settings);
   const title = groups.length > 1 ? GROUP_LABEL[group] ?? group : "";
-  const matched = settings.matchSurfaceBrightness && areaRef > 0;
+  const matched = ctrl.surfaceMatched(settings) && areaRef > 0;
   const following = recs.some((r) => ctrl.followsEuclid(r as never));
   const fnu = following ? ctrl.fnuInfo(ctrl.s, settings) : null;
   const fnuKnee = fnu && fnu.phi > 0 ? ctrl.transfer("euclid", settings).knee / fnu.phi : 0;
@@ -217,8 +217,14 @@ export function DisplayRow({ basic = false }: { basic?: boolean }) {
             options={STRETCHES.map((st) => ({ value: st, label: STRETCH_LABEL[st] }))} />
         </span>
       )}
+      {!logMode && areaRef > 0 && (
+        <span className="cv-quick__item" title={`Every e⁻ frame is shown per ${areaRef}″ pixel; pixel values stay native`}>
+          <Switch checked={ctrl.surfaceMatched(settings)} onChange={(on) => ctrl.setDisplay({ matchSurfaceBrightness: on })}>
+            Match surface brightness
+          </Switch>
+        </span>
+      )}
       <span className="cv-quick__end">
-        {matched && <span className="cv-quick__note" title={`Every e⁻ frame is shown per ${areaRef}″ pixel; pixel values stay native`}>Surface brightness matched</span>}
         {fnu && fnu.phi > 0 && (
           <span className="cv-quick__note" title={`1 MJy/sr = ${formatSig(fnu.phi / fnu.refFactor)} e⁻ per ${fnu.pixscale}″ px in ${bandLabel(fnu.band)}; JWST pixel values stay native MJy/sr`}>
             JWST follows Euclid {bandLabel(fnu.band)} · knee {formatSig(fnuKnee)} MJy/sr
@@ -328,12 +334,12 @@ function DisplayMore({ basic, wide }: { basic: boolean; wide: boolean }) {
       <div className="cv-more-col">
       {!logMode && (
         <div className="cv-menu__tier">
-          <Switch checked={settings.matchSurfaceBrightness} onChange={(on) => ctrl.setDisplay({ matchSurfaceBrightness: on })}>
+          <Switch checked={ctrl.surfaceMatched(settings)} onChange={(on) => ctrl.setDisplay({ matchSurfaceBrightness: on })}>
             Match surface brightness across pixel scales
           </Switch>
           <span className="cv-menu__hint cv-menu__hint--flush">
             {areaRef > 0
-              ? settings.matchSurfaceBrightness
+              ? ctrl.surfaceMatched(settings)
                 ? `Every e⁻ frame is shown per ${areaRef}″ pixel; pixel values stay native.`
                 : "Off: 0.05″ grids look about 4× dimmer than 0.1″."
               : "The shown frames share one pixel scale."}

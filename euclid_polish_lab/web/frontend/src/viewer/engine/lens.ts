@@ -82,7 +82,7 @@ export abstract class EngineLens extends EngineView {
   }
   hideHover() {
     if (!this.s.hover && !Object.keys(this.s.lens).length) return;
-    this.set({ hover: null, lens: this.s.frozen ? this.s.lens : {} });
+    this.set({ hover: null, lens: {} });
     this.updateSaveControls();
   }
   clearAllLenses() {
@@ -105,17 +105,16 @@ export abstract class EngineLens extends EngineView {
     if (!selected) return;
     const frozen: Selection = Object.freeze({ ...selected, revision: ++this.selectionRevision });
     keyboard.active = this;
-    // Frozen popups keep the (document) position they had while hovering.
-    const lens = Object.keys(s.lens).length ? s.lens : this.computeLensPlacements(frozen, true);
-    this.set({ frozen, hover: null, lens });
+    // The frozen crop is shown in the strip under the frames: no popups remain.
+    this.set({ frozen, hover: null, lens: {} });
     this.setSaveStatus({ text: "", tone: "" });
     this.set({ drawn: this.s.drawn + 1 });
     this.updateSaveControls();
     this.notify();
   }
 
-  /** Popup positions (document coordinates) for every ready frame. */
-  protected computeLensPlacements(selection: Selection, frozen: boolean, vp = currentViewport()): Record<string, LensPlacement> {
+  /** Positions (document coordinates) of the hover popups, one per ready frame. */
+  protected computeLensPlacements(selection: Selection, vp = currentViewport()): Record<string, LensPlacement> {
     const side = lensSide(vp);
     const positions: (LensPosition & { tier: string })[] = [];
     for (const k of this.frameKeys()) {
@@ -131,9 +130,9 @@ export abstract class EngineLens extends EngineView {
       const o = contentBoxOrigin(h.element);
       const P = imageToFrame(L, crop.cx, crop.cy);
       const x = o.left + P.x, y = o.top + P.y;
-      const init = placeLensPopup(side, x, y, vp, frozen);
-      const docLeft = frozen ? init.left : init.left + vp.scrollX;
-      const docTop = frozen ? init.top : init.top + vp.scrollY;
+      const init = placeLensPopup(side, x, y, vp, false);
+      const docLeft = init.left + vp.scrollX;
+      const docTop = init.top + vp.scrollY;
       const a = imageToFrame(L, crop.x, crop.y), b = imageToFrame(L, crop.x + crop.side, crop.y + crop.side);
       positions.push({
         tier: k, current: rectOf(docLeft, docTop, side, side),
@@ -151,13 +150,10 @@ export abstract class EngineLens extends EngineView {
     const s = this.s;
     if (s.frozen) {
       const frozen = Object.freeze({ ...clampSelectionToFrames(s.frozen, this.readyGeoms()), revision: s.frozen.revision });
-      // Frozen popups stay where they were; frames added later get a placement.
-      const missing = this.frameKeys().filter((k) => !s.lens[k]);
-      const lens = missing.length ? { ...this.computeLensPlacements(frozen, true), ...s.lens } : s.lens;
-      this.set({ frozen, lens });
+      this.set({ frozen });
     } else if (s.hover) {
       const hover = clampSelectionToFrames(s.hover, this.readyGeoms());
-      this.set({ hover, lens: this.computeLensPlacements(hover, false) });
+      this.set({ hover, lens: this.computeLensPlacements(hover) });
     }
     this.updateSaveControls();
   }

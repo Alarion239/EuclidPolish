@@ -2,7 +2,7 @@
  * backend (no network): loading, verbatim server errors, keyboard, ?id=
  * lookup, per-viewer override, readout through WCS, residual tiers and URL
  * state. */
-import { act, cleanup as cleanupRender, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup as cleanupRender, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../api/query";
@@ -75,15 +75,15 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("ViewerController", () => {
-  it("matching surface brightness is an opt-in Display option: off, every frame renders exactly as before", async () => {
+  it("off real sky, matching surface brightness waits for the user: every frame renders exactly as before", async () => {
     mockBackend(defaultHandler());
     const c = new ViewerController({ collection: "test", tiers: ["lr", "sr"] });
     await c.start();
     const sr = c.s.shown.sr, lr = c.s.shown.lr;
     if (sr?.kind !== "cube" || lr?.kind !== "cube") throw new Error("not loaded");
     expect(c.areaRef()).toBe(0.1);
-    // off (the default): the knee, K0 and the heat bar scale are untouched on every tier
-    expect(useDisplay.getState().matchSurfaceBrightness).toBe(false);
+    // not chosen, not real sky: the knee, K0 and the heat bar scale are untouched on every tier
+    expect(useDisplay.getState().matchSurfaceBrightness).toBeNull();
     const knee = c.displayParams(lr.rec).knee;
     expect(c.displayParams(sr.rec)).toEqual(c.displayParams(lr.rec));
     expect(c.heatbarInfo("sr")?.scale).toBe(1);
@@ -100,6 +100,22 @@ describe("ViewerController", () => {
     expect(c.s.readout?.tiers.find((t) => t.tier === "sr")?.values?.[0]).toBe(2 + (1 * 8 + 1) * 4 / 4);
     c.setDisplay({ matchSurfaceBrightness: false });
     expect(c.displayParams(sr.rec).knee).toBe(knee);
+    c.destroy();
+  });
+
+  it("on real sky, frames of different pixel scales are matched until the user says no; readouts stay native", async () => {
+    mockBackend(defaultHandler(meta({ real_sky: true })));
+    const c = new ViewerController({ collection: "test", tiers: ["lr", "sr"] });
+    await c.start();
+    const sr = c.s.shown.sr, lr = c.s.shown.lr;
+    if (sr?.kind !== "cube" || lr?.kind !== "cube") throw new Error("not loaded");
+    expect(c.surfaceMatched()).toBe(true);
+    expect(c.displayParams(sr.rec).knee).toBeCloseTo(c.displayParams(lr.rec).knee / 4);
+    c.hoverAt("sr", 1.5, 1.5);
+    expect(c.s.readout?.tiers.find((t) => t.tier === "sr")?.values?.[0]).toBe(2 + (1 * 8 + 1) * 4 / 4);
+    c.setDisplay({ matchSurfaceBrightness: false });
+    expect(c.surfaceMatched()).toBe(false);
+    expect(c.displayParams(sr.rec).knee).toBe(c.displayParams(lr.rec).knee);
     c.destroy();
   });
 
@@ -340,6 +356,68 @@ describe("ViewerController", () => {
     // a residual (display-only) tier blocks saving
     c.addResidual("diff", "sr", "lr");
     expect(c.saveBlockReason()).toMatch(/display-only tier/);
+    c.destroy();
+  });
+
+  const modelMeta = () => meta({
+    tiers: [{ key: "lr", label: "LR", unit: "e-" },
+      { key: "m:universal:member_279", label: "EuclidPOLISH 279", unit: "e-" },
+      { key: "m:milestone:member_257@4000000", label: "EuclidPOLISH 257 at 4M steps", short_label: "257 @ 4M", unit: "e-" }],
+    objects: [{ id: "a" }],
+  });
+  function modelBackend(saved: unknown[]) {
+    const base = defaultHandler(modelMeta());
+    mockBackend(async (url) => {
+      if (url.pathname === "/viewer/results") return json({ id: "vr-2", result_id: "vr-2", result: { id: "vr-2", regime: "real" } }, 201);
+      if (url.searchParams.get("tier")?.startsWith("m:")) {
+        return cube(8, 8, 4, (i) => i, { "X-Cube-Pixscale": "0.05", "X-Cube-WCS": JSON.stringify(WCS_SR) });
+      }
+      return base(url);
+    });
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/viewer/results") saved.push(JSON.parse(String(init?.body)));
+      return fetchMock(input, init);
+    }));
+  }
+  const ALL = ["lr", "m:universal:member_279", "m:milestone:member_257@4000000"];
+
+  it("saves several models in one crop", async () => {
+    const posted: { tiers: string[] }[] = [];
+    modelBackend(posted);
+    const c = new ViewerController({ collection: "test", tiers: ALL });
+    await c.start();
+    c.toggleFrozen("lr", 0.5, 0.5);
+    expect(c.saveBlockReason()).toBe("");
+    await c.saveCropToResults();
+    expect(posted.map((p) => p.tiers)).toEqual([ALL]);
+    expect(c.s.saved).toMatchObject({ id: "vr-2", regime: "real" });
+    c.destroy();
+  });
+
+  it("a save that cannot happen says why at once: S without a frozen crop, and a click with a residual shown", async () => {
+    const posted: { tiers: string[] }[] = [];
+    modelBackend(posted);
+    const c = new ViewerController({ collection: "test", tiers: ALL });
+    await c.start();
+    c.activate();
+    fireEvent.keyDown(document.body, { key: "s" });
+    expect(c.s.save).toMatchObject({ tone: "error" });
+    expect(c.s.save.text).toMatch(/freeze a matched crop/);
+    expect(c.s.saveBlocked?.reason).toBe(c.s.save.text);
+    c.addResidual("diff", ALL[1], ALL[2]);
+    await waitFor(() => expect(c.s.status[c.s.residuals[0]]?.kind).toBe("ready"));
+    const before = c.s.saveBlocked!.seq;
+    c.toggleFrozen("lr", 0.5, 0.5);
+    await c.saveCropToResults();
+    expect(c.s.saveBlocked!.seq).toBeGreaterThan(before);
+    expect(c.s.save.text).toMatch(/display-only/);
+    // the way out is offered, and works
+    const choice = c.s.saveBlocked!.choices[0];
+    expect(c.s.saveBlocked!.choices.map((x) => x.label)).toEqual(["EuclidPOLISH 279", "257 @ 4M"]);
+    await c.saveCropToResults(choice.tiers);
+    expect(posted.map((p) => p.tiers)).toEqual([["lr", ALL[1]]]);
+    expect(posted[0].tiers).toEqual(choice.tiers);
     c.destroy();
   });
 
@@ -730,16 +808,17 @@ describe("<ImageViewer> control bar, keys and focus mode", () => {
     await waitFor(() => expect(screen.queryByRole("group", { name: "Display settings for this viewer" })).toBeNull());
   });
 
-  it("matching surface brightness: the row names it and the knee reads per the coarsest pixel", async () => {
+  it("matching surface brightness: the row has its switch and the knee reads per the coarsest pixel", async () => {
     mockBackend(defaultHandler());
     render(<MemoryRouter><ImageViewer collection="test" tiers={["lr", "sr"]} /></MemoryRouter>);
     await screen.findByText(/^SR 0/);
     fireEvent.click(screen.getByRole("button", { name: "Display settings for this viewer" }));
     expect(await screen.findByRole("textbox", { name: "knee (e⁻)" })).toBeTruthy();
-    expect(screen.queryByText("Surface brightness matched")).toBeNull();
-    act(() => { useDisplay.getState().set({ matchSurfaceBrightness: true }); });
-    expect(await screen.findByText("Surface brightness matched")).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: "knee (e⁻ per 0.1″ px)" })).toBeTruthy();
+    const toggle = screen.getByRole("switch", { name: "Match surface brightness" });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(useDisplay.getState().matchSurfaceBrightness).toBe(true);
+    expect(await screen.findByRole("textbox", { name: "knee (e⁻ per 0.1″ px)" })).toBeTruthy();
   });
 
   it("compact bar: a basic Display row (knee, brightness), no tools or export menus; a lens toggle", async () => {
@@ -1077,5 +1156,23 @@ describe("<Frame> pointer → image", () => {
     expect(window.innerWidth).toBe(1024);
     expect(c.s.lens.lr).toEqual({ left: 341 + 12, top: 291 + 12, corner: "bottom-right" });
     c.destroy();
+  });
+});
+
+describe("the frozen crop", () => {
+  it("is a strip under the frames, one named crop per tier in tier order, with its actions", async () => {
+    mockBackend(defaultHandler());
+    const start = vi.spyOn(ViewerController.prototype, "start");
+    render(<MemoryRouter><ImageViewer collection="test" tiers={["lr", "sr"]} /></MemoryRouter>);
+    await screen.findByText(/^SR 0/);
+    expect(screen.queryByRole("region", { name: "Frozen crop" })).toBeNull();
+    const c = start.mock.contexts[0] as ViewerController;
+    act(() => { c.toggleFrozen("lr", 0.5, 0.5); });
+    const strip = await screen.findByRole("region", { name: "Frozen crop" });
+    expect([...strip.querySelectorAll("figcaption")].map((n) => n.textContent)).toEqual([c.tierLabel("lr"), c.tierLabel("sr")]);
+    expect(document.querySelector(".cv-lens")).toBeNull();
+    for (const name of ["Save crop", "Export", "Unfreeze"]) expect(within(strip).getByRole("button", { name })).toBeTruthy();
+    fireEvent.click(within(strip).getByRole("button", { name: "Unfreeze" }));
+    expect(screen.queryByRole("region", { name: "Frozen crop" })).toBeNull();
   });
 });

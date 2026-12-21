@@ -40,6 +40,8 @@ export function shortTierLabel(label: string): string {
  *  "Mean"), so every tier's value fits; the full label is in the tooltip. */
 export function readoutTierName(label: string): string {
   const short = shortTierLabel(label);
+  // A model's name keeps its number: "EuclidPOLISH" alone names nothing.
+  if (/^EuclidPOLISH \d/.test(short)) return short;
   return short.length > 12 ? short.split(/\s+/)[0] : short;
 }
 

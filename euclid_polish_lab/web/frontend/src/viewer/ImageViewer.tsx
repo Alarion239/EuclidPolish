@@ -20,10 +20,11 @@ import {
 } from "./export";
 import { figureLayout } from "./fit";
 import { ViewerContext, useController, useViewer } from "./hooks";
-import { LensLayer } from "./Lens";
+import { FrozenStrip, LensLayer } from "./Lens";
 import { MarkersContext } from "./markers";
 import { ProfilePanel } from "./ProfilePanel";
 import { ReadoutBar } from "./ReadoutBar";
+import { SaveToasts } from "./SaveToasts";
 import { READOUT_WRAP_WIDTH } from "./readout";
 import { parseResidualKey } from "./residual";
 import type { Selection } from "./selection";
@@ -253,9 +254,11 @@ function ViewerBody({ ctrl, toolbar, nav, urlKey, urlBase, onFullscreen }: {
           <TierGrid />
         </div>
         <ReadoutBar />
+        <FrozenStrip />
       </div>
       {profileOpen && <div className="cv-panels"><ProfilePanel /></div>}
       <LensLayer />
+      <SaveToasts ctrl={ctrl} />
     </>
   );
 }

@@ -23,6 +23,7 @@ describe("shortTierLabel", () => {
     expect(readoutTierName("SR · production gate")).toBe("SR");
     expect(readoutTierName("Production")).toBe("Production");
     expect(readoutTierName("background residual")).toBe("Background");
+    expect(readoutTierName("EuclidPOLISH 279 · production")).toBe("EuclidPOLISH 279");
     // two variants never share a readout name (saved outputs of old models keep their labels)
     expect(readoutTierNames(["LR", "Gate full30s1 · 30 members", "Gate full30s2 · 30 members", "Gate p20"]))
       .toEqual(["LR", "Gate full30s1", "Gate full30s2", "Gate p20"]);

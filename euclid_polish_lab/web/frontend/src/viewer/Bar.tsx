@@ -49,7 +49,7 @@ function TierChips({ collapsed = false }: { collapsed?: boolean }) {
       {all.length > 1 && chips.map((t) => {
         const on = tiers.includes(t.key);
         const disabled = !on && ctrl.tierDisabled(t.key);
-        const name = shortTierLabel(t.label);
+        const name = t.short_label ?? shortTierLabel(t.label);
         const full = sentenceLabel(t.label);
         // A tier this object does not have: dimmed, not clickable, its tooltip says why.
         // Else the tooltip is the tier's own hint (what it is), or its full name.
