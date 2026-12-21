@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
 from typing import Any
 
-from euclid_polish.config import Config
+from euclid_polish.forward.recipes import TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.io.checksums import json_sha256
 from euclid_polish.io.settings_file import read_settings, write_settings
 from euclid_polish.io.tolerant import as_flag
@@ -240,7 +240,7 @@ def load() -> JobConfig:
     cfg.vis_pixels = _ensure_odd(int(cfg.vis_pixels))
     cfg.saturation_mask_prob = min(
         max(float(cfg.saturation_mask_prob), 0.0),
-        Config.TRAIN_SATURATION_MASK_PROB_MAX,
+        TRAIN_SATURATION_MASK_PROB_MAX,
     )
     return cfg
 
@@ -249,7 +249,7 @@ def save(cfg: JobConfig) -> None:
     cfg.vis_pixels = _ensure_odd(int(cfg.vis_pixels))
     cfg.saturation_mask_prob = min(
         max(float(cfg.saturation_mask_prob), 0.0),
-        Config.TRAIN_SATURATION_MASK_PROB_MAX,
+        TRAIN_SATURATION_MASK_PROB_MAX,
     )
     write_settings(CONFIG_PATH, cfg.to_dict())
 
