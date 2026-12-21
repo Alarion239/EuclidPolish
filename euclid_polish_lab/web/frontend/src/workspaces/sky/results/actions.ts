@@ -9,7 +9,8 @@ import { openInspector } from "../../../app/inspector";
 import { formatBytes, formatDec, formatRA } from "../../../format";
 import { confirm, toast } from "../../../ui";
 import { URLS, type ExperimentStart, type ModelSpecRow, type ModelsPayload } from "./api";
-import { experimentCost, experimentCostText, specShort } from "./model";
+import { experimentCost, experimentCostText, specWords } from "./model";
+import { currentProductionName } from "./names";
 
 type Form = Record<string, string | number | boolean | null | undefined>;
 
@@ -81,9 +82,15 @@ async function modelCatalogue(): Promise<ModelSpecRow[] | null> {
   }
 }
 
+const productionText = (catalogue: readonly ModelSpecRow[]) => {
+  const name = currentProductionName(catalogue);
+  return name ? `${name} (production)` : "production";
+};
+
 /** The Run confirm's body: what runs, what it costs, what is reused. */
 export function runMessage(refs: readonly string[], specs: readonly string[], catalogue: readonly ModelSpecRow[] | null): string {
-  const what = `${specs.map(specShort).join(", ")} on ${refs.length === 1 ? refs[0] : plural(refs.length, "tile")}.`;
+  const names = specs.map((s) => (s === "production" && catalogue ? productionText(catalogue) : specWords(s)));
+  const what = `${names.join(", ")} on ${refs.length === 1 ? refs[0] : plural(refs.length, "tile")}.`;
   const cost = catalogue ? experimentCostText(experimentCost(specs, catalogue, refs.length)) : "";
   return [
     what,
@@ -121,7 +128,7 @@ export async function runModels(
   announce(r, "Experiment");
   if (skipped.length) {
     toast.warning(`Skipped ${plural(skipped.length, "model")}`, {
-      description: skipped.map(([s, why]) => `${specShort(s)}: ${why}`).join(" · "),
+      description: skipped.map(([s, why]) => `${specWords(s)}: ${why}`).join(" · "),
     });
   }
   void invalidate("/api/experiments");
@@ -137,7 +144,7 @@ export async function computeMetrics(plan: readonly { specs: string[]; refs: str
   const tiles = plan.reduce((n, g) => n + g.refs.length, 0);
   const ok = await confirm({
     title: `Compute the metrics of ${plural(outputs, "output")} on ${plural(tiles, "tile")}?`,
-    message: `Scores the cached SRs (${[...new Set(plan.flatMap((g) => g.specs))].map(specShort).join(", ")}) with the real-data metrics as ${plural(plan.length, "experiment")}; no SR is recomputed while it is current.`,
+    message: `Scores the cached SRs (${[...new Set(plan.flatMap((g) => g.specs))].map(specWords).join(", ")}) with the real-data metrics as ${plural(plan.length, "experiment")}; no SR is recomputed while it is current.`,
     confirmLabel: "Compute metrics",
   });
   if (!ok) return 0;

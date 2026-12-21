@@ -10,6 +10,7 @@ import {
   splitRef, type EvalObjectCard, type EvalRow, type SourceId, type SourcesPayload, type TileCard, type TileModelRow, type TileRow,
 } from "../results/api";
 import { fluxDeltaMag, deltaMagWarn, headlineSpec, num, sortSpecs, specWords } from "../results/model";
+import { plainModelWords } from "../results/names";
 
 /* ── the sets ──────────────────────────────────────────────────────────── */
 
@@ -231,11 +232,11 @@ export function madeByTile(models: Record<string, Pick<TileModelRow, "label" | "
   const ms = models ?? {};
   const prod = ms.production;
   if (prod) {
-    const label = String(prod.label ?? "").replace(/^Production\s*·\s*/, "").trim();
+    const label = plainModelWords(String(prod.label ?? "")).trim();
     return label || "production";
   }
   const legacy = sortSpecs(Object.keys(ms)).find((s) => ms[s]?.legacy);
-  return legacy ? `legacy ${legacyWords(legacy, ms[legacy]?.label)}` : null;
+  return legacy ? `legacy ${plainModelWords(legacyWords(legacy, ms[legacy]?.label))}` : null;
 }
 
 /** The `combiner_kind` a SR of one network records (eval/model_identity.py). */
@@ -247,7 +248,9 @@ const ONE_NETWORK = "universal";
 export function evalModelText(m: { n_members?: number | null; member_labels?: readonly string[] | null; combiner_kind?: string | null } | null | undefined): string | null {
   const n = m?.member_labels?.length ?? m?.n_members;
   if (!m || n == null) return null;
-  if (m.combiner_kind === ONE_NETWORK) return m.member_labels?.[0] ? `Universal ${m.member_labels[0].replace(/·psnr$/, "")}` : "a universal model";
+  if (m.combiner_kind === ONE_NETWORK) {
+    return m.member_labels?.[0] ? `EuclidPOLISH ${m.member_labels[0].replace(/·psnr$/, "")}` : "a EuclidPOLISH model";
+  }
   const networks = `${n} network${n === 1 ? "" : "s"}`;
   return m.combiner_kind ? `${combinerWords(m.combiner_kind)} over ${networks}` : `mean of ${networks}`;
 }
@@ -272,7 +275,7 @@ export function tileState(t: Pick<TileRow, "production_state" | "models">): Stat
 export function evalState(r: Pick<EvalRow, "ok" | "state" | "state_reason" | "error" | "combiner_kind" | "n_members"> & { member_labels?: string[] | null }): StateWords {
   if (!evalOk(r)) return { state: "missing", reason: `the cutout failed${r.error ? `: ${r.error}` : ""}`, madeBy: null };
   const state: TargetState = r.state === "current" ? "current" : "stale";
-  return { state, reason: state === "current" ? null : r.state_reason || null, madeBy: evalModelText(r) };
+  return { state, reason: state === "current" ? null : plainModelWords(r.state_reason || "") || null, madeBy: evalModelText(r) };
 }
 
 /** Real tiles of one set as target rows. */
@@ -394,7 +397,7 @@ export function setSentence(set: TargetSetId, rows: readonly TargetRow[]): SetSe
   };
 }
 
-export type SentencePiece = { text: string; num?: boolean; warn?: boolean };
+export type SentencePiece = { text: string; num?: boolean; warn?: boolean; term?: "holes" | "production" };
 
 /** The set's sentence as pieces (numbers marked, the out-of-tolerance ones
  *  warned), so the page can bold the numbers and tests read the text. */
@@ -406,9 +409,10 @@ export function sentencePieces(s: SetSentence): SentencePiece[] {
   const out: SentencePiece[] = [t(`${s.label}: `)];
   if (!s.total) return [...out, t("none yet")];
   const only = s.current === s.total ? "current" : s.stale === s.total ? "stale" : s.missing === s.total ? "missing" : null;
+  const production = (): SentencePiece[] => [t(" the current "), { text: "production", term: "production" }, t(" model")];
   if (only === "stale") {
-    out.push(...(s.total === 1 ? [t(`the ${one} predates the current production model`)]
-      : [t("all "), n(s.total, true), t(` ${many} predate the current production model`)]));
+    out.push(...(s.total === 1 ? [t(`the ${one} predates`), ...production()]
+      : [t("all "), n(s.total, true), t(` ${many} predate`), ...production()]));
   } else if (only === "current") {
     out.push(...(s.total === 1 ? [t(`the ${one} is current`)] : [t("all "), n(s.total), t(` ${many} are current`)]));
   } else if (only === "missing") {
@@ -424,7 +428,7 @@ export function sentencePieces(s: SetSentence): SentencePiece[] {
   // Holes are measured on scored real tiles only; the table shows them as
   // columns only when every row in view is scored, so the sentence carries them.
   const holes: SentencePiece[] = s.medianHoles != null
-    ? [t(s.scoredN === 1 ? ", worst-band holes " : ", median worst-band holes "),
+    ? [t(s.scoredN === 1 ? ", worst-band " : ", median worst-band "), { text: "holes", term: "holes" }, t(" "),
       { text: `${formatNumber(s.medianHoles, { digits: 1 })} %`, num: true }]
     : [];
   if (s.medianFlux != null && s.fluxN) {
@@ -439,7 +443,7 @@ export function sentencePieces(s: SetSentence): SentencePiece[] {
       if (over < s.total) out.push(t(" over "), n(over), t(` ${scored}${many}`));
     }
   } else if (holes.length) {
-    out.push(t(" · "), { ...holes[0], text: holes[0].text.replace(/^, /, "") }, holes[1]);
+    out.push(t(" · "), { ...holes[0], text: holes[0].text.replace(/^, /, "") }, ...holes.slice(1));
     if (s.scoredN < s.total) out.push(t(" over "), n(s.scoredN), t(` scored ${s.scoredN === 1 ? one : many}`));
   }
   return out;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { ExperimentRecord, ModelSpecRow, TileRow } from "./api";
+import type { ExperimentRecord, ExperimentSummary, ModelSpecRow, TileRow } from "./api";
 import { atlasHref, experimentsHref, splitRef, URLS } from "./api";
 import {
-  bandSeries, cardDelta, cardFiles, evalHeadline, cardHeadline, cardViewerTiers, defaultExperimentId, defaultRunSpecs, experimentCost, experimentCostText,
+  bandSeries, cardDelta, cardFiles, evalHeadline, newestRun, cardHeadline, cardViewerTiers, defaultExperimentId, defaultRunSpecs, experimentCost, experimentCostText,
   experimentMarkdown, formatMetric, groupModels, headlineSpec, isUniversalSpec, metricRows, outputOrigin,
   metricsPlan, num, parseRefs, productionModelLabel, productionUniversalSpec, realTileViewerParams, recordSpecs, seriesDomain, sortSpecs, specRank,
   specShort, specWords, universalDetails, universalDetailText,
@@ -91,10 +91,10 @@ describe("model specs", () => {
   });
 
   it("names a milestone by its member and step", () => {
-    expect(specShort("milestone:member_257@200000")).toBe("257@0.2M");
-    expect(specShort("milestone:member_257@15000000")).toBe("257@15M");
-    expect(specWords("milestone:member_257@1000000")).toBe("milestone 257 @ 1M");
-    expect(specWords("milestone:member_257@50000")).toBe("milestone 257 @ 50k");
+    expect(specShort("milestone:member_257@200000")).toBe("257 @ 200k");
+    expect(specShort("milestone:member_257@15000000")).toBe("257 @ 15M");
+    expect(specWords("milestone:member_257@1000000")).toBe("EuclidPOLISH 257 at 1M steps");
+    expect(specWords("milestone:member_257@50000")).toBe("EuclidPOLISH 257 at 50k steps");
     expect(groupModels([
       { spec: "milestone:member_257@200000", kind: "milestone", label: "Milestone 257 @ 0.2M", available: true },
       { spec: "universal:member_249", kind: "universal", label: "Universal 249", available: true },
@@ -103,15 +103,15 @@ describe("model specs", () => {
     ]);
   });
   it("shortens specs", () => {
-    expect(specShort("member:member_196")).toBe("m196");
+    expect(specShort("member:member_196")).toBe("196");
     expect(specShort("gate:26m")).toBe("gate 26m");
     expect(specShort("production")).toBe("production");
-    expect(specShort("universal:member_211")).toBe("u211");
-    expect(specShort("universal:211")).toBe("u211");
+    expect(specShort("universal:member_211")).toBe("211");
+    expect(specShort("universal:211")).toBe("211");
   });
   it("says specs in words", () => {
-    expect(specWords("universal:member_211")).toBe("universal 211");
-    expect(specWords("member:member_196")).toBe("member 196");
+    expect(specWords("universal:member_211")).toBe("EuclidPOLISH 211");
+    expect(specWords("member:member_196")).toBe("EuclidPOLISH 196");
     expect(specWords("gate:p20")).toBe("gate p20");
     expect(specWords("mean")).toBe("member mean");
   });
@@ -124,7 +124,7 @@ describe("model specs", () => {
     const groups = groupModels(models);
     expect(groups.map((g) => [g.id, g.label, g.items.map((i) => i.spec)])).toEqual([
       ["production", "Production", ["production"]],
-      ["universal", "Universal models", ["universal:member_211", "universal:member_209"]],
+      ["universal", "Models", ["universal:member_211", "universal:member_209"]],
     ]);
   });
   it("describes a universal model in one line: depth, steps, knee, training time", () => {
@@ -207,11 +207,11 @@ describe("the real-tile card", () => {
     // a universal model ranks right after production
     expect(cardViewerTiers(["mean", "universal:member_211"], false)).toEqual(["lr", "m:universal:member_211"]);
   });
-  it("says where an output came from: a universal model, or how many networks an older output combined", () => {
-    expect(outputOrigin({ member_labels: ["211·psnr"], kind: "universal" })).toBe("universal model");
+  it("says where an output came from only for several networks: one network is named already", () => {
+    expect(outputOrigin({ member_labels: ["211·psnr"], kind: "universal" })).toBe("");
     // the spec prefix stands in when the server sends no kind
-    expect(outputOrigin({ spec: "universal:member_211", member_labels: ["211·psnr"] })).toBe("universal model");
-    expect(outputOrigin({ kind: "production", member_labels: ["257·psnr"], combiner_kind: "universal" })).toBe("universal model");
+    expect(outputOrigin({ spec: "universal:member_211", member_labels: ["211·psnr"] })).toBe("");
+    expect(outputOrigin({ kind: "production", member_labels: ["257·psnr"], combiner_kind: "universal" })).toBe("");
     expect(outputOrigin({ kind: "production", member_labels: ["279·psnr"] })).toBe("");   // its label names the model
     expect(outputOrigin({ member_labels: ["a", "b"], combiner_kind: "spatial_gate" })).toBe("2 members · spatial gate");
   });
@@ -314,6 +314,25 @@ describe("the experiment a visit opens", () => {
     // no `created`: the id's timestamp orders them
     expect(defaultExperimentId(H.map(({ id }) => ({ id })), "", [])).toBe("20260927-024251-0fb0c1");
   });
+  it("prefers a finished run that compares two models, above all one with today's production", () => {
+    const run = (id: string, over: Partial<ExperimentSummary>): ExperimentSummary => ({ id, created: id, status: "done", models: ["production"], ...over });
+    const current = { "universal:member_279": { model_id: "member_279", current_production: true } };
+    const two = ["production", "universal:member_211"];
+    const all = [
+      run("1", { models: ["universal:member_279", "production"], resolved: current }),
+      run("2", { models: two }),
+      run("3", {}),
+      run("4", { models: two, status: "running" }),
+    ];
+    expect(defaultExperimentId(all, "", [])).toBe("1");
+    expect(defaultExperimentId(all.slice(1), "", [])).toBe("2");
+    expect(defaultExperimentId(all.slice(2), "", [])).toBe("3");
+    // a skipped model does not count as compared
+    expect(defaultExperimentId([run("2", {}), run("3", { models: two, skipped: { "universal:member_211": "archived" } })], "", [])).toBe("3");
+    expect(defaultExperimentId([run("2", { models: two }), run("3", { models: two, skipped: { "universal:member_211": "x" } })], "", [])).toBe("2");
+    expect(newestRun(all)?.id).toBe("4");
+  });
+
   it("is none when tiles were handed over (the form is the point) or nothing exists", () => {
     expect(defaultExperimentId(H, "", ["nexus/f200w-0040"])).toBe("");
     expect(defaultExperimentId([], "", [])).toBe("");
@@ -334,7 +353,7 @@ describe("the tile card's headline, Δm footer and files", () => {
 
   it("names two headline metrics of the model the card shows: worst-band holes (with its band) and median R", () => {
     expect(cardHeadline(CARD, "production")).toEqual({
-      spec: "production", label: "production",
+      spec: "production", label: "spatial gate",
       facts: [
         { label: "Holes, worst band (J)", value: "6.6", unit: "%", hint: expect.stringContaining("brightest 1 %") },
         { label: "Median R", value: "1.230", hint: expect.stringContaining("1 = flux conserved") },
@@ -359,12 +378,12 @@ describe("the tile card's headline, Δm footer and files", () => {
   });
 
   it("puts the VIS Δm against the LR in the footer, warned beyond 0.1 mag", () => {
-    expect(cardDelta(CARD, "production")).toEqual({ label: "production", text: "Δm +1.27 (flux ×0.31)", warn: true });
+    expect(cardDelta(CARD, "production")).toEqual({ label: "spatial gate", text: "Δm +1.27 (flux ×0.31)", warn: true });
     expect(cardDelta(CARD, "gate:p20")).toBeNull();
     // a catalog object carries its SR's flux ratio itself, named by what made it
     const evalCard = { source: "eval", models: {}, extras: { flux_ratio_sr_over_lr: 0.97 } };
-    expect(cardDelta(evalCard, null, "Universal 279"))
-      .toEqual({ label: "SR (Universal 279)", text: "Δm +0.03 (flux ×0.97)", warn: false });
+    expect(cardDelta(evalCard, null, "EuclidPOLISH 279"))
+      .toEqual({ label: "SR (EuclidPOLISH 279)", text: "Δm +0.03 (flux ×0.97)", warn: false });
     expect(cardDelta(evalCard, null)?.label).toBe("catalogue SR");
   });
 

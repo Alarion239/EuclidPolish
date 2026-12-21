@@ -82,10 +82,17 @@
 .res-models__item .ui-check { width: 100%; min-width: 0; }
 .res-models__item .ui-check > span { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
 .res-models__name { font-size: var(--fs-sm); white-space: nowrap; }
+.res-models__item .ui-badge { flex: none; }
 .res-models__detail { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .res-models__item[data-unavailable] .res-models__detail { color: var(--warn); }
 .res-models__filter { max-width: 220px; }
 .res-models[data-compact] [data-group="universal"] .res-models__list { max-height: 180px; overflow-y: auto; }
+.res-models__milestones { font-size: var(--fs-sm); }
+.res-models__runs { display: flex; flex-direction: column; gap: var(--s1); max-height: 260px; overflow-y: auto; margin-top: var(--s1); }
+.res-models__run { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
+.res-models__runname { min-width: 4ch; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.res-models__step { font-size: var(--fs-xs); }
+.res-models__step[data-unavailable] { opacity: 0.6; }
 .res-run { display: flex; flex-direction: column; gap: var(--s3); max-height: min(70vh, 560px); overflow-y: auto; }
 .res-run__foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--s2); }
 .res-run__foot .ui-input { flex: 1; min-width: 0; }
@@ -95,7 +102,8 @@
 .res-exp__title { flex: 1 1 0; font-size: var(--fs-md); min-width: 6ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .res-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: var(--s4); }
 .res-new__tiles { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
-.res-new__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); grid-column: 1 / -1; }
+.res-new__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.res-new__why { margin: 0; padding: 0; list-style: none; }
 .res-new__foot .ui-input { flex: 1 1 200px; min-width: 0; max-width: 360px; }
 .res-new__cost { flex: 1 1 260px; min-width: 0; }
 .res-tilelist { display: flex; flex-wrap: wrap; gap: var(--s1); max-height: 160px; overflow-y: auto; }
@@ -116,4 +124,12 @@
 .res-radec {
   display: inline-flex; flex-direction: column; align-items: flex-end; vertical-align: middle;
   font: var(--fs-sm)/1.2 var(--font-mono); font-variant-numeric: tabular-nums;
+}
+.res-defs__word { display: block; color: var(--text); margin-bottom: 2px; }
+/* A callout with a sentence-long button: on a phone the button goes under. */
+@media (max-width: 600px) {
+  .sky-callout { flex-wrap: wrap; }
+  .sky-callout .ui-callout__body { flex-basis: calc(100% - 32px); }
+  .sky-callout .ui-callout__action { flex-wrap: wrap; max-width: 100%; }
+  .sky-callout .ui-callout__action .ui-btn { white-space: normal; height: auto; min-height: 28px; text-align: left; }
 }

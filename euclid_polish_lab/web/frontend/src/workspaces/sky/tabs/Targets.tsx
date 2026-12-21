@@ -7,9 +7,10 @@
  * as ONE vocabulary through targets/model.ts: current / stale / missing,
  * plus "made by <model>" in words.
  *
- * Top to bottom: the toolbar (set chips with their counts, the state
- * control with its counts, "Run production on stale" — confirmed — the
- * Sources menu, the metric definitions link), one sentence per set, the
+ * Top to bottom: on the description line "Run production on stale"
+ * (confirmed), the Sources menu and the metric definitions link; the set
+ * chips with their counts and the state control; with `?for=compare` the
+ * models a comparison is being picked for; one sentence per set, the
  * flux SR/LR strip, then the table sorted by flux ratio. A row (or a dot)
  * opens the tile card (`?inspect=tile:<ref>`). Opening the page runs nothing. */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -17,16 +18,18 @@ import { Link, useNavigate } from "react-router-dom";
 import { useResource } from "../../../api/query";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { formatCount } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { useSelected, useSelection } from "../../../state/selection";
 import {
   Button, Callout, Caption, Chip, DataTable, EmptyState, IconButton, Menu, Num, Page, Segmented, Skeleton, SummaryLine,
-  Toolbar, ToolbarGroup, ToolbarSpacer, Tooltip, toast, type MenuItem,
+  Toolbar, ToolbarGroup, Tooltip, toast, type MenuItem,
 } from "../../../ui";
+import { Term } from "../../../ui/Term";
 import { computeMetrics, deleteOutputs, refreshResults, runModels } from "../results/actions";
 import { experimentsHref, URLS, type EvalRuns, type SourcesPayload, type TileList } from "../results/api";
-import { metricsPlan } from "../results/model";
+import { metricsPlan, specWords } from "../results/model";
 import "../results/register";
 import "../results/results.css";
 import { runProductionPlan } from "../targets/actions";
@@ -42,6 +45,26 @@ import "../targets/targets.css";
 const TTL = { ttl: 60_000 };
 const STATES = ["all", "current", "stale", "missing"] as const;
 const STATE_WORD: Record<string, string> = { all: "All", current: "Current", stale: "Stale", missing: "Missing" };
+
+/** Picking tiles for a comparison (`?for=compare&models=…`, from Sky ›
+ *  Compare): who they are for, and the way back with them. */
+function PickingFor({ models, selected, onBack, onCancel }: {
+  models: readonly string[]; selected: number; onBack: () => void; onCancel: () => void;
+}) {
+  const names = models.map(specWords).join(", ") || "no model yet";
+  return (
+    <Callout tone="info" dense className="sky-callout" action={(
+      <span className="res-chips">
+        <Button size="sm" variant="primary" onClick={onBack}>
+          {selected ? `Back to the comparison with ${selected} tile${selected === 1 ? "" : "s"}` : "Back to the comparison"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onCancel}>Stop picking</Button>
+      </span>
+    )}>
+      Picking tiles for a comparison of {names}: tick rows below.
+    </Callout>
+  );
+}
 
 /** A saved crop of an evaluation object links `?v.cev.id=<object>`:
  *  open that object's card instead (once), and drop the key. */
@@ -62,6 +85,9 @@ export default function Targets() {
   const [state, setState] = useUrlState("state", "all");
   const [gradesRaw, setGrades] = useUrlState<string[]>("g", []);
   const [st, setSt] = useUrlState("st", "");
+  const [pickFor, setPickFor] = useUrlState("for", "");
+  const [pickModels] = useUrlState<string[]>("models", []);
+  const picking = pickFor === "compare";
   const grades = useMemo(() => lensGrades(gradesRaw), [gradesRaw]);
   const [showFailed, setShowFailed] = useUrlState("failed", false);
   const [scoredOnly, setScoredOnly] = useUrlState("scored", false);
@@ -157,6 +183,7 @@ export default function Targets() {
     const visible = new Set(rows.map((r) => r.key));
     useSelection.getState().select("tile", [...selectedAll.filter((k) => !visible.has(k)), ...keys.filter((k) => known.has(k))]);
   };
+  const compareSelected = () => navigate(experimentsHref(selected, picking ? pickModels : undefined));
   const selectedTiles = selected.filter((k) => !k.startsWith("eval/"));
   const scorePlan = useMemo(() => {
     const sel = new Set(selected);
@@ -187,7 +214,7 @@ export default function Targets() {
   usePageActions([
     { id: "targets-run", label: `Run production on ${plan.stale} stale targets…`, group: "Targets", disabled: !plan.stale || running || !allReady, run: () => { void runStale(); } },
     { id: "targets-stale", label: "Show stale targets", group: "Targets", run: () => setState("stale") },
-    { id: "targets-compare", label: "Compare models on the selected targets", group: "Targets", disabled: !selected.length, run: () => navigate(experimentsHref(selected)) },
+    { id: "targets-compare", label: "Compare models on the selected targets", group: "Targets", disabled: !selected.length, run: compareSelected },
     { id: "targets-refresh", label: "Refresh targets", group: "Targets", run: reload },
   ]);
 
@@ -209,7 +236,7 @@ export default function Targets() {
   };
   const selectionBar = selected.length ? (
     <>
-      <Button size="sm" variant="primary" onClick={() => navigate(experimentsHref(selected))}>Compare models ({selected.length})</Button>
+      <Button size="sm" variant="primary" onClick={compareSelected}>Compare models ({selected.length})</Button>
       <Tooltip content={selectedTiles.length < selected.length ? "Lens candidates and Q1 galaxies are re-made by the grouped analysis (Run production on stale)" : "One production comparison over the selected tiles"}>
         <span>
           <Button size="sm" disabled={!selectedTiles.length} onClick={() => { void runModels(selectedTiles, ["production"]); }}>
@@ -239,16 +266,7 @@ export default function Targets() {
 
   return (
     <Page className="res-page tg-page">
-      <Toolbar label="Targets">
-        <ToolbarGroup label="Target sets" hideLabel>
-          <Chip on={!chosen.length} onClick={() => writeSets([])} title="Every science target (not the sets under More)">All</Chip>
-          {TARGET_SETS.filter((s) => !s.more || chosen.includes(s.id)).map((s) => chip(s.id))}
-          <Menu label="More target sets" items={moreItems}
-            trigger={<Button size="sm" variant="ghost" iconRight="chevronDown">More</Button>} />
-        </ToolbarGroup>
-        <Segmented size="sm" value={state} onChange={setState} aria-label="Production SR state"
-          options={STATES.map((s) => ({ value: s, label: allReady ? <>{STATE_WORD[s]} <span className="tg-count">{formatCount(counts[s])}</span></> : STATE_WORD[s] }))} />
-        <ToolbarSpacer />
+      <WorkspaceActions>
         <Button size="sm" variant="primary" icon="activity" loading={running} disabled={!plan.stale || !allReady}
           onClick={() => { void runStale(); }}>
           Run production on stale{plan.stale && allReady ? ` (${formatCount(plan.stale)})` : ""}…
@@ -258,7 +276,22 @@ export default function Targets() {
           <Link to="/sky/compare?defs=1">Metric definitions</Link>
         </Button>
         <IconButton icon="reset" label="Refresh" size="sm" onClick={reload} />
+      </WorkspaceActions>
+      <Toolbar label="Targets" plain>
+        <ToolbarGroup label="Target sets" hideLabel>
+          <Chip on={!chosen.length} onClick={() => writeSets([])} title="Every science target (not the sets under More)">All</Chip>
+          {TARGET_SETS.filter((s) => !s.more || chosen.includes(s.id)).map((s) => chip(s.id))}
+          <Menu label="More target sets" items={moreItems}
+            trigger={<Button size="sm" variant="ghost" iconRight="chevronDown">More</Button>} />
+        </ToolbarGroup>
+        <Segmented size="sm" value={state} onChange={setState} aria-label="Production SR state"
+          options={STATES.map((s) => ({ value: s, label: allReady ? <>{STATE_WORD[s]} <span className="tg-count">{formatCount(counts[s])}</span></> : STATE_WORD[s] }))} />
       </Toolbar>
+      {picking && (
+        <PickingFor models={pickModels} selected={selected.length}
+          onBack={() => navigate(selected.length ? experimentsHref(selected, pickModels) : `/sky/compare?${new URLSearchParams({ new: "1", ...(pickModels.length ? { models: pickModels.join(",") } : {}) })}`)}
+          onCancel={() => setPickFor("")} />
+      )}
 
       {!!loadErrors.length && (
         <Callout tone="bad" title="Some targets did not load" action={<Button size="sm" onClick={reload}>Retry</Button>}>
@@ -278,7 +311,8 @@ export default function Targets() {
               if (s) {
                 return (
                   <SummaryLine key={id} className="tg-sentence">
-                    {sentencePieces(s).map((p, i) => (p.num ? <Num key={i} tone={p.warn ? "warn" : undefined}>{p.text}</Num> : <span key={i}>{p.text}</span>))}
+                    {sentencePieces(s).map((p, i) => (p.num ? <Num key={i} tone={p.warn ? "warn" : undefined}>{p.text}</Num>
+                      : p.term ? <Term key={i} id={p.term}>{p.text}</Term> : <span key={i}>{p.text}</span>))}
                   </SummaryLine>
                 );
               }

@@ -22,7 +22,7 @@ import { useResource } from "../../../api/query";
 import { openInspector } from "../../../app/inspector";
 import { formatBytes, formatDateTime, formatNumber } from "../../../format";
 import {
-  Badge, Button, Callout, DataTable, DefList, Details, FactsList, Menu, Section, Skeleton, copyText, toast,
+  Badge, Button, Callout, DataTable, DefList, Details, FactsList, Menu, Section, Select, Skeleton, copyText, toast,
   type DataColumn, type MenuItem,
 } from "../../../ui";
 import { ImageViewer, type ViewerApi } from "../../../viewer";
@@ -40,8 +40,9 @@ import { useFollowViewer } from "./follow";
 import { useSnugStage } from "./snugStage";
 import {
   bandLabel, cardDelta, cardFiles, cardHeadline, cardViewerTiers, defaultRunSpecs, evalHeadline, formatMetric, outputOrigin,
-  num, realTileViewerParams, sortSpecs, specShort, specWords,
+  num, realTileViewerParams, sortSpecs, specShort,
 } from "./model";
+import { cardName } from "./names";
 import { RunModelsPopover } from "./RunModels";
 import "./results.css";
 
@@ -51,8 +52,8 @@ type ModelRow = CardModel & { spec: string };
 const EVAL_TIERS = ["LR", "SR"];
 
 const MODEL_COLUMNS: DataColumn<ModelRow>[] = [
-  { id: "spec", header: "Model", width: 110, accessor: (m) => specWords(m.spec),
-    cell: (m) => <span className="res-ellipsis" title={m.label ?? m.spec}>{specWords(m.spec)}</span>, filterText: (m) => `${m.spec} ${m.label ?? ""}` },
+  { id: "spec", header: "Model", width: 150, accessor: (m) => cardName(m, m.spec, "short"),
+    cell: (m) => <span className="res-ellipsis" title={m.spec}>{cardName(m, m.spec, "short")}</span>, filterText: (m) => `${m.spec} ${m.label ?? ""}` },
   { id: "state", header: "State", width: 84, cell: (m) => <StateBadge state={m.state} title={[m.label, outputOrigin(m), m.created ? formatDateTime(m.created) : null].filter(Boolean).join(" · ") || undefined} /> },
   { id: "holes", header: "Holes %", width: 76, numeric: true, accessor: (m) => m.metrics?.summary?.hole_pct_max ?? null,
     cell: (m) => formatMetric("hole_pct", m.metrics?.summary?.hole_pct_max) },
@@ -95,7 +96,12 @@ export default function RealTileInspector({ id }: { id: string }) {
   const specs = useMemo(() => sortSpecs(Object.keys(c?.models ?? {})), [c?.models]);
   const [picked, setPicked] = useState<string | null>(null);
   const [api, setApi] = useState<ViewerApi | null>(null);
-  const focus = picked && c?.models?.[picked] ? picked : (specs.find((s) => c?.models?.[s]?.metrics?.per_band) ?? specs[0] ?? null);
+  // production first (even stale: it is named for the model that made it),
+  // else the first scored output
+  const focus = picked && c?.models?.[picked] ? picked
+    : c?.models?.production ? "production"
+      : (specs.find((s) => c?.models?.[s]?.metrics?.per_band) ?? specs[0] ?? null);
+  const nameOf = (spec: string) => cardName(c?.models?.[spec], spec);
   const params = useMemo(() => realTileViewerParams(source, specs), [source, specs]);
   // A catalog object's SR lives in the catalog evaluation (not the model
   // store): its card shows the `evaluation` collection's LR beside that SR.
@@ -144,7 +150,7 @@ export default function RealTileInspector({ id }: { id: string }) {
   const files = cardFiles(c, specs);
   const imageTiers = Object.keys(c.image_urls ?? { lr: "" });
   const downloads: MenuItem[] = imageTiers.map((tier) => ({
-    type: "sub", label: tier === "lr" ? "LR" : tier === "jwst" ? "JWST" : specWords(tier.slice(2)),
+    type: "sub", label: tier === "lr" ? "LR" : tier === "jwst" ? "JWST" : nameOf(tier.slice(2)),
     items: (tier === "jwst" ? [""] : [...BANDS]).map((band) => ({
       label: band ? bandLabel(band) : "First filter",
       onSelect: () => downloadUrl(URLS.image(c.ref, tier, band || "VIS")),
@@ -167,6 +173,24 @@ export default function RealTileInspector({ id }: { id: string }) {
     { label: "Copy the tile ref", onSelect: () => { void copyText(c.ref).then((ok) => { if (ok) toast.success(`Copied ${c.ref}`); }); } },
     ...(hasPos ? [{ type: "separator" as const }, ...positionMenuItems(ra, dec, fov)] : []),
   ];
+  // "Open large" has room for JWST too; the card keeps two frames
+  const openLarge = () => {
+    if (!api) return;
+    const two = focus ? ["lr", `m:${focus}`] : ["lr"];
+    if (c.has_jwst && focus) {
+      api.setTiers([...two, "jwst"]);
+      const viewer = stageRef.current;
+      if (viewer && typeof MutationObserver === "function") {
+        const watch = new MutationObserver(() => {
+          if (viewer.querySelector("[data-focus]")) return;
+          watch.disconnect();
+          api.setTiers(two);
+        });
+        watch.observe(viewer, { subtree: true, attributes: true, attributeFilter: ["data-focus"] });
+      }
+    }
+    api.setFocus(true);
+  };
   const showModel = (spec: string) => {
     setPicked(spec);
     // LR against that model (two large frames); JWST stays one chip away
@@ -200,8 +224,16 @@ export default function RealTileInspector({ id }: { id: string }) {
           ) : <span className="muted">{specs.length ? "No flux measurement for this model yet." : "LR only: no SR yet."}</span>}
           {/* the frames fill the stage (focus mode: F, Esc returns) */}
           <Button size="sm" variant="ghost" icon={<VIcon name="focus" />} className="res-card__large" disabled={!api}
-            title="Show the images over the whole page (F; Esc returns)" onClick={() => api?.setFocus(true)}>Open large</Button>
+            title={c.has_jwst ? "Show LR, the model and JWST over the whole page (F; Esc returns)" : "Show the images over the whole page (F; Esc returns)"}
+            onClick={openLarge}>Open large</Button>
         </div>
+        {specs.length > 1 && !evalViewer && (
+          <Select size="sm" value={focus ?? ""} onChange={showModel} aria-label="Model shown"
+            options={specs.map((s) => ({ value: s, label: `Model: ${cardName(c.models?.[s], s)}${c.models?.[s]?.state ? `, ${c.models[s].state}` : ""}` }))} />
+        )}
+        {c.source === "nexus" && c.has_jwst && (
+          <p className="res-note">The JWST frame is the NIRCam filter matched to the band shown: F090W for VIS, F115W for Y, F150W for J, F200W for H.</p>
+        )}
       </div>
       <p className="res-card__sentence">
         {status ? status.text : <span className="muted">Reading the catalogue evaluation…</span>}
@@ -215,7 +247,7 @@ export default function RealTileInspector({ id }: { id: string }) {
       ) : evalFacts ? (
         <FactsList title="Total VIS flux" facts={evalFacts} />
       ) : specs.length ? (
-        <p className="muted res-note">{focus ? `${specWords(focus)} is not scored yet: compare models on this tile to measure its holes and R.` : ""}</p>
+        <p className="muted res-note">{focus ? `${nameOf(focus)} is not scored yet: compare models on this tile to measure its holes and R.` : ""}</p>
       ) : null}
       <div className="res-card__actions">
         <Button size="sm" variant="primary" onClick={() => compareModels([c.ref])}>Compare models on this tile…</Button>
@@ -251,7 +283,7 @@ export default function RealTileInspector({ id }: { id: string }) {
         </Section>
       )}
       {focus && focusModel?.metrics?.per_band && Object.keys(focusModel.metrics.per_band).length > 0 && (
-        <Section title={`Every metric of ${specWords(focus)}`} sub={focusModel.legacy ? "legacy SR" : undefined}
+        <Section title={`Every metric of ${nameOf(focus)}`} sub={focusModel.legacy ? "legacy SR" : undefined}
           collapsible defaultOpen={false}>
           <BandMetricsTable perBand={focusModel.metrics.per_band} caption={`Per-band metrics of ${focus}`} />
         </Section>

@@ -7,8 +7,9 @@ import { formatCount, formatDate } from "../../../format";
 import { BANDS, type ExperimentRecord, type ExperimentSummary, type Metrics, type TileRow } from "../results/api";
 import {
   bandLabel, deltaMagWarn, fluxDeltaMag, formatMetric, isUniversalSpec, METRIC_BY_KEY, METRICS, metricRows, metricsFor, num,
-  recordSpecs, sortSpecs, specWords, worstHoles, type MetricKey,
+  recordSpecs, sortSpecs, worstHoles, type MetricKey,
 } from "../results/model";
+import { runModelName, type RunBadge, type RunRecord } from "../results/names";
 
 export type PivotRow = { spec: string; label: string } & Record<(typeof BANDS)[number], number | null>;
 
@@ -30,7 +31,7 @@ export function pivotRows(record: ExperimentRecord, scope: string, metric: Metri
 export function pivotBest(rows: readonly PivotRow[], metric: MetricKey): Partial<Record<(typeof BANDS)[number], string>> {
   const better = METRIC_BY_KEY[metric]?.better;
   const out: Partial<Record<(typeof BANDS)[number], string>> = {};
-  if (!better) return out;
+  if (!better || rows.length < 2) return out;               // one model is not "the best" of anything
   const score = (v: number) => (better === "lower" ? v : better === "higher" ? -v : Math.abs(v - 1));
   for (const b of BANDS) {
     let best: { spec: string; s: number } | null = null;
@@ -83,11 +84,13 @@ export function specColors(specs: readonly string[]): Record<string, string> {
 
 /** A model's worst-band holes; `best` = the fewest of every model that ran
  *  (production did not), `of` = the best of that many other models. */
-export type Headline = { spec: string; label: string; holes: number; band: string; best?: boolean; of?: number };
+export type Headline = { spec: string; label: string; badge?: RunBadge; holes: number; band: string; best?: boolean; of?: number };
 
-const worstOf = (spec: string, m: Metrics | null | undefined): Headline | null => {
+const worstOf = (spec: string, m: Metrics | null | undefined, record: RunRecord): Headline | null => {
   const w = worstHoles(m);
-  return w ? { spec, label: specWords(spec), holes: w.holes, band: bandLabel(w.band || "VIS") } : null;
+  if (!w) return null;
+  const { name, badge } = runModelName(record, spec, "short");
+  return { spec, label: name, ...(badge ? { badge } : {}), holes: w.holes, band: bandLabel(w.band || "VIS") };
 };
 
 const fewest = (hs: readonly Headline[]): Headline | null =>
@@ -97,9 +100,9 @@ const fewest = (hs: readonly Headline[]): Headline | null =>
  *  the other model with the fewest holes (`of` = out of how many, when several
  *  ran); when production did not run, the model with the fewest
  *  holes (`best`). */
-export function headline(record: Pick<ExperimentSummary, "summary">): Headline[] {
+export function headline(record: Pick<ExperimentSummary, "summary" | "resolved">): Headline[] {
   const summary = record.summary ?? {};
-  const scored = sortSpecs(Object.keys(summary)).map((spec) => worstOf(spec, summary[spec])).filter((h): h is Headline => !!h);
+  const scored = sortSpecs(Object.keys(summary)).map((spec) => worstOf(spec, summary[spec], record)).filter((h): h is Headline => !!h);
   const production = scored.find((h) => h.spec === "production");
   const others = scored.filter((h) => h !== production);
   const top = fewest(others);
@@ -108,21 +111,29 @@ export function headline(record: Pick<ExperimentSummary, "summary">): Headline[]
   return [production, others.length > 1 ? { ...top, of: others.length } : top];
 }
 
-/** The headline as one cell: "production 20.2 % (J) · universal 211 6.3 % (Y),
+/** The headline as one cell: "257 (production then) 20.2 % (J) · 211 6.3 % (Y),
  *  best of 3 others". */
-export function headlineText(record: Pick<ExperimentSummary, "summary">): string {
+export function headlineText(record: Pick<ExperimentSummary, "summary" | "resolved">): string {
   const suffix = (h: Headline) => (h.best ? ", the fewest" : h.of ? `, best of ${h.of} others` : "");
-  return headline(record).map((h) => `${h.label} ${formatMetric("hole_pct", h.holes)} % (${h.band})${suffix(h)}`).join(" · ");
+  return headline(record)
+    .map((h) => `${h.label}${h.badge ? ` (${h.badge})` : ""} ${formatMetric("hole_pct", h.holes)} % (${h.band})${suffix(h)}`)
+    .join(" · ");
 }
 
-export type SentencePiece = { text: string; num?: boolean; warn?: boolean };
+/** A piece of the page's sentence: text, a number, a glossary word, or the
+ *  badge that stands beside a model's name. */
+export type SentencePiece = { text: string; num?: boolean; warn?: boolean; term?: "holes"; badge?: RunBadge };
+
+/** The sentence as plain text (a badge in brackets). */
+export const sentenceWords = (pieces: readonly SentencePiece[]): string =>
+  pieces.map((p) => (p.badge ? `(${p.text})` : p.text)).join("");
 
 /** The page's one sentence for the scope (pooled over the tiles, or one
  *  tile): production's worst-band holes against the best other model's;
  *  without production, the model with the fewest holes. Null when nothing is scored in the scope. */
 export function compareSentence(record: ExperimentRecord, scope: string): SentencePiece[] | null {
   const scored = recordSpecs(record)
-    .map((spec) => worstOf(spec, metricsFor(record, scope, spec)))
+    .map((spec) => worstOf(spec, metricsFor(record, scope, spec), record))
     .filter((h): h is Headline => !!h);
   if (!scored.length) return null;
   const prod = scored.find((h) => h.spec === "production");
@@ -135,20 +146,54 @@ export function compareSentence(record: ExperimentRecord, scope: string): Senten
   const nTiles = record.tiles?.length ?? 0;
   if (scope === "pooled") out.push(t("On "), { text: formatCount(nTiles), num: true }, t(` tile${nTiles === 1 ? "" : "s"}, `));
   else out.push(t(`On ${scope}, `));
-  out.push(t(`${subject.label} leaves holes in `), { text: pct(subject.holes), num: true, warn: !!against && subject.holes > against.holes });
+  // the sentence has room for the whole name; the badge says which production
+  const longName = (h: Headline): SentencePiece[] => {
+    const { name, badge } = runModelName(record, h.spec);
+    return badge ? [t(`${name} `), { text: badge, badge }] : [t(name)];
+  };
+  out.push(...longName(subject), t(" leaves "), { text: "holes", term: "holes" }, t(" in "),
+    { text: pct(subject.holes), num: true, warn: !!against && subject.holes > against.holes });
   out.push(t(` of the bright pixels of its worst band (${subject.band})`));
   if (against) {
-    out.push(t(", against "), { text: pct(against.holes), num: true }, t(` for ${against.label} (${against.band})`));
+    out.push(t(", against "), { text: pct(against.holes), num: true }, t(" for "), ...longName(against), t(` (${against.band})`));
     out.push(t(`, the best of ${others.length} other model${others.length === 1 ? "" : "s"}`));
   }
   out.push(t("."));
   return out;
 }
 
-/** "seed vs pruning · 2026-09-27" (the id when unlabeled). */
-export function comparisonLabel(e: Pick<ExperimentSummary, "id" | "label" | "created">): string {
-  if (!e.label) return e.id;
-  return e.created ? `${e.label} · ${formatDate(e.created, { utc: true })}` : e.label;
+/** "seed vs pruning · 2026-09-27"; an unnamed run says what it ran:
+ *  "257 (production then), 249, 257 @ 4M +2 · 100 tiles · 2026-10-30". */
+export function comparisonLabel(
+  e: Pick<ExperimentSummary, "id" | "label" | "created" | "models" | "tiles" | "resolved">,
+): string {
+  const date = e.created ? formatDate(e.created) : "";
+  if (e.label) return date ? `${e.label} · ${date}` : e.label;
+  const specs = sortSpecs(e.models ?? []);
+  if (!specs.length) return e.id;
+  const names = specs.slice(0, 3).map((s) => runModelName(e, s, "short").text).join(", ");
+  const more = specs.length > 3 ? ` +${specs.length - 3}` : "";
+  const n = e.tiles?.length ?? 0;
+  return [`${names}${more}`, n ? `${formatCount(n)} tile${n === 1 ? "" : "s"}` : "", date].filter(Boolean).join(" · ");
+}
+
+/* ── cached outputs ────────────────────────────────────────────────────── */
+
+/** Which of a run's models still have their SR of a tile. `tiers` are the
+ *  viewer's tiers of that tile (undefined = not known: every model is
+ *  offered); `saved` is the tile's listed outputs, to tell an SR a later run
+ *  replaced (another checkpoint) from this run's. */
+export function cachedSpecs(
+  record: Pick<ExperimentRecord, "fingerprints" | "results">, ref: string, specs: readonly string[],
+  tiers: readonly string[] | undefined, saved: TileRow["models"],
+): string[] {
+  if (!tiers) return [...specs];
+  return specs.filter((spec) => {
+    if (!tiers.includes(`m:${spec}`)) return false;
+    const ran = record.results?.[ref]?.[spec]?.fingerprint ?? record.fingerprints?.[spec];
+    const now = saved?.[spec]?.fingerprint;
+    return !ran || !now || ran === now;
+  });
 }
 
 /* ── the long-form CSV (every metric of every model × band) ────────────── */

@@ -1,50 +1,121 @@
-/* The model-catalogue picker (GET /api/models): specs grouped production /
- * universal models / milestones, each with its availability — an unavailable
- * spec is disabled and says why. Universal models list their depth, steps,
- * knee and training time; so does production, named first ("Universal 279 ·
- * depth 16 · …"). Quick picks for the common comparisons ("Production +
- * universal" leaves out the universal spec production already runs); a filter
- * for a long list of universal models. */
+/* The model-catalog picker (GET /api/models): production, then the trained
+ * models, each with its availability — an unavailable one is disabled and
+ * says why — and each with its depth, steps, knee and training time. The
+ * milestones of the long runs are folded away, one row per run with a box per
+ * kept step (the last first), and a filter. Quick picks for the common
+ * comparisons ("Production + all models" leaves out the model production
+ * already runs). Specs are the tooltips; names are `modelName`'s. */
 import { useMemo, useState } from "react";
 import { useResource } from "../../../api/query";
-import { Button, Callout, Checkbox, Input, Skeleton, Tooltip } from "../../../ui";
+import { Badge, Button, Callout, Checkbox, Input, Skeleton, Tooltip } from "../../../ui";
+import { modelOfSpec, stepText } from "../../shared/modelName";
 import { URLS, type ModelSpecRow, type ModelsPayload } from "./api";
-import {
-  groupModels, productionModelLabel, productionUniversalSpec, universalDetailText,
-} from "./model";
+import { groupModels, productionUniversalSpec, universalDetailText } from "./model";
+import { catalogName, currentProductionName, plainModelWords } from "./names";
 import "./results.css";
 
 export function useModels() {
   return useResource<ModelsPayload>(URLS.models, [], { ttl: 60_000 });
 }
 
+/** The line under a model's name; production first says which model it is. */
 function detail(m: ModelSpecRow): string {
   const text = universalDetailText(m);
-  return m.kind === "production" ? [productionModelLabel(m), text].filter(Boolean).join(" · ") : text;
+  return m.kind === "production" ? [currentProductionName([m]), text].filter(Boolean).join(" · ") : text;
 }
 
-/** The groups long enough to filter (more than 8 rows), with the filter's words. */
-const FILTERED: Record<string, { placeholder: string; none: string }> = {
-  universal: { placeholder: "Filter universal models", none: "No universal model matches." },
-};
+const reasonText = (m: ModelSpecRow) => plainModelWords(m.reason ?? "");
+
+/** A list this long gets a filter. */
+const FILTER_FROM = 8;
+
+const matches = (m: ModelSpecRow, needle: string) =>
+  `${m.spec} ${m.label} ${catalogName(m)} ${detail(m)}`.toLowerCase().includes(needle);
+
+type Toggle = (spec: string, on: boolean) => void;
+
+function ModelRow({ m, checked, onToggle, compact }: {
+  m: ModelSpecRow; checked: boolean; onToggle: Toggle; compact: boolean;
+}) {
+  const production = m.kind === "production";
+  const why = m.available ? detail(m) : reasonText(m);
+  return (
+    <Tooltip content={[m.spec, why && (m.available ? why : `unavailable: ${why}`)].filter(Boolean).join(" — ")}>
+      <span className="res-models__item" data-unavailable={!m.available || undefined}>
+        <Checkbox checked={checked} disabled={!m.available} onChange={(on) => onToggle(m.spec, on)}>
+          <span className="res-models__name">{production ? "Production" : catalogName(m)}</span>
+          {production && <Badge size="sm" tone="info">current</Badge>}
+          {(!compact || !m.available) && <span className="res-models__detail muted">{why}</span>}
+        </Checkbox>
+      </span>
+    </Tooltip>
+  );
+}
+
+/** The milestones, one row per run: its kept steps, the last first. */
+function Milestones({ items, selected, onToggle }: {
+  items: readonly ModelSpecRow[]; selected: ReadonlySet<string>; onToggle: Toggle;
+}) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(() => items.some((m) => selected.has(m.spec)));
+  const runs = useMemo(() => {
+    const byRun = new Map<number, { m: ModelSpecRow; step: number }[]>();
+    for (const m of items) {
+      const parts = modelOfSpec(m.spec);
+      if (!parts || parts.step == null) continue;
+      byRun.set(parts.number, [...(byRun.get(parts.number) ?? []), { m, step: parts.step }]);
+    }
+    return [...byRun.entries()].sort(([a], [b]) => a - b)
+      .map(([run, steps]) => ({ run, steps: steps.sort((a, b) => b.step - a.step) }));
+  }, [items]);
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? runs.filter((r) => r.steps.some((s) => matches(s.m, needle))) : runs;
+  const picked = items.filter((m) => selected.has(m.spec)).length;
+  return (
+    <details className="ui-details res-models__milestones" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        Milestones of {runs.length} run{runs.length === 1 ? "" : "s"} ({items.length}){picked ? `, ${picked} ticked` : ""}
+      </summary>
+      {items.length > FILTER_FROM && (
+        <Input size="sm" value={q} onChange={setQ} icon="search" clearable placeholder="Filter milestones"
+          aria-label="Filter milestones" className="res-models__filter" />
+      )}
+      <div className="res-models__runs">
+        {shown.map((r) => (
+          <div key={r.run} className="res-models__run" role="group" aria-label={`Milestones of EuclidPOLISH ${r.run}`}>
+            <span className="res-models__runname">{r.run}</span>
+            {r.steps.map(({ m, step }) => (
+              <span key={m.spec} className="res-models__step" data-unavailable={!m.available || undefined}
+                title={m.available ? m.spec : `${m.spec} — unavailable: ${reasonText(m)}`}>
+                <Checkbox checked={selected.has(m.spec)} disabled={!m.available} onChange={(on) => onToggle(m.spec, on)}>
+                  <span className="sr-only">EuclidPOLISH {r.run} at </span>{stepText(step)}<span className="sr-only"> steps</span>
+                </Checkbox>
+              </span>
+            ))}
+          </div>
+        ))}
+        {!shown.length && <span className="muted">No milestone matches.</span>}
+      </div>
+    </details>
+  );
+}
 
 export function ModelPicker({ value, onChange, compact = false }: {
   value: readonly string[]; onChange: (specs: string[]) => void; compact?: boolean;
 }) {
   const models = useModels();
-  const [q, setQ] = useState<Record<string, string>>({});
+  const [q, setQ] = useState("");
   const offered = useMemo(() => models.data?.models ?? [], [models.data]);
   const selected = new Set(value);
   const groups = useMemo(() => groupModels(offered), [offered]);
   const available = offered.filter((m) => m.available);
-  // the runnable universal models
-  const universalGroup = groups.find((g) => g.id === "universal");
-  const universal = (universalGroup?.items ?? []).filter((m) => m.available).map((m) => m.spec);
+  const trained = groups.find((g) => g.id === "universal");
+  const runnable = (trained?.items ?? []).filter((m) => m.available).map((m) => m.spec);
   const set = (specs: Iterable<string>) => {
     const want = new Set(specs);
     onChange(offered.map((m) => m.spec).filter((s) => want.has(s)));
   };
-  const toggle = (spec: string, on: boolean) => {
+  const toggle: Toggle = (spec, on) => {
     const next = new Set(selected);
     if (on) next.add(spec); else next.delete(spec);
     set(next);
@@ -52,67 +123,49 @@ export function ModelPicker({ value, onChange, compact = false }: {
   if (models.loading) return <Skeleton lines={4} />;
   if (!models.data) {
     return (
-      <Callout tone="bad" title="Could not load the model catalogue"
+      <Callout tone="bad" title="Could not load the model catalog"
         action={<Button size="sm" onClick={models.reload}>Retry</Button>}>
         {models.error?.message ?? "No data."}
       </Callout>
     );
   }
   const production = available.filter((m) => m.kind === "production").map((m) => m.spec);
-  // the universal spec production runs (a universal model is production): `production` covers it
+  // the spec production runs: `production` covers it
   const runsAlready = productionUniversalSpec(offered);
+  const needle = q.trim().toLowerCase();
   return (
     <div className="res-models" data-compact={compact || undefined}>
       <div className="res-models__quick" role="group" aria-label="Quick picks">
-        <Button size="sm" variant="subtle" onClick={() => set(production)}>
-          Production
-        </Button>
-        {universalGroup && (
-          <Button size="sm" variant="subtle" disabled={!universal.length}
-            onClick={() => set([...production, ...universal.filter((s) => !production.length || s !== runsAlready)])}>
-            Production + universal
+        <Button size="sm" variant="subtle" onClick={() => set(production)}>Production</Button>
+        {trained && (
+          <Button size="sm" variant="subtle" disabled={!runnable.length}
+            onClick={() => set([...production, ...runnable.filter((s) => !production.length || s !== runsAlready)])}>
+            Production + all models
           </Button>
         )}
-        {universalGroup && (
-          <Button size="sm" variant="subtle" disabled={!universal.length} onClick={() => set([...selected, ...universal])}>
-            + all universal
+        {trained && (
+          <Button size="sm" variant="subtle" disabled={!runnable.length} onClick={() => set([...selected, ...runnable])}>
+            Add all models
           </Button>
         )}
         <Button size="sm" variant="ghost" disabled={!value.length} onClick={() => onChange([])}>Clear</Button>
         <span className="res-models__count muted">{value.length} selected</span>
       </div>
       {groups.map((g) => {
-        const filter = FILTERED[g.id];
-        const needle = (q[g.id] ?? "").trim().toLowerCase();
-        const items = filter && needle
-          ? g.items.filter((m) => `${m.spec} ${m.label} ${detail(m)}`.toLowerCase().includes(needle)) : g.items;
+        if (g.id === "milestone") return <Milestones key={g.id} items={g.items} selected={selected} onToggle={toggle} />;
+        const filtered = g.id === "universal" && needle ? g.items.filter((m) => matches(m, needle)) : g.items;
         return (
           <fieldset key={g.id} className="res-models__group" data-group={g.id}>
-            <legend>
-              {g.label}
-              {filter && <span className="muted"> ({g.items.length})</span>}
-            </legend>
-            {filter && g.items.length > 8 && (
-              <Input size="sm" value={q[g.id] ?? ""} onChange={(v) => setQ({ ...q, [g.id]: v })} icon="search" clearable
-                placeholder={filter.placeholder} aria-label={filter.placeholder} className="res-models__filter" />
+            <legend>{g.label}{g.id === "universal" && <span className="muted"> ({g.items.length})</span>}</legend>
+            {g.id === "universal" && g.items.length > FILTER_FROM && (
+              <Input size="sm" value={q} onChange={setQ} icon="search" clearable placeholder="Filter models"
+                aria-label="Filter models" className="res-models__filter" />
             )}
             <div className="res-models__list">
-              {items.map((m) => {
-                const line = (
-                  <Checkbox checked={selected.has(m.spec)} disabled={!m.available}
-                    onChange={(on) => toggle(m.spec, on)}>
-                    <span className="res-models__name mono">{m.spec}</span>
-                    {!compact && <span className="res-models__detail muted">{m.available ? detail(m) : m.reason}</span>}
-                  </Checkbox>
-                );
-                const tip = [m.label, m.available ? detail(m) : `unavailable: ${m.reason ?? "?"}`].filter(Boolean).join(" — ");
-                return (
-                  <Tooltip key={m.spec} content={tip}>
-                    <span className="res-models__item" data-unavailable={!m.available || undefined}>{line}</span>
-                  </Tooltip>
-                );
-              })}
-              {!items.length && <span className="muted">{filter?.none ?? "Nothing to pick."}</span>}
+              {filtered.map((m) => (
+                <ModelRow key={m.spec} m={m} checked={selected.has(m.spec)} onToggle={toggle} compact={compact} />
+              ))}
+              {!filtered.length && <span className="muted">No model matches.</span>}
             </div>
           </fieldset>
         );

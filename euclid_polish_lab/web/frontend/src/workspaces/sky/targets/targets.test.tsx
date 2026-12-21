@@ -3,7 +3,7 @@
  * Holes / R̃ only for scored rows, "Run production on stale" (one confirm,
  * then the jobs of the plan) and the Sources, each confirmed. Opening the
  * page posts nothing. */
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useInspector } from "../../../state/inspector";
 import { useSelection } from "../../../state/selection";
@@ -189,6 +189,17 @@ describe("Sky › Targets", () => {
   it("links the metric definitions to their one home in Sky › Compare", async () => {
     show(<Targets />);
     expect((await screen.findByRole("link", { name: "Metric definitions" })).getAttribute("href")).toBe("/sky/compare?defs=1");
+  });
+});
+
+describe("Sky › Targets, picking tiles for a comparison", () => {
+  it("says who the tiles are for and returns them with those models", async () => {
+    show(<Targets />, "/sky/targets?for=compare&models=production%2Cuniversal%3Amember_257");
+    expect(await screen.findByText(/Picking tiles for a comparison of production, EuclidPOLISH 257/)).toBeTruthy();
+    act(() => useSelection.getState().select("tile", ["nexus/f200w-0001"]));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to the comparison with 1 tile" }));
+    expect(screen.getByTestId("loc").textContent)
+      .toBe("/sky/compare?tiles=nexus%2Ff200w-0001&models=production%2Cuniversal%3Amember_257");
   });
 });
 

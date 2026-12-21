@@ -1,145 +1,46 @@
-/* Sky › Compare: which model is safest on real bright
- * objects? Models on real tiles, no truth: holes, enclosed flux and total
- * flux against the LR, with JWST where a tile has it. The only producer of
- * the real-holes numbers that Models › Universal and Home read.
+/* Sky › Compare: which model is safest on real bright objects? Models on
+ * real tiles, no truth: holes, enclosed flux and total flux against the LR,
+ * with JWST where a tile has it. The only producer of the real-holes numbers
+ * that Models › Scores and Home read.
  *
- * It opens on the newest comparison (`?exp=` picks another): the head
- * (comparison picker, scope pooled / one tile, the ONE metric-definitions
- * popover — `?defs=1` opens it, Targets links there —, Log to notebook, New
- * comparison, more), the page's one sentence, the viewer (LR, the models,
- * JWST) with a Δm-per-model footer, the metric select with the band strip
- * (a dot per model per band) and the pivot table (models × VIS / Y / J / H,
- * the long form as CSV), the run details
- * (collapsed), the history (with its headline result) and the New
- * comparison drawer (`?new=1`). Opening the page runs nothing. */
+ * It opens on the newest finished run that compares the most (`?exp=` picks
+ * another). The actions (the ONE metric-definitions popover — `?defs=1` opens
+ * it, Targets links there —, Log to notebook, New comparison, more) sit on the
+ * description line; under it the comparison picker and the scope (pooled /
+ * one tile), then the comparison (compare/Comparison.tsx: the answer first)
+ * and the history with its headline result. The New comparison form
+ * (`?new=1`, `?tiles=`, `?like=<run>`) opens above the comparison, complete:
+ * that run's tiles and production, one confirmed click from running. Opening
+ * the page runs nothing. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useResource } from "../../../api/query";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
-import { formatDateTime, formatDuration } from "../../../format";
+import { WorkspaceActions } from "../../../app/workspace";
 import { useMediaQuery } from "../../../hooks/useMediaQuery";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { useSelection } from "../../../state/selection";
 import {
-  Badge, Button, Callout, Caption, DataTable, DefList, Details, EmptyState, IconButton, Menu, Page, Popover, Section,
-  Select, Skeleton, Toolbar, ToolbarGroup, ToolbarSpacer, downloadText, type MenuItem,
+  Button, Callout, DataTable, EmptyState, IconButton, Menu, Page, Popover, Section, Select, Skeleton, type MenuItem,
 } from "../../../ui";
-import { ImageViewer } from "../../../viewer";
-import { BandStrip, CompareSentence, DeltaFooter, PivotTable, historyColumns, useSpecColors } from "../compare/parts";
-import { comparisonLabel, longCsv } from "../compare/model";
-import { NewComparison } from "../compare/NewComparison";
+import { Comparison, PIVOT_METRICS } from "../compare/Comparison";
+import { comparisonLabel } from "../compare/model";
+import { NewComparison, type LikeRun } from "../compare/NewComparison";
+import { historyColumns } from "../compare/parts";
 import { refreshResults, runModels } from "../results/actions";
-import { splitRef, URLS, type ExperimentRecord, type ExperimentsPayload } from "../results/api";
+import { URLS, type ExperimentRecord, type ExperimentsPayload } from "../results/api";
 import { MetricDefinitions } from "../results/common";
-import { useFollowViewer } from "../results/follow";
+import { useModels } from "../results/ModelPicker";
+import { defaultExperimentId, experimentMarkdown, newestRun, recordSpecs, type MetricKey } from "../results/model";
+import { currentProductionName } from "../results/names";
 import { LogToNotebookButton } from "../../shared/LogToNotebook";
-import {
-  CHART_METRICS, defaultExperimentId, experimentMarkdown, METRIC_BY_KEY, recordSpecs, specShort, type MetricKey,
-} from "../results/model";
 import "../compare/compare.css";
 import "../results/register";
 import "../results/results.css";
 
-/** The metrics the pivot offers (the chart metrics; counts stay in the CSV). */
-const PIVOT_METRICS: MetricKey[] = CHART_METRICS;
 const NEW_ID = "cmp-new";
 const HISTORY = historyColumns();
-
-/** The tiers a URL carried for the comparison viewer (`v.cmp.t`), read once
- *  at mount: a shared link's tier choice wins over the page's default. */
-function urlTiers(search: string): string[] | null {
-  const raw = new URLSearchParams(search).get("v.cmp.t");
-  const list = raw ? raw.split(",").map((t) => t.trim()).filter(Boolean) : [];
-  return list.length ? list : null;
-}
-
-function Comparison({ record, scope, setScope, metric, setMetric, onDefs }: {
-  record: ExperimentRecord; scope: string; setScope: (s: string) => void; metric: MetricKey; setMetric: (m: MetricKey) => void;
-  /** Opens the one metric-definitions popover (the head's). */
-  onDefs: () => void;
-}) {
-  const location = useLocation();
-  const specs = recordSpecs(record);
-  const tiles = record.tiles ?? [];
-  const viewTile = scope !== "pooled" && tiles.includes(scope) ? scope : tiles[0];
-  const [source, tileId] = viewTile ? splitRef(viewTile) : ["", ""];
-  const params = useMemo(() => ({ source, models: specs.join(",") }), [source, specs]);
-  const tiers = useMemo(
-    () => ["lr", ...specs.slice(0, 4).map((s) => `m:${s}`), ...(source === "nexus" || source === "pair" ? ["jwst"] : [])],
-    [specs, source],
-  );
-  const [mountTiers] = useState(() => urlTiers(location.search));
-  // nav off: the collection walks every tile of the source; the scope select
-  // is this comparison's navigation (the follower keeps the images on it).
-  const follow = useFollowViewer(tileId, mountTiers ?? tiers);
-  const colors = useSpecColors(record);
-  const errors = Object.entries(record.errors ?? {});
-  const skipped = Object.entries(record.skipped ?? {});
-  const counts = record.counts ?? {};
-  const def = METRIC_BY_KEY[metric];
-  const exportCsv = () => downloadText(`comparison-${record.id}-${scope.replace("/", "_")}.csv`, longCsv(record, scope), "text/csv;charset=utf-8");
-  return (
-    <>
-      <CompareSentence record={record} scope={scope} />
-      {record.status === "running" && (
-        <Callout tone="info" title="Running">
-          {record.duration_s != null ? `${formatDuration(record.duration_s)} so far. ` : ""}Results appear here as each tile finishes.
-        </Callout>
-      )}
-      {viewTile && tileId && (
-        <div className="cmp-viewer" role="region" aria-label={`Comparison on ${viewTile}`}>
-          <ImageViewer key={`${record.id}:${source}:${specs.join(",")}`} collection="real" params={params} initialId={tileId}
-            nav={false} onReady={follow.onReady} onState={follow.onState} tiers={tiers}
-            id={`comparison-${record.id}`} urlKey="cmp" toolbar="full" />
-          <DeltaFooter record={record} tile={viewTile} />
-        </div>
-      )}
-      {!!skipped.length && (
-        <Callout tone="warn" title={`${skipped.length} model${skipped.length === 1 ? "" : "s"} skipped`}>
-          {skipped.map(([s, why]) => <div key={s}><code className="mono">{s}</code>: {why}</div>)}
-        </Callout>
-      )}
-      {!!errors.length && (
-        <Callout tone="bad" title={`${errors.length} error${errors.length === 1 ? "" : "s"}`}>
-          {errors.slice(0, 5).map(([k, v]) => <div key={k} className="res-note"><code className="mono">{k}</code>: {v}</div>)}
-          {errors.length > 5 && <div className="muted">… {errors.length - 5} more</div>}
-        </Callout>
-      )}
-      <section className="cmp-metric" aria-label="Metric per model and band">
-        <Toolbar label="Metric" plain>
-          <ToolbarGroup label="Metric" hideLabel>
-            <Select size="sm" value={metric} onChange={(v) => setMetric(v as MetricKey)} aria-label="Metric"
-              options={PIVOT_METRICS.map((k) => ({ value: k, label: METRIC_BY_KEY[k].label }))} />
-          </ToolbarGroup>
-          {def?.better && <span className="cmp-metric__hint">{def.better === "lower" ? "Lower is better." : def.better === "higher" ? "Higher is better." : "1 is ideal."}</span>}
-          <Button size="sm" variant="ghost" icon="help" onClick={onDefs}>What it measures</Button>
-          <ToolbarSpacer />
-          <Button size="sm" variant="ghost" icon="download" onClick={exportCsv}>CSV, every metric</Button>
-        </Toolbar>
-        <BandStrip record={record} scope={scope} metric={metric} colors={colors} />
-        <PivotTable record={record} scope={scope} metric={metric} colors={colors} />
-        <Caption>
-          {scope === "pooled" ? `Pooled over the ${tiles.length === 1 ? "tile" : `${tiles.length} tiles`}` : `On ${scope}`}; the best value per band is bold.
-          {scope === "pooled" && tiles.length > 1 ? " Pick one tile in the scope to see it alone." : ""}
-        </Caption>
-      </section>
-      <Details summary="Run details">
-        <DefList dense items={[
-          ["id", <code className="mono">{record.id}</code>],
-          ["created", record.created ? formatDateTime(record.created) : "—"],
-          record.duration_s != null ? ["duration", formatDuration(record.duration_s)] : null,
-          ["tiles", <span className="res-chips">{tiles.map((t) => (
-            <Button key={t} size="sm" variant="ghost" onClick={() => setScope(t)}><span className="mono">{t}</span></Button>
-          ))}</span>],
-          ["models", <span className="res-chips">{specs.map((s) => <Badge key={s} size="sm" title={record.model_labels?.[s]}>{specShort(s)}</Badge>)}</span>],
-          ["network SRs", `${counts.members_computed ?? 0} computed, ${counts.members_reused ?? 0} reused${counts.members_not_cached ? `, ${counts.members_not_cached} not cached` : ""}`],
-          ["outputs", `${counts.outputs_computed ?? 0} computed, ${counts.outputs_reused ?? 0} reused`],
-        ]} />
-      </Details>
-    </>
-  );
-}
 
 export default function Compare() {
   const navigate = useNavigate();
@@ -151,6 +52,7 @@ export default function Compare() {
   const [metricRaw, setMetric] = useUrlState("metric", "hole_pct");
   const [defs, setDefs] = useUrlState("defs", false);
   const [newFlag, setNewFlag] = useUrlState("new", false);
+  const [like, setLike] = useUrlState("like", "");
   const metric = (PIVOT_METRICS.includes(metricRaw as MetricKey) ? metricRaw : "hole_pct") as MetricKey;
   const top = useRef<HTMLDivElement>(null);
 
@@ -165,7 +67,25 @@ export default function Compare() {
   const summary = history.find((e) => e.id === current);
   const running = summary?.status === "running";
   const record = useResource<ExperimentRecord>(current ? URLS.experiment(current) : null, [], { ttl: 5_000, poll: running ? 3_000 : undefined });
-  const newOpen = newFlag || (!list.loading && !history.length) || !!tiles.length;
+  const newOpen = newFlag || (!list.loading && !history.length) || !!tiles.length || !!like;
+
+  // The form opens complete: the tiles of the run it is like (the newest when
+  // the link names none), unless tiles were handed over.
+  const newest = newestRun(history);
+  const filled = useRef(false);
+  useEffect(() => {
+    if (filled.current || !newest) return;
+    filled.current = true;
+    if (newFlag && !tiles.length && !like) setLike(newest.id);
+  }, [newest, newFlag, tiles.length, like]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const likeRecord = useResource<ExperimentRecord>(newOpen && like ? URLS.experiment(like) : null, [], { ttl: 30_000 });
+  const likeTiles = like ? likeRecord.data?.tiles ?? [] : [];
+  const formTiles = tiles.length ? tiles : likeTiles;
+  const likeId = like || newest?.id || "";
+  const likeRun = useResource<ExperimentRecord>(newOpen && !like && likeId ? URLS.experiment(likeId) : null, [], { ttl: 30_000 });
+  const offered = like ? likeRecord.data : likeRun.data;
+  const likeOffer: LikeRun | null = offered?.tiles?.length ? { tiles: offered.tiles, newest: offered.id === newest?.id } : null;
+  const changeTiles = (next: string[]) => { setLike(""); setTiles(next); };
 
   const reveal = (id: string | null) => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -173,24 +93,22 @@ export default function Compare() {
       el?.scrollIntoView?.({ block: "start", behavior: reduce ? "auto" : "smooth" });
     }));
   };
-  // Opened from a link (`?new=1`, `?tiles=`): bring the drawer into view
-  // once, after what sits above it has loaded (the comparison and its viewer).
-  const revealed = useRef(false);
-  const settled = !list.loading && !(current && record.loading);
-  useEffect(() => {
-    if (revealed.current || !(newFlag || tiles.length) || !settled) return;
-    const timer = setTimeout(() => { revealed.current = true; reveal(NEW_ID); }, 300);
-    return () => clearTimeout(timer);
-  }, [newFlag, tiles.length, settled]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const openNew = () => { setNewFlag(true); reveal(NEW_ID); };
-  const setOpen = (open: boolean) => {
-    setNewFlag(open);
-    if (!open && tiles.length) setTiles([]);
+  const openNew = () => {
+    if (!tiles.length && !like && current) setLike(current);
+    setNewFlag(true);
+    reveal(NEW_ID);
+  };
+  const closeNew = () => { setNewFlag(false); setLike(""); if (tiles.length) setTiles([]); };
+  const sameTiles = () => {
+    if (record.data) setLike(record.data.id);
+    setTiles([]);
+    setModels(["production"]);
+    setNewFlag(true);
+    reveal(NEW_ID);
   };
   const onStarted = (id: string | null) => {
     if (id) { setExp(id); setScope("pooled"); }
-    setNewFlag(false);
-    setTiles([]);
+    closeNew();
     void list.reload();
     reveal(null);
   };
@@ -220,46 +138,55 @@ export default function Compare() {
   const pooledLabel = tilesOf.length === 1 ? "Pooled (1 tile)" : `Pooled (${tilesOf.length} tiles)`;
   const choices = history.map((e) => ({ value: e.id, label: comparisonLabel(e) }));
 
+  const catalogue = useModels();
+  const productionNow = currentProductionName(catalogue.data?.models);
+  const form = (
+    <Section id={NEW_ID} className="cmp-drawer" title="New comparison"
+      sub={formTiles.length ? `${formTiles.length} tile${formTiles.length === 1 ? "" : "s"}, ${models.length} model${models.length === 1 ? "" : "s"}` : undefined}
+      right={history.length ? <IconButton icon="close" size="sm" label="Close the new comparison" onClick={closeNew} /> : undefined}>
+      <NewComparison tiles={formTiles} setTiles={changeTiles} models={models} setModels={setModels} like={likeOffer}
+        onStarted={onStarted} />
+    </Section>
+  );
   return (
     <Page className="res-page cmp-page">
+      <WorkspaceActions>
+        <Popover label="What the metrics measure" width={440} align="end" open={defs} onOpenChange={setDefs}
+          trigger={<IconButton icon="help" label="What the metrics measure" size="sm" pressed={defs} />}>
+          <div className="res-form">
+            <strong>What the metrics measure</strong>
+            <p className="res-note">Real tiles have no truth: every metric compares the SR with its own LR, per band.</p>
+            <MetricDefinitions />
+          </div>
+        </Popover>
+        {r && <LogToNotebookButton from="Sky › Compare" note={() => experimentMarkdown(r)} disabled={r.status === "running"} />}
+        <Button size="sm" icon="plus" onClick={openNew}>New comparison</Button>
+        <Menu label="More comparison actions" items={more} trigger={<IconButton icon="more" size="sm" label="More comparison actions" />} />
+      </WorkspaceActions>
       <div ref={top} className="cmp-top">
-        <Toolbar label="Comparison">
-          {history.length > 0 && (
-            <ToolbarGroup label="Comparison" hideLabel>
-              <Select size="sm" value={current} onChange={pick} aria-label="Comparison" className="cmp-pick" searchable={history.length > 8}
-                options={choices} />
-            </ToolbarGroup>
-          )}
-          {r && (
-            <ToolbarGroup label="Scope" hideLabel>
+        {newOpen && form}
+        {history.length > 0 && (
+          <div className="cmp-head">
+            <Select size="sm" value={current} onChange={pick} aria-label="Comparison" className="cmp-pick" searchable={history.length > 8}
+              options={choices} />
+            {r && (
               <Select size="sm" value={scope} onChange={setScope} aria-label="Scope" className="cmp-scope"
                 options={[{ value: "pooled", label: pooledLabel }, ...tilesOf.map((t) => ({ value: t, label: t }))]} />
-            </ToolbarGroup>
-          )}
-          <ToolbarSpacer />
-          <Popover label="What the metrics measure" width={440} align="end" open={defs} onOpenChange={setDefs}
-            trigger={<IconButton icon="help" label="What the metrics measure" size="sm" pressed={defs} />}>
-            <div className="res-form">
-              <strong>What the metrics measure</strong>
-              <p className="res-note">Real tiles have no truth: every metric compares the SR with its own LR, per band.</p>
-              <MetricDefinitions />
-            </div>
-          </Popover>
-          {r && <LogToNotebookButton from="Sky › Compare" note={() => experimentMarkdown(r)} disabled={r.status === "running"} />}
-          <Button size="sm" icon="plus" onClick={openNew}>New comparison</Button>
-          <Menu label="More comparison actions" items={more} trigger={<IconButton icon="more" size="sm" label="More comparison actions" />} />
-        </Toolbar>
-        <p className="cmp-sub">Models on real tiles, no truth.</p>
+            )}
+          </div>
+        )}
 
         {list.loading ? <Skeleton lines={8} /> : list.error && !history.length ? (
           <Callout tone="bad" title="Could not load the comparisons" action={<Button size="sm" onClick={() => { void list.reload(); }}>Retry</Button>}>
             {list.error.message}
           </Callout>
         ) : !current ? (
-          <EmptyState icon="table" title="No comparison yet"
-            action={<Button size="sm" onClick={openNew}>New comparison</Button>}>
-            Run production, universal models or their milestones on the poster galaxy, NEXUS tiles or the Q1 targets.
-          </EmptyState>
+          history.length ? null : (
+            <EmptyState icon="table" title="No comparison yet"
+              action={<Button size="sm" onClick={openNew}>New comparison</Button>}>
+              Run production, other models or their milestones on the poster galaxy, NEXUS tiles or the Q1 targets.
+            </EmptyState>
+          )
         ) : record.loading && !r ? <Skeleton lines={8} /> : !r ? (
           <Callout tone="bad" title={record.error?.status === 404 ? `Unknown comparison ${current}` : "Could not load the comparison"}
             action={<Button size="sm" onClick={() => setExp("")}>Show the newest</Button>}>
@@ -267,7 +194,8 @@ export default function Compare() {
           </Callout>
         ) : (
           <Comparison record={r} scope={scope !== "pooled" && !tilesOf.includes(scope) ? "pooled" : scope} setScope={setScope}
-            metric={metric} setMetric={setMetric} onDefs={() => { setDefs(true); reveal(null); }} />
+            metric={metric} setMetric={setMetric} onDefs={() => { setDefs(true); reveal(null); }}
+            productionNow={productionNow} onSameTiles={sameTiles} />
         )}
       </div>
 
@@ -278,12 +206,6 @@ export default function Compare() {
             dense height={history.length > 8 ? 300 : "auto"} hideToolbar={history.length <= 8} exportName="comparisons" urlKey="ch" />
         </Section>
       )}
-
-      <Section id={NEW_ID} className="cmp-drawer" title="New comparison"
-        sub={tiles.length ? `${tiles.length} tile${tiles.length === 1 ? "" : "s"}, ${models.length} model${models.length === 1 ? "" : "s"}` : undefined}
-        collapsible open={newOpen} onOpenChange={setOpen}>
-        <NewComparison tiles={tiles} setTiles={setTiles} models={models} setModels={setModels} onStarted={onStarted} />
-      </Section>
     </Page>
   );
 }

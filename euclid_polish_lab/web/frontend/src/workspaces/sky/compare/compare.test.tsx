@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 afterEach(() => teardownBackend());
 
-const sentence = () => screen.getByText(/leaves holes in/).closest("p")?.textContent;
+const sentence = () => document.querySelector(".cmp-sentence")?.textContent;
 
 describe("Sky › Compare", () => {
   it("opens on the newest comparison: one sentence, the viewer with its Δm footer, the pivot; history below", async () => {
@@ -55,26 +55,25 @@ describe("Sky › Compare", () => {
     routes["GET /api/experiments"] = () => ({ body: { experiments: [older, RECORD] } });
     const { container } = show(<Compare />, "/sky/compare");
     await waitFor(() => expect(sentence()).toBe(
-      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 2.5 % for universal 211 (VIS), the best of 2 other models."));
-    expect(screen.getByText("Models on real tiles, no truth.")).toBeTruthy();
-    const viewer = screen.getByTestId("viewer");
+      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 2.5 % for EuclidPOLISH 211 (VIS), the best of 2 other models."));
+    const viewer = await screen.findByTestId("viewer");
     expect(viewer.textContent).toBe("real|f200w-0001|lr,m:production,m:universal:member_211,m:universal:member_257,jwst|production,universal:member_211,universal:member_257");
     expect(viewer.dataset.nav).toBe("false");
     // Δm per model against the LR on the shown tile, warned beyond 0.1 mag
     const delta = container.querySelector(".cmp-delta") as HTMLElement;
-    expect(delta.textContent).toBe("VIS, Δm vs LR on nexus/f200w-0001: production +0.04 · universal 257 +1.31");
-    expect(delta.querySelector("[data-warn]")?.textContent).toContain("universal 257");
+    expect(delta.textContent).toBe("VIS, Δm vs LR on nexus/f200w-0001: production +0.04 · EuclidPOLISH 257 +1.31");
+    expect(delta.querySelector("[data-warn]")?.textContent).toContain("EuclidPOLISH 257");
     // models × bands for one metric, the best per band bold
     const pivot = screen.getByRole("grid", { name: "Hole % per model and band" });
     expect(within(pivot).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Model", "VIS (%)", "Y (%)", "J (%)", "H (%)"]);
     expect(within(pivot).getByText("2.5").tagName).toBe("STRONG");            // universal 211 has the fewest VIS holes
     // the history with its headline result, below the comparison
     const history = screen.getByRole("grid", { name: "Comparisons" });
-    expect(within(history).getAllByText("production 8.3 % (J) · universal 211 2.5 % (VIS), best of 2 others")).toHaveLength(2);
+    expect(within(history).getAllByText("production 8.3 % (J) · 211 2.5 % (VIS), best of 2 others")).toHaveLength(2);
     expect(viewer.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // the URL is untouched, the drawer folded, nothing posted
     expect(screen.getByTestId("loc").textContent).toBe("/sky/compare");
-    expect(screen.getByRole("button", { name: /New comparison/, expanded: false })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Target sets" })).toBeNull();
     expect(posts).toEqual([]);
   });
 
@@ -133,13 +132,13 @@ describe("Sky › Compare", () => {
       `real|f200w-0001|lr,m:production,m:${uni[0]},m:${uni[1]},m:${uni[2]},jwst|production,${uni.join(",")}`);
     const pivot = screen.getByRole("grid", { name: "Hole % per model and band" });
     expect([...pivot.querySelectorAll(".cmp-model")].slice(0, 3).map((m) => m.textContent)).toEqual(
-      ["production", "universal 206", "universal 207"]);
+      ["production ", "EuclidPOLISH 206 ", "EuclidPOLISH 207 "]);
     // ten models, ten different swatches (the categorical cycle repeats after 8)
     const swatches = [...pivot.querySelectorAll<HTMLElement>(".cmp-swatch")].map((s) => s.style.background);
     expect(swatches).toHaveLength(10);
     expect(new Set(swatches).size).toBe(10);
     const history = screen.getByRole("grid", { name: "Comparisons" });
-    expect(within(history).getByText("production 8.0 % (VIS) · universal 214 2.0 % (VIS), best of 9 others")).toBeTruthy();
+    expect(within(history).getByText("production 8.0 % (VIS) · 214 2.0 % (VIS), best of 9 others")).toBeTruthy();
   });
 
   it("logs the comparison on Notebook › Log, appending nothing itself", async () => {
@@ -162,7 +161,7 @@ describe("Sky › Compare › New comparison", () => {
     const list = await screen.findByLabelText("Comparison tiles");
     expect(within(list).getByText("nexus/f200w-0001")).toBeTruthy();
     expect(within(list).getByText("poster/p1")).toBeTruthy();
-    await screen.findByRole("checkbox", { name: /production/ });
+    await screen.findByRole("checkbox", { name: /^Production/ });
     expect(screen.getByText(/2 outputs \(1 model on 2 tiles\)\. At most 2 inferences on this machine/)).toBeTruthy();
     // tiles handed over: the form is the point, no comparison opens by itself
     expect(screen.queryByTestId("viewer")).toBeNull();
@@ -192,15 +191,15 @@ describe("Sky › Compare › New comparison", () => {
   it("preselects the models of a deep link (?new=1&models=…), e.g. the Models › Universal tab's \"Compare on real fields\"", async () => {
     routes["POST /api/experiments"] = () => ({ body: { ok: true, job_id: "j3", experiment_id: "20261013-121212-111111", skipped: {} } });
     show(<Compare />, "/sky/compare?new=1&models=production%2Cuniversal%3Amember_211");
-    const picked = await screen.findByRole("checkbox", { name: /universal:member_211/ });
+    const picked = await screen.findByRole("checkbox", { name: /EuclidPOLISH 211/ });
     expect((picked as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /^production/ }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /^universal:member_279/ }) as HTMLInputElement).checked).toBe(false);
-    expect(screen.getByRole("group", { name: /Universal models/ })).toBeTruthy();
+    expect((screen.getByRole("checkbox", { name: /^Production/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /^EuclidPOLISH 279(?! at)/ }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole("group", { name: /^Models/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Poster galaxy 1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Run 2 models on 1 tile…" }));
     const dlg = await answer(/Run 2 models on 1 tile/, "Run");
-    expect(dlg.textContent).toContain("production, u211 on poster/p1.");
+    expect(dlg.textContent).toContain("EuclidPOLISH 279 (production), EuclidPOLISH 211 on poster/p1.");
     await waitFor(() => expect(posts[0]).toEqual({
       url: "/api/experiments", form: { tiles: "poster/p1", models: "production,universal:member_211" },
     }));
@@ -211,5 +210,59 @@ describe("Sky › Compare › New comparison", () => {
     show(<Compare />, "/sky/compare");
     expect(await screen.findByText("No comparison yet")).toBeTruthy();
     expect(await screen.findByLabelText("Target sets")).toBeTruthy();
+  });
+});
+
+describe("Sky › Compare, a run of an earlier production", () => {
+  const EARLIER = { ...RECORD, resolved: { production: { model_id: "member_257", current_production: false } } };
+  beforeEach(() => {
+    routes["GET /api/experiments"] = () => ({ body: { experiments: [EARLIER] } });
+    routes[`GET /api/experiments/${RECORD.id}`] = () => ({ body: EARLIER });
+  });
+
+  it("names the model it scored and opens a comparison of today's production on the same tiles", async () => {
+    show(<Compare />, "/sky/compare");
+    await waitFor(() => expect(sentence()).toContain("EuclidPOLISH 257 production then leaves holes in"));
+    expect(await screen.findByText(/Production is now EuclidPOLISH 279; this run scored an earlier model/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Compare EuclidPOLISH 279 on the same tiles…" }));
+    expect(await screen.findByRole("button", { name: "Run 1 model on 2 tiles…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Same tiles as the last run 2" }).getAttribute("aria-pressed") ?? "").not.toBe("false");
+    expect(screen.getByTestId("loc").textContent).toContain(`like=${RECORD.id}`);
+    expect(posts).toEqual([]);
+  });
+
+  it("opens ?new=1&like= complete: one confirmed click remains", async () => {
+    routes["POST /api/experiments"] = () => ({ body: { ok: true, job_id: "j4", experiment_id: "x", skipped: {} } });
+    show(<Compare />, `/sky/compare?new=1&like=${RECORD.id}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Run 1 model on 2 tiles…" }));
+    await answer(/Run 1 model on 2 tiles/, "Run");
+    await waitFor(() => expect(posts[0]?.form).toEqual({ tiles: "nexus/f200w-0001,poster/p1", models: "production" }));
+  });
+
+  it("fills a bare ?new=1 from the newest run, and Clear empties it", async () => {
+    show(<Compare />, "/sky/compare?new=1");
+    await screen.findByRole("button", { name: "Run 1 model on 2 tiles…" });
+    fireEvent.click(screen.getByRole("button", { name: "Clear tiles" }));
+    await screen.findByText("No tiles yet");
+    expect(screen.getByText("Add tiles to run.")).toBeTruthy();
+    expect(screen.getByText("NEXUS selection: select NEXUS tiles in Targets or on the atlas first.")).toBeTruthy();
+  });
+
+  it("keeps the chosen models on the way to Targets", async () => {
+    show(<Compare />, "/sky/compare?new=1&models=production%2Cuniversal%3Amember_211");
+    const link = await screen.findByRole("link", { name: "Pick in Targets" });
+    expect(link.getAttribute("href")).toBe("/sky/targets?for=compare&models=production%2Cuniversal%3Amember_211");
+  });
+
+  it("says when the SRs of a run are gone instead of showing the input alone", async () => {
+    routes["GET /viewer/meta/real?source=nexus&models=production%2Cuniversal%3Amember_211%2Cuniversal%3Amember_257"] = () => ({
+      body: { objects: [{ id: "f200w-0001", tiers: ["lr", "jwst"] }] },
+    });
+    show(<Compare />, "/sky/compare");
+    expect(await screen.findByText("SRs of this run are no longer cached")).toBeTruthy();
+    expect(screen.queryByTestId("viewer")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Re-run on this tile…" }));
+    await answer(/Run 3 models on 1 tile/, "Cancel");
+    expect(posts).toEqual([]);
   });
 });

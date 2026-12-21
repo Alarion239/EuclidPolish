@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { formatDate } from "../../../format";
 import type { ExperimentRecord, TileRow } from "../results/api";
 import {
-  comparisonLabel, compareSentence, csvText, deltaMags, headline, headlineText, longCsv, pivotRows, pivotBest, setRefs, specColors,
+  cachedSpecs, comparisonLabel, compareSentence, sentenceWords, csvText, deltaMags, headline, headlineText, longCsv, pivotRows, pivotBest, setRefs, specColors,
 } from "./model";
 
 const RECORD: ExperimentRecord = {
@@ -31,6 +32,10 @@ describe("pivot: models × bands for one metric", () => {
     ]);
     expect(rows[0].label).toBe("Production · spatial gate");
     expect(pivotRows(RECORD, "poster/new4", "hole_pct").map((r) => [r.spec, r.VIS])).toEqual([["production", 9]]);
+  });
+
+  it("bolds no best value when one model ran", () => {
+    expect(pivotBest(pivotRows(RECORD, "poster/new4", "hole_pct"), "hole_pct")).toEqual({});
   });
 
   it("marks the best value per band by the metric's direction", () => {
@@ -73,20 +78,31 @@ describe("production against universal models", () => {
   it("adds the best other model to the history headline", () => {
     expect(headline(UNI)).toEqual([
       { spec: "production", label: "production", holes: 20, band: "J" },
-      { spec: "universal:member_211", label: "universal 211", holes: 6.25, band: "Y", of: 4 },
+      { spec: "universal:member_211", label: "211", holes: 6.25, band: "Y", of: 4 },
     ]);
-    expect(headlineText(UNI)).toBe("production 20.0 % (J) · universal 211 6.3 % (Y), best of 4 others");
+    expect(headlineText(UNI)).toBe("production 20.0 % (J) · 211 6.3 % (Y), best of 4 others");
     // one other model: no "best of"
     const one = { summary: { production: UNI.summary!.production, "universal:member_206": UNI.summary!["universal:member_206"] } };
-    expect(headlineText(one)).toBe("production 20.0 % (J) · universal 206 13.0 % (H)");
-    // only universal models ran: the fewest holes, as before
+    expect(headlineText(one)).toBe("production 20.0 % (J) · 206 13.0 % (H)");
+    // only other models ran: the fewest holes, as before
     expect(headline({ summary: { "universal:member_206": UNI.summary!["universal:member_206"], "universal:member_209": UNI.summary!["universal:member_209"] } }))
-      .toEqual([{ spec: "universal:member_209", label: "universal 209", holes: 9.5, band: "VIS", best: true }]);
+      .toEqual([{ spec: "universal:member_209", label: "209", holes: 9.5, band: "VIS", best: true }]);
   });
 
   it("compares production with the best other model in one sentence", () => {
-    expect(compareSentence(UNI, "pooled")?.map((p) => p.text).join("")).toBe(
-      "On 1 tile, production leaves holes in 20.0 % of the bright pixels of its worst band (J), against 6.3 % for universal 211 (Y), the best of 4 other models.");
+    expect(sentenceWords(compareSentence(UNI, "pooled")!)).toBe(
+      "On 1 tile, production leaves holes in 20.0 % of the bright pixels of its worst band (J), against 6.3 % for EuclidPOLISH 211 (Y), the best of 4 other models.");
+  });
+
+  it("says which production a run scored: the earlier one by its model, the current one as production", () => {
+    const at = (current: boolean | null) => ({
+      ...UNI, resolved: { production: { model_id: "member_257", current_production: current } },
+    });
+    expect(sentenceWords(compareSentence(at(false), "pooled")!))
+      .toMatch(/^On 1 tile, EuclidPOLISH 257 \(production then\) leaves holes in 20.0 %/);
+    expect(sentenceWords(compareSentence(at(true), "pooled")!)).toContain("EuclidPOLISH 257 (production) leaves");
+    expect(sentenceWords(compareSentence(at(null), "pooled")!)).toContain("(production at the run)");
+    expect(headlineText(at(false))).toBe("257 (production then) 20.0 % (J) · 211 6.3 % (Y), best of 4 others");
   });
 });
 
@@ -104,7 +120,7 @@ describe("Δm per model vs LR", () => {
 describe("history headline", () => {
   it("names the worst-band holes of production and of the best other model, an older product too", () => {
     expect(headline(RECORD)).toEqual([
-      { spec: "production", label: "production", holes: 20.19, band: "J" },
+      { spec: "production", label: "spatial gate", badge: "production at the run", holes: 20.19, band: "J" },
       { spec: "gate:p20", label: "gate p20", holes: 14, band: "VIS", of: 2 },
     ]);
   });
@@ -112,27 +128,35 @@ describe("history headline", () => {
   it("falls back to the model with the fewest holes when production did not run", () => {
     expect(headline({ summary: { "gate:p20": RECORD.summary!["gate:p20"], "gate:x": { per_band: { VIS: { hole_pct: 30 } } } } }))
       .toEqual([{ spec: "gate:p20", label: "gate p20", holes: 14, band: "VIS", best: true }]);
-    expect(headlineText(RECORD)).toBe("production 20.2 % (J) · gate p20 14.0 % (VIS), best of 2 others");
+    expect(headlineText(RECORD)).toBe("spatial gate (production at the run) 20.2 % (J) · gate p20 14.0 % (VIS), best of 2 others");
     expect(headlineText({ summary: {} })).toBe("");
   });
 
   it("labels a comparison by its label and date", () => {
-    expect(comparisonLabel(RECORD)).toBe("seed vs pruning · 2026-09-27");
+    expect(comparisonLabel(RECORD)).toBe(`seed vs pruning · ${formatDate(RECORD.created!)}`);
     expect(comparisonLabel({ id: "20260927-024251-0fb0c1" })).toBe("20260927-024251-0fb0c1");
+  });
+
+  it("says what an unnamed run ran: the models, the tiles and the local date", () => {
+    expect(comparisonLabel({
+      id: "x", created: "2026-10-30T12:00:00Z", tiles: ["nexus/a", "nexus/b"],
+      models: ["production", "universal:member_249", "milestone:member_257@4000000", "milestone:member_257@8000000"],
+      resolved: { production: { model_id: "member_257", current_production: false } },
+    })).toBe(`257 (production then), 249, 257 @ 4M +1 · 2 tiles · ${formatDate("2026-10-30T12:00:00Z")}`);
   });
 });
 
 describe("the page's one sentence", () => {
   it("compares production's worst-band holes with the best other model's", () => {
-    expect(compareSentence(RECORD, "pooled")?.map((p) => p.text).join("")).toBe(
-      "On 2 tiles, production leaves holes in 20.2 % of the bright pixels of its worst band (J), against 14.0 % for gate p20 (VIS), the best of 2 other models.");
+    expect(sentenceWords(compareSentence(RECORD, "pooled")!)).toBe(
+      "On 2 tiles, spatial gate (production at the run) leaves holes in 20.2 % of the bright pixels of its worst band (J), against 14.0 % for gate p20 (VIS), the best of 2 other models.");
     const pieces = compareSentence(RECORD, "pooled")!;
     expect(pieces.filter((p) => p.num).map((p) => [p.text, !!p.warn])).toEqual([["2", false], ["20.2 %", true], ["14.0 %", false]]);
   });
 
   it("per tile, names the tile; without production, the model with the fewest holes", () => {
-    expect(compareSentence(RECORD, "poster/new4")?.map((p) => p.text).join("")).toBe(
-      "On poster/new4, production leaves holes in 9.0 % of the bright pixels of its worst band (VIS).");
+    expect(sentenceWords(compareSentence(RECORD, "poster/new4")!)).toBe(
+      "On poster/new4, spatial gate (production at the run) leaves holes in 9.0 % of the bright pixels of its worst band (VIS).");
     const onlyGate: ExperimentRecord = { ...RECORD, summary: { "gate:p20": RECORD.summary!["gate:p20"] }, models: ["gate:p20"] };
     expect(compareSentence(onlyGate, "pooled")?.map((p) => p.text).join("")).toBe(
       "On 2 tiles, gate p20 leaves holes in 14.0 % of the bright pixels of its worst band (VIS).");
@@ -162,5 +186,17 @@ describe("new comparison target sets", () => {
     expect(setRefs("galaxies", { selection: [], evals, posters: [] })).toEqual(["eval/g1"]);
     expect(setRefs("poster", { selection: [], evals, posters: [tile("poster/target_181255", ["production"])] })).toEqual(["poster/target_181255"]);
     expect(setRefs("poster", { selection: [], evals, posters: [] })).toEqual([]);
+  });
+});
+
+describe("cached outputs", () => {
+  const record = { fingerprints: { production: "aa", mean: "mm" }, results: {} };
+  it("keeps the specs the viewer has a tier for, unless a later run replaced the SR", () => {
+    const saved = { production: { fingerprint: "bb" }, mean: { fingerprint: "mm" } };
+    expect(cachedSpecs(record, "nexus/a", ["production", "mean"], ["lr", "m:mean"], undefined)).toEqual(["mean"]);
+    expect(cachedSpecs(record, "nexus/a", ["production", "mean"], ["lr", "m:production", "m:mean"], saved)).toEqual(["mean"]);
+    expect(cachedSpecs(record, "nexus/a", ["production"], ["lr"], undefined)).toEqual([]);
+    // nothing known about the tile: every model is offered
+    expect(cachedSpecs(record, "nexus/a", ["production"], undefined, undefined)).toEqual(["production"]);
   });
 });

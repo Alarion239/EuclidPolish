@@ -84,44 +84,63 @@ describe("model picker", () => {
   it("disables unavailable specs with the reason and offers quick picks", async () => {
     const seen: string[][] = [];
     show(<ModelPicker value={[]} onChange={(v) => seen.push(v)} />);
-    const missing = await screen.findByRole("checkbox", { name: /universal:member_209/ });
+    const missing = await screen.findByRole("checkbox", { name: /EuclidPOLISH 209/ });
     expect((missing as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("no checkpoint: pull it from FASRC")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Production" }));
     expect(seen.at(-1)).toEqual(["production"]);
-    fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add all models" }));
     expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211"]);
   });
 
   it("lists universal models right after production, with their depth, steps, knee and training time", async () => {
     const seen: string[][] = [];
     show(<ModelPicker value={["milestone:member_279@200000"]} onChange={(v) => seen.push(v)} />);
-    const group = await screen.findByRole("group", { name: /^Universal models/ });
+    const group = await screen.findByRole("group", { name: /^Models/ });
     // production, then the universal models: the group order on the page
     const legends = [...document.querySelectorAll("fieldset legend")].map((l) => l.textContent);
-    expect(legends).toEqual(["Production", "Universal models (3)", "Milestones"]);
+    expect(legends).toEqual(["Production", "Models (3)"]);
     expect(within(group).getAllByRole("checkbox").map((c) => c.closest("label")?.querySelector(".res-models__name")?.textContent))
-      .toEqual(["universal:member_279", "universal:member_211", "universal:member_209"]);
+      .toEqual(["EuclidPOLISH 279", "EuclidPOLISH 211", "EuclidPOLISH 209"]);
     expect(within(group).getByText("depth 16 · 1.0M steps · learned knee · 12.7 h")).toBeTruthy();
     // not pulled yet: disabled, with the reason
-    expect((within(group).getByRole("checkbox", { name: /universal:member_209/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((within(group).getByRole("checkbox", { name: /EuclidPOLISH 209/ }) as HTMLInputElement).disabled).toBe(true);
     expect(within(group).getByText("no checkpoint: pull it from FASRC")).toBeTruthy();
-    // quick picks: production + every other available universal model (catalog order), then + all universal on top of a pick
-    fireEvent.click(screen.getByRole("button", { name: "Production + universal" }));
+    // quick picks: production + every other available model (catalog order), then all models on top of a pick
+    fireEvent.click(screen.getByRole("button", { name: "Production + all models" }));
     expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
-    fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add all models" }));
     expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211", "milestone:member_279@200000"]);
+  });
+
+  it("folds the milestones, one row per run, the last step first, each box named in full", async () => {
+    routes["GET /api/models"] = () => ({ body: { regime: "starfull", models: [
+      { spec: "production", kind: "production", label: "Production", available: true },
+      { spec: "milestone:member_257@200000", kind: "milestone", label: "Milestone 257 @ 0.2M", available: true },
+      { spec: "milestone:member_257@15000000", kind: "milestone", label: "Milestone 257 @ 15M", available: true },
+      { spec: "milestone:member_259@200000", kind: "milestone", label: "Milestone 259 @ 0.2M", available: true },
+    ] } });
+    const seen: string[][] = [];
+    show(<ModelPicker value={[]} onChange={(v) => seen.push(v)} />);
+    const summary = await screen.findByText("Milestones of 2 runs (3)");
+    expect((summary.closest("details") as HTMLDetailsElement).open).toBe(false);
+    fireEvent.click(summary);
+    const run = screen.getByRole("group", { name: "Milestones of EuclidPOLISH 257" });
+    expect(within(run).getAllByRole("checkbox").map((c) => c.closest("label")?.textContent))
+      .toEqual(["EuclidPOLISH 257 at 15M steps", "EuclidPOLISH 257 at 200k steps"]);
+    fireEvent.click(within(run).getByRole("checkbox", { name: "EuclidPOLISH 257 at 15M steps" }));
+    expect(seen.at(-1)).toEqual(["milestone:member_257@15000000"]);
   });
 
   it("names the universal model production runs, and leaves its own spec out of Production + universal", async () => {
     const seen: string[][] = [];
     show(<ModelPicker value={[]} onChange={(v) => seen.push(v)} />);
     const group = await screen.findByRole("group", { name: "Production" });
-    expect(within(group).getByText("Universal 279 · depth 16 · 900k steps · learned knee · 11.2 h")).toBeTruthy();
+    expect(within(group).getByText("EuclidPOLISH 279 · depth 16 · 900k steps · learned knee · 11.2 h")).toBeTruthy();
     // production runs universal:member_279 already
-    fireEvent.click(screen.getByRole("button", { name: "Production + universal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Production + all models" }));
     expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
-    fireEvent.click(screen.getByRole("button", { name: "+ all universal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add all models" }));
     expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211"]);
   });
 
@@ -131,10 +150,10 @@ describe("model picker", () => {
       { spec: "milestone:member_279@200000", kind: "milestone", label: "Milestone 279 @ 0.2M", available: true },
     ] } });
     show(<ModelPicker value={[]} onChange={() => undefined} />);
-    await screen.findByRole("checkbox", { name: /production/ });
-    expect(screen.queryByRole("button", { name: "Production + universal" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "+ all universal" })).toBeNull();
-    expect(screen.queryByRole("group", { name: /Universal models/ })).toBeNull();
+    await screen.findByRole("checkbox", { name: /^Production/ });
+    expect(screen.queryByRole("button", { name: "Production + all models" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add all models" })).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Models/ })).toBeNull();
   });
 
   it("filters a long universal list by its detail line too", async () => {
@@ -146,11 +165,11 @@ describe("model picker", () => {
       { spec: "production", kind: "production", label: "Production", available: true }, ...uni,
     ] } });
     show(<ModelPicker value={[]} onChange={() => undefined} />);
-    const group = await screen.findByRole("group", { name: /^Universal models/ });
-    fireEvent.change(within(group).getByRole("textbox", { name: "Filter universal models" }), { target: { value: "depth 32" } });
+    const group = await screen.findByRole("group", { name: /^Models/ });
+    fireEvent.change(within(group).getByRole("textbox", { name: "Filter models" }), { target: { value: "depth 32" } });
     await waitFor(() => expect(within(group).getAllByRole("checkbox")).toHaveLength(3));
-    fireEvent.change(within(group).getByRole("textbox", { name: "Filter universal models" }), { target: { value: "nothing like it" } });
-    expect(await within(group).findByText("No universal model matches.")).toBeTruthy();
+    fireEvent.change(within(group).getByRole("textbox", { name: "Filter models" }), { target: { value: "nothing like it" } });
+    expect(await within(group).findByText("No model matches.")).toBeTruthy();
   });
 
 });
@@ -206,10 +225,10 @@ describe("the real-tile card", () => {
   it("shows another model on a row click: its frames, Δm and headline", async () => {
     const { container } = show(<RealTileInspector id="nexus/f200w-0001" />);
     await screen.findByTestId("viewer");
-    fireEvent.click(screen.getByText("member 1"));
+    fireEvent.click(within(screen.getByRole("grid", { name: "Model outputs" })).getByText("1"));
     expect(viewerMock.tiers.at(-1)).toEqual(["lr", "m:member:member_1"]);
-    expect(container.querySelector(".res-card__delta")?.textContent).toBe("VIS, LR vs member 1: Δm +0.02 (flux ×0.98)");
-    expect(screen.getByRole("heading", { name: "Measured on member 1" })).toBeTruthy();
+    expect(container.querySelector(".res-card__delta")?.textContent).toBe("VIS, LR vs EuclidPOLISH 1: Δm +0.02 (flux ×0.98)");
+    expect(screen.getByRole("heading", { name: "Measured on EuclidPOLISH 1" })).toBeTruthy();
   });
 
   it("shows a universal model's output first after production, in words, as one network", async () => {
@@ -220,11 +239,11 @@ describe("the real-tile card", () => {
     show(<RealTileInspector id="nexus/f200w-0001" />);
     const viewer = await screen.findByTestId("viewer");
     expect(viewer.textContent).toBe("real|f200w-0001|lr,m:universal:member_211|universal:member_211,rbf,member:member_1");
-    expect(screen.getByRole("heading", { name: "Measured on universal 211" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Measured on EuclidPOLISH 211" })).toBeTruthy();
     const table = screen.getByRole("grid", { name: "Model outputs" });
-    expect(within(table).getByText("universal 211")).toBeTruthy();
-    // where it came from: a universal model, never "1 member"
-    expect(within(table).getByTitle("Universal 211 · universal model")).toBeTruthy();
+    expect(within(table).getByText("211")).toBeTruthy();
+    // one network: its name says where it came from, never "1 member"
+    expect(within(table).queryByTitle(/1 member/)).toBeNull();
   });
 
   it("remembers the tile for the atlas's opening view", async () => {
@@ -237,7 +256,7 @@ describe("the real-tile card", () => {
   it("opens the tile's FITS in Files", async () => {
     show(<RealTileInspector id="nexus/f200w-0001" />);
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Open in Files" }), { button: 0 });
-    fireEvent.click(await screen.findByRole("menuitem", { name: "member 1" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "EuclidPOLISH 1" }));
     expect(screen.getByTestId("loc").textContent).toBe("/files?fits=real_outputs%2Fnexus%2Ff200w-0001%2Fmember_1.fits");
   });
 
@@ -282,14 +301,14 @@ describe("the real-tile card", () => {
     expect((await screen.findByTestId("viewer")).textContent).toBe("evaluation|lensA|LR,SR|");
     // the reason already names the model: said once
     expect(await screen.findByText(
-      "Production SR is stale: production changed (the mean of 22 networks → universal model 279).")).toBeTruthy();
+      "Production SR is stale: production changed (the mean of 22 networks → EuclidPOLISH 279).")).toBeTruthy();
     // the footer names the SR by what made it, not "production" (an older product made it)
     expect(container.querySelector(".res-card__delta")?.textContent).toBe("VIS, LR vs SR (mean of 22 networks): Δm +0.43 (flux ×0.67)");
     // its two numbers: the LR and SR total VIS flux (it has no holes or R)
     expect(screen.getByText("Total VIS flux")).toBeTruthy();
     expect(screen.getByText("123k")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Catalogue evaluation" }));
-    expect(await screen.findByText("Universal 279")).toBeTruthy();
+    expect(await screen.findByText("EuclidPOLISH 279")).toBeTruthy();
     expect(screen.getByRole("link", { name: "SR" }).getAttribute("href")).toBe("/eval-files/lensA/SR.fits");
   });
 
@@ -323,11 +342,31 @@ describe("the comparison card", () => {
     show(<ExperimentInspector id="20260926-101010-abcdef" />, "/sky/atlas");
     expect(await screen.findByText(/core check/)).toBeTruthy();
     expect(screen.queryByTestId("viewer")).toBeNull();
-    expect(screen.getByText(/against/).closest("p")?.textContent).toBe(
-      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 2.5 % for universal 211 (VIS), the best of 2 other models.");
+    expect(document.querySelector(".cmp-sentence")?.textContent).toBe(
+      "On 2 tiles, production leaves holes in 8.3 % of the bright pixels of its worst band (J), against 2.5 % for EuclidPOLISH 211 (VIS), the best of 2 other models.");
     const grid = screen.getByRole("grid", { name: "Hole % per model and band" });
     expect(within(grid).getByText("30.5")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open in Compare" }));
     expect(screen.getByTestId("loc").textContent).toBe("/sky/compare?exp=20260926-101010-abcdef");
+  });
+});
+
+describe("the real-tile card, more", () => {
+  it("shows production first, named by its maker, with the model and JWST one menu away", async () => {
+    routes["GET /api/real/nexus/f200w-0001"] = () => ({ body: { ...CARD, models: {
+      production: { state: "stale", label: "Production · Universal 257" },
+      "milestone:member_257@1000000": { state: "current", metrics: { per_band: { VIS: { hole_pct: 1 } }, summary: { hole_pct_max: 1 } } },
+    } } });
+    show(<RealTileInspector id="nexus/f200w-0001" />);
+    const viewer = await screen.findByTestId("viewer");
+    expect(viewer.textContent).toContain("lr,m:production|");
+    const pick = screen.getByRole("combobox", { name: "Model shown" }) as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.text)).toEqual([
+      "Model: EuclidPOLISH 257 (production then), stale", "Model: EuclidPOLISH 257 at 1M steps, current",
+    ]);
+    fireEvent.change(pick, { target: { value: "milestone:member_257@1000000" } });
+    expect(viewerMock.tiers.at(-1)).toEqual(["lr", "m:milestone:member_257@1000000"]);
+    fireEvent.click(screen.getByRole("button", { name: "Open large" }));
+    expect(viewerMock.tiers.at(-1)).toEqual(["lr", "m:milestone:member_257@1000000", "jwst"]);
   });
 });

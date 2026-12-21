@@ -130,6 +130,8 @@ export type ExperimentSummary = {
   id: string; label?: string | null; created?: string | null; finished?: string | null;
   status?: ExperimentStatus | string; job_id?: string | null; tiles?: string[]; models?: string[];
   skipped?: Record<string, string>; summary?: Record<string, Metrics>;
+  /** The network each spec ran, and whether it is production now (null where no file says). */
+  resolved?: Record<string, { model_id: string | null; current_production: boolean | null }>;
   errors?: Record<string, string>; counts?: ExperimentCounts;
 };
 export type ExperimentResult = {

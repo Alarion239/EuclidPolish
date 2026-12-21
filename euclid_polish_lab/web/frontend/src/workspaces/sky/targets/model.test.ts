@@ -122,7 +122,7 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
       ["eval/gal1", "galaxies", "stale", 0.82, "eval/gal1"],
     ]);
     expect(rows[0].madeBy).toBe("mean of 22 networks");
-    expect(rows[1].madeBy).toBe("a universal model");
+    expect(rows[1].madeBy).toBe("a EuclidPOLISH model");
     expect(rows[2].madeBy).toBeNull();
     expect(rows[3].reason).toBe("the cutout failed: RuntimeError: VIS: downloaded file is empty");
     expect(rows[0].grade).toBe("A");
@@ -138,10 +138,10 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
     expect(madeByTile({ rbf: { legacy: true, label: "Poster SR · raw_incremental_minmeanmax_rbf (10 members)" } }))
       .toBe("legacy RBF combiner (10 members)");
     expect(madeByTile({})).toBeNull();
-    expect(madeByTile({ production: { label: "Production · Universal 279" } })).toBe("Universal 279");
+    expect(madeByTile({ production: { label: "Production · Universal 279" } })).toBe("EuclidPOLISH 279");
     // a catalog SR: the network it records, or how an older one combined several
-    expect(evalModelText({ member_labels: ["279·psnr"], combiner_kind: "universal" })).toBe("Universal 279");
-    expect(evalModelText({ n_members: 1, combiner_kind: "universal" })).toBe("a universal model");   // a table row carries no label
+    expect(evalModelText({ member_labels: ["279·psnr"], combiner_kind: "universal" })).toBe("EuclidPOLISH 279");
+    expect(evalModelText({ n_members: 1, combiner_kind: "universal" })).toBe("a EuclidPOLISH model");   // a table row carries no label
     expect(evalModelText({ n_members: 22, combiner_kind: null })).toBe("mean of 22 networks");
     expect(evalModelText({ n_members: 30, combiner_kind: "raw_incremental_minmeanmax_rbf" })).toBe("RBF combiner over 30 networks");
     expect(evalModelText({ n_members: null })).toBeNull();
@@ -239,7 +239,7 @@ describe("the tile card's status sentence", () => {
     expect(cardStatus({ source: "nexus", production_state: "stale", models: { rbf: { legacy: true, label: "minibatched convex all-asinh RBF" } } })?.text)
       .toBe("Production SR is stale, made by legacy minibatched convex all-asinh RBF: only a legacy SR exists.");
     expect(cardStatus({ source: "tile", production_state: "current", models: { production: { label: "Production · Universal 279" } } })?.text)
-      .toBe("Production SR is current, made by Universal 279.");
+      .toBe("Production SR is current, made by EuclidPOLISH 279.");
     expect(cardStatus({ source: "tile", production_state: "missing", models: {} })?.text).toBe("No production SR yet.");
     expect(cardStatus({ source: "tile", models: {} })?.state).toBe("missing");
   });
@@ -251,9 +251,9 @@ describe("the tile card's status sentence", () => {
     });
     expect(s).toMatchObject({ state: "stale", madeBy: "mean of 22 networks" });
     // the evaluation's reason already names the model: said once
-    expect(s?.text).toBe("Production SR is stale: production changed (the mean of 22 networks → universal model 279).");
+    expect(s?.text).toBe("Production SR is stale: production changed (the mean of 22 networks → EuclidPOLISH 279).");
     expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "stale", state_reason: "the production model was retrained", members: { member_labels: ["279·psnr"], combiner_kind: "universal" } })?.text)
-      .toBe("Production SR is stale, made by Universal 279: the production model was retrained.");
+      .toBe("Production SR is stale, made by EuclidPOLISH 279: the production model was retrained.");
     expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "current", members: { member_labels: Array(30).fill("m"), combiner_kind: "spatial_gate" } })?.text)
       .toBe("Production SR is current, made by spatial gate over 30 networks.");
     expect(cardStatus({ source: "eval", models: {} }, { ok: "True", state: "unknown", state_reason: "no model recorded", members: null })?.state).toBe("stale");

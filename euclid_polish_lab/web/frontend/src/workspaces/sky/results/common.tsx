@@ -1,5 +1,6 @@
 /* Small shared pieces of the Sky results tabs: state badge, position with
  * copy, the per-band metrics table, file download. */
+import { glossaryEntry, type GlossaryId } from "../../../app/glossary";
 import { formatDec, formatDeg, formatRA } from "../../../format";
 import { Badge, CopyButton, Tooltip } from "../../../ui";
 import { BANDS, type BandMetrics } from "./api";
@@ -25,17 +26,24 @@ export function Position({ ra, dec }: { ra: number | null | undefined; dec: numb
   );
 }
 
+/** The console's glossary word behind a metric. */
+const METRIC_WORD: Partial<Record<MetricKey, GlossaryId>> = { hole_pct: "holes", median_R: "flux-r" };
+
 /** Every real-data metric with its definition: the ONE definitions text,
- *  in Sky › Compare's info popover (Targets and the tile card link there). */
+ *  in Sky › Compare's info popover (Targets and the tile card link there).
+ *  Holes and R open with the glossary's words, then the exact rule. */
 export function MetricDefinitions() {
   return (
     <dl className="res-defs">
-      {METRICS.map((m) => (
-        <div key={m.key} className="res-defs__row">
-          <dt>{m.label}{m.better ? <span className="muted"> ({BETTER[m.better]})</span> : null}</dt>
-          <dd>{m.hint}</dd>
-        </div>
-      ))}
+      {METRICS.map((m) => {
+        const word = METRIC_WORD[m.key];
+        return (
+          <div key={m.key} className="res-defs__row">
+            <dt>{m.label}{m.better ? <span className="muted"> ({BETTER[m.better]})</span> : null}</dt>
+            <dd>{word && <span className="res-defs__word">{glossaryEntry(word).text}</span>}{m.hint}</dd>
+          </div>
+        );
+      })}
     </dl>
   );
 }

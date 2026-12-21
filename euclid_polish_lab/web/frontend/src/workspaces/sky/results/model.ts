@@ -6,9 +6,10 @@ import { formatApprox, formatNumber } from "../../../format";
 import { extent } from "../../../ticks";
 import type { Tone } from "../../../ui";
 import {
-  BANDS, SOURCES, type BandMetrics, type ExperimentRecord, type Metrics, type ModelDetails, type ModelSpecRow, type TileRow,
+  BANDS, SOURCES, type BandMetrics, type ExperimentRecord, type ExperimentSummary, type Metrics, type ModelDetails, type ModelSpecRow, type TileRow,
   type UniversalDetails,
 } from "./api";
+import { cardName, specName } from "./names";
 
 /* ── small value helpers ───────────────────────────────────────────────── */
 
@@ -70,12 +71,6 @@ export function milestoneParts(spec: string): { member: string; step: number } |
   return m ? { member: m[1], step: Number(m[2]) } : null;
 }
 
-/** A milestone's step, short: 200000 → "0.2M", 15000000 → "15M", 50000 → "50k". */
-export function milestoneStepText(step: number): string {
-  if (step >= 100_000) return `${Number((step / 1e6).toFixed(2))}M`;
-  return step >= 1000 ? `${Math.floor(step / 1000)}k` : String(step);
-}
-
 /** Sort key: production, universal models (right after production, so
  *  Compare's first viewer tiers reach them), milestones, then the specs that
  *  only saved results name: `mean`, `rbf`, `gate:…` and `member:…` (then
@@ -97,34 +92,13 @@ export function sortSpecs(specs: Iterable<string>): string[] {
   return [...specs].sort((a, b) => specRank(a) - specRank(b) || COLLATOR.compare(a, b));
 }
 
-/** Names of specs without a prefix; saved results still hold the last two. */
-const SPEC_WORDS: Record<string, string> = { production: "production", mean: "member mean", rbf: "RBF combiner" };
+/** A spec in words: `universal:member_211` → "EuclidPOLISH 211",
+ *  `milestone:member_257@200000` → "EuclidPOLISH 257 at 200k steps",
+ *  `gate:p20` → "gate p20"; `production` stays "production". */
+export const specWords = (spec: string): string => specName(spec);
 
-/** `member:member_196` / `universal:member_211` / `universal:211` → "196" / "211". */
-const specNumber = (spec: string, prefix: string) => spec.slice(prefix.length).replace(/^member_/, "");
-
-/** A spec in words: `gate:p20` → "gate p20", `member:member_196` → "member 196",
- *  `universal:member_211` → "universal 211", `milestone:member_257@200000` →
- *  "milestone 257 @ 0.2M". */
-export function specWords(spec: string): string {
-  const milestone = milestoneParts(spec);
-  if (milestone) return `milestone ${milestone.member} @ ${milestoneStepText(milestone.step)}`;
-  if (spec.startsWith("gate:")) return `gate ${spec.slice(5)}`;
-  if (spec.startsWith("member:")) return `member ${specNumber(spec, "member:")}`;
-  if (isUniversalSpec(spec)) return `universal ${specNumber(spec, UNIVERSAL_PREFIX)}`;
-  return SPEC_WORDS[spec] ?? spec;
-}
-
-/** Compact label: `member:member_196` → `m196`, `universal:member_211` →
- *  `u211`, `gate:26m` → `gate 26m`, `milestone:member_257@200000` → `257@0.2M`. */
-export function specShort(spec: string): string {
-  const milestone = milestoneParts(spec);
-  if (milestone) return `${milestone.member}@${milestoneStepText(milestone.step)}`;
-  if (spec.startsWith("member:")) return `m${specNumber(spec, "member:")}`;
-  if (isUniversalSpec(spec)) return `u${specNumber(spec, UNIVERSAL_PREFIX)}`;
-  if (spec.startsWith("gate:")) return `gate ${spec.slice("gate:".length)}`;
-  return spec;
-}
+/** The same where space is short: "211", "257 @ 200k". */
+export const specShort = (spec: string): string => specName(spec, "short");
 
 /** The model a `production` row runs, in words, without the "Production ·"
  *  prefix: "Universal 279". */
@@ -144,7 +118,7 @@ export type ModelGroup = { id: string; label: string; items: ModelSpecRow[] };
 export function groupModels(models: readonly ModelSpecRow[]): ModelGroup[] {
   const groups: ModelGroup[] = [
     { id: "production", label: "Production", items: [] },
-    { id: "universal", label: "Universal models", items: [] },
+    { id: "universal", label: "Models", items: [] },
     { id: "milestone", label: "Milestones", items: [] },
   ];
   const byId = new Map(groups.map((g) => [g.id, g]));
@@ -400,19 +374,34 @@ export function experimentCostText(c: ExperimentCost | null): string {
   return `${work} At most ${count(c.inferences, "inference")} on this machine; cached SRs are reused.`;
 }
 
-/** The comparison a visit to Sky › Compare opens: the `?exp=` one, else
- *  the newest (so the plain tab link opens on a comparison, not a form) —
- *  unless tiles were handed over (`?tiles=`): then the new-experiment form
- *  is the point. Ids start with their timestamp (`20260927-024251-…`), which
- *  orders them when `created` is missing. */
-export function defaultExperimentId(
-  history: readonly { id: string; created?: string | null }[], exp: string, tiles: readonly string[],
-): string {
+type Listed = Pick<ExperimentSummary, "id" | "created" | "status" | "models" | "skipped" | "resolved">;
+
+/** How much a finished run compares: 0 nothing (one model), 1 one model that
+ *  is production now, 2 two or more, 3 two or more with production now. */
+function worth(e: Listed): number {
+  const models = (e.models ?? []).filter((s) => !e.skipped?.[s]);
+  const current = Object.values(e.resolved ?? {}).some((r) => r.current_production === true);
+  return (models.length >= 2 ? 2 : 0) + (current ? 1 : 0);
+}
+
+/** The newest run of a history. Ids start with their timestamp
+ *  (`20260927-024251-…`), which orders them when `created` is missing. */
+export function newestRun<T extends Pick<ExperimentSummary, "id" | "created">>(history: readonly T[]): T | null {
+  const newer = (a: T, b: T) => (a.created && b.created ? b.created > a.created : b.id > a.id);
+  return history.length ? history.reduce((a, b) => (newer(a, b) ? b : a)) : null;
+}
+
+/** The comparison a visit to Sky › Compare opens: the `?exp=` one, else the
+ *  newest finished run that compares the most (two or more models, one of
+ *  them production now, first) - unless tiles were handed over (`?tiles=`):
+ *  then the form is the point. */
+export function defaultExperimentId(history: readonly Listed[], exp: string, tiles: readonly string[]): string {
   if (exp) return exp;
   if (tiles.length || !history.length) return "";
-  const newer = (a: { id: string; created?: string | null }, b: { id: string; created?: string | null }) =>
-    (a.created && b.created ? b.created > a.created : b.id > a.id);
-  return history.reduce((a, b) => (newer(a, b) ? b : a)).id;
+  const finished = history.filter((e) => e.status !== "running");
+  const pool = finished.length ? finished : history;
+  const best = Math.max(...pool.map(worth));
+  return newestRun(pool.filter((e) => worth(e) === best))?.id ?? "";
 }
 
 /* ── the real-tile card ────────────────────────────────────────────────── */
@@ -435,9 +424,9 @@ export function cardViewerTiers(specs: readonly string[], hasJwst: boolean): str
   return ["lr", ...(hasJwst ? ["jwst"] : [])];
 }
 
-/** Where an output came from, in words: "universal model", or for a saved
- *  output of several networks their number and how they were combined
- *  ("legacy nexus-field · 2 members · spatial gate"). */
+/** Where an output came from, in words: nothing for one network (its name
+ *  says it); a saved output of several networks gives their number and how
+ *  they were combined ("legacy nexus-field · 2 members · spatial gate"). */
 export function outputOrigin(m: {
   legacy?: boolean; origin?: string | null; member_labels?: readonly string[] | null; combiner_kind?: string | null;
   kind?: string | null; spec?: string;
@@ -445,8 +434,8 @@ export function outputOrigin(m: {
   const parts: string[] = [];
   if (m.legacy) parts.push(`legacy ${m.origin ?? "record"}`);
   const n = m.member_labels?.length ?? 0;
-  if (m.kind === "universal" || m.combiner_kind === "universal" || (m.spec != null && isUniversalSpec(m.spec))) parts.push("universal model");
-  else {
+  const oneNetwork = m.kind === "universal" || m.combiner_kind === "universal" || (m.spec != null && isUniversalSpec(m.spec));
+  if (!oneNetwork) {
     if (n > 1) parts.push(`${n} members`);
     if (m.combiner_kind) parts.push(m.combiner_kind.replace(/_/g, " "));
   }
@@ -455,7 +444,7 @@ export function outputOrigin(m: {
 
 type CardLike = {
   source?: string;
-  models?: Record<string, { metrics?: Metrics | null; label?: string | null } | undefined>;
+  models?: Record<string, { metrics?: Metrics | null; label?: string | null; state?: string | null } | undefined>;
   extras?: Record<string, unknown>;
   files?: Record<string, string>;
 };
@@ -510,7 +499,7 @@ export function cardHeadline(
       ? "No median R: the tile has no bright peak (> 100σ) to measure the enclosed flux around."
       : "No median R was measured for this output.";
   }
-  return facts.length ? { spec: focus, label: specWords(focus), facts, note } : null;
+  return facts.length ? { spec: focus, label: cardName(card.models?.[focus], focus), facts, note } : null;
 }
 
 /** The footer under the card's viewer: the shown model's total VIS flux
@@ -522,7 +511,7 @@ export function cardDelta(
   card: CardLike, focus: string | null | undefined, madeBy?: string | null,
 ): { label: string; text: string; warn: boolean } | null {
   let ratio = focus ? num(card.models?.[focus]?.metrics?.per_band?.VIS?.flux_ratio) : null;
-  let label = focus ? specWords(focus) : "";
+  let label = focus ? cardName(card.models?.[focus], focus) : "";
   if (ratio == null && card.source === "eval") {
     ratio = num(card.extras?.flux_ratio_sr_over_lr);
     label = madeBy ? `SR (${madeBy})` : "catalogue SR";
