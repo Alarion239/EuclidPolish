@@ -9,10 +9,11 @@ import pytest
 from euclid_polish_lab.observability.job_log import JobRecord
 from euclid_polish_lab.web import fasrc_config, fasrc_jobs, remote
 from euclid_polish_lab.web.app import create_app
-from euclid_polish_lab.web.cluster import accounting, error_tails, history_import
+from euclid_polish_lab.web.cluster import accounting, error_tails, history_import, reconcile
 from euclid_polish_lab.web.helpers import run_summary
 from euclid_polish_lab.web.helpers.training_jobs import Summaries, training_jobs
 from euclid_polish_lab.web.steps import training
+from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
 
 KNEES = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
 
@@ -77,6 +78,18 @@ def test_a_summary_of_several_models_says_in_what_they_differ_and_guesses_nothin
         "Model 9 · +500 steps")
 
 
+def test_a_summary_names_retired_settings_and_another_batch_size():
+    summarize = Summaries([])
+    row = {"step_id": "ensemble_train",
+           "params": _train_params(batch_size="16", member_spec=_spec(knee_tilt=-0.25))}
+    assert summarize(row) == "EuclidPOLISH 258 · 200k steps · batch 16 · knee tilt -0.25 (retired)"
+    entries = json.loads(_spec())
+    two = json.dumps([{**entries[0], "brightness_consistency": 0.3}, entries[0]])
+    assert summarize({"step_id": "ensemble_train", "params": _train_params(
+        "member_253,member_254", count=2, member_spec=two, batch_size="4")}) == (
+        "EuclidPOLISH 253, 254 · 200k steps · models differ in brightness consistency")
+
+
 # ── failures ────────────────────────────────────────────────────────────────
 
 
@@ -88,7 +101,15 @@ def test_a_summary_of_several_models_says_in_what_they_differ_and_guesses_nothin
     ("OUT_OF_MEMORY", {}, "Out of memory"),
     ("TIMEOUT", {"req_time_limit": "7:00:00"}, "Hit the 7 h limit"),
     ("FAILED", {"exit_code": "2:0", "step_id": "ensemble_train"},
-     "Exit 2: the training script refused its arguments"),
+     "Exit 2: the training script stopped before training: its arguments or the training records were not "
+     "usable"),
+    # other steps document no meaning for the status, and Python exits 2 for a script it cannot open
+    ("FAILED", {"exit_code": "2:0", "step_id": "eval_catalog"}, None),
+    ("OUT_OF_MEMORY", {"max_rss_mb": "3", "req_memory": "500M"}, "Out of memory: asked for 500 MB"),
+    ("OUT_OF_MEMORY", {"max_rss_mb": "512", "req_memory": "512M"}, "Out of memory: used 512 of 512 MB"),
+    ("OUT_OF_MEMORY", {"max_rss_mb": "0.2", "req_memory": "800M"}, "Out of memory: asked for 800 MB"),
+    ("OUT_OF_MEMORY", {"max_rss_mb": "600", "req_memory": "2G"},
+     "Out of memory: asked for 2 GB (peak recorded 600 MB)"),
     ("FAILED", {"exit_code": "1:0"}, None),
     ("FAILED", {}, None),
     ("NODE_FAIL", {}, "The compute node failed"),
@@ -107,23 +128,34 @@ def test_failure_sentences(state, row, sentence):
 def test_history_says_how_old_the_log_is_and_describes_each_row(client):
     assert client.get("/api/fasrc/history").get_json()["log_updated_at"] is None
     _record("1", _train_params(), state="TIMEOUT", submitted="2026-10-28T15:00:00Z",
-            accounting_collected_at="2026-10-29T04:23:08Z")
+            ended_at="2026-10-29T04:20:00Z", accounting_collected_at="2026-12-01T00:00:00Z")
     _record("2", {}, submitted="2026-10-01T00:00:00Z")
     body = client.get("/api/fasrc/history").get_json()
-    assert body["log_updated_at"] == "2026-10-29T04:23:08+00:00"
+    # when a run ended, not when the console asked about it
+    assert body["log_updated_at"] == "2026-10-29T04:20:00+00:00"
     assert body["unknown_end"] == 1
     first, second = body["rows"]
     assert first["summary"].startswith("EuclidPOLISH 258 · 200k steps")
     assert (first["failure"], first["source"], first["saved_logs"]) == ("Hit the 7 h limit", "console", [])
     assert second["failure"] is None
-    fasrc_jobs.mark_checked()
+    fasrc_jobs.mark_imported()
     assert client.get("/api/fasrc/history").get_json()["log_updated_at"] > "2026-10-30"
+
+
+def test_an_empty_squeue_answer_leaves_an_old_log_old(client):
+    _record("1", _train_params(), state="COMPLETED", submitted="2026-10-28T15:00:00Z")
+    old = client.get("/api/fasrc/history").get_json()["log_updated_at"]
+    ssh = _Cluster([])
+    reconcile.refresh_from_squeue(ssh)
+    reconcile.sync_pending_on_connect(ssh)
+    assert client.get("/api/fasrc/history").get_json()["log_updated_at"] == old
 
 
 def test_a_clone_of_an_old_run_takes_the_fixed_gpu_count(client):
     _record("1", _train_params())
     fasrc_jobs.JOBLOG.record_post_mortem("1", {"req_gpus": 3})
-    assert training_jobs()[0]["req_gpus"] == 1
+    (job,) = training_jobs()
+    assert (job["req_gpus"], job["clone_gpus"]) == (3, 1)
     match = client.post("/api/fasrc/steps/ensemble_train/history", data=_train_params()).get_json()["match"]
     assert match is None or match["req_gpus"] == "1"
 
@@ -252,6 +284,49 @@ def test_a_model_made_while_two_training_jobs_ran_belongs_to_neither():
     runs, _others = history_import.parse_runs("\n".join(
         [_line("600", "COMPLETED", TRAIN_NAME), _line("601", "COMPLETED", TRAIN_NAME)]))
     assert history_import.assign_members(runs, {"member_280": ORIGIN}, history_import._zone("-0500")) == {}
+
+
+def _unknown_import(client, *lines):
+    """Import runs that no model folder explains."""
+    ssh = _Cluster([("sacct", "\n".join(lines)), ("date +%z", "+0000\n")])
+    return history_import.import_history(ssh, fasrc_config.load())
+
+
+def test_an_import_of_unknown_settings_leaves_the_last_settings_and_the_advice(client):
+    params = _train_params(batch_size="4", steps="200000")
+    _record("1", params, state="COMPLETED", submitted="2026-10-01T00:00:00Z", elapsed_seconds="6000")
+    step = STEPS.get("ensemble_train")
+
+    def seen():
+        history = fasrc_jobs.JOBLOG.history_for_step("ensemble_train")
+        advice = client.get("/api/fasrc/resources/ensemble_train").get_json()["recommendation"]
+        return step.last_task_params(history), advice
+
+    before = seen()
+    _unknown_import(client, _line("500", "COMPLETED", TRAIN_NAME, elapsed="90000"))
+    assert seen() == before
+    job = training_jobs()[0]
+    assert (job["jobid"], job["mode"], job["member_names"]) == ("500", None, [])
+    assert job["summary"] == "Training run, settings not recorded"
+    rows = client.get("/api/fasrc/history").get_json()["rows"]
+    assert [(r["jobid"], r["settings_recorded"]) for r in rows] == [("500", False), ("1", True)]
+    assert rows[0]["summary"] == "Training run, settings not recorded"
+    runs = client.get("/api/fasrc/resources/ensemble_train").get_json()["runs"]
+    assert runs[0]["key_label"] == "settings not recorded"
+
+
+def test_an_imported_run_never_fills_the_form(client):
+    history_import.import_history(_cluster(), fasrc_config.load())
+    history = fasrc_jobs.JOBLOG.history_for_step("ensemble_train")
+    assert STEPS.get("ensemble_train").last_task_params(history) is None
+
+
+def test_a_job_that_is_still_live_is_left_out_of_the_import(client):
+    result = _unknown_import(client, _line("700", "RUNNING", TRAIN_NAME, end="Unknown"),
+                             _line("701_0", "COMPLETED", TRAIN_NAME), _line("701_1", "PENDING", TRAIN_NAME))
+    assert (result["added"], result["live"]) == (0, 2)
+    reconcile.refresh_from_squeue(_Cluster([]))
+    assert client.get("/api/fasrc/history").get_json()["rows"] == []
 
 
 def test_the_import_route_needs_the_cluster_and_a_confirmation(client, monkeypatch):

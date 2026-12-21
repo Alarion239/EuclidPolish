@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from euclid_polish_lab.observability.job_log import settings_unknown
 from euclid_polish_lab.web import fasrc_jobs
 from euclid_polish_lab.web.cluster import error_tails
 from euclid_polish_lab.web.cluster.states import display_state, is_unresolved, normalize_state
@@ -19,9 +20,10 @@ def runs(*, steps: set[str], states: set[str], search: str, offset: int, limit: 
     An empty filter keeps every run. ``states`` holds the states a page shows, or ``UNRESOLVED`` for the jobs
     whose outcome is not known; ``search`` looks in the job id, the label and the step.
 
-    Each row of the page has a ``summary``, a ``failure`` sentence (None when it completed or the cause is
+    Each row of the page has a ``summary``, ``settings_recorded`` (False for an imported run whose settings
+    nothing tells), a ``failure`` sentence (None when it completed or the cause is
     not known), its ``source`` (``console`` or ``cluster``, the last for an imported run) and ``saved_logs``,
-    the error logs kept here. ``log_updated_at`` is when the job log was last brought up to date, and
+    the error logs kept here. ``log_updated_at`` is up to when the job log is known to be complete, and
     ``unknown_end`` how many runs have no known end.
     """
     rows = _rows()
@@ -44,7 +46,7 @@ def runs(*, steps: set[str], states: set[str], search: str, offset: int, limit: 
 def _described(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The rows with what a page says about each."""
     summarize = Summaries()
-    return [{**row, "summary": summarize(row),
+    return [{**row, "summary": summarize(row), "settings_recorded": not settings_unknown(row["params"]),
              "failure": run_summary.failure_sentence(row, row["state_display"]),
              "source": row["params"].get("_source") or "console",
              "saved_logs": error_tails.saved_paths(row)} for row in rows]
@@ -84,7 +86,8 @@ def of_step(step_id: str, form: dict[str, str]) -> dict[str, Any]:
     summarize = Summaries()
     rows = [fasrc_jobs.compact_row(row) for row in fasrc_jobs.JOBLOG.history_for_step(step_id)]
     return {"ok": True, "step_id": step_id,
-            "history": [{**row, "summary": summarize(row)} for row in rows],
+            "history": [{**row, "summary": summarize(row),
+                         "settings_recorded": not settings_unknown(row["params"])} for row in rows],
             "match": _as_form(step_id, fasrc_jobs.compact_row(match)) if match else None,
             "task_params_json": wanted}
 

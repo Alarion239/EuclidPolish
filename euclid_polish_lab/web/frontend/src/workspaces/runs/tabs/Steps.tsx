@@ -33,6 +33,7 @@ export default function Steps() {
   const unknownStep = !!stepId && all.length > 0 && !all.some((s) => s.step_id === stepId);
   const clone = useResource<HistoryResp>(cloneId ? historyUrl({ q: cloneId, limit: 20 }) : null, [cloneId], { ttl: 60_000 });
   const cloneRow = clone.data?.rows.find((r) => String(r.jobid) === cloneId) ?? null;
+  const cloneable = cloneRow?.settings_recorded !== false ? cloneRow : null;
   const groupRefs = useRef(new Map<string, HTMLElement>());
   const focusStage = stage || (current ? stageOfStep(current.step_id) : "");
 
@@ -61,8 +62,8 @@ export default function Steps() {
       .filter((g) => g.steps.length)
     : groups;
   const home = current ? stepHome(current.step_id) : null;
-  const initial = cloneRow && current && String(cloneRow.step_id) === current.step_id
-    ? { params: rowParams(cloneRow), resources: cloneRow, jobid: cloneId } : null;
+  const initial = cloneable && current && String(cloneable.step_id) === current.step_id
+    ? { params: rowParams(cloneable), resources: cloneable, jobid: cloneId } : null;
   return (
     <Page className="runs-page">
       {steps.loading && !steps.data ? <Skeleton lines={6} />

@@ -66,6 +66,8 @@ export default function Train() {
   const members = useMembers();
   const universal = useUniversal();
   const jobs = useTrainingJobs();
+  // An imported run without recorded settings has nothing to clone or to seed from.
+  const recorded = useMemo(() => jobs.data?.jobs.filter((j) => j.mode !== null) ?? NO_JOBS, [jobs.data]);
   const steps = useStepsStatus();
   const recipes = useResource<{ recipes: TrainSchema["recipes"] }>(url.trainRecipes(), [], { ttl: Infinity });
   // Both lists, so that a target is never read from half of the models.
@@ -78,7 +80,7 @@ export default function Train() {
     <Page className="mdl-page">
       <RunningBatch />
       {schema && step && starts && !jobs.loading
-        ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} jobs={jobs.data?.jobs ?? NO_JOBS} reloadJobs={jobs.reload} urlMembers={urlMembers} urlMember={urlMember} />
+        ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} jobs={recorded} reloadJobs={jobs.reload} urlMembers={urlMembers} urlMember={urlMember} />
         : error ? <Callout tone="bad" title="The training form cannot be read">{String(error)}</Callout> : <Skeleton height={240} />}
     </Page>
   );

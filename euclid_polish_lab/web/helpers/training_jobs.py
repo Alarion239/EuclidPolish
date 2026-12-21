@@ -13,6 +13,7 @@ from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
 from euclid_polish.training.settings import FACTS, GROUP_OF, setting_type
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.eval.stored_models import locations, model_details
+from euclid_polish_lab.observability.job_log import SETTINGS_UNKNOWN, settings_unknown
 from euclid_polish_lab.training.setting_text import check_retired_text
 from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers import run_summary
@@ -39,12 +40,14 @@ def training_jobs(*, summaries: bool = True) -> list[dict]:
     first), with the members it created or continued, its recipe and, unless
     ``summaries`` is False, its ``summary`` line
     (:class:`~euclid_polish_lab.web.helpers.run_summary.Summaries`)."""
-    # The GPUs of a model are fixed by the step: a clone of an older run that asked for more gets today's.
+    # The GPUs of a model are fixed by the step: a clone of an older run that asked for more gets today's
+    # (``clone_gpus``).
     fixed_gpus = STEP_REGISTRY.get("ensemble_train").fixed_gpus
     out = []
     for r in fasrc_jobs.JOBLOG.history_for_step("ensemble_train"):
         params = job_params(r)
-        mode = str(params.get("mode") or "add")
+        unknown = settings_unknown(params)
+        mode = None if unknown else str(params.get("mode") or "add")
         out.append({
             "jobid": str(r.get("jobid") or ""),
             "state": str(r.get("state") or "").upper() or None,
@@ -55,7 +58,8 @@ def training_jobs(*, summaries: bool = True) -> list[dict]:
             "req_time_limit": r.get("req_time_limit") or None,
             "req_memory": r.get("req_memory") or None,
             "req_cpus": tolerant.as_int(r.get("req_cpus")),
-            "req_gpus": fixed_gpus or tolerant.as_int(r.get("req_gpus")),
+            "req_gpus": tolerant.as_int(r.get("req_gpus")),
+            "clone_gpus": fixed_gpus or tolerant.as_int(r.get("req_gpus")),
             "partition": r.get("partition") or None,
             "gpu_util_mean": tolerant.finite(r.get("gpu_util_mean")),
             "mode": mode,
@@ -70,7 +74,8 @@ def training_jobs(*, summaries: bool = True) -> list[dict]:
     if summaries:
         summarize = Summaries(out)
         for job in out:
-            job["summary"] = summarize({"step_id": "ensemble_train", "params": job["params"]})
+            params = job["params"] if job["mode"] else SETTINGS_UNKNOWN
+            job["summary"] = summarize({"step_id": "ensemble_train", "params": params})
     return out
 
 
@@ -271,6 +276,8 @@ class Summaries:
         params = dict(params) if isinstance(params, Mapping) else job_params(row)
         step_id = str(row.get("step_id") or "")
         label = str(row.get("label") or step_id)
+        if settings_unknown(params):
+            return f"{'Training run' if step_id == 'ensemble_train' else label}, settings not recorded"
         if step_id == "ensemble_train":
             return self._training(params) or label
         return run_summary.other_step_summary(step_id, params) or label
@@ -317,11 +324,24 @@ class Summaries:
             varying = list(dict.fromkeys(run_summary.WORDS.get(name, name.replace("_", " "))
                                          for d in each for name, text in d.items()
                                          if any(other.get(name) != text for other in each)))
+            # What no model can train with any more is not in the recipe, so it is named after the rest.
+            retired = [_retired_words(params, i) for i in range(len(each))]
+            gone = [text for text in retired[0] if all(text in other for other in retired)]
+            varying += [name for name in dict.fromkeys(name for found in retired
+                                                       for text, name in found.items() if text not in gone)
+                        if name not in varying]
             if varying:
                 common.append(f"models differ in {', '.join(varying)}")
             if common:
                 parts.append(run_summary.listed(common))
+            parts += [", ".join(gone)] if gone else []
         return " · ".join(parts)
+
+
+def _retired_words(params: Mapping[str, Any], index: int) -> dict[str, str]:
+    """``{words: setting}`` of what model ``index`` trained with that no model can have any more."""
+    values = {key: value for key, value in task_values(params, index).items() if key != "member_spec"}
+    return dict(run_summary.retired_words(item) for item in _retired_settings(values))
 
 
 def _member(name: Any) -> str:

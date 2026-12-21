@@ -313,9 +313,9 @@ def test_a_damaged_job_log_is_named_and_the_models_do_not_read_current(sources, 
 def test_a_job_log_older_than_two_days_cannot_say_the_models_are_current():
     old = stages(log_updated_at=iso(54))["models"]
     assert (old["state"], old["to"]) == ("unknown", "/runs/history")
-    assert old["reason"].startswith("FASRC not checked since ")
-    assert (old["severity"], old["action_label"]) == ("display", "Connect and check the runs…")
-    assert stages(log_updated_at=None)["models"]["reason"] == "FASRC not checked yet"
+    assert old["reason"].startswith("FASRC runs not read since ")
+    assert (old["severity"], old["action_label"]) == ("display", "Import the runs from FASRC…")
+    assert stages(log_updated_at=None)["models"]["reason"] == "FASRC runs not read yet"
     assert stages(log_updated_at=iso(1.9))["models"]["state"] == "current"
     # what the log already knows is still to be pulled
     jobs = [_job("1", "member_260", member_spec=UNIVERSAL_SPEC)]

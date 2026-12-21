@@ -197,7 +197,7 @@ def recommend(
         when the step has no usable past run. The advice is stable: asking again with its own resources
         changes nothing.
     """
-    step_runs = [r for r in as_runs(runs) if r.step_id == step_id]
+    step_runs = [r for r in as_runs(runs) if r.step_id == step_id and r.settings_recorded]
     plan = _Plan.of(step_id, dict(params or {}), step_runs, needs_gpu)
     form = _clean_current(current)
     resources = _fill(form, defaults)
@@ -230,7 +230,8 @@ def recommend(
                      f"using {basis.level_label}.")
 
     timed, measured_on, where = _time_runs(plan, step_runs, basis, cpus, partition)
-    time_advice, rate = _recommend_time(timed.runs, plan, cpus, where)
+    time_advice, rate, time_runs = _recommend_time(
+        timed.runs, plan, cpus, where, on_partition=bool(where) and measured_on is None)
     advice = {
         "n_cpus": cpu_advice,
         "n_gpus": None if fixed_gpus is None else _Advice(str(int(fixed_gpus)), "fixed for this step"),
@@ -243,10 +244,14 @@ def recommend(
             notes.extend(item.notes)
             warnings.extend(item.warnings)
     result["basis"]["rate_s_per_unit"] = rounded(rate, 6)
-    result["basis"]["time_runs"] = len(_timed(timed.runs))
+    result["basis"]["time_runs"] = time_runs
     result["measured_on"] = measured_on
     confidence = _confidence(plan, timed, rate)
-    result["confidence"] = _LESS_SURE[confidence] if measured_on else confidence
+    if measured_on:
+        confidence = _LESS_SURE[confidence]
+    if rate is not None and time_runs < MIN_LEVEL_RUNS:
+        confidence = _LESS_SURE[confidence]
+    result["confidence"] = confidence
     if len(basis.runs) < MIN_LEVEL_RUNS:
         warnings.append(f"Only {plural(len(basis.runs), 'past run')} to learn from: "
                         "treat this as a rough guide.")
@@ -477,24 +482,32 @@ class _TimeEstimate:
 
 
 def _estimate_from_work(
-    runs: Sequence[_TimedRun], planned_units: float, units_label: str
+    runs: Sequence[_TimedRun], planned_units: float, units_label: str, *, on_partition: bool
 ) -> _TimeEstimate:
-    """The rate of the runs of comparable size (of all sizes when none is) times the planned work."""
-    low, high = planned_units / COMPARABLE_WORK_FACTOR, planned_units * COMPARABLE_WORK_FACTOR
+    """The rate of the runs of comparable size (of all sizes when none is) times the planned work.
+
+    Among the runs of the chosen partition every larger one is comparable: only a much smaller run is mostly
+    startup. Fewer than :data:`HIGH_CONFIDENCE_RUNS` of them give their median, because the p90 of so few is
+    about the slowest one.
+    """
+    low = planned_units / COMPARABLE_WORK_FACTOR
+    high = math.inf if on_partition else planned_units * COMPARABLE_WORK_FACTOR
     used = [r for r in runs if r.run.units and low <= r.run.units <= high]
     notes: tuple[str, ...] = ()
     if not used:
         used = list(runs)
         notes = (f"No past run within {COMPARABLE_WORK_FACTOR:g}× of the planned work: "
                  "the time rate mixes runs of every size.",)
-    rate = percentile((r.rate for r in used), 90) or 0.0
+    typical = on_partition and len(used) < HIGH_CONFIDENCE_RUNS
+    rate = (median(r.rate for r in used) if typical else percentile((r.rate for r in used), 90)) or 0.0
     seconds = rate * planned_units
     unit = units_label[:-1] if units_label.endswith("s") else units_label
-    of = " of comparable size" if len(used) < len(runs) else ""
+    size = " of this size or larger" if on_partition else " of comparable size"
+    of = size if len(used) < len(runs) else ""
     return _TimeEstimate(
         seconds,
-        f"p90 {rate:.3g} s/{unit} × {whole_if_exact(planned_units):,} {units_label} = "
-        f"{human_duration(seconds)} over {plural(len(used), 'run')}{of}",
+        f"{'median' if typical else 'p90'} {rate:.3g} s/{unit} × {whole_if_exact(planned_units):,} "
+        f"{units_label} = {human_duration(seconds)} over {plural(len(used), 'run')}{of}",
         [(r, r.rate * planned_units) for r in used],
         rate=rate,
         notes=notes)
@@ -515,16 +528,17 @@ def _estimate_from_elapsed(runs: Sequence[_TimedRun], plan: _Plan) -> _TimeEstim
 
 
 def _recommend_time(
-    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None, where: str = ""
-) -> tuple[_Advice | None, float | None]:
-    """The time limit and the seconds per unit of work; ``None`` for what the runs cannot tell."""
+    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None, where: str = "", *, on_partition: bool = False
+) -> tuple[_Advice | None, float | None, int]:
+    """The time limit, the seconds per unit of work (``None`` for what the runs cannot tell) and how many
+    runs they came from."""
     timed = [_TimedRun.of(r, plan.profile, cpus) for r in runs
              if r.state in FULL_RUN_STATES and r.elapsed_s]
     if not timed:
-        return None, None
+        return None, None, 0
     with_units = [r for r in timed if r.run.units]
     if plan.units is not None and with_units:
-        estimate = _estimate_from_work(with_units, plan.units, plan.units_label)
+        estimate = _estimate_from_work(with_units, plan.units, plan.units_label, on_partition=on_partition)
     else:
         estimate = _estimate_from_elapsed(timed, plan)
 
@@ -549,4 +563,4 @@ def _recommend_time(
         warnings.append(f"Capped at {format_time(TIME_CAP_S)} (the partition limit); "
                         "the run may need more.")
     advice = _Advice(format_time(round_time_s(seconds)), reason, estimate.notes, tuple(warnings))
-    return advice, estimate.rate
+    return advice, estimate.rate, len(estimate.needed_s)

@@ -108,7 +108,7 @@ export function StepHistory({ step, refreshKey, onClone }: {
     { id: "actions", header: "", sortable: false, filterable: false, csv: false, hideable: false, width: 132,
       cell: (r) => (
         <span className="ops-row-actions">
-          {onClone && <Button size="sm" variant="ghost" icon="copy" aria-label={`Clone run ${r.jobid} into the form`}
+          {onClone && r.settings_recorded !== false && <Button size="sm" variant="ghost" icon="copy" aria-label={`Clone run ${r.jobid} into the form`}
             onClick={() => onClone(r)}>Clone</Button>}
           <Button asChild size="sm" variant="ghost">
             <Link to={`/runs/history?run=${encodeURIComponent(r.jobid)}&logs=1`} aria-label={`Logs of ${r.jobid}`}>Logs</Link>

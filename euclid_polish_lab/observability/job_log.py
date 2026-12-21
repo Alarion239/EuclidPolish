@@ -32,7 +32,7 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
 from typing import Any, TextIO
@@ -52,6 +52,15 @@ _CSV_FIELD_SIZE_LIMIT = 16 * 1024 * 1024
 def _ensure_csv_field_size_limit() -> None:
     if csv.field_size_limit() < _CSV_FIELD_SIZE_LIMIT:
         csv.field_size_limit(_CSV_FIELD_SIZE_LIMIT)
+
+
+#: A private param of an imported run whose settings nothing on the cluster tells.
+SETTINGS_UNKNOWN = {"_settings": "unknown"}
+
+
+def settings_unknown(params: Mapping[str, Any]) -> bool:
+    """Whether the params of a row do not say what the run computed (:data:`SETTINGS_UNKNOWN`)."""
+    return all(params.get(key) == value for key, value in SETTINGS_UNKNOWN.items())
 
 
 def _utc_now_iso() -> str:

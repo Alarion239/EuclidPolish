@@ -749,3 +749,28 @@ def test_with_one_run_on_the_partition_the_time_is_less_certain_and_says_where_i
     assert (out["confidence"], out["measured_on"]) == ("medium", "gpu_test")
     assert out["basis"]["partition"] == "gpu"
     assert "measured on gpu_test" in next(c["reason"] for c in out["changes"] if c["field"] == "time_limit")
+
+
+def _gpu_run(steps, rate, day):
+    """One completed run on ``gpu`` that took ``rate`` seconds per step."""
+    return _row("ensemble_train", cpus=16, gpus=1, memory="32G", elapsed=steps * rate, day=day,
+                partition="gpu", params={"mode": "add", "count": 1, "steps": str(steps)})
+
+
+def test_long_runs_and_one_slow_run_do_not_decide_the_time_on_a_partition():
+    rows = [_gpu_run(1_000_000, 0.046, day=10), _gpu_run(15_500_000, 0.0155, day=15),
+            _gpu_run(1_900_000, 0.0159, day=21), _gpu_run(15_000_000, 0.0169, day=26),
+            _gpu_run(200_000, 0.03, day=28)]                    # mostly its startup: not comparable
+    out = _advise(rows, "gpu")
+    assert out["basis"]["time_runs"] == 4
+    assert out["basis"]["rate_s_per_unit"] == pytest.approx(0.0164)
+    assert out["resources"]["time_limit"] == "5:30:00"
+    reason = next(c["reason"] for c in out["changes"] if c["field"] == "time_limit")
+    assert "median 0.0164 s/step" in reason and "over 4 runs" in reason
+
+
+def test_a_rate_from_fewer_than_three_runs_is_less_sure():
+    rows = [_gpu_run(1_000_000, 0.016, day=1), _gpu_run(2_000_000, 0.016, day=2),
+            *[_gpu_run(100_000, 0.03, day=3 + i) for i in range(5)]]
+    out = _advise(rows, "gpu")
+    assert (out["basis"]["time_runs"], out["confidence"]) == (2, "medium")

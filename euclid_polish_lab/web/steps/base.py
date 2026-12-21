@@ -160,7 +160,8 @@ class FASRCPipelineStep(ABC):
                 stored = json.loads(row.get("params_json") or "{}")
             except (TypeError, json.JSONDecodeError):
                 continue
-            if not isinstance(stored, dict):
+            # An imported run was not submitted from a form: what is known of it is a part at most.
+            if not isinstance(stored, dict) or "_source" in stored:
                 continue
             out: dict[str, Any] = {}
             for name, raw in stored.items():

@@ -58,6 +58,8 @@ export type HistoryRow = {
   jobid: string;
   step_id?: string;
   label?: string;
+  /** False for an imported run whose settings nothing records: it cannot be cloned. */
+  settings_recorded?: boolean;
   submitted_at?: string;
   state?: string;
   state_display?: string;

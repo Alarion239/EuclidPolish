@@ -3,7 +3,8 @@ log what it lacks.
 
 Nothing is written on the cluster: one ``sacct`` of the user's jobs, the ``origin.json`` of each model folder
 and a listing of the log files. A job is added when its name is that of a step of the console and the log
-does not have its id. A row the console wrote is never changed; an imported one is brought up to date.
+does not have its id. A job that is still queued or running is left out: nothing would settle its row, and
+Live lists it. A row the console wrote is never changed; an imported one is brought up to date.
 
 A model is credited to a training job only when its ``origin.json`` was written while exactly one training
 job ran; otherwise the job's models stay unknown rather than guessed.
@@ -25,9 +26,10 @@ from euclid_polish.io import tolerant
 from euclid_polish.training.kinds import RetiredError
 from euclid_polish.training.recipe import recorded_settings
 from euclid_polish_lab import ensemble_registry
-from euclid_polish_lab.observability.job_log import JobRecord
+from euclid_polish_lab.observability.job_log import SETTINGS_UNKNOWN, JobRecord
 from euclid_polish_lab.web import fasrc_jobs, sacct
 from euclid_polish_lab.web.cluster.runs import log_files
+from euclid_polish_lab.web.cluster.states import LIVE_STATES, normalize_state
 from euclid_polish_lab.web.fasrc_config import FasrcConfig
 from euclid_polish_lab.web.fasrc_mirror import remote_ensemble_dir
 from euclid_polish_lab.web.jobs import REGISTRY as JOB_REGISTRY
@@ -60,6 +62,12 @@ class _Run:
     def head(self, key: str) -> str:
         job = next((row for row in self.lines if "." not in row["JobID"]), self.lines[0])
         return job.get(key, "")
+
+    @property
+    def live(self) -> bool:
+        """Whether the job, or a task of it, is still queued or running."""
+        return any(normalize_state(row["State"]) in LIVE_STATES
+                   for row in self.lines if "." not in row["JobID"])
 
     @property
     def tasks(self) -> int:
@@ -167,12 +175,15 @@ def _training_params(names: list[str], members: Mapping[str, Mapping[str, Any]])
             entries.append(recorded_settings(origin))
         except (RetiredError, ValueError, TypeError, AttributeError):
             entries.append({})
+    batches = {tolerant.as_int(entry.get("batch_size")) for entry in entries}
     params: dict[str, Any] = {"mode": "fork" if origins[0].get("op") == "fork" else "add",
                               "member_names": ",".join(names), "count": len(names),
                               "member_spec": json.dumps(entries)}
     steps = {tolerant.as_int(origin.get("target_steps")) for origin in origins}
     if len(steps) == 1 and None not in steps:
         params["steps"] = steps.pop()
+    if len(batches) == 1 and None not in batches:
+        params["batch_size"] = batches.pop()
     if params["mode"] == "fork" and origins[0].get("forked_from"):
         params["fork_from"] = str(origins[0]["forked_from"])
     return params
@@ -242,12 +253,14 @@ def import_history(ssh: SSHRunner, cfg: FasrcConfig, *,
 
     known = {str(row.get("jobid")): row for row in log.list_all()}
     added = updated = 0
-    for run in sorted(runs, key=lambda run: int(run.jobid)):
+    for run in sorted((run for run in runs if not run.live), key=lambda run: int(run.jobid)):
         params: dict[str, Any] = {"_source": SOURCE}
         if run.tasks > 1:
             params["array_count"] = run.tasks
         if run.jobid in assigned:
             params |= _training_params(assigned[run.jobid], members)
+        else:
+            params |= SETTINGS_UNKNOWN
         row = known.get(run.jobid)
         stats = _stats(run)
         if row is None:
@@ -263,8 +276,9 @@ def import_history(ssh: SSHRunner, cfg: FasrcConfig, *,
     jobs = {name: jobid for jobid, names in assigned.items() for name in names}
     fasrc_jobs.save_cluster_members({name: {"jobid": jobs.get(name), "origin": bool(origin)}
                                      for name, origin in members.items()})
-    fasrc_jobs.mark_checked()
+    fasrc_jobs.mark_imported()
     return {"ok": True, "added": added, "updated": updated, "other_jobs": others,
+            "live": sum(run.live for run in runs),
             "members": len(members), "members_without_a_job": sorted(set(members) - set(jobs))}
 
 
@@ -273,6 +287,7 @@ def start(ssh: SSHRunner, cfg: FasrcConfig) -> tuple[Job, bool]:
     def run(cap: Any) -> dict[str, Any]:
         result = import_history(ssh, cfg, write=cap.write)
         cap.write(f"{result['added']} run(s) added, {result['updated']} brought up to date, "
+                  f"{result['live']} still queued or running and left to Live, "
                   f"{result['other_jobs']} job(s) of other names left out\n")
         cap.write(f"{result['members']} model folder(s) seen\n")
         return result

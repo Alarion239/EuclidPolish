@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from euclid_polish_lab.observability.job_log import settings_unknown
 from euclid_polish_lab.observability.resource_advisor.slurm_text import (
     parse_float,
     parse_int,
@@ -86,6 +87,8 @@ class RunUsage:
     key: Key
     key_label: str
     params: dict[str, Any] = field(default_factory=dict, compare=False, repr=False)
+    #: False for an imported run whose settings nothing tells: it is no evidence for a next run.
+    settings_recorded: bool = True
 
     @property
     def counted(self) -> bool:
@@ -162,6 +165,9 @@ def normalize_row(row: Mapping[str, Any]) -> RunUsage:
         gpu_mem_used_mb = parse_float(row.get("gpu_mem_peak_mb"))
     units, units_label = profile.work(params)
     key, key_label = profile.similarity(params)
+    recorded = not settings_unknown(params)
+    if not recorded:
+        units, key, key_label = None, ("?",), "settings not recorded"
     return RunUsage(
         jobid=str(row.get("jobid") or ""),
         step_id=step_id,
@@ -188,6 +194,7 @@ def normalize_row(row: Mapping[str, Any]) -> RunUsage:
         key=key,
         key_label=key_label,
         params=params,
+        settings_recorded=recorded,
     )
 
 
@@ -207,4 +214,4 @@ def newest_first(runs: Iterable[RunUsage]) -> list[RunUsage]:
 def latest_counted(runs: Iterable[RunUsage]) -> RunUsage | None:
     """The newest run that is evidence (its params seed the dashboard's
     "next run like the last one")."""
-    return next((r for r in newest_first(runs) if r.counted), None)
+    return next((r for r in newest_first(runs) if r.counted and r.settings_recorded), None)

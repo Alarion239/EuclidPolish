@@ -338,12 +338,12 @@ def models_stage(
         return _stage(
             "models",
             "unknown",
-            f"FASRC not checked {since}",
+            f"FASRC runs not read {since}",
             to="/runs/history",
-            detail="The job log is older than the runs on FASRC may be: connect, and the console "
-            "asks what became of them.",
+            detail="Runs submitted or ended since then may be missing from the job log: connect, "
+            "and import them on Runs › History.",
             severity="display",
-            action="Connect and check the runs…",
+            action="Import the runs from FASRC…",
         )
     n = len([name for name in m.get("universal") or [] if panel.in_panel(name)])
     return _stage(

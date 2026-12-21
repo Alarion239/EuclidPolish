@@ -179,8 +179,9 @@ JOBLOG = JobLog(JOB_LOG_PATH)
 # How old the job log is, and what an import found on the cluster
 # ---------------------------------------------------------------------------
 
-#: The columns of the job log whose newest value says when it last learned something.
-_LEARNED_AT = ("submitted_at", "ended_at", "accounting_collected_at")
+#: The columns of the job log that date what it records. ``accounting_collected_at`` is not one: the console
+#: may ask about an old job at any time.
+_RECORDED_AT = ("submitted_at", "ended_at")
 
 
 def _beside_log(suffix: str) -> str:
@@ -196,18 +197,19 @@ def _moment(text: Any) -> datetime | None:
         return None
 
 
-def mark_checked() -> None:
-    """Note that the cluster has just answered about the jobs, so the log is up to date even if nothing
-    changed."""
-    with contextlib.suppress(OSError), open(_beside_log(".checked"), "w", encoding="utf-8") as f:
+def mark_imported() -> None:
+    """Note that an import has just read the accounting, so no run up to now is missing from the log.
+
+    An answer of ``squeue`` says nothing of the kind: it lists only the jobs that are still live."""
+    with contextlib.suppress(OSError), open(_beside_log(".imported"), "w", encoding="utf-8") as f:
         f.write(datetime.now(UTC).isoformat(timespec="seconds"))
 
 
 def log_updated_at() -> str | None:
-    """When the job log was last brought up to date: the newest thing it records, or the last answer of the
-    cluster; None for an empty log that no check has touched."""
-    stamps = [_moment(row.get(column)) for row in JOBLOG.list_all() for column in _LEARNED_AT]
-    with contextlib.suppress(OSError), open(_beside_log(".checked"), encoding="utf-8") as f:
+    """Up to when the job log is known to be complete: the newest submission or end it records, or the last
+    completed import; None for an empty log that no import has read."""
+    stamps = [_moment(row.get(column)) for row in JOBLOG.list_all() for column in _RECORDED_AT]
+    with contextlib.suppress(OSError), open(_beside_log(".imported"), encoding="utf-8") as f:
         stamps.append(_moment(f.read()))
     newest = max((stamp for stamp in stamps if stamp is not None), default=None)
     return None if newest is None else newest.isoformat(timespec="seconds")

@@ -290,8 +290,8 @@ export const stepResources = (d: StepResources): Resources => ({ n_cpus: String(
 
 /** Jobs of the same kind as a form mode: a continue job runs models a few
  *  thousand steps further; add and fork train whole new models. */
-const sameKind = (jobMode: string | undefined, mode: TrainMode) =>
-  mode === "continue" ? jobMode === "continue" : jobMode !== "continue";
+const sameKind = (jobMode: string | null | undefined, mode: TrainMode) =>
+  mode === "continue" ? jobMode === "continue" : jobMode !== "continue" && jobMode !== null;
 
 /** The resources a fresh Train form starts from: the newest COMPLETED
  *  training job OF THE SAME KIND as the form's mode (what worked last time;

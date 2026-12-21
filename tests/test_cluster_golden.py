@@ -29,7 +29,7 @@ NEW_ROUTES = ("GET /ensemble/train/recipes.json", "POST /api/fasrc/history/impor
               "GET /api/knee-attribution/<run_id>/samples",)
 #: Keys that the history answers have gained, on the answer and on each of its rows.
 NEW_HISTORY_KEYS = ("log_updated_at", "unknown_end")
-NEW_ROW_KEYS = ("summary", "failure", "source", "saved_logs")
+NEW_ROW_KEYS = ("summary", "failure", "source", "saved_logs", "settings_recorded")
 #: A route that the gate no longer refuses: offline it serves the kept end of a failed run's error log.
 NOW_UNGATED = "GET /api/fasrc/runs/log"
 #: What a form of the training step holds for a switch that nobody touched.

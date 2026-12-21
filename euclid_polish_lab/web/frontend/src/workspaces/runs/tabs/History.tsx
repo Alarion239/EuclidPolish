@@ -117,7 +117,7 @@ function SlurmRunPanel({ row, logs, onLogs, gpuStep, fasrcConnected }: {
           {notes && <Caption>Jobstats: {notes}</Caption>}
           {params && <Caption>{params}</Caption>}
           <div className="runs-row">
-            {row.step_id && (
+            {row.step_id && row.settings_recorded !== false && (
               <Button asChild size="sm" icon="copy">
                 <Link to={`${pagePath("runs", { tab: "steps" })}?${new URLSearchParams({ step: String(row.step_id), clone: row.jobid }).toString()}`}>Clone</Link>
               </Button>
@@ -326,7 +326,7 @@ export default function History() {
     { id: "actions", header: "", sortable: false, filterable: false, csv: false, hideable: false, width: 136,
       cell: (i) => (
         <span className="runs-row-actions">
-          {i.source === "slurm" && i.step && (
+          {i.source === "slurm" && i.step && i.row?.settings_recorded !== false && (
             <Button asChild size="sm" variant="ghost">
               <Link aria-label={`Clone run ${i.id}`}
                 to={`${pagePath("runs", { tab: "steps" })}?${new URLSearchParams({ step: i.step, clone: i.id }).toString()}`}>Clone</Link>

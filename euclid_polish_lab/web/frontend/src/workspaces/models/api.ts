@@ -141,7 +141,10 @@ export type TrainingJob = {
   jobid: string; state?: string | null; submitted_at?: string | null; started_at?: string | null;
   ended_at?: string | null; elapsed_seconds?: number | null; req_time_limit?: string | null;
   req_memory?: string | null; req_cpus?: number | null; req_gpus?: number | null; partition?: string | null;
-  gpu_util_mean?: number | null; mode: string; member_names: string[]; steps?: number | null;
+  /** `req_gpus` is what the job asked for; a clone asks for this many (the step fixes it). */
+  clone_gpus?: number | null;
+  /** `mode` is null for an imported run whose settings nothing records: it cannot be cloned. */
+  gpu_util_mean?: number | null; mode: string | null; member_names: string[]; steps?: number | null;
   continue_basis?: string | null; target_steps?: number | null; extra_steps?: number | null;
   params: Record<string, unknown>;
   /** What it trained with that no model can have any more (`name=value`). */

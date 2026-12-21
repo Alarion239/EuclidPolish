@@ -161,8 +161,9 @@ def _ensemble_key(params: Mapping[str, Any]) -> tuple[Key, str]:
     depth = tuple(sorted(blocks, key=lambda b: (b is None, b or 0)))
     multi_knee = bool(str(params.get("asinh_knees") or "").strip()) or any(
         item.get("asinh_knees") not in (None, "", []) for item in spec)
+    no_batch = "batch not recorded" if "_source" in params else "default batch"
     parts = ["new members" if kind == "new" else "continue",
-             f"batch {batch_size}" if batch_size is not None else "default batch",
+             f"batch {batch_size}" if batch_size is not None else no_batch,
              "/".join(str(b) if b is not None else "default" for b in depth) + " blocks",
              "multi-knee" if multi_knee else "single knee"]
     if hr_crop is not None:
