@@ -152,8 +152,9 @@ What behaves differently for code that already used the package:
 - `.npz` files and exported weights written with numpy 2.0 or 2.1 no longer hold an extra array
   `allow_pickle`.
 - `scripts/eval_grouped.py --lens-source` reuses the results of the source run, as its help says.
-- No module outside `euclid_polish.web` imports the console. `web.helpers.fs_stamp` is now `io.fs_stamp`, and the
-  archive counts, the census and the population fits moved from `web.helpers` to `population`.
+- No module outside the console, `euclid_polish_lab.web`, imports it. `web.helpers.fs_stamp` is now
+  `euclid_polish_lab.io.fs_stamp`, and the archive counts, the census and the population fits moved from
+  `web.helpers` to `euclid_polish_lab.population`.
 - **FITS files must say what they hold.** `Image.from_fits` raises for a file of other software without an
   electron unit or a pixel scale. Pass `unit=` and `pixel_scale_arcsec=`. Unnamed bands are `b0`, `b1`, ...,
   no longer `VIS`, and the image no longer counts as clean. Read archive cutouts with `read_euclid_cutouts`.
@@ -187,8 +188,9 @@ What behaves differently for code that already used the package:
   `ensemble.train_members` raises `TrainingDiverged` at the end.
 - `psnr_lr_hr` in old synthetic evaluations was wrong. New ones have `metrics_version` 2; the summary leaves
   old rows out and asks you to run the evaluation again.
-- Helpers for JWST and real-sky tests moved from `scripts/` and `web/` into `euclid_polish`
-  (`catalog.jwst_overlap`, `eval`). The package no longer imports `scripts`.
+- Helpers for JWST and real-sky tests moved from `scripts/` and `web/` into the lab
+  (`euclid_polish_lab.catalog.jwst_overlap`, `euclid_polish_lab.eval`). The packages no longer import
+  `scripts`.
 - `run_grouped_analysis` and `run_synthetic_eval` no longer take `num_res_blocks`, `asinh_scale`,
   `stamp_m` (and `grades`).
 - `FitsValidator.get_header` is gone; use `get_center`.
@@ -250,7 +252,8 @@ What behaves differently for code that already used the package:
 - **On the cluster, pull this change only when no job runs.** A running job imports some modules late, and
   after the pull its old `euclid_polish` package no longer finds them.
 
-Names that are gone or have moved. Modules are named without `euclid_polish.`:
+Names that are gone or have moved. Modules are named without `euclid_polish.` or `euclid_polish_lab.`; the
+lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 - **Photometry and PSFs:** `photometry.mjy_per_sr_to_electrons` is gone: multiply by
   `mjy_per_sr_to_electrons_factor`. `PSFSet.sample_for_generation(rng)` is
@@ -271,7 +274,8 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   `SETTING_NAMES` are gone. The recipe checks the settings and `build_penalties` makes the penalties.
   `resolve_settings` needs `network=`, and `provenance_fields` and `write_run_files` take a recipe. `check_crop`
   is in `training.recipe`.
-- **`training.trainer`:** the constants `GRAD_CLIP_NORM` and `GRAD_SPIKE_*` are in `Config`. `spike_threshold` and
+- **`training.trainer`:** the constant `GRAD_CLIP_NORM` is in `training.steps` and the limits `GRAD_SPIKE_*`
+  are the fields of `training.spike_guard.SpikeLimits`; `Config` keeps copies under the old names. `spike_threshold` and
   `resume_peak_seeds` are in `training.spike_guard`, `prune_orphaned_checkpoints` and `restore_keeping_loss_bar`
   in `training.checkpoints`, and the column names of the log in `training.validation`. `TRAINING_LOG_FILENAME` is
   gone. `Trainer` no longer takes `nonneg_sr_weight`, `plateau_*`, `isotropy*`, `equivariance*`, `brightness`,
@@ -404,6 +408,13 @@ Names that are gone or have moved. Modules are named without `euclid_polish.`:
   job. Its rows are the same.
 - **Documentation:** a short README, [docs/](docs/index.md) with concepts, inference, training, extending and
   the lab pages, [examples/](examples), `docs/decisions/`, `CONTRIBUTING.md`, `CITATION.cff`.
+- **A five-minute [tutorial](docs/tutorial.md)** that simulates a camera, trains a small network and
+  super-resolves an image on a laptop CPU, with no data files; a test runs it.
+- **A [README for the lab](euclid-polish-lab/README.md)**, the long description of its distribution: what it
+  holds, how to install and start it, and what needs the network.
+- **`CONTRIBUTING.md` is a map** of where things live and where a new part, setting, console page or script
+  goes, with the layers, how to move a module, what CI checks, the guards and the rule for bugs.
+  `tests/test_doc_links.py` checks the paths that the guides name and the table of layers.
 - **Tests:** golden tests of scenes, observations and training runs; a test of the import layers; tests that
   run the examples and the code in the documentation; pytest markers `slow`, `tensorflow`, `web`, `data`; a CI
   job that installs the wheel without TensorFlow.
