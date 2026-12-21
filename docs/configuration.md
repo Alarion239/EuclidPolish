@@ -128,15 +128,17 @@ too, of `ArtifactConfig`, `NoiseTextureJitter` and the constants of `sky.observa
 `visualization.color`. Its scene, lens and TNG redshift defaults are copies of the fields of
 `SkySimulatorConfig`, the constants of `sky.generation.lens_population` and `sky.generation.tng_lenses`, the
 keywords of `tng.redshift` and `TNG_SB_TRUNCATE_MAG_ARCSEC2` of `tng.renderer`. Its defaults of the training
-settings groups (the steps, the batch, the validation interval, the learning rate, the settings of the plateau
-guard, the execution, the depth, the NISP artefacts and the scene augmentations) are computed from
-`euclid_polish._training_defaults`, the same values that the settings take; a write to one changes only
-`Config`, and the flag defaults of `scripts/run_pipeline.py` for the four names that it reads
-(`DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`, `DEFAULT_NUM_RES_BLOCKS`). Its other
-training defaults are copies of the recipe `RECIPES["training"]` of
-`euclid_polish.forward`, of the constants of `training.settings`, and of the constants beside the code that
-uses them: `training.target_blur`, `training.smooth_light`, `training.data`, `training.steps`, `SpikeLimits`,
-`Penalties`, `training.trainer`, `training.run_setup`, `training.models.common` and the in-field switch of
-`OnTheFlyForward`. Writing a copy changes nothing in the library: no library module reads one, and a test
-checks that. Its other science values are plain class attributes.
+settings (the steps, the batch, the validation interval, the learning rate, the settings of the plateau guard, the
+execution, the depth, the PSF warp, the saturation mask, the blank pixels, the NISP artefacts, the target PSF and
+the scene augmentations, 30 in all) are computed from `euclid_polish._training_defaults`, the same values that the
+settings, the recipe `RECIPES["training"]` of `euclid_polish.forward` and `training.target_blur` take. A write to
+one changes `Config` and never the training. It also changes the flag defaults of `scripts/run_pipeline.py` for
+the four names that it reads (`DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`,
+`DEFAULT_NUM_RES_BLOCKS`), and a write to `TARGET_PSF_FWHM_ARCSEC` reaches the lab's menu, evaluations and
+console, which read it there. Its other training defaults are copies: of the bright-star switches of
+`RECIPES["training"]` and the constants of `forward.recipes` and `training.settings`, and of the constants beside
+the code that uses them: `training.target_blur`, `training.smooth_light`, `training.data`, `training.steps`,
+`SpikeLimits`, `Penalties`, `training.trainer`, `training.run_setup`, `training.models.common` and the in-field
+switch of `OnTheFlyForward`. Writing a copy changes nothing in the library: no library module reads one, and a
+test checks that. Its other science values are plain class attributes.
 `euclid_polish.Config` works but warns: new code uses `get_settings()` and the settings that each class takes.

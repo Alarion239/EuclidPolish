@@ -104,19 +104,20 @@ There are four kinds of setting, and each has one home.
 - **A science default** of the forward model or the scenes, such as a noise level or a prior's range, is a
   field or a keyword next to the code that uses it. Its value never changes silently: pixels depend on it. If
   `Config` keeps a copy of it for the lab, `tests/test_config_homes.py` has a row that keeps the two equal.
-- **A training setting** is a field of a group in `euclid_polish/training/settings.py`, made with `_setting`
-  or `_choice`; see the row in [Extending](#extending). Its row in the table of
+- **A training setting** is a field of a group in `euclid_polish/training/settings.py`, made with `_setting` or
+  `_choice`; see the row in [Extending](#extending). Its row in the table of
   [docs/training.md](docs/training.md#all-settings) is checked against the code. A program reads its default
-  with `setting_default("<name>")`. The defaults of the depth, the NISP artefacts, the scene augmentations
-  (galaxy blur, flux scale, smooth light), the schedule (all but `milestones`), `steps_per_call` and
-  `device_prefetch`, 24 in all, are constants in `euclid_polish/_training_defaults.py` under the setting's
-  name in upper case: the field reads `defaults.<NAME>`, and `Config` computes its name from the same
-  constant. Change such a value there only. `tests/test_config_homes.py` checks that it is written once and
-  that no program but `scripts/run_pipeline.py` reads the `Config` name. The defaults of `psf_warp_prob`,
-  `psf_warp_alpha_max`, `psf_warp_sigma`, `saturation_mask_prob` and `blank_pixels` live in
-  `RECIPES["training"]` of `euclid_polish/forward/recipes.py`, and that of `target_psf_fwhm_arcsec` in
-  `euclid_polish/training/target_blur.py`. `Config` keeps literal copies of these six: change the value in
-  its home and in the copy, which `tests/test_config_homes.py` keeps equal.
+  with `setting_default("<name>")`. The defaults of the depth, the observation (`psf_warp_prob`,
+  `psf_warp_alpha_max`, `psf_warp_sigma`, `saturation_mask_prob`, `blank_pixels`, `nisp_artefacts`), the target
+  PSF (`target_psf_fwhm_arcsec`), the scene augmentations (galaxy blur, flux scale, smooth light), the schedule
+  (all but `milestones`), `steps_per_call` and `device_prefetch`, 30 in all, are constants in
+  `euclid_polish/_training_defaults.py` under the setting's name in upper case: the field reads
+  `defaults.<NAME>`, and `Config` computes its name from the same constant. The five observation defaults that
+  generation uses too are read there by `RECIPES["training"]` of `euclid_polish/forward/recipes.py`, and the
+  target PSF by `TARGET_PSF_FWHM_ARCSEC` of `euclid_polish/training/target_blur.py`. Change such a value there
+  only. `tests/test_config_homes.py` checks that it is written once and that no program but
+  `scripts/run_pipeline.py` reads the `Config` name, except the lab's evaluations, which read
+  `Config.TARGET_PSF_FWHM_ARCSEC` so that a write to it reaches them.
 - **A setting of the whole run** of `scripts/train_ensemble.py`, which every member shares, is made with
   `_run_wide(default, check, absent=<literal>)`. `absent` is what continuing a member whose `origin.json`
   lacks the setting uses. Add the setting to the `absent` table of

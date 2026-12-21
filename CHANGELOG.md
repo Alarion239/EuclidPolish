@@ -89,23 +89,23 @@ What behaves differently for code that already used the package:
   folder.
 - **The training defaults are written once beside their code.** The observation of live training and generation is
   the recipe `forward.RECIPES["training"]`, with `TRAIN_SATURATION_MASK_PROB_MAX` beside it in `forward.recipes`,
-  and `ObservationSettings`, `OnTheFlyForward` and the observation flags of `scripts/run_pipeline.py` take it from
-  there. The network, scene, schedule and execution defaults are the fields of the groups in `training.settings`,
-  beside `TRAIN_GALAXY_FLUX_SCALE_RANGE`; `Model`, `Trainer`, `TrainingRecipe.polish()` and `euclid_polish()`, the
+  and `OnTheFlyForward` and the observation flags of `scripts/run_pipeline.py` take it from there. The network,
+  scene, schedule and execution defaults are the fields of the groups in `training.settings`, beside
+  `TRAIN_GALAXY_FLUX_SCALE_RANGE`; `Model`, `Trainer`, `TrainingRecipe.polish()` and `euclid_polish()`, the
   inference loaders and the ensemble tools take theirs from the groups. The target blur and its limit
-  (`TARGET_PSF_FWHM_ARCSEC`, `TARGET_PSF_FWHM_MAX_ARCSEC`) live in `training.target_blur`, the smooth-light draw
-  in `training.smooth_light`, the record crop and prefetch sizes in `training.data`, `GRAD_CLIP_NORM` in
-  `training.steps`, the spike limits in `SpikeLimits`, the non-negativity weight in `Penalties`,
-  `SINH_STRETCH_CLIP` in `training.models.common`, `DEFAULT_VALIDATE_IMAGES` in `training.trainer` and
-  `PLATEAU_ROLLBACK_MIN_EVALS` in `training.run_setup`. Values, `origin.json`, flags and help are unchanged. The
-  `Config` names (`TRAIN_*`, `TARGET_PSF_FWHM_*`, `GRAD_*`, `LR_*`, `PLATEAU_*`, `NONNEG_SR_WEIGHT`,
-  `SINH_STRETCH_CLIP`, `DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`,
-  `DEFAULT_VALIDATE_IMAGES`, `DEFAULT_NUM_RES_BLOCKS` and `DEFAULT_HR_CROP_SIZE`) keep their values, and a write
-  to one no longer changes the library; the lab's menu, evaluations and console still read some of them. The 24
-  names of training settings among them (the steps, batch, validation interval, learning rate, plateau-guard
-  settings, execution, depth, NISP artefacts and scene augmentations) are computed from
-  `euclid_polish._training_defaults`, which the settings fields read too, so each of these values is written
-  once; the others are copies.
+  (`TARGET_PSF_FWHM_ARCSEC`, `TARGET_PSF_FWHM_MAX_ARCSEC`) live in `training.target_blur`, the smooth-light draw in
+  `training.smooth_light`, the record crop and prefetch sizes in `training.data`, `GRAD_CLIP_NORM` in
+  `training.steps`, the spike limits in `SpikeLimits`, the non-negativity weight in `Penalties`, `SINH_STRETCH_CLIP`
+  in `training.models.common`, `DEFAULT_VALIDATE_IMAGES` in `training.trainer` and `PLATEAU_ROLLBACK_MIN_EVALS` in
+  `training.run_setup`. Values, `origin.json`, flags and help are unchanged. The `Config` names (`TRAIN_*`,
+  `TARGET_PSF_FWHM_*`, `GRAD_*`, `LR_*`, `PLATEAU_*`, `NONNEG_SR_WEIGHT`, `SINH_STRETCH_CLIP`,
+  `DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`, `DEFAULT_VALIDATE_IMAGES`,
+  `DEFAULT_NUM_RES_BLOCKS` and `DEFAULT_HR_CROP_SIZE`) keep their values, and a write to one no longer changes the
+  library; the lab's menu, evaluations and console still read some of them. The 30 names of training settings among
+  them (the steps, batch, validation interval, learning rate, plateau-guard settings, execution, depth, PSF warp,
+  saturation mask, blank pixels, NISP artefacts, target PSF and scene augmentations) are computed from
+  `euclid_polish._training_defaults`, which the settings fields, `RECIPES["training"]` and `training.target_blur`
+  read too, so each of these values is written once; the others are copies.
 - **The PSF folder of live training is read when it is called.** `member_psf_sets` without `psf_dir` uses the
   setting `euclid_psf_dir` now, so a `settings_context` or a write to `Config.EUCLID_PSF_DIR` reaches it; it used
   to keep the folder of the import.
