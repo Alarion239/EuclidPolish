@@ -105,6 +105,17 @@ def test_train_small_then_super_resolve(anywhere: Path, capsys: pytest.CaptureFi
 
 # -- python blocks of the pages ------------------------------------------------ #
 
+#: The pages whose python blocks run here. The tutorial's run in tests/test_tutorial.py.
+RUN_HERE = ["README.md", "docs/inference.md", "docs/training.md", "docs/extending.md",
+            "docs/forward_model.md", "docs/configuration.md"]
+
+
+def test_the_python_blocks_of_every_page_run_somewhere() -> None:
+    with_python = {path.relative_to(ROOT).as_posix() for path in PAGES
+                   if blocks(path.read_text(encoding="utf-8"), "python")}
+    assert with_python == {*RUN_HERE, "docs/tutorial.md"}
+
+
 @pytest.fixture(scope="module")
 def tiny_model(tmp_path_factory: pytest.TempPathFactory) -> Path:
     runs, out = tmp_path_factory.mktemp("runs"), tmp_path_factory.mktemp("model")
@@ -117,8 +128,7 @@ def tiny_model(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.slow
 @pytest.mark.tensorflow
-@pytest.mark.parametrize("name", ["README.md", "docs/inference.md", "docs/training.md", "docs/extending.md",
-                                  "docs/forward_model.md", "docs/configuration.md"])
+@pytest.mark.parametrize("name", RUN_HERE)
 def test_python_blocks_run(name: str, anywhere: Path, tiny_model: Path,
                            monkeypatch: pytest.MonkeyPatch) -> None:
     (anywhere / "path" / "to").mkdir(parents=True)
