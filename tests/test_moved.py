@@ -129,7 +129,8 @@ def test_a_missing_new_module_raises_with_its_name_instead_of_importing_the_old_
 
 def test_a_new_home_in_a_package_that_is_not_installed_names_its_distribution(package):
     with pytest.raises(ModuleNotFoundError, match=(
-            "mvpkg.away moved to mv_uninstalled.sub, which is not installed: pip install mv-uninstalled$")) as raised:
+            r"mvpkg.away moved to mv_uninstalled.sub, which is not installed: pip install mv-uninstalled "
+            r"\(from a checkout: pip install \. \./mv-uninstalled\)$")) as raised:
         _import_quietly("mvpkg.away")
     assert raised.value.name == "mv_uninstalled.sub"
 
@@ -137,7 +138,8 @@ def test_a_new_home_in_a_package_that_is_not_installed_names_its_distribution(pa
 def test_a_moved_name_in_a_package_that_is_not_installed_names_its_distribution(package):
     new = importlib.import_module("mvpkg.new")
     with warnings.catch_warnings(), pytest.raises(ModuleNotFoundError, match=(
-            "mvpkg.new.Away moved to mv_uninstalled.sub.Away, which is not installed: pip install mv-uninstalled")):
+            r"mvpkg.new.Away moved to mv_uninstalled.sub.Away, which is not installed: pip install mv-uninstalled "
+            r"\(from a checkout: pip install \. \./mv-uninstalled\)$")):
         warnings.simplefilter("ignore", DeprecationWarning)
         _ = new.Away
 
@@ -162,7 +164,7 @@ def test_an_old_path_of_the_package_without_the_lab_names_the_lab_distribution()
                          env={**os.environ, "PYTHONPATH": str(REPO)})
     assert run.returncode != 0
     assert ("euclid_polish.web moved to euclid_polish_lab.web, which is not installed: "
-            "pip install euclid-polish-lab") in run.stderr
+            "pip install euclid-polish-lab (from a checkout: pip install . ./euclid-polish-lab)") in run.stderr
 
 
 def test_a_monkeypatch_by_the_old_path_changes_the_new_module(package, monkeypatch):

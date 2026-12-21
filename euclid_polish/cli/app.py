@@ -26,7 +26,7 @@ import numpy as np
 
 import euclid_polish as ep
 from euclid_polish import inference
-from euclid_polish._lazy import EXTRA_FOR_MODULE
+from euclid_polish._lazy import EXTRA_FOR_MODULE, install_hint
 from euclid_polish.inference.spec import read_json_object
 
 logger = logging.getLogger(__name__)
@@ -319,7 +319,7 @@ def _describe_installation() -> str:
     for extra in dict.fromkeys(EXTRA_FOR_MODULE.values()):
         missing = [module for module, name in EXTRA_FOR_MODULE.items()
                    if name == extra and importlib.util.find_spec(module) is None]
-        rows[extra] = (f"missing {', '.join(missing)}: pip install 'euclid-polish[{extra}]'" if missing
+        rows[extra] = (f"missing {', '.join(missing)}: {install_hint(extra)}" if missing
                        else "installed")
     return _table(rows)
 

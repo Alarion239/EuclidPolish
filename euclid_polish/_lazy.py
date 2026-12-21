@@ -24,6 +24,11 @@ EXTRA_FOR_MODULE: Mapping[str, str] = {
 }
 
 
+def install_hint(extra: str) -> str:
+    """The command that installs ``extra``; in a checkout, pip takes the library from its folder."""
+    return f"pip install 'euclid-polish[{extra}]' (from a checkout: pip install '.[{extra}]')"
+
+
 def attach(
     module_name: str, exports: Mapping[str, Sequence[str]]
 ) -> tuple[Callable[[str], Any], Callable[[], list[str]], list[str]]:
@@ -71,7 +76,7 @@ def attach(
             extra = EXTRA_FOR_MODULE.get((exc.name or "").partition(".")[0])
             if extra is None:
                 raise
-            message = f"{module_name}.{name} needs {exc.name!r}: pip install 'euclid-polish[{extra}]'"
+            message = f"{module_name}.{name} needs {exc.name!r}: {install_hint(extra)}"
             raise ModuleNotFoundError(message, name=exc.name) from exc
         setattr(sys.modules[module_name], name, value)
         return value

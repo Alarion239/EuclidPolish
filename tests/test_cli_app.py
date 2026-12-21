@@ -350,4 +350,5 @@ def test_info_of_the_installation(monkeypatch, capsys):
     assert run("info") == 0
     out = capsys.readouterr().out
     assert ep.__version__ in out
-    assert "missing lenstronomy: pip install 'euclid-polish[simulate]'" in out
+    assert ("missing lenstronomy: pip install 'euclid-polish[simulate]' "
+            "(from a checkout: pip install '.[simulate]')") in out

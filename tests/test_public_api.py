@@ -213,7 +213,9 @@ def test_attach_unknown_name_is_an_attribute_error(demo):
 
 def test_attach_names_the_extra_to_install(demo, monkeypatch):
     monkeypatch.setitem(sys.modules, "tensorflow", None)
-    with pytest.raises(ModuleNotFoundError, match=r"lazy_demo\.run needs 'tensorflow'.*euclid-polish\[tensorflow\]"):
+    with pytest.raises(ModuleNotFoundError, match=(
+            r"lazy_demo\.run needs 'tensorflow': pip install 'euclid-polish\[tensorflow\]' "
+            r"\(from a checkout: pip install '\.\[tensorflow\]'\)$")):
         _ = demo.run
 
 

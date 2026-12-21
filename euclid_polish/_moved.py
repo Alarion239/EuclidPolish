@@ -69,7 +69,8 @@ MOVED_NAMES: Mapping[tuple[str, str], str] = {
         "validate_dec", "validate_positive_number", "validate_ra")},
 }
 
-#: Top-level package of a new home -> the distribution that installs it.
+#: Top-level package of a new home -> the distribution that installs it. In a checkout, the distribution's
+#: project is the folder of the same name, installed together with the library's folder.
 DISTRIBUTIONS: Mapping[str, str] = {"euclid_polish_lab": "euclid-polish-lab"}
 
 
@@ -183,8 +184,10 @@ class MovedFinder(importlib.abc.MetaPathFinder):
         top = home.partition(".")[0]
         distribution = self.distributions.get(top)
         if distribution is not None and importlib.util.find_spec(top) is None:
+            # The checkout form names the library's folder too, so pip never takes either one from an index.
             return ModuleNotFoundError(
-                f"{old} moved to {new}, which is not installed: pip install {distribution}", name=home)
+                f"{old} moved to {new}, which is not installed: pip install {distribution} "
+                f"(from a checkout: pip install . ./{distribution})", name=home)
         return ModuleNotFoundError(f"{old} moved to {new}, which is not found", name=home)
 
     def _warn_once(self, key: str, message: str, stacklevel: int) -> None:
