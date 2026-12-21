@@ -23,9 +23,9 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
-from euclid_polish.config import Config
-from euclid_polish.forward.euclid import EuclidForwardModel
+from euclid_polish.forward.euclid import RECIPES, EuclidForwardModel
 from euclid_polish.image import Image
+from euclid_polish.instrument import EUCLID
 from euclid_polish.psf.psf_library import (
     PSF_FALLBACK_ENV,
     load_all_band_psf_sets,
@@ -33,6 +33,8 @@ from euclid_polish.psf.psf_library import (
 )
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.psf.rotpool import load_all_band_rotpools, rotpool_path
+from euclid_polish.settings import get_settings
+from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars, inject_random_stars
 from euclid_polish.sky.generation.stellar_sed import (
     EmpiricalStellarPrior,
@@ -40,14 +42,22 @@ from euclid_polish.sky.generation.stellar_sed import (
 )
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.bright_star_recipe import (
+    TRAIN_INFIELD_BRIGHT_MAG_MIN,
     bright_star_kwargs,  # noqa: F401  # scripts of the user import it from here
 )
+from euclid_polish.sky.observation.noise import NoiseTextureJitter
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
 from euclid_polish.sky.observation.off_field_stars import load_off_field_prior
-from euclid_polish.training.settings import DEFAULT_PSF_SUBSET, SceneSettings, check_setting
+from euclid_polish.training.settings import (
+    DEFAULT_PSF_SUBSET,
+    TRAIN_GALAXY_FLUX_SCALE_RANGE,
+    ObservationSettings,
+    SceneSettings,
+    check_setting,
+)
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
     blur_target_array,
@@ -56,7 +66,7 @@ from euclid_polish.training.target_blur import (
 
 
 def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
-                    psf_dir: str = Config.EUCLID_PSF_DIR,
+                    psf_dir: str | os.PathLike[str] | None = None,
                     ) -> tuple[dict[str, PSFSet], str]:
     """The PSF sets a member's live forward model draws from.
 
@@ -67,8 +77,8 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
         between members.
     psf_subset : int, optional
         Number of source clusters to take. Default :data:`DEFAULT_PSF_SUBSET`.
-    psf_dir : str, optional
-        Folder of the PSF files.
+    psf_dir : str or path, optional
+        Folder of the PSF files. Default: the folder ``euclid_psf_dir`` of the settings, read now.
 
     Returns
     -------
@@ -83,15 +93,16 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
         If there is no rotation pool. Unrotated clusters change the recipe, so they are only used with
         ``EUCLID_POLISH_ALLOW_PSF_FALLBACK=1``.
     """
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     subset = int(psf_subset) if psf_subset else DEFAULT_PSF_SUBSET
     pools = load_all_band_rotpools(psf_dir=psf_dir, subset_clusters=subset,
                                    subset_seed=seed)
     if pools is not None:
-        n = pools[Config.BAND_VIS.name].n
+        n = pools[EUCLID["VIS"].name].n
         return pools, (f"pre-rotated pool, bagged to {subset} clusters "
                        f"({n} kernels/band, seed={seed})")
     if not psf_fallback_allowed():
-        missing = [rotpool_path(band, psf_dir) for band in Config.BANDS
+        missing = [rotpool_path(band, psf_dir) for band in EUCLID.bands
                    if not os.path.isfile(rotpool_path(band, psf_dir))]
         raise FileNotFoundError(
             f"no rotation pool for {len(missing)} band(s): {', '.join(missing)}. "
@@ -99,7 +110,7 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
             f"12 rolls reproduces the production pools); {PSF_FALLBACK_ENV}=1 "
             "allows training on the unrotated cluster sets.")
     sets = load_all_band_psf_sets(psf_dir=psf_dir,
-                                  target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
+                                  target_pixel_scale=EUCLID.hr_scale_arcsec)
     return sets, ("no rotation pool on disk — full unrotated cluster sets "
                   "(build one with scripts/pregenerate_psf_rotations.py "
                   "for roll diversity + PSF bagging)")
@@ -115,17 +126,17 @@ class _Observation:
     add_noise: bool = True
     add_artifacts: bool = True
     add_saturation: bool = True
-    pixel_scale_arcsec: float = Config.DEFAULT_PIXEL_SCALE
-    psf_warp_prob: float = Config.TRAIN_PSF_WARP_PROB
-    psf_warp_alpha_max: float = Config.TRAIN_PSF_WARP_ALPHA_MAX
-    psf_warp_sigma: float = Config.TRAIN_PSF_WARP_SIGMA
-    saturation_mask_prob: float = Config.TRAIN_SATURATION_MASK_PROB
-    noise_texture_jitter: bool = False
-    blank_pixels: str | None = Config.TRAIN_BLANK_PIXELS
-    bright_star_far_field: bool = Config.TRAIN_BRIGHT_STAR_FAR_FIELD
-    nisp_psf_taper: bool = Config.TRAIN_NISP_PSF_TAPER
-    off_field_stars: bool = Config.TRAIN_OFF_FIELD_STARS
-    bright_star_trails: bool = Config.TRAIN_BRIGHT_STAR_TRAILS
+    pixel_scale_arcsec: float = EUCLID.hr_scale_arcsec
+    psf_warp_prob: float = ObservationSettings.psf_warp_prob
+    psf_warp_alpha_max: float = ObservationSettings.psf_warp_alpha_max
+    psf_warp_sigma: float = ObservationSettings.psf_warp_sigma
+    saturation_mask_prob: float = ObservationSettings.saturation_mask_prob
+    noise_texture_jitter: bool = ObservationSettings.noise_texture_jitter
+    blank_pixels: str | None = ObservationSettings.blank_pixels
+    bright_star_far_field: bool = RECIPES["training"]["bright_star_far_field"]
+    nisp_psf_taper: bool = RECIPES["training"]["nisp_psf_taper"]
+    off_field_stars: bool = RECIPES["training"]["off_field_stars"]
+    bright_star_trails: bool = RECIPES["training"]["bright_star_trails"]
 
     def simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
         """Return the simulator of this observation."""
@@ -141,8 +152,8 @@ class _Observation:
                 psf_warp_alpha_max=self.psf_warp_alpha_max,
                 psf_warp_sigma=self.psf_warp_sigma,
                 saturation_mask_prob=check_setting("saturation_mask_prob", self.saturation_mask_prob),
-                noise_texture_exposures=Config.NOISE_TEXTURE_JITTER_EXPOSURES if jitter else None,
-                noise_texture_white_max=Config.NOISE_TEXTURE_JITTER_WHITE_MAX if jitter else 0.0,
+                noise_texture_exposures=NoiseTextureJitter.exposures if jitter else None,
+                noise_texture_white_max=NoiseTextureJitter.white_max if jitter else 0.0,
                 blank_pixels=release,
                 bright_star_far_field=self.bright_star_far_field,
                 nisp_psf_taper=self.nisp_psf_taper,
@@ -191,12 +202,13 @@ class OnTheFlyForward:
         FWHM of the Gaussian the target is blurred with.
     noise_texture_jitter : bool, optional
         Draw the number of exposures and the white share of the noise per scene and band, in the ranges of
-        ``Config.NOISE_TEXTURE_JITTER_*``, so that no single texture can be learned.
+        :class:`~euclid_polish.sky.observation.noise.NoiseTextureJitter`, so that no single texture can be
+        learned.
     galaxy_blur_prob, galaxy_blur_fwhm_max_arcsec : float, optional
         Share of the visits with smoothed galaxies, and the largest FWHM.
     galaxy_flux_scale_prob : float, optional
         Share of the visits with the galaxies multiplied by a factor from
-        ``Config.TRAIN_GALAXY_FLUX_SCALE_RANGE``, for bright extended cores.
+        :data:`~euclid_polish.training.settings.TRAIN_GALAXY_FLUX_SCALE_RANGE`, for bright extended cores.
     smooth_light_prob : float, optional
         Share of the visits with a piece of one large smooth galaxy added, see
         :mod:`euclid_polish.training.smooth_light`.
@@ -229,7 +241,7 @@ class OnTheFlyForward:
         seed: int | None = None,
         crops_per_field: int = SceneSettings.crops_per_field,
         hr_crop_size: int = SceneSettings.hr_crop_size,
-        scale: int = Config.DEFAULT_REBIN_FACTOR,
+        scale: int = EUCLID.rebin,
         add_noise: bool = _Observation.add_noise,
         add_artifacts: bool = _Observation.add_artifacts,
         add_saturation: bool = _Observation.add_saturation,
@@ -241,19 +253,19 @@ class OnTheFlyForward:
         psf_warp_alpha_max: float = _Observation.psf_warp_alpha_max,
         psf_warp_sigma: float = _Observation.psf_warp_sigma,
         saturation_mask_prob: float = _Observation.saturation_mask_prob,
-        target_fwhm_arcsec: float = Config.TARGET_PSF_FWHM_ARCSEC,
+        target_fwhm_arcsec: float = SceneSettings.target_psf_fwhm_arcsec,
         noise_texture_jitter: bool = _Observation.noise_texture_jitter,
-        galaxy_blur_prob: float = Config.TRAIN_GALAXY_BLUR_PROB,
-        galaxy_blur_fwhm_max_arcsec: float = Config.TRAIN_GALAXY_BLUR_FWHM_MAX_ARCSEC,
-        galaxy_flux_scale_prob: float = Config.TRAIN_GALAXY_FLUX_SCALE_PROB,
-        smooth_light_prob: float = Config.TRAIN_SMOOTH_LIGHT_PROB,
-        nisp_artefacts_mode: str = Config.TRAIN_NISP_ARTEFACTS,
+        galaxy_blur_prob: float = SceneSettings.galaxy_blur_prob,
+        galaxy_blur_fwhm_max_arcsec: float = SceneSettings.galaxy_blur_fwhm_max,
+        galaxy_flux_scale_prob: float = SceneSettings.galaxy_flux_scale_prob,
+        smooth_light_prob: float = SceneSettings.smooth_light_prob,
+        nisp_artefacts_mode: str = ObservationSettings.nisp_artefacts,
         blank_pixels: str | None = _Observation.blank_pixels,
         bright_star_far_field: bool = _Observation.bright_star_far_field,
         nisp_psf_taper: bool = _Observation.nisp_psf_taper,
         off_field_stars: bool = _Observation.off_field_stars,
-        infield_bright_stars: bool = Config.TRAIN_INFIELD_BRIGHT_STARS,
-        infield_bright_mag_min: float = Config.TRAIN_INFIELD_BRIGHT_MAG_MIN,
+        infield_bright_stars: bool = False,
+        infield_bright_mag_min: float = TRAIN_INFIELD_BRIGHT_MAG_MIN,
         bright_star_trails: bool = _Observation.bright_star_trails,
         simulator: ObservationSimulator | EuclidForwardModel | None = None,
     ) -> None:
@@ -293,7 +305,7 @@ class OnTheFlyForward:
                               else None)
         if star_density_arcmin2 is None:
             star_density_arcmin2 = (stellar_prior_density_arcmin2(star_prior_payload) if star_prior_payload
-                                    else Config.DEFAULT_STAR_DENSITY_ARCMIN2)
+                                    else SkySimulatorConfig.star_density_arcmin2)
         self.star_density_arcmin2 = float(star_density_arcmin2)
         if inject_stars and self.star_density_arcmin2 > 0.0 and self.stellar_prior is None:
             raise ValueError("star injection requires an active empirical stellar prior")
@@ -350,7 +362,7 @@ class OnTheFlyForward:
         visits. The stars are drawn later and keep their calibrated magnitudes."""
         if self.galaxy_flux_scale_prob <= 0.0 or rng.random() >= self.galaxy_flux_scale_prob:
             return field
-        lo, hi = Config.TRAIN_GALAXY_FLUX_SCALE_RANGE
+        lo, hi = TRAIN_GALAXY_FLUX_SCALE_RANGE
         s = float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
         return (field * np.float32(s)).astype(np.float32, copy=False)
 
