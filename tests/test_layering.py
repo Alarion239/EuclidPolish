@@ -25,7 +25,7 @@ PACKAGE = "euclid_polish"
 
 #: The units of the package (its modules and subpackages), lowest layer first.
 LAYERS = (
-    ("_lazy", "settings", "config", "instrument", "photometry", "io", "provenance", "observability"),
+    ("_lazy", "_moved", "settings", "config", "instrument", "photometry", "io", "provenance", "observability"),
     ("image", "psf"),
     ("sky", "population", "tng", "catalog", "visualization", "noise_assessment"),
     ("forward",),

@@ -46,7 +46,11 @@ import warnings
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
+from euclid_polish import _moved
 from euclid_polish._lazy import attach
+
+# Old import paths of moved modules resolve from the first import of the package on.
+_moved.install()
 
 if TYPE_CHECKING:
     from euclid_polish.config import Config as Config

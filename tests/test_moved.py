@@ -1,0 +1,210 @@
+"""Old import paths of moved modules and names (euclid_polish/_moved.py).
+
+The mechanism is tested on a small package written to a temporary folder, with its own finder, so the tests
+neither depend on nor change the real table. The last tests check the real table.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import pickle
+import runpy
+import subprocess
+import sys
+import warnings
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from euclid_polish import _moved
+from euclid_polish._moved import MovedFinder
+
+REPO = Path(__file__).resolve().parents[1]
+
+FILES = {
+    "mvpkg/__init__.py": "",
+    "mvpkg/new/__init__.py": ("from mvpkg._finder import moved_attribute\n"
+                              "def __getattr__(name):\n"
+                              "    return moved_attribute(__name__, name)\n"),
+    "mvpkg/new/mod.py": ("class Thing:\n    pass\n"
+                         "_private = 1\n"
+                         "def value():\n    return _private\n"
+                         "if __name__ == '__main__':\n"
+                         "    import mvpkg\n    mvpkg.ran_as_main = __file__\n"),
+    "mvpkg/new/deep/__init__.py": "",
+    "mvpkg/new/deep/leaf.py": "WHERE = 'deep'\n",
+    "mvpkg/new/other.py": "WHERE = 'other'\n",
+    "mvpkg/old_x.py": "WHERE = 'old_x'\n",
+    # The same call chain as euclid_polish._moved.moved_attribute, which the warning's stack level counts.
+    "mvpkg/_finder.py": ("FINDER = None\n"
+                         "def moved_attribute(module, name):\n"
+                         "    return FINDER.attribute(module, name)\n"),
+}
+
+MODULES = {
+    "mvpkg.old": "mvpkg.new.mod",
+    "mvpkg.oldpkg": "mvpkg.new",
+    # A longer prefix wins over a shorter one, whatever the order of the table.
+    "mvpkg.oldpkg.deep.leaf": "mvpkg.new.other",
+}
+NAMES = {("mvpkg.new", "Thing"): "mvpkg.new.mod"}
+
+
+@pytest.fixture
+def package(tmp_path: Path) -> Iterator[MovedFinder]:
+    for name, source in FILES.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+    finder = MovedFinder(MODULES, NAMES)
+    sys.path.insert(0, str(tmp_path))
+    sys.meta_path.insert(0, finder)
+    importlib.invalidate_caches()
+    importlib.import_module("mvpkg._finder").FINDER = finder
+    try:
+        yield finder
+    finally:
+        sys.meta_path.remove(finder)
+        sys.path.remove(str(tmp_path))
+        for name in [name for name in sys.modules if name == "mvpkg" or name.startswith("mvpkg.")]:
+            del sys.modules[name]
+
+
+def _import_quietly(name: str):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        return importlib.import_module(name)
+
+
+def test_an_old_path_is_the_same_module_with_its_own_name(package):
+    old = _import_quietly("mvpkg.old")
+    new = importlib.import_module("mvpkg.new.mod")
+    assert old is new
+    assert sys.modules["mvpkg.old"] is new
+    assert old.__name__ == old.__spec__.name == "mvpkg.new.mod"
+    assert importlib.import_module("mvpkg").old is new
+    assert old._private == 1
+
+
+def test_an_old_package_path_reaches_its_submodules(package):
+    assert _import_quietly("mvpkg.oldpkg") is importlib.import_module("mvpkg.new")
+    assert _import_quietly("mvpkg.oldpkg.mod") is importlib.import_module("mvpkg.new.mod")
+
+
+def test_the_longest_prefix_wins(package):
+    assert package.new_path("mvpkg.oldpkg.deep.leaf") == "mvpkg.new.other"
+    assert package.new_path("mvpkg.oldpkg.deep") == "mvpkg.new.deep"
+    assert _import_quietly("mvpkg.oldpkg.deep.leaf").WHERE == "other"
+
+
+def test_a_prefix_matches_only_whole_parts_of_a_name(package):
+    assert package.new_path("mvpkg.old_x") is None
+    assert importlib.import_module("mvpkg.old_x").WHERE == "old_x"
+
+
+def test_a_missing_new_module_is_not_found(package):
+    with pytest.raises(ModuleNotFoundError):
+        _import_quietly("mvpkg.old.nothing")
+
+
+def test_a_monkeypatch_by_the_old_path_changes_the_new_module(package, monkeypatch):
+    new = _import_quietly("mvpkg.old")
+    monkeypatch.setattr("mvpkg.old._private", 2)
+    assert new.value() == 2
+
+
+def test_a_pickle_that_names_the_old_path_loads_the_moved_class(package):
+    new = importlib.import_module("mvpkg.new.mod")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        assert pickle.loads(b"cmvpkg.old\nThing\np0\n.") is new.Thing
+
+
+def test_an_old_path_warns_once_at_the_importing_line(package):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        import mvpkg.old  # noqa: F401
+        del sys.modules["mvpkg.old"]
+        import mvpkg.old  # noqa: F401, F811
+    moved = [warning for warning in caught if issubclass(warning.category, DeprecationWarning)]
+    assert [str(warning.message) for warning in moved] == [
+        "mvpkg.old moved to mvpkg.new.mod; import it from there"]
+    assert moved[0].filename == __file__
+
+
+def test_a_moved_name_resolves_and_warns_once_at_the_reading_line(package):
+    new = importlib.import_module("mvpkg.new")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        from mvpkg.new import Thing
+        assert new.Thing is Thing is importlib.import_module("mvpkg.new.mod").Thing
+    assert [str(warning.message) for warning in caught] == [
+        "mvpkg.new.Thing moved to mvpkg.new.mod.Thing; import it from there"]
+    assert caught[0].filename == __file__
+
+
+def test_reading_a_moved_name_as_an_attribute_warns_at_the_reading_line(package):
+    new = importlib.import_module("mvpkg.new")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        thing = new.Thing
+    assert thing is importlib.import_module("mvpkg.new.mod").Thing
+    assert len(caught) == 1 and caught[0].filename == __file__
+
+
+def test_an_unknown_name_raises_attribute_error_and_submodules_still_import(package):
+    new = importlib.import_module("mvpkg.new")
+    assert not hasattr(new, "nothing")
+    with pytest.raises(AttributeError, match="module 'mvpkg.new' has no attribute 'nothing'"):
+        _ = new.nothing
+    from mvpkg.new import other
+    assert other.WHERE == "other"
+
+
+def test_dash_m_on_an_old_path_runs_the_new_module(package):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        result = runpy.run_module("mvpkg.old", run_name="__main__")
+    assert result["__file__"] == str(Path(importlib.import_module("mvpkg.new.mod").__file__))
+    assert importlib.import_module("mvpkg").ran_as_main == result["__file__"]
+
+
+def test_every_moved_module_of_the_package_is_its_new_module():
+    for old, new in _moved.MOVED_MODULES.items():
+        assert _import_quietly(old) is importlib.import_module(new), old
+        path = REPO.joinpath(*old.split("."))
+        assert not path.with_suffix(".py").exists() and not path.is_dir(), f"{old} is still on disk"
+
+
+def test_every_moved_name_of_the_package_resolves_to_its_new_home():
+    for (module, name), home in _moved.MOVED_NAMES.items():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            assert getattr(importlib.import_module(module), name) is getattr(importlib.import_module(home), name)
+
+
+def test_the_package_puts_its_finder_first():
+    assert sys.meta_path[0] is _moved.FINDER
+
+
+def test_each_old_path_of_the_package_warns_once_in_a_new_interpreter():
+    # A new interpreter, because this one may already have imported the old paths.
+    script = (
+        "import importlib, json, warnings\n"
+        "from euclid_polish import _moved\n"
+        "warnings.simplefilter('always')\n"
+        "with warnings.catch_warnings(record=True) as caught:\n"
+        "    for old in _moved.MOVED_MODULES:\n"
+        "        importlib.import_module(old); importlib.import_module(old)\n"
+        "    for module, name in _moved.MOVED_NAMES:\n"
+        "        getattr(importlib.import_module(module), name); getattr(importlib.import_module(module), name)\n"
+        "print(json.dumps([str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]))\n"
+    )
+    run = subprocess.run([sys.executable, "-c", script], cwd=REPO, capture_output=True, text=True, check=True,
+                         env={**os.environ, "PYTHONPATH": str(REPO)})
+    messages = json.loads(run.stdout.splitlines()[-1])
+    assert len(messages) == len(_moved.MOVED_MODULES) + len(_moved.MOVED_NAMES)
+    assert len(set(messages)) == len(messages)
