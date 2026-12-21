@@ -10,6 +10,7 @@
 | `psf/` | `PSF`, `PSFSet`, `PSFModel`; extraction of measured PSFs, rotation pools |
 | `forward/` | `ForwardModel`, `EuclidForwardModel`, noise and artifact parts |
 | `sky/generation/` | `SersicScenes`; `SkySimulator` with the priors of galaxies, stars and lenses |
+| `sky/generation/priors/` | The fitted population models that the scene draws from: magnitude laws, the Euclid galaxy prior and the color+SFR forest |
 | `sky/observation/` | `ObservationSimulator`, the Euclid forward model, stage by stage |
 | `forward/record_sets/` | Making, resuming and merging the record files of simulated fields |
 | `training/` | `train`, `TrainingRecipe`, `TrainingData`; network, losses, penalties, trainer |
@@ -17,13 +18,13 @@
 | `model.py` | `Model`: a network in a checkpoint folder, behind `train` |
 | `config.py` | `Config`: paths and the constants of the production runs |
 | `cli/` | `app.py` is the `euclid-polish` command. `main.py` is the older interactive menu, with one module per topic in `menu/` |
-| `io/` | Whole-file writes, checksums, readers of FITS, JSON and archive values |
+| `io/` | Checksums, readers of FITS images and header values, `.npz` files, readers of values that may be missing |
 
 ## This group's research code: also in `euclid_polish/`
 
 | Path | Contents |
 |---|---|
-| `population/` | Fits of the galaxy and star populations: `survey/` (what the archive says), `census/` (sources around saved stars), `calibration/` (the fits), `cosmos2025/`, `joint_galaxy/`, `distributions/` and `fields/` (comparisons with synthetic fields), and the color forests |
+| `population/` | Fits of the galaxy and star populations: `survey/` (what the archive says), `census/` (sources around saved stars), `calibration/` (the fits), `cosmos2025/`, `joint_galaxy/`, `distributions/` and `fields/` (comparisons with synthetic fields), and the fit of the color forest |
 | `tng/` | The TNG50-SKIRT galaxy images |
 | `catalog/` | Euclid archive client, cutouts and the JWST search; `sky_fields/` chooses and downloads fields of real sky |
 | `psf/star_clusters.py` | The regions of stars that share one measured PSF |

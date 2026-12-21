@@ -1,17 +1,13 @@
-"""COSMOS2025 physical prior for TNG morphology draws.
+"""Galaxy priors that pair a drawn population with TNG morphology donors.
 
-COSMOS supplies redshift, stellar mass, apparent size, and an HST/ACS F814W
-brightness anchor. TNG supplies the Euclid VIS/NISP morphology and colors.
-The F814W anchor is mapped to VIS by the fitted observation transfer, then one
-shared scalar normalizes all four TNG channels so their ratios are preserved.
+:class:`GalaxyPrior` is what a scene draws its galaxies from, and :class:`CosmosTngDraw` is one draw.
+:class:`JointGalaxyPopulationPrior` is the Euclid joint prior. It draws a VIS radius, a radius-conditioned
+VIS 2FWHM brightness, and empirical colors and SFR from the conditional color+SFR forest. It uses no
+redshift and no COSMOS row, so the NISP/VIS ratios come from that draw rather than from TNG. The other
+names here are the draw and rank helpers that the priors share.
 
-That describes ``CosmosTngPrior`` of the lab
-(:mod:`euclid_polish.sky.generation.cosmos_f814w_prior`). This module holds
-the shared draw and rank helpers and :class:`JointGalaxyPopulationPrior`, the
-Euclid joint prior: it draws a VIS radius, a radius-conditioned VIS 2FWHM
-brightness, and empirical colors+SFR from the conditional color+SFR forest
-(no redshift, no COSMOS row), so there the NISP/VIS ratios come from that
-draw rather than from TNG.
+The COSMOS2025 prior, which anchors each draw to its HST F814W brightness, is lab code in
+:mod:`euclid_polish.sky.generation.cosmos_f814w_prior`.
 """
 from __future__ import annotations
 
