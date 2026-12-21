@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import copy
 import dataclasses
+import pickle
 import re
 import threading
 from pathlib import Path
@@ -197,6 +199,16 @@ def test_process_values_hold_in_every_thread_and_yield_to_a_context(no_variables
 def test_a_wrong_process_value_is_refused_at_once(no_variables):
     with pytest.raises(TypeError, match="setting disable_auto_ssh must be"):
         settings_module.set_process_value("disable_auto_ssh", "1")
+
+
+def test_settings_can_be_pickled_copied_and_hashed():
+    """So that they can go to another process, and serve as a key of a cache."""
+    settings = Settings(data_dir="/d", allow_psf_fallback=True, paths={"vis_dir": "/v"})
+    for copied in (pickle.loads(pickle.dumps(settings)), copy.deepcopy(settings), copy.copy(settings)):
+        assert copied == settings and hash(copied) == hash(settings)
+        assert copied.path("vis_dir") == "/v"
+    assert {settings: 1}[Settings(data_dir="/d", allow_psf_fallback=True, paths={"vis_dir": "/v"})] == 1
+    assert hash(get_settings()) == hash(get_settings())
 
 
 def test_settings_are_frozen():

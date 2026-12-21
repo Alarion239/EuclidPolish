@@ -79,6 +79,29 @@ DATA_PATHS: Mapping[DataPath, tuple[str, ...]] = MappingProxyType({
 })
 
 
+class _Paths(Mapping[DataPath, str]):
+    """The data paths given explicitly: a mapping that cannot change, so that :class:`Settings` can be hashed,
+    copied and pickled."""
+
+    def __init__(self, paths: Mapping[DataPath, str]) -> None:
+        self._paths = dict(paths)
+
+    def __getitem__(self, name: DataPath) -> str:
+        return self._paths[name]
+
+    def __iter__(self) -> Iterator[DataPath]:
+        return iter(self._paths)
+
+    def __len__(self) -> int:
+        return len(self._paths)
+
+    def __hash__(self) -> int:
+        return hash(frozenset(self._paths.items()))
+
+    def __repr__(self) -> str:
+        return repr(self._paths)
+
+
 @dataclass(frozen=True)
 class Settings:
     """The machine settings, resolved. Get them with :func:`get_settings`.
@@ -149,7 +172,7 @@ class Settings:
                 raise ValueError(f"unknown data path {name!r}; known: {', '.join(DATA_PATHS)}")
             if not isinstance(value, str):
                 raise TypeError(f"data path {name} must be a str, got {value!r}")
-        object.__setattr__(self, "paths", MappingProxyType(dict(self.paths)))
+        object.__setattr__(self, "paths", _Paths(self.paths))
 
     def path(self, name: DataPath) -> str:
         """The data path ``name``: given explicitly, else under the data folder.
