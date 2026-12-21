@@ -201,6 +201,14 @@ reads a new file.
 Every one of these folders can be given to `load_model`. A PSNR in the log is that of stretched images, so it
 cannot be compared between networks with different knees.
 
+While it trains, `train` prints one line per validation, such as
+`Step 800/2000: loss = 0.0440, PSNR(str/raw) = 51.896/87.092 dB, |g| avg/max = 1.05/2.33`: the training loss
+since the last validation, the validation PSNR of the stretched images and of the images in electrons, and the
+mean and the largest gradient norm since the last validation. The progress bar shows the two PSNRs as `PSNRs`
+and `PSNRr`. The stretched PSNR and the loss decide which checkpoints are kept; the PSNR in electrons is on
+another scale and is only for comparing a run with itself. A resumed run first prints the stretched PSNR of the
+restored checkpoint, the bar that a new checkpoint must beat.
+
 Two guards watch a run. Gradients are clipped. After a spike in the gradient the trainer goes back to the best
 checkpoint, and after repeated spikes it halves the learning rate. A run that still diverges stops early and
 says so in its output; `train` then returns the best network it had.

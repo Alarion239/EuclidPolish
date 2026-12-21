@@ -12,6 +12,10 @@ python scripts/serve.py --port 9777 --debug                    # another port
 EUCLID_POLISH_DISABLE_AUTO_SSH=1 python scripts/serve.py       # do not connect to the cluster
 ```
 
+`scripts/serve.py` runs from the repository root. With the lab installed, `python -m euclid_polish_lab.web`
+starts the same console from any folder and takes the same options
+([lab README](../euclid-polish-lab/README.md#run)).
+
 - At startup it tries once to connect, for up to 30 seconds. Press Connect to try again.
 - It does not reload changed Python code. A banner says when a restart is needed.
 - Offline, every page loads except the map of **Sky › Atlas**: it loads Aladin Lite from `cdn.jsdelivr.net`
