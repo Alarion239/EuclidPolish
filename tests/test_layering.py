@@ -6,6 +6,10 @@
 
 The last two rules take exceptions, listed edge by edge. The lists are exact: a new edge
 fails, and so does a listed edge that is gone, so the lists can only shrink.
+
+* The library never imports the lab, the modules that ``tests/lab_modules.txt`` names. This
+  rule works on modules, not units, because many units hold both, and its exceptions are
+  listed the same way in :data:`LAB_IMPORTS`.
 """
 from __future__ import annotations
 
@@ -35,6 +39,17 @@ WEB_IMPORTS: set[tuple[str, str]] = set()
 
 #: ``importer -> unit`` edges that climb the layers, still to be removed.
 CLIMBING_IMPORTS: set[tuple[str, str]] = set()
+
+#: The lab: one dotted prefix per line, each a module or a package with everything under it.
+LAB_MODULES = ROOT / "tests" / "lab_modules.txt"
+
+#: ``library module -> lab module`` edges, still to be removed.
+LAB_IMPORTS: set[tuple[str, str]] = {
+    # The package re-exports the menu's prompt helpers.
+    ("cli", "cli.utils"),
+    # The package re-exports JobLog and JobRecord, the ledger of the console's cluster jobs.
+    ("observability", "observability.job_log"),
+}
 
 
 class Edge(NamedTuple):
@@ -137,6 +152,21 @@ def web_edges(edges: set[Edge]) -> set[tuple[str, str]]:
             if within(edge.target, web) and not within(edge.importer, web)}
 
 
+def lab_prefixes(path: Path) -> tuple[str, ...]:
+    """The entries of a lab list: one per line, without blank lines and ``#`` comments."""
+    lines = (line.partition("#")[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
+    return tuple(line for line in lines if line)
+
+
+def lab_edges(edges: set[Edge], lab: tuple[str, ...]) -> set[tuple[str, str]]:
+    """``(library module, lab module)`` of the imports of the lab from outside it."""
+    def in_lab(module: str) -> bool:
+        return any(within(module, prefix) for prefix in lab)
+
+    return {(short(edge.importer), short(edge.target)) for edge in edges
+            if within(edge.target, PACKAGE) and in_lab(edge.target) and not in_lab(edge.importer)}
+
+
 def _assert_exact(found: set[tuple[str, str]], allowed: set[tuple[str, str]], name: str) -> None:
     new, gone = sorted(found - allowed), sorted(allowed - found)
     assert not new, f"new imports that break the layering: {new}"
@@ -218,3 +248,31 @@ def test_the_rules_see_a_climb_and_a_console_import():
 def test_an_allow_list_must_match_exactly(found, allowed, message):
     with pytest.raises(AssertionError, match=message):
         _assert_exact(found, allowed, "LIST")
+
+
+def test_the_library_never_imports_the_lab(edges):
+    _assert_exact(lab_edges(edges, lab_prefixes(LAB_MODULES)), LAB_IMPORTS, "LAB_IMPORTS")
+
+
+def test_every_lab_entry_is_a_module_of_the_package():
+    lab = lab_prefixes(LAB_MODULES)
+    modules = package_modules(ROOT, PACKAGE)
+    assert [entry for entry in lab if entry not in modules] == [], "these lab entries are gone"
+    assert len(lab) == len(set(lab)), "a lab entry is listed twice"
+    assert [(entry, other) for entry in lab for other in lab
+            if entry != other and within(entry, other)] == [], "a lab entry lies under another"
+
+
+def test_the_lab_rule_sees_a_library_import_of_the_lab(tmp_path):
+    listed = tmp_path / "lab.txt"
+    listed.write_text("# the lab\n\neuclid_polish.eval\neuclid_polish.io.fasrc_cache  # cluster cache\n",
+                      encoding="utf-8")
+    edges = {Edge("euclid_polish.io", "euclid_polish.io.fasrc_cache"),
+             Edge("euclid_polish.io.fasrc_cache", "euclid_polish.io.atomic"),
+             Edge("euclid_polish.training.trainer", "euclid_polish.eval.grids"),
+             Edge("euclid_polish.eval.grids", "euclid_polish.io.fasrc_cache"),
+             Edge("euclid_polish.training.trainer", "euclid_polish.io.fasrc_cacheless"),
+             Edge("euclid_polish.image.core", "numpy")}
+    lab = lab_prefixes(listed)
+    assert lab == ("euclid_polish.eval", "euclid_polish.io.fasrc_cache")
+    assert lab_edges(edges, lab) == {("io", "io.fasrc_cache"), ("training.trainer", "eval.grids")}

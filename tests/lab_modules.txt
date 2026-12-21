@@ -1,0 +1,83 @@
+# The modules of the lab (euclid_polish_lab after the package split), one dotted prefix per line:
+# an entry names a module or a package and everything under it. Every other module of
+# euclid_polish is the library. tests/test_layering.py checks that the library never imports these.
+
+# Whole units: the console, evaluation, studies, the model registry, the lab notebook, noise
+# diagnostics and the archive catalogs.
+euclid_polish.web
+euclid_polish.eval
+euclid_polish.studies
+euclid_polish.ensemble
+euclid_polish.ensemble_registry
+euclid_polish.tracking
+euclid_polish.noise_assessment
+euclid_polish.catalog
+
+# The interactive menu behind main.py and its helpers; cli.app stays the library command.
+euclid_polish.cli.main
+euclid_polish.cli.menu
+euclid_polish.cli.inference_ops
+euclid_polish.cli.utils
+
+# Population calibration and fitting; the library keeps the prior modules (population,
+# population._codec, conditional_color_sfr, euclid_galaxy_prior, magnitude_law).
+euclid_polish.population.active_calibration
+euclid_polish.population.archive
+euclid_polish.population.calibration
+euclid_polish.population.census
+euclid_polish.population.color_sfr_comparison
+euclid_polish.population.color_sfr_mixture
+euclid_polish.population.color_sfr_rows
+euclid_polish.population.color_sfr_scores
+euclid_polish.population.color_sfr_tuning
+euclid_polish.population.conditional_color_sfr_fit
+euclid_polish.population.cosmos2025
+euclid_polish.population.distributions
+euclid_polish.population.fields
+euclid_polish.population.joint_galaxy
+euclid_polish.population.survey
+euclid_polish.sky.observation.calibration_release
+
+# Q1 field and tile lists.
+euclid_polish.sky.observation.q1_fields
+euclid_polish.sky.observation.q1_mer_tiles
+
+# FASRC cache, settings files and the file helpers of the archive tools.
+euclid_polish.io.archive_values
+euclid_polish.io.atomic
+euclid_polish.io.disk
+euclid_polish.io.fasrc_cache
+euclid_polish.io.fasrc_config
+euclid_polish.io.fits_plane
+euclid_polish.io.fs_stamp
+euclid_polish.io.settings_file
+
+# The FASRC job ledger, the SLURM resource advisor and the console's job helpers.
+euclid_polish.observability.job_log
+euclid_polish.observability.resource_advisor
+euclid_polish.observability.cancel
+euclid_polish.observability.stage_timer
+
+# PSF extraction from archive stars.
+euclid_polish.psf.psf_extractor
+euclid_polish.psf.fast_epsf
+euclid_polish.psf.star_clusters
+euclid_polish.image.saturation_hole
+
+# Stored TFRecord access and FITS header keywords of the console and evaluation.
+euclid_polish.image.records
+euclid_polish.image.wcs_keywords
+
+# TNG atlas tools.
+euclid_polish.tng.atlas_store
+euclid_polish.tng.box_light
+euclid_polish.tng.properties
+euclid_polish.tng.selection
+
+# Population plots.
+euclid_polish.visualization.population_plates
+euclid_polish.visualization.joint_population_fit
+euclid_polish.visualization.cosmos_population
+
+# The `prov` command.
+euclid_polish.provenance.cli
