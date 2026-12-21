@@ -39,6 +39,7 @@ from euclid_polish_lab.io import fasrc_cache
 from euclid_polish_lab.observability.job_log import JobLog, JobRecord
 from euclid_polish_lab.tracking import default_store
 from euclid_polish_lab.web import fasrc_jobs
+from euclid_polish_lab.web.helpers import milestones as console_milestones
 from euclid_polish_lab.web.helpers import (
     model_archive,
     model_pull,
@@ -945,3 +946,14 @@ def test_payload_lists_the_local_milestones_without_a_score(env, monkeypatch):
     assert um.universal_payload()["unscored"] == [
         {"spec": spec + "200000", "model_id": "member_212", "step": 200000, "final": False},
         {"spec": spec + "1000000", "model_id": "member_212", "step": 1000000, "final": True}]
+
+
+def test_the_milestone_that_is_the_scored_checkpoint_is_not_listed_as_unscored(env, monkeypatch):
+    scored = [{"name": "member_212", "served_step": 1_000_000, "score": {"stale": False}},
+              {"name": "member_213", "served_step": 500_000, "score": {"stale": True}},
+              {"name": "member_214", "served_step": None, "score": None}]
+    found = [{"model_id": name, "step": step} for name, step in (
+        ("member_212", 500_000), ("member_212", 1_000_000), ("member_213", 500_000),
+        ("member_214", 500_000))]
+    monkeypatch.setattr(console_milestones, "unscored", lambda: found)
+    assert um.unscored_milestones(scored) == [found[0], found[2], found[3]]

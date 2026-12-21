@@ -47,13 +47,24 @@ def test_what_the_record_does_not_say_is_null(tmp_path, monkeypatch):
         "mean": {"model_id": None, "current_production": False}}
 
 
+def test_the_milestone_at_the_served_step_is_the_current_production():
+    spec, earlier = "milestone:member_279@900000", "milestone:member_279@200000"
+    record = _record([spec, earlier])
+    served = em.Production("member_279", "fp-279", served_step=900_000)
+    out = em.resolved(record, served)
+    assert out[spec] == {"model_id": "member_279", "current_production": True}
+    assert out[earlier] == {"model_id": "member_279", "current_production": False}
+    # without the served step of production nothing says whether it is that checkpoint
+    assert em.resolved(record, NOW)[spec]["current_production"] is None
+
+
 def test_specs_that_name_their_network():
     record = _record(["universal:member_279", "universal:member_257", "milestone:member_279@200000",
                       "universal:member_280"], fingerprints={"universal:member_279": "fp-279"})
     out = em.resolved(record, NOW)
     assert out["universal:member_279"] == {"model_id": "member_279", "current_production": True}
     assert out["universal:member_257"] == {"model_id": "member_257", "current_production": False}
-    assert out["milestone:member_279@200000"] == {"model_id": "member_279", "current_production": False}
+    assert out["milestone:member_279@200000"] == {"model_id": "member_279", "current_production": None}
     assert out["universal:member_280"] == {"model_id": "member_280", "current_production": False}
 
 

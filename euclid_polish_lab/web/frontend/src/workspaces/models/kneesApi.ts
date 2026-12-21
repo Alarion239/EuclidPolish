@@ -160,7 +160,8 @@ const enc = encodeURIComponent;
 export const kneeUrl = {
   runs: () => "/api/knee-attribution",
   models: () => "/api/knee-attribution/models",
-  run: (id: string) => `/api/knee-attribution/${enc(id)}`,
+  // With every field's samples: the page does not load them one field at a time yet.
+  run: (id: string) => `/api/knee-attribution/${enc(id)}?fields=1`,
   /** POST: start a run (form: models, synthetic, tiles, per_class, seed). */
   start: () => "/api/knee-attribution",
   /** A field image by slugs (when the record carries no `image` URL). */

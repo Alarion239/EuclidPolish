@@ -8,13 +8,21 @@ fingerprint is the record's. Nothing is guessed from dates: what no file says is
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from euclid_polish_lab.ensemble_registry import member_name
-from euclid_polish_lab.eval.stored_models import model_list, model_specs, output_store
+from euclid_polish.io import tolerant
+from euclid_polish_lab.ensemble_registry import member_fingerprint, member_name
+from euclid_polish_lab.eval.stored_models import (
+    locations,
+    model_list,
+    model_specs,
+    output_store,
+    score_store,
+)
 
 #: A production label as records store it, and what follows "Production · ".
 _PRODUCTION_LABEL = re.compile(r"^Production · (?P<what>.+)$")
@@ -24,15 +32,28 @@ _NUMBERED = (model_specs.MEMBER_PREFIX, model_specs.UNIVERSAL_PREFIX)
 
 @dataclass(frozen=True)
 class Production:
-    """The production model now: its folder name and the fingerprint of its spec."""
+    """The production model now: its folder name, the fingerprint of its spec and the training step of the
+    checkpoint it serves (``None`` when no score of this checkpoint records it)."""
 
     name: str | None
     fingerprint: str | None
+    served_step: int | None = None
 
 
 def current_production() -> Production:
     """Read once for a list of records."""
-    return Production(model_list.production_model_name(), model_list.production_spec().fingerprint)
+    name = model_list.production_model_name()
+    return Production(name, model_list.production_spec().fingerprint, _served_step(name))
+
+
+def _served_step(name: str | None) -> int | None:
+    if name is None:
+        return None
+    entry = score_store.read_scores()["models"].get(name) or {}
+    folder = os.path.join(locations.ensemble_dir(), name)
+    if not entry or entry.get("fingerprint") != member_fingerprint(folder):
+        return None
+    return tolerant.as_int(entry.get("served_step"))
 
 
 def _member_of(label: str) -> str:
@@ -101,6 +122,16 @@ def _same_checkpoint(model_id: str, fingerprint: Any, now: Production) -> bool |
     return fingerprint == now.fingerprint       # False: retrained since
 
 
+def _milestone_is_current(spec: str, now: Production) -> bool | None:
+    """Whether a kept step is the checkpoint that production serves: the last one of a model is."""
+    member, step = model_specs.parse_milestone_spec(spec)
+    if now.name is None:
+        return None
+    if member != now.name:
+        return False
+    return None if now.served_step is None else step == now.served_step
+
+
 def _resolve(record: Mapping[str, Any], spec: str, now: Production) -> dict[str, Any]:
     if spec == model_specs.SPEC_PRODUCTION:
         model_id, current = _production_run(record, spec, now)
@@ -111,7 +142,7 @@ def _resolve(record: Mapping[str, Any], spec: str, now: Production) -> dict[str,
         if model_id is None:
             current = None
         elif spec.startswith(model_specs.MILESTONE_PREFIX):
-            current = False if now.name else None     # a kept step, never the served checkpoint
+            current = _milestone_is_current(spec, now)
         else:
             current = _same_checkpoint(model_id, (record.get("fingerprints") or {}).get(spec), now)
     return {"model_id": model_id, "current_production": current}

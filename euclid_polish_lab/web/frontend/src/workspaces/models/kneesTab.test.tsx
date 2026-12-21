@@ -50,8 +50,8 @@ beforeEach(() => {
   calls = [];
   routes = {
     "GET /api/knee-attribution": () => ({ body: runs() }),
-    [`GET /api/knee-attribution/${RUN_ID}`]: () => ({ body: record() }),
-    [`GET /api/knee-attribution/${OLD_RUN_ID}`]: () => ({ body: failedRecord() }),
+    [`GET /api/knee-attribution/${RUN_ID}?fields=1`]: () => ({ body: record() }),
+    [`GET /api/knee-attribution/${OLD_RUN_ID}?fields=1`]: () => ({ body: failedRecord() }),
     "GET /api/knee-attribution/models": () => ({ body: catalogue() }),
     "GET /api/real/sources": () => ({ body: SOURCES }),
     "GET /api/real/poster": () => ({ body: POSTER_TILES }),
@@ -113,7 +113,7 @@ describe("knees tab", () => {
     expect(line).toMatch(/^For #222 in VIS \(synthetic fields\), the faintest pixels .* lean on the 10⁻² e⁻ knee .* the brightest .* on the 10⁴ e⁻ knee/);
     expect(posts()).toHaveLength(0);
     expect(gets("/api/knee-attribution")).toHaveLength(1);
-    expect(gets(`/api/knee-attribution/${RUN_ID}`)).toHaveLength(1);
+    expect(gets(`/api/knee-attribution/${RUN_ID}?fields=1`)).toHaveLength(1);
     expect(gets("/api/knee-attribution/models")).toHaveLength(0);       // the run panel is closed
     expect(screen.getByRole("button", { name: "New run" }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText(/Per-electron weights/)).toBeNull();          // a version-2 record
@@ -224,7 +224,7 @@ describe("knees tab", () => {
   });
 
   it("notes a version-2 record predates the local split and draws the receptive field's", async () => {
-    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: v2Record() });
+    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: v2Record() });
     show("/models/knees?km=universal:member_222&split=local");
     expect(await screen.findByText(/^This run predates the local split; re-run to see it\./)).toBeTruthy();
     expect(lastLocation).toContain("split=local");
@@ -258,7 +258,7 @@ describe("knees tab", () => {
   });
 
   it("warns on a per-electron (version 1) record and notes it predates the per-input split, drawing all inputs", async () => {
-    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: v1Record() });
+    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: v1Record() });
     show("/models/knees?km=universal:member_222");
     expect(await screen.findByText(/^Per-electron weights \(record v1\): band and knee shares lean toward NISP; re-run for noise-weighted shares\.$/))
       .toBeTruthy();
@@ -385,14 +385,14 @@ describe("knees tab", () => {
     expect(within(callout).getByText("#211")).toBeTruthy();
     expect(callout.textContent).toContain("OSError: no checkpoint for member_211");
     expect(panels()).toHaveLength(0);
-    expect(gets(`/api/knee-attribution/${OLD_RUN_ID}`)).toHaveLength(1);
+    expect(gets(`/api/knee-attribution/${OLD_RUN_ID}?fields=1`)).toHaveLength(1);
   });
 
   it("says what a cancelled run kept", async () => {
     routes["GET /api/knee-attribution"] = () => ({ body: { runs: [{ ...runs().runs[0], status: "cancelled" }] } });
     const rec = record({ status: "cancelled" });
     delete rec.models["universal:member_221"];
-    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: rec });
+    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: rec });
     show();
     expect(await screen.findByText("This run was cancelled: it kept the 1 of 2 models it finished.")).toBeTruthy();
     await waitFor(() => expect(panels()).toHaveLength(1));
@@ -400,7 +400,7 @@ describe("knees tab", () => {
   });
 
   it("names partial errors of a finished run above its figures", async () => {
-    routes[`GET /api/knee-attribution/${RUN_ID}`] = () => ({ body: record({ errors: { "universal:member_222|test/9": "ValueError: empty field" } }) });
+    routes[`GET /api/knee-attribution/${RUN_ID}?fields=1`] = () => ({ body: record({ errors: { "universal:member_222|test/9": "ValueError: empty field" } }) });
     show();
     expect(await screen.findByText("1 part of this run failed")).toBeTruthy();
     expect(screen.getByText("#222 › test/9")).toBeTruthy();
@@ -461,7 +461,7 @@ describe("knees tab › pixel types", () => {
     expect((chip("Pixel types figure", "Chain rule") as HTMLButtonElement).disabled).toBe(true);    // not drawn
     expect(posts()).toHaveLength(0);
     expect(gets("/api/knee-attribution/pixel-types")).toHaveLength(1);
-    expect(gets(`/api/knee-attribution/${RUN_ID}`)).toHaveLength(0);    // no run record in this view
+    expect(gets(`/api/knee-attribution/${RUN_ID}?fields=1`)).toHaveLength(0);    // no run record in this view
   });
 
   it("Analyse… asks with the estimate and POSTs the run", async () => {

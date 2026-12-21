@@ -257,6 +257,13 @@ def _empty_payload() -> dict:
             "test_fields": {"generated_at": None, "predates": []}, "unscored": []}
 
 
+def unscored_milestones(models: list[dict]) -> list[dict]:
+    """The local milestones without a score, less those that are the checkpoint of a model in ``models``
+    with a current score: the last milestone of a run is the model it left."""
+    scored = {(m["name"], m["served_step"]) for m in models if m["score"] and not m["score"]["stale"]}
+    return [item for item in milestones.unscored() if (item["model_id"], item["step"]) not in scored]
+
+
 def universal_payload() -> dict:
     """Models › Universal (``GET /ensemble/universal.json``): every local
     universal model the panel lists with its recipe, training time, hardware
@@ -290,7 +297,7 @@ def universal_payload() -> dict:
         "models": models,
         "fasrc": fasrc,
         "test_fields": realism_overview.records_staleness(fasrc_cache.records_local_dir()),
-        "unscored": milestones.unscored(),
+        "unscored": unscored_milestones(models),
     })
     notes = out["notes"]
     notes.extend(model_details.damaged_origins(targets.values()))
