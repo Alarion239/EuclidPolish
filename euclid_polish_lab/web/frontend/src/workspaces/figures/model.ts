@@ -6,6 +6,7 @@ import type {
   ResultsIndex, SavedResult,
 } from "./api";
 import { MAX_GRID_RESULTS, MAX_GRID_ROWS } from "./grid/limits";
+import { compactName, namedModel } from "./names";
 
 /* ─── recipes and presets ─────────────────────────────────────────────────── */
 
@@ -46,14 +47,23 @@ export const PRESETS: Preset[] = [
 
 export const DEFAULT_PRESET = PRESETS[0];
 
+const MODEL_TIER = "sr@";
+const isModelTier = (tier: string) => tier.startsWith(MODEL_TIER) && tier.length > MODEL_TIER.length;
+
+/** "tier:mode" at the last colon (a model spec has a colon of its own). */
+function parts(value: string): [string, string] {
+  const at = value.lastIndexOf(":");
+  return [value.slice(0, at), value.slice(at + 1)];
+}
+
 export function isRecipeKey(value: unknown): value is RecipeKey {
-  if (typeof value !== "string") return false;
-  const parts = value.split(":");
-  return parts.length === 2 && TIER_SET.has(parts[0]) && MODE_SET.has(parts[1]);
+  if (typeof value !== "string" || !value.includes(":")) return false;
+  const [tier, mode] = parts(value);
+  return (TIER_SET.has(tier) || isModelTier(tier)) && MODE_SET.has(mode);
 }
 
 export function splitRecipe(key: RecipeKey): [FigureTier, FigureMode] {
-  const [tier, mode] = key.split(":");
+  const [tier, mode] = parts(key);
   return [tier as FigureTier, mode as FigureMode];
 }
 
@@ -63,8 +73,26 @@ export function recipeLabel(key: string): string {
   const [tier, mode] = splitRecipe(key);
   if (tier === "jwst" && mode === "native") return "NEXUS F200W";
   const band = mode === "VIS_H" ? "VIS + H_E" : mode === "native" ? "Native" : mode;
+  if (tier.startsWith(MODEL_TIER)) return `${band} SR · ${compactName(tier.slice(MODEL_TIER.length))}`;
   const product = tier === "dirty" ? "Dirty" : tier === "bhr" ? "BHR" : tier === "jwst" ? "JWST" : tier.toUpperCase();
   return `${band} ${product}`;
+}
+
+/** The row products: the fixed tiers, then one "SR · model" per model whose
+ *  SR a saved crop holds (`shown`: a row's own tier, kept in the list). */
+export function tierOptions(tiers: readonly FigureTier[], results: readonly SavedResult[], shown: FigureTier):
+  { value: FigureTier; label: string }[] {
+  const models = new Set<string>(isModelTier(shown) ? [shown] : []);
+  for (const r of results) {
+    for (const key of r.recipes) {
+      const tier = parts(key)[0];
+      if (isModelTier(tier)) models.add(tier);
+    }
+  }
+  return [
+    ...TIERS.filter((t) => tiers.includes(t.value)),
+    ...[...models].sort().map((tier) => ({ value: tier as FigureTier, label: `SR · ${compactName(tier.slice(MODEL_TIER.length))}` })),
+  ];
 }
 
 /** How the sheet draws a recipe row (viewer_results.py): one band in gray
@@ -84,7 +112,7 @@ export type LegendEntry = {
 };
 
 const LEGEND: Record<SheetTone, LegendEntry> = {
-  grey: { id: "grey", swatches: [{ tone: "grey", label: "one band" }], text: "one band: grey" },
+  grey: { id: "grey", swatches: [{ tone: "grey", label: "one band" }], text: "one band: gray" },
   "vis-h": { id: "vis-h", swatches: [{ tone: "vis", label: "VIS" }, { tone: "h", label: "H_E" }], text: "VIS + H_E: VIS azure, H_E amber" },
 };
 
@@ -233,7 +261,7 @@ export function gridStatus(opts: {
   if (!cols.length) return done(false, "warn", "Pick at least one saved crop");
   if (!opts.rows.length) return done(false, "warn", "Add at least one row");
   if (unsupported >= cols.length * opts.rows.length) return done(false, "bad", "No cell is available: no column has these rows");
-  if (unsupported) return done(true, "warn", `${unsupported} cell${unsupported === 1 ? "" : "s"} not available (grey in the sheet)`);
+  if (unsupported) return done(true, "warn", `${unsupported} cell${unsupported === 1 ? "" : "s"} not available (gray in the sheet)`);
   return done(true, "good", `${opts.rows.length} × ${cols.length} ready`);
 }
 
@@ -414,7 +442,8 @@ export function specsCoveringAll(tiles: readonly NexusTile[], specs: readonly st
 /** Human title of one render of a run. */
 export function renderTitle(r: PlateRender): string {
   const band = r.band === "temp" ? "temperature" : r.band;
-  return `${band} · ${r.legacy ? "legacy SR" : r.model_short || r.model || "model"}`;
+  const model = r.model ? namedModel(r.model, r.model_label) : "model";
+  return `${band} · ${r.legacy ? "legacy SR" : model === r.model ? r.model_short || r.model : model}`;
 }
 
 /** Stable key of one render in a run (`band~model`). */

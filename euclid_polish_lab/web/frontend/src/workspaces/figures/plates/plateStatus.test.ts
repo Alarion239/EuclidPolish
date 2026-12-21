@@ -68,7 +68,7 @@ describe("NEXUS and poster captions", () => {
 
   it("is current when the render's model fingerprint is today's", () => {
     const r = render();
-    expect(captionParts(nexusCaption(r, run(r), catalog), NOW)).toEqual(["made with Production · Universal 279", "current", "rendered 3 d ago"]);
+    expect(captionParts(nexusCaption(r, run(r), catalog), NOW)).toEqual(["made with EuclidPOLISH 279", "current", "rendered 3 d ago"]);
   });
 
   it("is stale for an earlier fit, for a stale tile output and for a legacy SR", () => {

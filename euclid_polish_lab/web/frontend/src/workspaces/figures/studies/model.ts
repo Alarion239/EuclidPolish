@@ -8,6 +8,8 @@
  * CSV, builds the chart / export URLs from the selection, and arranges rows
  * into plot series. */
 
+import { modelName as sharedName } from "../../shared/modelName";
+
 /** One CSV row, by column name (all values as text; "" = empty). */
 export type CsvRow = Record<string, string>;
 
@@ -153,7 +155,7 @@ export const GROUP_LABEL: Record<string, string> = {
 
 /** "170·psnr" → "170" (the number the console names models by). */
 export const modelNumber = (label: string) => label.split("·")[0];
-export const modelName = (label: string) => `model ${modelNumber(label)}`;
+export const modelName = (label: string) => sharedName(`member_${modelNumber(label)}`);
 
 /** A training-knee category as a tick: a multi-knee list reads "6 knees". */
 export function kneeTick(key: string): string {

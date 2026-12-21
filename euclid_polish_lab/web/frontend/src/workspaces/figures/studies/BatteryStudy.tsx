@@ -11,6 +11,7 @@ import { Button, Callout, Details, FactsList, Num, PngFigure, Section, SummaryLi
 import { deleteStudy } from "./actions";
 import { studyUrl, type BatteryModel, type BatteryRow, type StudyDetail } from "./api";
 import { NoteEditor } from "./NoteEditor";
+import { namedModel } from "../names";
 
 const LIST_PATH = "/figures/studies";
 const VIEWS = ["table", "paired", "figures"] as const;
@@ -37,7 +38,7 @@ export function sections(rows: readonly BatteryRow[]): { title: string; rows: Ba
 function ResultTable({ title, rows, models }: { title: string; rows: BatteryRow[]; models: readonly BatteryModel[] }) {
   const columns: Column<BatteryRow>[] = [
     { header: "Metric", cell: (r) => r[1] },
-    ...models.map((m, j) => ({ header: m.name, align: "right" as const, cell: (r: BatteryRow) => <span className="stu-tnum">{r[2][j] ?? "—"}</span> })),
+    ...models.map((m, j) => ({ header: namedModel(m.spec, m.name), align: "right" as const, cell: (r: BatteryRow) => <span className="stu-tnum">{r[2][j] ?? "—"}</span> })),
   ];
   return (
     <div className="stu-panel">
@@ -73,7 +74,7 @@ export function BatteryStudy({ detail, reload }: { detail: StudyDetail; reload: 
         </span>
       </div>
       <SummaryLine>
-        Battery comparison of <Num>{models.length}</Num> models ({models.map((x) => x.name).join(", ")}; the first is the baseline), frozen{" "}
+        Battery comparison of <Num>{models.length}</Num> models ({models.map((x) => namedModel(x.spec, x.name)).join(", ")}; the first is the baseline), frozen{" "}
         <Num>{formatRelative(m.completed ?? m.created)}</Num>.
       </SummaryLine>
       {(m.warnings?.length ?? 0) > 0 && (
@@ -93,7 +94,7 @@ export function BatteryStudy({ detail, reload }: { detail: StudyDetail; reload: 
           <dt>Manifest sha256</dt><dd className="mono">{detail.manifest_sha256}</dd>
           <dt>Citation</dt><dd>{detail.citation}</dd>
           {battery.records_fp && <><dt>Test records</dt><dd className="mono">{battery.records_fp}</dd></>}
-          {models.map((x) => <Fragment key={x.spec}><dt>{x.name}</dt><dd className="mono">{x.spec} · {x.fingerprint}</dd></Fragment>)}
+          {models.map((x) => <Fragment key={x.spec}><dt>{namedModel(x.spec, x.name)}</dt><dd className="mono">{x.spec} · {x.fingerprint}</dd></Fragment>)}
           {battery.source && <><dt>Battery output</dt><dd className="mono">{battery.source}</dd></>}
         </dl>
       </Details>
@@ -108,7 +109,7 @@ export function BatteryStudy({ detail, reload }: { detail: StudyDetail; reload: 
             {view === "table" && sections(numbers.table).map((s) => <ResultTable key={s.title} title={s.title} rows={s.rows} models={models} />)}
             {view === "paired" && (
               <>
-                <p className="stu-empty">Each model minus the baseline ({models[0]?.name ?? "—"}), with its confidence interval.</p>
+                <p className="stu-empty">Each model minus the baseline ({models[0] ? namedModel(models[0].spec, models[0].name) : "—"}), with its confidence interval.</p>
                 {sections(numbers.paired).map((s) => <ResultTable key={s.title} title={s.title} rows={s.rows} models={models.slice(1)} />)}
               </>
             )}

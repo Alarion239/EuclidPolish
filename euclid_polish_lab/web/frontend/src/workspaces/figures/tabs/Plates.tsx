@@ -82,7 +82,7 @@ export default function Plates() {
 
   return (
     <Page className="fig-page">
-      <div className="fig-bar" role="toolbar" aria-label="Plates">
+      <div className="fig-bar fig-bar--plain" role="toolbar" aria-label="Plates">
         <Segmented size="sm" value={active} onChange={setPlate} aria-label="Plate" options={PLATES} className="fig-plates-seg" />
       </div>
       {staticPlate && (

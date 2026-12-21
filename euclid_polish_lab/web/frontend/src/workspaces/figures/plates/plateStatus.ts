@@ -12,6 +12,7 @@
  *  - a NEXUS render is current when its recorded model fingerprint is the
  *    catalog's (GET /api/models) and no tile output predates the model;
  *  - the synthetic poster scene is the last pulled poster_cutout result. */
+import { namedModel } from "../names";
 import { formatRelative } from "../../../format";
 import type { PlateRender, PlateRun, PosterStatus } from "../api";
 
@@ -123,9 +124,10 @@ export function staticPlateCaption(id: string, o: OverviewSlice | null | undefin
 /** The caption of one NEXUS comparison render. */
 export function nexusCaption(render: PlateRender, run: PlateRun | undefined, catalog: CatalogSlice | null | undefined): PlateCaption {
   const at = render.created ?? run?.updated ?? null;
-  const label = render.model_label ?? render.model_short ?? render.model ?? "an unknown model";
+  const own = render.model_label ?? render.model_short ?? render.model ?? "an unknown model";
+  const label = render.model ? namedModel(render.model, own) : own;
   if (render.legacy || !render.model) {
-    return { madeWith: `${label} (legacy SR)`, state: "stale", verb: "rendered", at, tone: "warn",
+    return { madeWith: `${own} (legacy SR)`, state: "stale", verb: "rendered", at, tone: "warn",
       reason: "Drawn from a legacy SR output, not the production model. Render the plates again with production." };
   }
   const staleTiles = render.tiles.filter((t) => t.model_state && t.model_state !== "current").length;
@@ -135,8 +137,8 @@ export function nexusCaption(render: PlateRender, run: PlateRun | undefined, cat
     return { madeWith: label, state: "stale", verb: "rendered", at, tone: "warn",
       // production is a role: its earlier model may be another network
       reason: earlier ? (render.model === "production" ? "Rendered with an earlier production model; render again with the current one."
-        : `Rendered with an earlier fit of ${render.model}; render again for the current one.`)
-        : `${staleTiles} tile output${staleTiles === 1 ? "" : "s"} predate${staleTiles === 1 ? "s" : ""} the current ${render.model}.` };
+        : `Rendered with an earlier fit of ${namedModel(render.model)}; render again for the current one.`)
+        : `${staleTiles} tile output${staleTiles === 1 ? "" : "s"} predate${staleTiles === 1 ? "s" : ""} the current ${render.model === "production" ? "production model" : namedModel(render.model)}.` };
   }
   const known = !!render.model_fingerprint && !!current;
   return { madeWith: label, state: known ? "current" : null, verb: "rendered", at, tone: "neutral" };

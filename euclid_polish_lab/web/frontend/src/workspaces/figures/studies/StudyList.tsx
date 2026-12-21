@@ -7,6 +7,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { formatBytes, formatCount, formatDate } from "../../../format";
 import { Badge, Button, Callout, DataTable, EmptyState, Tooltip, type DataColumn } from "../../../ui";
 import { PageLead } from "../../shared/PageLead";
+import { namedModel } from "../names";
 import { deleteStudy } from "./actions";
 import { studyPath, useStudies, type StudySummary } from "./api";
 
@@ -14,7 +15,7 @@ const COLUMNS: DataColumn<StudySummary>[] = [
   { id: "name", header: "Study", cell: (s) => (
     <span className="stu-row-actions">
       <Link to={studyPath(s.id)} className="stu-name">{s.name}</Link>
-      {s.kind === "battery" && <Badge size="sm" title={`Model battery: ${(s.models ?? []).join(", ")}`}>battery</Badge>}
+      {s.kind === "battery" && <Badge size="sm" title={`Model battery: ${(s.models ?? []).map((m) => namedModel(m)).join(", ")}`}>battery</Badge>}
     </span>
   ) },
   { id: "created", header: "Created", width: 118, cell: (s) => formatDate(s.created), priority: 3 },
@@ -37,16 +38,19 @@ export function StudyList() {
 
   return (
     <div className="stu-stack">
-      <PageLead>
-        Frozen comparisons of chosen models, made with the model battery (scripts/model_battery.py --study). A study keeps every model's
-        numbers after the model is archived.
-      </PageLead>
+      {studies.length > 0 && (
+        <PageLead>
+          A study keeps every model's numbers after the model is archived. New ones come from the model battery
+          (scripts/model_battery.py --study).
+        </PageLead>
+      )}
       {list.error && !list.data && (
         <Callout tone="bad" title="Could not read the studies" action={<Button size="sm" onClick={list.reload}>Retry</Button>}>{list.error.message}</Callout>
       )}
       {list.data && !studies.length ? (
         <EmptyState icon="layers" title="No studies yet">
-          Run scripts/model_battery.py with --study to freeze a comparison of models; it then appears here.
+          First step: run <code>python scripts/model_battery.py --study NAME</code> with the models to compare. The study then
+          appears here and keeps their numbers after they are archived.
         </EmptyState>
       ) : (
         <DataTable rows={studies} columns={COLUMNS} rowKey={(s) => s.id} aria-label="Studies" loading={list.loading}

@@ -4,7 +4,9 @@
 import { apiPost } from "../../api/client";
 import { invalidate } from "../../api/query";
 
-export type FigureTier = "dirty" | "sr" | "hr" | "bhr" | "jwst";
+/** `sr@<spec>`: the SR of one model of a crop that holds several; `sr` is
+ *  the crop's first SR. */
+export type FigureTier = "dirty" | "sr" | "hr" | "bhr" | "jwst" | `sr@${string}`;
 /** One band in gray (VIS, Y_E, J_E, H_E), the VIS + H_E false color, or a
  *  tier's own color (`native`: NEXUS F200W). Y_E / J_E rows appear once the
  *  backend lists them in `supported.modes`. */
@@ -32,6 +34,8 @@ export type SavedFile = {
   filename?: string; shape_hwc?: number[]; bands?: string[]; pixscale_arcsec?: number;
   source_tier?: string; source_label?: string; display_scale?: number | null;
   direct_rgb?: boolean; transfer_group?: string; wcs?: boolean;
+  /** The model that made a saved SR. */
+  model?: { spec: string; label: string };
 };
 
 export type RecipeOption = { tier: string; mode: string; key: string; label: string };
@@ -119,9 +123,10 @@ export const URLS = {
 export function panelUrl(id: string, recipe?: string | null, size?: number): string {
   const q = new URLSearchParams();
   if (recipe) {
-    const [tier, mode] = recipe.split(":");
-    q.set("tier", tier);
-    q.set("mode", mode);
+    // a model spec has a colon of its own: the mode follows the last one
+    const at = recipe.lastIndexOf(":");
+    q.set("tier", recipe.slice(0, at));
+    q.set("mode", recipe.slice(at + 1));
   }
   if (size) q.set("size", String(Math.round(size)));
   const s = q.toString();

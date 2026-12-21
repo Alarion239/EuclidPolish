@@ -311,10 +311,10 @@ describe("Sheet tab · rows and the live preview", () => {
     expect(png.getAttribute("href")).toContain("dpi=300");
   });
 
-  it("explains the colours the preview uses: one band grey, the composite VIS azure + H_E amber", async () => {
+  it("explains the colours the preview uses: one band gray, the composite VIS azure + H_E amber", async () => {
     show(<Sheet />, `/figures/sheet?cols=${REAL.id}&rows=dirty:VIS,sr:VIS_H`);
-    const legend = await screen.findByRole("list", { name: "Colours in the sheet" });
-    expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["one band: grey", "VIS + H_E: VIS azure, H_E amber"]);
+    const legend = await screen.findByRole("list", { name: "Colors in the sheet" });
+    expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["one band: gray", "VIS + H_E: VIS azure, H_E amber"]);
     expect([...legend.querySelectorAll("i")].map((i) => i.getAttribute("data-tone"))).toEqual(["grey", "vis", "h"]);
     // the rows carry the same color as their marker
     expect(document.querySelectorAll('.fig-row[data-tone="grey"]').length).toBe(1);
@@ -382,7 +382,7 @@ describe("Sheet tab · rows and the live preview", () => {
 
   it("draws every available cell and marks the one a column cannot render in place", async () => {
     show(<Sheet />, `/figures/sheet?regime=real&cols=${REAL.id},${REAL2.id}&rows=dirty:VIS,jwst:native`);
-    expect(await screen.findByText("1 cell not available (grey in the sheet)")).toBeTruthy();
+    expect(await screen.findByText("1 cell not available (gray in the sheet)")).toBeTruthy();
     await waitFor(() => expect(document.querySelector('img[src^="/viewer/results/grid.png"]')).not.toBeNull());
     const src = document.querySelector('img[src^="/viewer/results/grid.png"]')!.getAttribute("src")!;
     expect(src).toContain("row=dirty%3AVIS");
@@ -490,18 +490,18 @@ describe("Plates tab", () => {
     expect(screen.getByRole("button", { name: "Render" }).hasAttribute("disabled")).toBe(true);
     act(() => release());
     // then production, the default, is missing on tile 40
-    expect(await screen.findByText(/production has not run on 1 tile/)).toBeTruthy();
+    expect(await screen.findByText(/EuclidPOLISH 279 \(production\) has not run on 1 tile/)).toBeTruthy();
     routes["GET /api/real/nexus"] = reply;
   });
 
   it("renders NEXUS plates as a job, validates model coverage and lists runs with a one-line caption", async () => {
     show(<Plates />, "/figures/plates?plate=nexus&model=production");
-    expect(await screen.findByText(/production has not run on 1 tile/)).toBeTruthy();
+    expect(await screen.findByText(/EuclidPOLISH 279 \(production\) has not run on 1 tile/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Run in Sky › Compare" }).getAttribute("href"))
       .toBe("/sky/compare?tiles=nexus%2Ff200w-0040&models=production");
     expect(screen.getByRole("button", { name: "Render" }).hasAttribute("disabled")).toBe(true);
     const caption = await screen.findByText(/made with minibatched RBF \(legacy SR\)/);
-    expect(caption.closest(".fig-plate__caption")?.textContent).toMatch(/^temperature colour · 1 tile · made with minibatched RBF \(legacy SR\) · stale · rendered \d+ d ago$/);
+    expect(caption.closest(".fig-plate__caption")?.textContent).toMatch(/^temperature color · 1 tile · made with minibatched RBF \(legacy SR\) · stale · rendered \d+ d ago$/);
     expect(document.querySelector('img[src="/api/figures/nexus-plates/m169-188/nexus_tiles_temp.png?thumb=1400"]')).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Enlarge tile 40" }));
     await waitFor(() => expect(loc()).toContain("tile=40"));

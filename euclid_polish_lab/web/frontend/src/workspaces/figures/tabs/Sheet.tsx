@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useResource } from "../../../api/query";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { useUrlState } from "../../../hooks/useUrlState";
 import {
   Button, Callout, EmptyState, IconButton, Input, Page, Popover, Segmented, Select,
@@ -25,7 +26,7 @@ import { ServerImage } from "../common";
 import { Lightbox, ResultLightbox } from "../Lightbox";
 import { canAddGridRow, selectionForPreset } from "../grid/limits";
 import {
-  DEFAULT_PRESET, MODES, PREVIEW, PRESETS, TIERS, capText, commonRecipes, gridSizeText, gridStatus, isRecipeKey, layoutValue,
+  DEFAULT_PRESET, MODES, PREVIEW, PRESETS, capText, commonRecipes, gridSizeText, gridStatus, isRecipeKey, layoutValue, tierOptions,
   missingRecipes, modeTone, moveItem, normalizeIndex, recipeLabel, resultRegime, sanitizeColumns, sheetLegend, splitRecipe,
 } from "../model";
 import { CropPool, type PoolView } from "../sheet/CropPool";
@@ -238,7 +239,13 @@ export default function Sheet() {
 
   return (
     <Page className="fig-page">
-      <div className="fig-bar" role="toolbar" aria-label="Figure sheet">
+      <WorkspaceActions>
+        <Select size="sm" value={dpi} onChange={setDpi} options={DPI_OPTIONS} aria-label="Export resolution" />
+        <Button size="sm" icon="download" disabled={!status.canRender} href={status.canRender ? sheet("png", exportDpi) : undefined} download>PNG</Button>
+        <Button size="sm" icon="download" disabled={!status.canRender} href={status.canRender ? sheet("pdf", exportDpi) : undefined} download>PDF</Button>
+        <IconButton icon="reset" size="sm" label="Refresh saved crops" onClick={() => { void index.reload(); void layoutsRes.reload(); }} />
+      </WorkspaceActions>
+      <div className="fig-bar fig-bar--plain" role="toolbar" aria-label="Figure sheet">
         <label className="fig-bar__field">
           <span className="fig-bar__label">Template</span>
           <Select size="sm" value={shownTpl} onChange={chooseTemplate} options={templateOptions} aria-label="Template" />
@@ -256,11 +263,6 @@ export default function Sheet() {
         {activeLayout && <IconButton icon="close" size="sm" label={`Delete layout ${activeLayout.name}`} onClick={() => void removeLayout()} />}
         <Segmented size="sm" value={regime} onChange={switchRegime} aria-label="Regime"
           options={[{ value: "real", label: loaded ? `Real ${counts.real}` : "Real" }, { value: "synthetic", label: loaded ? `Synthetic ${counts.synthetic}` : "Synthetic" }]} />
-        <span className="fig-bar__spacer" />
-        <Select size="sm" value={dpi} onChange={setDpi} options={DPI_OPTIONS} aria-label="Export resolution" />
-        <Button size="sm" icon="download" disabled={!status.canRender} href={status.canRender ? sheet("png", exportDpi) : undefined} download>PNG</Button>
-        <Button size="sm" icon="download" disabled={!status.canRender} href={status.canRender ? sheet("pdf", exportDpi) : undefined} download>PDF</Button>
-        <IconButton icon="reset" size="sm" label="Refresh saved crops" onClick={() => { void index.reload(); void layoutsRes.reload(); }} />
       </div>
 
       {index.error && !index.data && (
@@ -327,7 +329,7 @@ export default function Sheet() {
                       {missing > 0 && <span className="fig-warn"> · {missing} missing</span>}</span>
                     <span className="fig-row__fields">
                       <Select size="sm" value={tier} onChange={(t) => patchRow(i, t, mode)} aria-label={`Row ${i + 1} product`}
-                        options={TIERS.filter((t) => norm.tiers.includes(t.value)).map((t) => ({ value: t.value, label: t.label }))} />
+                        options={tierOptions(norm.tiers, pool, tier)} />
                       <Select size="sm" value={mode} onChange={(m) => patchRow(i, tier, m)} aria-label={`Row ${i + 1} band`}
                         options={MODES.filter((m) => norm.modes.includes(m.value)).map((m) => ({ value: m.value, label: m.label }))} />
                     </span>
@@ -352,7 +354,7 @@ export default function Sheet() {
               {status.canRender ? status.text : "Preview"}
             </span>
             {status.missing && commonRecipes(colResults).length > 0 && (
-              <Tooltip content="Replace the rows with the recipes every column supports (no grey cells)">
+              <Tooltip content="Replace the rows with the recipes every column supports (no gray cells)">
                 <Button size="sm" variant="ghost" onClick={useCommon}>Only the rows every column has</Button>
               </Tooltip>
             )}
@@ -364,7 +366,7 @@ export default function Sheet() {
               onClick={() => setShowPreview(!showPreview)} />
           </div>
           {legend.length > 0 && (
-            <ul className="fig-legend" aria-label="Colours in the sheet">
+            <ul className="fig-legend" aria-label="Colors in the sheet">
               {legend.map((e) => (
                 <li key={e.id}>
                   {e.swatches.map((s) => <i key={s.tone} data-tone={s.tone} aria-hidden />)}

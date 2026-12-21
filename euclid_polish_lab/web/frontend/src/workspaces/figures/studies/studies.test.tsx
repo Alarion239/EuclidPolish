@@ -318,7 +318,7 @@ describe("the study view", () => {
     const viewer = await screen.findByTestId("viewer");
     expect(viewer.dataset).toMatchObject({ collection: "study", study: ID, id: "test-00000", tiers: "lr,sr,hr" });
     const chips = screen.getByRole("group", { name: "Fetched model SRs" });
-    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["model 171"]);
+    expect(within(chips).getAllByRole("button").map((b) => b.textContent)).toEqual(["EuclidPOLISH 171"]);
     const select = screen.getByRole("combobox", { name: "Model to fetch for test · idx 0" }) as HTMLSelectElement;
     expect([...select.options].map((o) => o.value)).toEqual(["member_170", "member_203"]);
     expect(posts()).toHaveLength(0);
@@ -374,7 +374,7 @@ describe("the study view", () => {
     // picking a subset without that model clears the reference
     fireEvent.click(screen.getByRole("button", { name: /Models/ }));
     const list = await screen.findByRole("listbox");
-    fireEvent.click(within(list).getByRole("option", { name: /model 170/ }));
+    fireEvent.click(within(list).getByRole("option", { name: /EuclidPOLISH 170/ }));
     await waitFor(() => expect(loc()).not.toContain("ref="));
   });
 
@@ -384,7 +384,7 @@ describe("the study view", () => {
     expect(loc()).toContain("ref=group:l2");
     fireEvent.click(screen.getByRole("button", { name: /Models/ }));
     const list = await screen.findByRole("listbox");
-    fireEvent.click(within(list).getByRole("option", { name: /model 170/ }));      // an l1 model only
+    fireEvent.click(within(list).getByRole("option", { name: /EuclidPOLISH 170/ }));      // an l1 model only
     await waitFor(() => expect(loc()).not.toContain("ref="));
   });
 

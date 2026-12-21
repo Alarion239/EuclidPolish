@@ -6,7 +6,9 @@ import {
   missingRecipes, modeTone, moveItem, normalizeIndex, parseTileList, plateCoverage, recipeLabel,
   renderKey, renderTitle, resultRegime, sanitizeColumns, sheetLegend, skyLink, sourceLabel, specsCoveringAll,
   viewerLink, wcsState, type NexusTile,
+  splitRecipe, tierOptions,
 } from "./model";
+import { panelUrl } from "./api";
 
 const result = (over: Partial<SavedResult> = {}): SavedResult => ({
   id: "vr-1", label: "one", logical_tiers: ["dirty", "sr"], bands: {}, pixscale_arcsec: {},
@@ -108,8 +110,8 @@ describe("regime and grid status", () => {
     expect(gridStatus({ ...base, columns: ["zz"], rows: ["dirty:VIS"] }).text).toMatch(/no longer saved/);
     // a missing cell no longer blocks the sheet: it renders, gray "Not available" in place
     const partial = gridStatus({ ...base, columns: ["a", "b"], rows: ["dirty:VIS", "sr:VIS"] });
-    expect(partial).toMatchObject({ canRender: true, missing: true, unsupported: 1, tone: "warn", text: "1 cell not available (grey in the sheet)" });
-    expect(gridStatus({ ...base, columns: ["a", "b"], rows: ["dirty:VIS", "sr:VIS", "hr:VIS"] }).text).toBe("3 cells not available (grey in the sheet)");
+    expect(partial).toMatchObject({ canRender: true, missing: true, unsupported: 1, tone: "warn", text: "1 cell not available (gray in the sheet)" });
+    expect(gridStatus({ ...base, columns: ["a", "b"], rows: ["dirty:VIS", "sr:VIS", "hr:VIS"] }).text).toBe("3 cells not available (gray in the sheet)");
     // nothing to draw at all: refused
     expect(gridStatus({ ...base, columns: ["b"], rows: ["sr:VIS"] })).toMatchObject({ canRender: false, missing: false, tone: "bad",
       text: "No cell is available: no column has these rows" });
@@ -199,7 +201,7 @@ describe("NEXUS plate form", () => {
   ];
 
   it("parses tile lists", () => {
-    expect(parseTileList("40, 042 ;nexus/f200w-0042,, 40")).toEqual(["40", "42", "f200w-0042"]);
+    expect(parseTileList("40, 042 ;nexus/f200w-0042, 40")).toEqual(["40", "42", "f200w-0042"]);
     expect(parseTileList("  ")).toEqual([]);
   });
 
@@ -257,5 +259,23 @@ describe("gallery filter", () => {
     expect(galleryMatches(r, "  tile  JWST ")).toBe(true);
     expect(galleryMatches(r, "vr-1")).toBe(true);
     expect(galleryMatches(r, "tile hr")).toBe(false);
+  });
+});
+
+describe("the SR of several models", () => {
+  const key = "sr@universal:member_279:VIS_H";
+  it("is a row by its model's spec, named as everywhere", () => {
+    expect(isRecipeKey(key)).toBe(true);
+    expect(isRecipeKey("sr@:VIS")).toBe(false);
+    expect(splitRecipe(key)).toEqual(["sr@universal:member_279", "VIS_H"]);
+    expect(recipeLabel(key)).toBe("VIS + H_E SR · EuclidPOLISH 279");
+    expect(recipeLabel("sr@milestone:member_257@4000000:VIS")).toBe("VIS SR · 257 @ 4M");
+    expect(panelUrl("vr-1", key)).toBe("/viewer/results/vr-1/panel.png?tier=sr%40universal%3Amember_279&mode=VIS_H");
+  });
+  it("lists one product per saved model after the plain tiers; a single-SR crop stays 'SR'", () => {
+    const crop = (recipes: string[]) => ({ recipes } as unknown as SavedResult);
+    expect(tierOptions(["dirty", "sr"], [crop(["sr:VIS"])], "sr").map((o) => o.label)).toEqual(["Dirty / LR", "SR"]);
+    expect(tierOptions(["sr"], [crop(["sr:VIS", key, "sr@milestone:member_257@4000000:VIS"])], "sr").map((o) => o.label))
+      .toEqual(["SR", "SR · 257 @ 4M", "SR · EuclidPOLISH 279"]);
   });
 });

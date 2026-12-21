@@ -31,6 +31,13 @@ const GALLERY_THUMB = 150;
 
 export const ADD_CROP_HINT = "To add a crop, freeze a region with the lens in any viewer and press S.";
 
+/** Where the first crop of each kind of sky comes from. */
+const FIRST_CROP: Record<string, { to: string; label: string; step: string }> = {
+  real: { to: "/sky/targets", label: "Open Sky › Targets", step: "Open a real tile, click the image to freeze a region, then press S." },
+  synthetic: { to: "/synthetic/records", label: "Open Synthetic › Records",
+    step: "Open a record, click the image to freeze a region, then press S." },
+};
+
 /** A saved crop's actions (the pool's row menu). */
 export function cropMenu(r: SavedResult, rename: (r: SavedResult) => void, navigate: (to: string) => void): MenuItem[] {
   const link = viewerLink(r);
@@ -71,6 +78,7 @@ export function CropPool({ pool, loading, regime, view, onView, find, onFind, co
   capped: boolean;
 }) {
   const navigate = useNavigate();
+  const first = FIRST_CROP[regime];
   const newest = useMemo(() => [...pool]
     .sort((a, b) => String(b.created_utc ?? "").localeCompare(String(a.created_utc ?? ""))), [pool]);
   // The gallery matches words; the table reads the same box as its filter language.
@@ -137,7 +145,10 @@ export function CropPool({ pool, loading, regime, view, onView, find, onFind, co
       {pool.length > 0 && <Caption className="fig-pool__hint">{ADD_CROP_HINT} A tick adds the crop to the sheet.</Caption>}
       {capped && <p className="fig-note fig-warn" role="status">The sheet is full: untick a column to add another.</p>}
       {!loading && !pool.length ? (
-        <EmptyState compact icon="image" title={`No ${regime} saved crops yet`}>{ADD_CROP_HINT}</EmptyState>
+        <EmptyState compact icon="image" title={`No ${regime} saved crops yet`}
+          action={first && <Button size="sm" onClick={() => navigate(first.to)}>{first.label}</Button>}>
+          {first?.step ?? ADD_CROP_HINT}
+        </EmptyState>
       ) : view === "gallery" ? (loading && !pool.length ? <Skeleton lines={4} /> : (
         <ul className="fig-gallery" aria-label={`${regime} saved crops`}>
           {shown.map((r) => {

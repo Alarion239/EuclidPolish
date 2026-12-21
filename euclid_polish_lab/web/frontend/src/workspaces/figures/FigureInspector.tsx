@@ -92,7 +92,7 @@ export default function FigureInspector({ id }: { id: string }) {
             const f = result.files?.[t];
             const shape = f?.shape_hwc ? `${f.shape_hwc[1]}×${f.shape_hwc[0]}×${f.shape_hwc[2]}` : "";
             const scale = result.pixscale_arcsec[t];
-            return [t, `${f?.source_label ?? f?.source_tier ?? t} · ${shape}${scale ? ` · ${formatNumber(scale, { digits: 3 })}″/px` : ""}${f?.wcs ? " · WCS" : ""}`] as [string, string];
+            return [t, `${f?.model ? `SR · ${f.model.label}` : f?.source_label ?? f?.source_tier ?? t} · ${shape}${scale ? ` · ${formatNumber(scale, { digits: 3 })}″/px` : ""}${f?.wcs ? " · WCS" : ""}`] as [string, string];
           }),
           result.bytes != null && ["size", formatBytes(result.bytes)],
         ]} />

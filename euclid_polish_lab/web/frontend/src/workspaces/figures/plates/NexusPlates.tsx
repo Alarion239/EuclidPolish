@@ -16,10 +16,12 @@ import {
   Badge, Button, Callout, DefList, Details, Dialog, EmptyState, Field, IconButton, Input, JobProgress, Segmented,
   Select, Skeleton, Tooltip, confirm, toast, type SelectOption,
 } from "../../../ui";
+import { Term } from "../../../ui/Term";
 import {
   URLS, deletePlateRun, plateExportUrl, plateFileUrl, type PlateFormat, type PlateRender, type PlatesIndex, type PlateTileRecord,
 } from "../api";
 import { ServerImage } from "../common";
+import { namedModel } from "../names";
 import {
   findRender, parseTileList, plateCoverage, renderKey, renderTitle, specsCoveringAll, type NexusTile,
 } from "../model";
@@ -27,7 +29,7 @@ import { PlateCaptionLine, PlateHead } from "./PlateHead";
 import { DPI_OPTIONS } from "./StaticPlate";
 import { nexusCaption, type PlateCaption } from "./plateStatus";
 
-type ModelRow = { spec: string; label: string; available?: boolean; reason?: string | null; kind?: string; fingerprint?: string | null };
+type ModelRow = { spec: string; label: string; members?: string[] | null; available?: boolean; reason?: string | null; kind?: string; fingerprint?: string | null };
 type ModelsPayload = { models: ModelRow[] };
 type NexusList = { tiles: (NexusTile & { label?: string; ra?: number; dec?: number })[] };
 
@@ -36,11 +38,11 @@ export const DEFAULT_PLATE_MODEL = "production";
 
 const BAND_OPTIONS = [
   { value: "VIS", label: "VIS" }, { value: "Y_E", label: "Y" }, { value: "J_E", label: "J" },
-  { value: "H_E", label: "H" }, { value: "temp", label: "Temp", title: "The viewer's temperature colour (LR and SR); NEXUS stays grey" },
+  { value: "H_E", label: "H" }, { value: "temp", label: "Temp", title: "The viewer's temperature color (LR and SR); NEXUS stays gray" },
 ];
 /* The shown run's caption sits in the run browser, beside the selects that pick it. */
 const NO_CAPTION: PlateCaption = { madeWith: null, state: null, verb: null, at: null, tone: "neutral" };
-const BAND_TEXT: Record<string, string> = { VIS: "VIS", Y_E: "Y", J_E: "J", H_E: "H", temp: "temperature colour" };
+const BAND_TEXT: Record<string, string> = { VIS: "VIS", Y_E: "Y", J_E: "J", H_E: "H", temp: "temperature color" };
 
 function compareHref(refs: readonly string[], spec: string): string {
   const q = new URLSearchParams({ tiles: refs.join(","), models: spec });
@@ -84,14 +86,21 @@ export function NexusPlates() {
   const missing = tilesLoaded ? coverage.missing : [];
   const canRender = tilesLoaded && !!tokens.length && !tooMany && !unknown.length && !missing.length && !job.busy;
   const nexusSelection = selectedTiles.filter((r) => r.startsWith("nexus/")).map((r) => r.slice("nexus/".length));
-  const chosenLabel = models.data?.models.find((m) => m.spec === chosen)?.label ?? chosen;
+  const nameOf = (s: string) => {
+    const row = models.data?.models.find((m) => m.spec === s);
+    return namedModel(s, row?.label, row?.members);
+  };
+  const chosenName = nameOf(chosen);
+  const isProduction = chosen === DEFAULT_PLATE_MODEL;
+  const chosenLabel = isProduction && chosenName !== chosen ? `${chosenName} (production)` : chosenName;
 
   const modelOptions: SelectOption[] = (models.data?.models ?? []).map((m) => {
     const n = plateCoverage(tokens, nexusTiles, m.spec);
     const have = n.tiles.length - n.missing.length;
-    return { value: m.spec, label: `${m.label}${tilesLoaded && tokens.length ? ` · ${have}/${n.tiles.length}` : ""}`, hint: m.spec };
+    const name = namedModel(m.spec, m.label, m.members);
+    return { value: m.spec, label: `${name}${m.spec === DEFAULT_PLATE_MODEL ? " · production" : ""}${tilesLoaded && tokens.length ? ` · ${have}/${n.tiles.length}` : ""}`, hint: m.spec };
   });
-  if (!modelOptions.some((o) => o.value === chosen)) modelOptions.unshift({ value: chosen, label: chosen });
+  if (!modelOptions.some((o) => o.value === chosen)) modelOptions.unshift({ value: chosen, label: chosenName });
 
   const current = runs.find((r) => r.tag === run) ?? runs[0];
   const shown: PlateRender | undefined = findRender(current, render);
@@ -170,24 +179,27 @@ export function NexusPlates() {
             {shown && <Button size="sm" variant="ghost" onClick={() => setTilesText(shown.tiles.map((t) => t.index).join(", "))}>Shown run's tiles</Button>}
             <Button size="sm" variant="ghost" onClick={() => setTilesText("")}>Defaults</Button>
           </div>
-          <Field label="Colour">
+          <Field label="Band or color">
             <Segmented size="sm" value={band} onChange={setBand} aria-label="Band" options={BAND_OPTIONS} />
           </Field>
           <Field label="Model" description={models.error ? models.error.message
-            : tilesLoaded && specs.length ? (coverAll.length ? `On every tile: ${coverAll.slice(0, 4).join(", ")}${coverAll.length > 4 ? "…" : ""}` : "No model has run on every tile yet") : undefined}>
+            : tilesLoaded && specs.length ? <>
+              {isProduction && <>Drawn with the <Term id="production">production</Term> model. </>}
+              {coverAll.length ? `On every tile: ${coverAll.slice(0, 4).map(nameOf).join(", ")}${coverAll.length > 4 ? "…" : ""}` : "No model has run on every tile yet"}
+            </> : undefined}>
             <Select searchable value={chosen} onChange={setSpec} options={modelOptions} aria-label="Model" />
           </Field>
           <Field label="Tag" description="Output folder (default: model-date)">
             <Input value={tag} onChange={setTag} placeholder={`${chosen.replace(":", "-")}-…`} />
           </Field>
           {missing.length > 0 && (
-            <Callout tone="warn" title={`${chosen} has not run on ${missing.length} tile${missing.length === 1 ? "" : "s"}`}
+            <Callout tone="warn" title={`${chosenLabel} has not run on ${missing.length} tile${missing.length === 1 ? "" : "s"}`}
               action={<Button asChild size="sm"><Link to={compareHref(missing.map((id) => `nexus/${id}`), chosen)}>Run in Sky › Compare</Link></Button>}>
               {missing.slice(0, 6).join(", ")}{missing.length > 6 ? "…" : ""}
             </Callout>
           )}
           {tilesLoaded && coverage.stale.length > 0 && !missing.length && (
-            <p className="fig-note"><Badge size="sm" tone="warn" dot>stale</Badge> {coverage.stale.length} tile output(s) predate the current {chosen}.</p>
+            <p className="fig-note"><Badge size="sm" tone="warn" dot>stale</Badge> {coverage.stale.length} tile output(s) predate the current {isProduction ? "production model" : chosenName}.</p>
           )}
           <Button variant="primary" icon="image" loading={job.busy} disabled={!canRender} onClick={() => void submit()}>Render</Button>
           <JobProgress job={job.job} error={job.error} />
@@ -236,6 +248,7 @@ export function NexusPlates() {
                   <Details summary="Run details">
                     <DefList dense items={[
                       ["folder", <span className="mono" key="r">{`${plates.data?.root ?? "output/nexus_comparisons"}/${current.tag}`}</span>],
+                      !!shown.model && ["model", shown.model === "production" ? <span key="m">{namedModel(shown.model, shown.model_label)} <Badge size="sm">production</Badge></span> : namedModel(shown.model, shown.model_label)],
                       !!shown.model && ["spec", <span className="mono" key="s">{shown.model}</span>],
                       !!shown.model_fingerprint && ["fingerprint", <span className="mono" key="f">{shown.model_fingerprint.slice(0, 12)}</span>],
                       !!shown.field_id && ["field", <span className="mono" key="fi">{shown.field_id}</span>],

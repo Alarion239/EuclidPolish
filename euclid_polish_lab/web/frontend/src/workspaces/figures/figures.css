@@ -12,6 +12,8 @@
   border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-1);
   min-width: 0;
 }
+/* a picker row, not a toolbar box */
+.fig-bar--plain { padding: 0; background: none; border: 0; box-shadow: none; }
 .fig-bar__spacer { flex: 1 1 0; min-width: 0; }
 .fig-bar__field { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; }
 .fig-bar__field .ui-select { max-width: 240px; }
