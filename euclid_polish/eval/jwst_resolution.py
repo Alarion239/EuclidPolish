@@ -47,11 +47,11 @@ from skimage.registration import phase_cross_correlation
 
 from euclid_polish.config import Config
 from euclid_polish.image.taper import round_hann
-from euclid_polish.instrument import AB_ZP_UJY, JWST_PARTNER_FILTER
+from euclid_polish.instrument import AB_ZP_UJY, EUCLID, JWST_PARTNER_FILTER
 
 WINDOW = 128
 BORDER = 32
-SR_PIXEL_ARCSEC = 0.05
+SR_PIXEL_ARCSEC = EUCLID.hr_scale_arcsec
 #: The NIRCam filter compared with each Euclid band (the nearest bandpass).
 JWST_FILTER = JWST_PARTNER_FILTER
 #: Euclid PSF FWHM (″) per band, roughly — JWST is blurred to it to register

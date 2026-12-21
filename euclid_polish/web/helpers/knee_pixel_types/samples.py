@@ -32,7 +32,7 @@ BANDS = EUCLID.band_names
 #: The two kinds of field of a run.
 KINDS = ("synthetic", "real")
 #: HR pixels per LR pixel along one side.
-SCALE = 2
+SCALE = EUCLID.rebin
 #: Side of a stamp in HR pixels (odd).
 STAMP = 41
 #: Fewest pixels a group needs to be stacked and plotted.
