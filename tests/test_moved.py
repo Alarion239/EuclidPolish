@@ -38,6 +38,8 @@ FILES = {
     "mvpkg/new/deep/leaf.py": "WHERE = 'deep'\n",
     "mvpkg/new/other.py": "WHERE = 'other'\n",
     "mvpkg/old_x.py": "WHERE = 'old_x'\n",
+    # A file left at an old path whose new module is missing.
+    "mvpkg/stale.py": "WHERE = 'stale'\n",
     # The same call chain as euclid_polish._moved.moved_attribute, which the warning's stack level counts.
     "mvpkg/_finder.py": ("FINDER = None\n"
                          "def moved_attribute(module, name):\n"
@@ -49,6 +51,7 @@ MODULES = {
     "mvpkg.oldpkg": "mvpkg.new",
     # A longer prefix wins over a shorter one, whatever the order of the table.
     "mvpkg.oldpkg.deep.leaf": "mvpkg.new.other",
+    "mvpkg.stale": "mvpkg.new.gone",
 }
 NAMES = {("mvpkg.new", "Thing"): "mvpkg.new.mod"}
 
@@ -108,6 +111,14 @@ def test_a_prefix_matches_only_whole_parts_of_a_name(package):
 def test_a_missing_new_module_is_not_found(package):
     with pytest.raises(ModuleNotFoundError):
         _import_quietly("mvpkg.old.nothing")
+
+
+@pytest.mark.parametrize(("old", "new"), [("mvpkg.stale", "mvpkg.new.gone"),
+                                          ("mvpkg.oldpkg.nothing", "mvpkg.new.nothing")])
+def test_a_missing_new_module_raises_with_its_name_instead_of_importing_the_old_path(package, old, new):
+    with pytest.raises(ModuleNotFoundError, match=f"{old} moved to {new}, which is not found") as raised:
+        _import_quietly(old)
+    assert raised.value.name == new
 
 
 def test_a_monkeypatch_by_the_old_path_changes_the_new_module(package, monkeypatch):

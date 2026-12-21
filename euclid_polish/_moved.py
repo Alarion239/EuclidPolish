@@ -117,7 +117,8 @@ class MovedFinder(importlib.abc.MetaPathFinder):
             return None
         new_spec = importlib.util.find_spec(new)
         if new_spec is None:
-            return None
+            # Raise here, so a file left at the old path is never imported in place of the moved module.
+            raise ModuleNotFoundError(f"{fullname} moved to {new}, which is not found", name=new)
         # Frames: _warn_once, this method, the import system (warnings skip it), then the importing line.
         self._warn_once(fullname, f"{fullname} moved to {new}; import it from there", stacklevel=3)
         return importlib.machinery.ModuleSpec(fullname, _AliasLoader(new), origin=new_spec.origin,
