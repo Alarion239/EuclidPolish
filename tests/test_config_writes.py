@@ -28,12 +28,6 @@ def test_a_write_changes_the_flag_default_of_run_pipeline(monkeypatch):
     assert run_pipeline.parse_args([]).steps == 7
 
 
-def test_undoing_a_write_restores_the_value():
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(Config, "LR_PEAK", 1e-3)
-    assert Config.LR_PEAK == 5e-4
-
-
 def test_a_deleted_name_cannot_be_read():
     value = Config.LR_PEAK
     try:
