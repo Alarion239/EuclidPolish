@@ -67,7 +67,8 @@ native frames.
 
 The defaults of the class are not the training recipe. The oldest record sets were made with them, and old
 seeds must give the same records again, so they stay and have the name `legacy`. The recipe of generation and
-live training has the name `training` and takes its values from `Config.TRAIN_*`.
+live training has the name `training` and holds its own values; `Config.TRAIN_*` are copies of them that no
+library module reads.
 
 ## Whole fields, not crops
 

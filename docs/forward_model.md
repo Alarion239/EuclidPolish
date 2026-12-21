@@ -146,7 +146,8 @@ observed = signal + sqrt(sky_rms² + max(signal, 0)) · depth · U
 - `depth` is 1% of scatter between fields and, in one field of ten, a seam where one pointing ends.
 
 `NOISE_MODEL` in `obs/noise.py` names this model. Records carry the name, and training refuses records of another
-model. `Config.NOISE_MODEL` is a copy that training still reads, so a new name goes into both.
+model. `Config.NOISE_MODEL` is a copy that no library module reads; `tests/test_config_homes.py` keeps it equal to
+the name here.
 
 ### Detector artifacts
 
