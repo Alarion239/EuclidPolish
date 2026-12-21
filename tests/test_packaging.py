@@ -177,6 +177,12 @@ def test_install_hint_names_an_extra_with_the_module(module):
     assert canonicalize_name(DISTRIBUTION_OF.get(module, module)) in _names(extra)
 
 
+
+def test_the_tensorflow_extra_brings_back_distutils_for_tensorflow_probability():
+    """TensorFlow Probability 0.25 runs ``import distutils.version`` on its first use, and Python 3.12
+    removed ``distutils``; only setuptools puts it back, and a new virtual environment has none."""
+    assert "setuptools" in _names(LIBRARY.project["optional-dependencies"]["tensorflow"])
+
 # Hides every installed package that the given requirements do not bring in, then imports the modules.
 _CORE_ONLY = """
 import importlib, importlib.metadata as metadata, json, pkgutil, sys

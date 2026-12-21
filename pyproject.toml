@@ -30,11 +30,13 @@ dependencies = [
 
 [project.optional-dependencies]
 # Run and train networks. The model module also imports the scene generator (OpenCV) and the plots, and
-# the resource sampler of a training run reads psutil.
+# the resource sampler of a training run reads psutil. TensorFlow Probability 0.25 imports distutils,
+# which Python 3.12 removed and only setuptools puts back.
 tensorflow = [
     "tensorflow>=2.19",
     "tf-keras>=2.19",
     "tensorflow-probability>=0.25",
+    "setuptools",
     "tqdm",
     "opencv-python-headless",
     "matplotlib",
