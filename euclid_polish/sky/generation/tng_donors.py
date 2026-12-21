@@ -11,7 +11,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from euclid_polish.population.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     MORPHOLOGY_BALANCE_POWER,
     conditional_mass_quantiles,
@@ -19,6 +18,7 @@ from euclid_polish.sky.generation.cosmos_tng_prior import (
     cross_validated_mass_bandwidth,
     rank_transport_weights,
 )
+from euclid_polish.sky.generation.priors.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 from euclid_polish.tng import TNGAtlas, TNGGalaxy
 
 _NAN = float("nan")

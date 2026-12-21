@@ -37,7 +37,7 @@ from euclid_polish.population.color_sfr_comparison import (
     mixture_name,
     summarize_comparison,
 )
-from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "data/population_comparison/euclid_population.csv"

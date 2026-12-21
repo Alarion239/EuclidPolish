@@ -25,12 +25,13 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import read_json
 from euclid_polish.photometry import ab_mag_to_electrons
-from euclid_polish.population.conditional_color_sfr import (
+from euclid_polish.settings import get_settings
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     QUENCHED_BELOW_LOGSSFR,
     ColorSFRDraw,
     ConditionalColorSFRSampler,
 )
-from euclid_polish.population.euclid_galaxy_prior import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     BRIGHT_BRIDGE_JOIN_MAGNITUDES,
     JOINT_EUCLID_GALAXY_KIND,
     JOINT_EUCLID_GALAXY_VERSION,
@@ -39,11 +40,10 @@ from euclid_polish.population.euclid_galaxy_prior import (
     ConditionalRadiusLaw,
     joint_density_grid,
 )
-from euclid_polish.population.magnitude_law import (
+from euclid_polish.sky.generation.priors.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )
-from euclid_polish.settings import get_settings
 
 MORPHOLOGY_MIN_EFFECTIVE_DONORS = 64
 MORPHOLOGY_BALANCE_POWER = 0.5

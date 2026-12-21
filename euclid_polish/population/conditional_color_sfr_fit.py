@@ -3,7 +3,7 @@
 This is the ONLY module in the population package that imports scikit-learn:
 the forest is grown here at calibration time and exported as plain arrays
 (no pickle) into the joint-galaxy artifact, so the generation path stays pure
-NumPy (:mod:`euclid_polish.population.conditional_color_sfr`).
+NumPy (:mod:`euclid_polish.sky.generation.priors.conditional_color_sfr`).
 """
 
 from __future__ import annotations
@@ -21,14 +21,14 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.neighbors import KNeighborsRegressor
 
 from euclid_polish.io.checksums import file_sha256
-from euclid_polish.population._codec import array_sha256, encode_array
 from euclid_polish.population.color_sfr_rows import (
     COLOR_SFR_SELECTION,
     COLOR_SFR_WEIGHT_POLICY,
     ColorSFRRows,
     read_color_sfr_rows,
 )
-from euclid_polish.population.conditional_color_sfr import (
+from euclid_polish.sky.generation.priors._codec import array_sha256, encode_array
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     COLOR_SFR_ASINH_SOFTENING,
     COLOR_SFR_FEATURE_NAMES,
     COLOR_SFR_FIT_SEED,
@@ -47,7 +47,7 @@ from euclid_polish.population.conditional_color_sfr import (
     robust_band_moments,
     weighted_mid_quantiles,
 )
-from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 
 
 def color_sfr_split_problem(

@@ -2,7 +2,7 @@
 
 The laws hold no redshift, because a synthetic galaxy has none: its colors
 come from the empirical color+SFR forest
-(:mod:`euclid_polish.population.conditional_color_sfr`).
+(:mod:`euclid_polish.sky.generation.priors.conditional_color_sfr`).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import numpy as np
 from scipy.optimize import minimize
 from scipy.special import ndtr
 
-from euclid_polish.population.magnitude_law import (
+from euclid_polish.sky.generation.priors.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )

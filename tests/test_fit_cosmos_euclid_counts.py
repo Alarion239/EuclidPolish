@@ -11,8 +11,8 @@ from astropy.cosmology import Planck15
 from euclid_polish.population import joint_galaxy
 from euclid_polish.population.joint_galaxy.count_statistics import fit_fractional_overdispersion
 from euclid_polish.population.joint_galaxy.redshift_correction import _rebin_probability_mass
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation import cosmos_tng_prior
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 
 
 def _magnitude_law_payload(surface_density: float) -> dict:

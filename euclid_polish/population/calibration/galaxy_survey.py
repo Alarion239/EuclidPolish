@@ -8,8 +8,8 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey import galaxy_counts, galaxy_sizes
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 
 
 @dataclass(frozen=True)

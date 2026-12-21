@@ -21,7 +21,14 @@ from collections.abc import Mapping, Sequence
 from types import CodeType, ModuleType
 
 #: Old dotted prefix -> new prefix. A prefix names a module and everything under it.
-MOVED_MODULES: Mapping[str, str] = {}
+MOVED_MODULES: Mapping[str, str] = {
+    # The prior models that the scene generator samples are library code; the rest of population is the lab.
+    "euclid_polish.population._codec": "euclid_polish.sky.generation.priors._codec",
+    "euclid_polish.population.conditional_color_sfr":
+        "euclid_polish.sky.generation.priors.conditional_color_sfr",
+    "euclid_polish.population.euclid_galaxy_prior": "euclid_polish.sky.generation.priors.euclid_galaxy_prior",
+    "euclid_polish.population.magnitude_law": "euclid_polish.sky.generation.priors.magnitude_law",
+}
 
 #: ``(module that no longer has a name, name)`` -> module that has it now.
 MOVED_NAMES: Mapping[tuple[str, str], str] = {}

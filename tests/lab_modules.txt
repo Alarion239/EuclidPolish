@@ -19,23 +19,11 @@ euclid_polish.cli.menu
 euclid_polish.cli.inference_ops
 euclid_polish.cli.utils
 
-# Population calibration and fitting; the library keeps the prior modules (population,
-# population._codec, conditional_color_sfr, euclid_galaxy_prior, magnitude_law).
-euclid_polish.population.active_calibration
-euclid_polish.population.archive
-euclid_polish.population.calibration
-euclid_polish.population.census
-euclid_polish.population.color_sfr_comparison
-euclid_polish.population.color_sfr_mixture
-euclid_polish.population.color_sfr_rows
-euclid_polish.population.color_sfr_scores
-euclid_polish.population.color_sfr_tuning
-euclid_polish.population.conditional_color_sfr_fit
-euclid_polish.population.cosmos2025
-euclid_polish.population.distributions
-euclid_polish.population.fields
-euclid_polish.population.joint_galaxy
-euclid_polish.population.survey
+# Population calibration and fitting, the census and the survey comparisons; the prior models that
+# the scene generator samples are in the library (euclid_polish.sky.generation.priors).
+euclid_polish.population
+
+# The release switch of the population calibration.
 euclid_polish.sky.observation.calibration_release
 
 # Q1 field and tile lists.

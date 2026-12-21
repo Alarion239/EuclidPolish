@@ -26,8 +26,8 @@ from matplotlib.patches import Patch
 from matplotlib.ticker import NullLocator
 
 from euclid_polish.population.calibration.star_sample import read_rows, renoised_colors, star_color_rows
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey.star_colors import q1_stellar_color_catalog_path
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.stellar_sed import StarColorModel
 
 ROOT = Path(__file__).resolve().parents[1]

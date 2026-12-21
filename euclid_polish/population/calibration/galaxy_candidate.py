@@ -15,11 +15,11 @@ from euclid_polish.population.calibration.artifacts import (
     active_joint_galaxy_path,
     joint_galaxy_candidate_path,
 )
-from euclid_polish.population.conditional_color_sfr import (
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     COLOR_SFR_SUPPORTED_VERSIONS,
     ConditionalColorSFRSampler,
 )
-from euclid_polish.population.euclid_galaxy_prior import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     APERTURE_FWHM_MODEL_VERSION,
     BRIGHT_BRIDGE_JOIN_MAGNITUDES,
     JOINT_EUCLID_GALAXY_KIND,
@@ -28,7 +28,7 @@ from euclid_polish.population.euclid_galaxy_prior import (
     ConditionalApertureFWHMDistribution,
     ConditionalRadiusLaw,
 )
-from euclid_polish.population.magnitude_law import (
+from euclid_polish.sky.generation.priors.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )

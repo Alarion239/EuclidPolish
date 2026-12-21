@@ -25,8 +25,8 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.population._codec import array_sha256, decode_array, encode_array
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
+from euclid_polish.sky.generation.priors._codec import array_sha256, decode_array, encode_array
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 
 STAR_COLOR_MODEL_KIND = "q1_point_source_color_resampling_v1"
 #: Width of the magnitude bins that play the forest leaves' role.

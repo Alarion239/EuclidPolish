@@ -10,9 +10,9 @@ from scipy.ndimage import gaussian_filter
 
 from euclid_polish.population.calibration.galaxy_candidate import joint_galaxy_candidate
 from euclid_polish.population.distributions.contours import mass_fraction_contours
-from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw, joint_density_grid
-from euclid_polish.population.magnitude_law import ContinuousBrightBridgeFaintCappedMagnitudeLaw
 from euclid_polish.population.survey.galaxy_sizes import read_q1_galaxy_radius_statistics
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw, joint_density_grid
+from euclid_polish.sky.generation.priors.magnitude_law import ContinuousBrightBridgeFaintCappedMagnitudeLaw
 
 _CONTOUR_MASS_FRACTIONS = (0.999, 0.995, 0.99, 0.95, 0.80, 0.50, 0.10)
 

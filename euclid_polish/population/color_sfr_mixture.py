@@ -31,7 +31,7 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cluster import KMeans
 
-from euclid_polish.population.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
+from euclid_polish.sky.generation.priors.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 
 #: Dimension order of the modeled vector.
 MIXTURE_DIMENSIONS = ("ratio_y", "ratio_j", "ratio_h", "log_sfr", "log_mass", "log_re", "vis_mag")

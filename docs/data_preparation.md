@@ -63,9 +63,9 @@ the galaxy prior; a direct call of `run_pipeline.py` without one uses the [fallb
 1. **Size.** The circularized VIS Sérsic R_e, 0.03 to 10″, from the fitted radius law.
 2. **Brightness.** The VIS magnitude in the MER aperture of 2 FWHM, 14 to 29, given the radius. The integral
    of the law sets the number of galaxies per area.
-3. **Colors and star formation.** A quantile forest (`population/conditional_color_sfr.py`) picks a real Q1
-   galaxy of that magnitude and radius, with the measurement noise removed by deconvolution. It gives three
-   NISP/VIS flux ratios and a star-formation rate. No redshift is drawn.
+3. **Colors and star formation.** A quantile forest (`sky/generation/priors/conditional_color_sfr.py`) picks
+   a real Q1 galaxy of that magnitude and radius, with the measurement noise removed by deconvolution. It gives
+   three NISP/VIS flux ratios and a star-formation rate. No redshift is drawn.
 4. **Shape.** A TNG galaxy of the same rank in star formation, among those natively large enough.
 5. **Rendering.** The image is rotated and reduced to R_e. Its VIS flux in the aperture, measured after
    smoothing with the drawn MER FWHM, is scaled to the drawn magnitude, the other bands to the drawn colors.

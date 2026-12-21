@@ -22,8 +22,8 @@ from euclid_polish.population.calibration.star_noise import (
     star_noise_donors,
 )
 from euclid_polish.population.calibration.star_sample import Row, StarRows
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey.star_counts import read_q1_phz_star_counts
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
 
 #: Key, label and the two bands of every color panel.

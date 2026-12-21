@@ -29,14 +29,14 @@ from euclid_polish.population.color_sfr_scores import (
     sample_crps,
     scored_outputs,
 )
-from euclid_polish.population.conditional_color_sfr import (
+from euclid_polish.population.conditional_color_sfr_fit import color_sfr_forest, color_sfr_split_problem
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     COLOR_SFR_RATIO_FLOOR,
     QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     robust_band_moments,
 )
-from euclid_polish.population.conditional_color_sfr_fit import color_sfr_forest, color_sfr_split_problem
-from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 
 REFERENCE = "reference"
 FOREST = "forest"

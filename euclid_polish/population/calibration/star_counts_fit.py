@@ -12,7 +12,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.io.tolerant import finite
 from euclid_polish.population.calibration.star_sample import StarRows
-from euclid_polish.population.magnitude_law import (
+from euclid_polish.sky.generation.priors.magnitude_law import (
     StraightMagnitudeLaw,
     StraightRegionFit,
     fit_straight_region,

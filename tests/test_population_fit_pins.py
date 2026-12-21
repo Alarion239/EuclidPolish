@@ -21,11 +21,11 @@ from scipy.special import ndtr
 
 from euclid_polish.population import joint_galaxy
 from euclid_polish.population.conditional_color_sfr_fit import fit_conditional_color_sfr_payload
-from euclid_polish.population.euclid_galaxy_prior import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     fit_continuous_generation_magnitude_law,
     fit_linear_conditional_radius_law_from_binned_counts,
 )
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from tests.test_conditional_color_sfr import fixture_radius_law, synthetic_rows, write_fixture_catalog
 
 PINS = Path(__file__).with_name("population_fit_pins.json")

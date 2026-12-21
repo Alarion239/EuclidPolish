@@ -24,7 +24,6 @@ from euclid_polish.population.calibration.star_sample import (
     star_color_rows,
 )
 from euclid_polish.population.calibration.weighted_statistics import effective_count, weighted_moments
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey.star_colors import (
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
     q1_gaia_color_catalog_path,
@@ -33,6 +32,7 @@ from euclid_polish.population.survey.star_colors import (
     q1_stellar_color_meta_path,
 )
 from euclid_polish.population.survey.star_counts import read_q1_phz_star_counts
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.stellar_sed import build_star_color_model
 
 _STAR_POPULATION_VERSION = 7

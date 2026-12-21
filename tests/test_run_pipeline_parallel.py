@@ -33,10 +33,10 @@ from euclid_polish.forward.record_sets.shards import KeptFields, keep_split, mer
 from euclid_polish.forward.record_sets.starfull import observe_with_stars
 from euclid_polish.image import Image, ImageSet
 from euclid_polish.image.tfio import read_images, tfrecord_path
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.provenance.records import ConfigSnapshot
 from euclid_polish.psf.psf_library import load_all_band_psfs
 from euclid_polish.sky.generation.gen_provenance import GenerateAndConvolveProvenanceConfig
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,

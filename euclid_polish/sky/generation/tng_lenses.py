@@ -11,13 +11,13 @@ import numpy as np
 
 from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import electrons_to_ab_mag
-from euclid_polish.population.conditional_color_sfr import ColorSFRDraw, ConditionalColorSFRSampler
 from euclid_polish.sky.generation.derived_streams import derived_stream
 from euclid_polish.sky.generation.lens_population import (
     LensParams,
     render_lens_to_multiband_canvas,
     sample_lens_geometry,
 )
+from euclid_polish.sky.generation.priors.conditional_color_sfr import ColorSFRDraw, ConditionalColorSFRSampler
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.tng_donors import UnusableStampError
 from euclid_polish.tng import TNGAtlas, TNGGalaxy, TNGRenderer

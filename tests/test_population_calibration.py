@@ -16,7 +16,6 @@ from euclid_polish.population.calibration.star_counts_fit import (
 )
 from euclid_polish.population.calibration.star_fit import fit_star_population, weighted_summary
 from euclid_polish.population.calibration.star_sample import StarRows
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.population.survey.star_colors import (
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
 )
@@ -25,6 +24,7 @@ from euclid_polish.population.survey.star_counts import (
     q1_star_counts_path,
 )
 from euclid_polish.sky.generation import sky_simulator as sky_simulator_module
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,

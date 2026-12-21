@@ -44,7 +44,7 @@ from typing import Any
 
 import numpy as np
 
-from euclid_polish.population._codec import decode_array
+from euclid_polish.sky.generation.priors._codec import decode_array
 
 #: Version of a fitted model. In version 2 the rows carry the VIS S/N and the
 #: deconvolution is joint over the three ratios (full 3×3 intrinsic and noise

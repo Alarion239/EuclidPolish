@@ -12,7 +12,7 @@ import copy
 import numpy as np
 import pytest
 
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.stellar_sed import (
     EmpiricalStellarPrior,
     StarColorModel,

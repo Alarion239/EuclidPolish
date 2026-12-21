@@ -10,19 +10,23 @@ import pytest
 from scipy.special import ndtr
 
 from euclid_polish.config import Config
-from euclid_polish.population._codec import array_sha256, encode_array
 from euclid_polish.population.calibration.artifacts import (
     active_joint_galaxy_path,
     joint_galaxy_candidate_path,
 )
 from euclid_polish.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
-from euclid_polish.population.conditional_color_sfr import (
+from euclid_polish.sky.generation.cosmos_tng_prior import (
+    JointGalaxyPopulationPrior,
+)
+from euclid_polish.sky.generation.field_geometry import FieldGeometry
+from euclid_polish.sky.generation.priors._codec import array_sha256, encode_array
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     COLOR_SFR_MODEL_KIND,
     COLOR_SFR_MODEL_VERSION,
     ConditionalColorSFRSampler,
     weighted_mid_quantiles,
 )
-from euclid_polish.population.euclid_galaxy_prior import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     BRIGHT_BRIDGE_JOIN_MAGNITUDES,
     JOINT_EUCLID_GALAXY_KIND,
     JOINT_EUCLID_GALAXY_VERSION,
@@ -31,14 +35,10 @@ from euclid_polish.population.euclid_galaxy_prior import (
     fit_linear_conditional_radius_law_from_binned_counts,
     joint_density_grid,
 )
-from euclid_polish.population.magnitude_law import (
+from euclid_polish.sky.generation.priors.magnitude_law import (
     ContinuousBrightBridgeFaintCappedMagnitudeLaw,
     StraightMagnitudeLaw,
 )
-from euclid_polish.sky.generation.cosmos_tng_prior import (
-    JointGalaxyPopulationPrior,
-)
-from euclid_polish.sky.generation.field_geometry import FieldGeometry
 from euclid_polish.sky.generation.sky_simulator import (
     SkySimulator,
     SkySimulatorConfig,

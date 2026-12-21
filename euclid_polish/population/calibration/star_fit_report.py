@@ -10,7 +10,7 @@ import numpy as np
 from euclid_polish.population.calibration.star_counts_fit import GaiaCounts
 from euclid_polish.population.calibration.star_sample import StarColorSample, renoised_colors
 from euclid_polish.population.calibration.weighted_statistics import COLOR_NAMES, WeightedColors
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.stellar_sed import (
     EmpiricalStellarPrior,
     StarColorModel,

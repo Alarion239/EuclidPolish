@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from euclid_polish.population.euclid_galaxy_prior import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_VERSION,
 )
 

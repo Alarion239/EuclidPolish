@@ -19,7 +19,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from euclid_polish.photometry import uJy_to_ab_mag
-from euclid_polish.population.conditional_color_sfr import (
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
     COLOR_SFR_PATHOLOGICAL_LOGSSFR,
     COLOR_SFR_VIS_SNR_FLOOR,
     QUENCHED_BELOW_LOGSSFR,
@@ -27,7 +27,7 @@ from euclid_polish.population.conditional_color_sfr import (
     SFR_CLASS_STAR_FORMING,
     SFR_CLASS_UNKNOWN,
 )
-from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 from euclid_polish.sky.observation.calibration_release import active_release
 
 _RATIO_COLUMNS = ("y", "j", "h")

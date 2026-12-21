@@ -17,8 +17,8 @@ from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
-from euclid_polish.population.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
+from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
 from euclid_polish.training.settings import SceneSettings
 from scripts.train_ensemble import build_specs, parse_args

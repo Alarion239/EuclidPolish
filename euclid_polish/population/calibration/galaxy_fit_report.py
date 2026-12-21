@@ -8,12 +8,12 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.population.calibration.galaxy_survey import GalaxySurvey, SizeHistograms
-from euclid_polish.population.euclid_galaxy_prior import (
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     ConditionalApertureFWHMDistribution,
     ConditionalRadiusLaw,
     joint_density_grid,
 )
-from euclid_polish.population.magnitude_law import ContinuousBrightBridgeFaintCappedMagnitudeLaw
+from euclid_polish.sky.generation.priors.magnitude_law import ContinuousBrightBridgeFaintCappedMagnitudeLaw
 
 _COLOR_DIAGNOSTICS = (
     "magnitude_edges",

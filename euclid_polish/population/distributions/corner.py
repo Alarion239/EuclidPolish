@@ -23,11 +23,11 @@ from typing import Any
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from euclid_polish.population.conditional_color_sfr import weighted_quantile
 from euclid_polish.population.conditional_color_sfr_fit import ColorSFRRows, read_color_sfr_rows
 from euclid_polish.population.distributions.contours import mass_fraction_contours
-from euclid_polish.population.euclid_galaxy_prior import ConditionalRadiusLaw
 from euclid_polish.sky.generation.cosmos_tng_prior import JointGalaxyPopulationPrior
+from euclid_polish.sky.generation.priors.conditional_color_sfr import weighted_quantile
+from euclid_polish.sky.generation.priors.euclid_galaxy_prior import ConditionalRadiusLaw
 
 #: (key, axis label, unit) in row/column order.
 CORNER_VARIABLES: tuple[tuple[str, str, str], ...] = (
