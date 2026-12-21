@@ -19,7 +19,7 @@ from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
-from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
+from euclid_polish.training.recipe import TrainingRecipe, recorded_settings, run_wide_settings
 from euclid_polish.training.setting_text import (
     check_knee_loss,
     member_settings,
@@ -334,6 +334,15 @@ def continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[s
             print(f"  ↺ {name}: keeping recorded {FACTS[setting].keyword}={value!r} "
                   f"(run-wide value was {run.get(setting)!r})")
     return kept
+
+
+def continued_run_settings(member_dir: str | PathLike[str], run: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the settings of the whole run for the member that continues in ``member_dir``.
+
+    Those that ``run`` names hold. The others are those of the member's own run (:func:`run_wide_settings
+    <euclid_polish.training.recipe.run_wide_settings>`), so that no default of today changes them.
+    """
+    return run_wide_settings(read_origin(member_dir)) | dict(run)
 
 
 #: Start of the lines that name a recorded value which a continued run does not keep.

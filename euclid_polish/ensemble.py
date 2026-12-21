@@ -23,7 +23,7 @@ from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID, PSNR_PEAK_STRETCHED
 from euclid_polish.model import Model
 from euclid_polish.training.kinds import check_retired
-from euclid_polish.training.members import MemberTrainSpec
+from euclid_polish.training.members import MemberTrainSpec, continued_run_settings
 from euclid_polish.training.models.output_knee import learned_knee_bounds
 from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.training.recipe import (
@@ -199,7 +199,9 @@ def train_members(
         Called as ``on_diverged(i, n, step)`` instead when the job gave up at ``step``.
     **train_kwargs
         Settings for all jobs, such as ``evaluate_every`` and ``lr_peak``, and further arguments of
-        :meth:`Model.train <euclid_polish.model.Model.train>`, such as callbacks.
+        :meth:`Model.train <euclid_polish.model.Model.train>`, such as callbacks. A new member takes the
+        default of a setting of the whole run that is not given; a continued one takes that of its own run
+        (:func:`~euclid_polish.training.members.continued_run_settings`).
 
     Returns
     -------
@@ -220,8 +222,9 @@ def train_members(
     trained: list[Model] = []
     stopped: dict[str, tuple[int, int]] = {}
     for i, spec in enumerate(specs, start=1):
-        model, recipe = _open_member(os.path.join(base_dir, spec.name), spec, run, scale=scale,
-                                     num_res_blocks=num_res_blocks)
+        folder = os.path.join(base_dir, spec.name)
+        settings = continued_run_settings(folder, run) if spec.op == "continue" else run
+        model, recipe = _open_member(folder, spec, settings, scale=scale, num_res_blocks=num_res_blocks)
         # A fork keeps the bounds of its source's output knee.
         bounds = learned_knee_bounds(getattr(model, "_tf_model", None)) or LEARNED_KNEE_BOUNDS_E
         origin = None if spec.op == "continue" else recipe.to_origin(

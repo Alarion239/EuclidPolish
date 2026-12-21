@@ -75,8 +75,8 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
     """Return the settings that an ``origin.json`` records, name to value.
 
     Keys that are not settings, such as ``commit``, are ignored. A missing key mostly says nothing, but for
-    some settings it says what the member was trained with (``absent`` of :class:`Facts
-    <euclid_polish.training.settings.Facts>`): it had no blank pixels, for example. A run on a
+    some settings that a continued member keeps it says what the member was trained with (``absent`` of
+    :class:`Facts <euclid_polish.training.settings.Facts>`): it had no blank pixels, for example. A run on a
     :class:`~euclid_polish.training.data.TrainingData` records its observations under ``data``, not as
     settings, so there a missing key always says nothing.
 
@@ -98,10 +98,25 @@ def recorded_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
         found.update(learn_output_knee=True, output_knee=learned.get("init_e"))
     if "data" not in origin:
         for name, facts in FACTS.items():
-            if facts.absent is not None and (facts.absent in OFF or found.get(facts.switch)):
+            if facts.kept and facts.absent is not None and (facts.absent in OFF or found.get(facts.switch)):
                 found.setdefault(name, facts.absent)
     network_kind(len(found.get("asinh_knees", ())) or 1, learned_output_knee=bool(learned))
     return {name: check_setting(name, value) for name, value in found.items()}
+
+
+def run_wide_settings(origin: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the settings of a whole run (:data:`UNRECORDED`) that an ``origin.json`` gives, name to value.
+
+    A file that lacks one was written before runs recorded it, and gives its ``absent`` value (:class:`Facts
+    <euclid_polish.training.settings.Facts>`): what the member was trained with, whatever today's default is.
+
+    Raises
+    ------
+    ValueError
+        If a recorded value is not valid.
+    """
+    return {name: check_setting(name, origin.get(FACTS[name].origin_key, FACTS[name].absent))
+            for name in UNRECORDED}
 
 
 @dataclass(frozen=True)
@@ -330,15 +345,16 @@ class TrainingRecipe:
     def from_origin(cls, origin: Mapping[str, Any]) -> Self:
         """Build the recipe that an ``origin.json`` records.
 
-        Settings the file does not record (:data:`UNRECORDED`, and those of older members) take their
-        defaults, except where :func:`recorded_settings` knows better.
+        The settings of the whole run that an older file lacks take the values of its time
+        (:func:`run_wide_settings`). Other settings that the file does not record take their defaults, except
+        where :func:`recorded_settings` knows better.
 
         Raises
         ------
         ValueError
             If a recorded value is not valid.
         """
-        return cls().replace(**recorded_settings(origin))
+        return cls().replace(**(run_wide_settings(origin) | recorded_settings(origin)))
 
     # -- named recipes -- #
 

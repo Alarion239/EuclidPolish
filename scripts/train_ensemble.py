@@ -36,7 +36,7 @@ import json
 import os
 import shutil
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from os import PathLike
 from typing import Any, NoReturn
 
@@ -66,6 +66,7 @@ from euclid_polish.training.members import (  # noqa: E402
     require_matching_record_noise_models,
     required_record_names,
 )
+from euclid_polish.training.recipe import UNRECORDED  # noqa: E402
 from euclid_polish.training.setting_text import (  # noqa: E402
     check_retired_text,
     member_entries,
@@ -486,8 +487,8 @@ def _add_other_flags(p: argparse.ArgumentParser) -> None:
             _setting(p, "--" + name.replace("_", "-"), help=setting_help(name).replace("%", "%%"))
 
 
-def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    """Parse the command line; the settings have the names and the defaults of the recipe."""
+def _parser() -> argparse.ArgumentParser:
+    """The parser of the command line."""
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     _add_job_flags(p)
@@ -500,7 +501,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     _add_schedule_flags(p)
     _add_other_flags(p)
     _add_retired_flags(p)
-    return p.parse_args(argv)
+    return p
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    """Parse the command line; the settings have the names and the defaults of the recipe."""
+    return _parser().parse_args(argv)
+
+
+def named_settings(argv: Sequence[str] | None = None) -> frozenset[str]:
+    """Return the settings that the command line names; the others it leaves at their defaults.
+
+    A continued member takes a setting of the whole run that the command line does not name from its own run,
+    not from the default.
+    """
+    # A setting that holds a value before parsing does not take its default, so only a named one changes.
+    unnamed = object()
+    found = vars(_parser().parse_known_args(argv, argparse.Namespace(**dict.fromkeys(FACTS, unnamed)))[0])
+    return frozenset(name for name in FACTS if found[name] is not unnamed)
 
 
 def _fail(message: object, cause: BaseException | None = None) -> NoReturn:
@@ -656,12 +674,13 @@ def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict 
     return payload
 
 
-def _schedule(args: argparse.Namespace) -> dict:
-    """The schedule settings of the run, by their names in the recipe."""
-    names = [name for name, group in GROUP_OF.items()
-             if group == "schedule" and name not in {"steps", "batch_size", "milestones"}]
-    return {**{name: setting_type(name)(getattr(args, name)) for name in names},
-            "milestones": _milestones(args.milestones, args.evaluate_every)}
+def _schedule(args: argparse.Namespace, named: Collection[str]) -> dict:
+    """The settings of the whole run that the command line names, by their names in the recipe."""
+    schedule = {name: setting_type(name)(getattr(args, name)) for name in UNRECORDED
+                if name in named and name != "milestones"}
+    if "milestones" in named:
+        schedule["milestones"] = _milestones(args.milestones, args.evaluate_every)
+    return schedule
 
 
 def main() -> int:
@@ -672,7 +691,7 @@ def main() -> int:
     """
     args = parse_args()
     base = args.base_dir or default_ensemble_dir()
-    schedule = _schedule(args)
+    schedule = _schedule(args, named_settings())
     specs = build_specs(args, base)
     if not specs:
         print("✓ selected members are already at or beyond the requested target; nothing to train")

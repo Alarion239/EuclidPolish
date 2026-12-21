@@ -299,7 +299,8 @@ def _describe_model(name: str) -> str:
         recipe = ep.TrainingRecipe.from_origin(record)
     except ValueError as error:     # an old or edited record must not hide the rest
         return _table(rows | {"recipe": f"unreadable: {error}"})
-    # A record of the lab's script has no schedule, which must not read as the default one.
+    # An older record of the lab's script lacks the settings of the whole run: they read as the values of
+    # its time, which the table names as such rather than as recorded ones.
     silent = [name for name in ep.TrainingRecipe.UNRECORDED if name not in record]
     if silent:
         rows["not recorded"] = ", ".join(silent)

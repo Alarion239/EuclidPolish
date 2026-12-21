@@ -83,6 +83,9 @@ DEFAULT_OUTPUT_KNEE_E = 0.1
 #: that their cores saturate and blank like real bright nuclei.
 TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
 
+#: The validation metrics that the plateau guard can watch.
+_PLATEAU_METRICS = ("combined_loss", "psnr_stretched")
+
 #: The observation of live training: the recipe that generation uses too.
 _TRAINING = RECIPES["training"]
 
@@ -128,6 +131,8 @@ class Facts:
         What ``None`` means, if it means the same in every run.
     absent : object
         What a network was trained with whose ``origin.json`` does not have the setting. ``None``: unknown.
+        Every run-wide setting (:attr:`Recorded.RUN_WIDE`) has one, written as a literal: the value of the
+        runs whose files lack it, which a later change of the default must not change.
     kept : bool
         A continued member keeps the recorded value, whatever the flags of the run say. False: the run
         decides. The network settings always come from the checkpoint.
@@ -164,8 +169,15 @@ def _choice(default: str, choices: Iterable[str], check: Check | None = None, **
 
 #: Facts of a setting that every file has and that each run decides anew.
 _OF_THE_RUN: dict[str, Any] = {"recorded": Recorded.ALWAYS, "kept": False}
-#: Facts of a setting that holds for all members of a run of the script.
-_RUN_WIDE: dict[str, Any] = {"recorded": Recorded.RUN_WIDE, "kept": False, "per_member": False}
+
+
+def _run_wide(default: Any, check: Check, *, absent: Any, **facts: Any) -> Any:
+    """The field of a setting that holds for all members of a run of the script.
+
+    ``absent`` is what a member whose ``origin.json`` lacks the setting was trained with.
+    """
+    return _setting(default, check, recorded=Recorded.RUN_WIDE, kept=False, per_member=False, absent=absent,
+                    **facts)
 
 
 @dataclass(frozen=True)
@@ -504,26 +516,27 @@ class ScheduleSettings(Settings):
     steps: int = _setting(1_000_000, Whole(1), origin_key="target_steps", per_member=False,
                            **_OF_THE_RUN)
     batch_size: int = _setting(4, Whole(1), per_member=False, **_OF_THE_RUN)
-    evaluate_every: int = _setting(1000, Whole(1), **_RUN_WIDE)
-    milestones: tuple[int, ...] = _setting((), step_list, **_RUN_WIDE)
+    # The absent values are those that continuing an old member took before the files recorded these
+    # settings; docs/training.md#settings-of-the-whole-run gives the evidence.
+    evaluate_every: int = _run_wide(1000, Whole(1), absent=1000)
+    milestones: tuple[int, ...] = _run_wide((), step_list, absent=())
     # A short warmup: a long flat start at the peak keeps members on the skip-only plateau.
-    lr_peak: float = _setting(5e-4, POSITIVE, **_RUN_WIDE)
-    lr_final: float = _setting(2e-5, NON_NEGATIVE, **_RUN_WIDE)
-    lr_warmup_steps: int = _setting(2000, Whole(0), **_RUN_WIDE)
+    lr_peak: float = _run_wide(5e-4, POSITIVE, absent=5e-4)
+    lr_final: float = _run_wide(2e-5, NON_NEGATIVE, absent=2e-5)
+    lr_warmup_steps: int = _run_wide(2000, Whole(0), absent=2000)
     # Off: with PSNR above ~60 dB the guard fires on validation noise.
-    plateau_lr_enabled: bool = _setting(False, flag, flag_takes_number=True, **_RUN_WIDE)
-    plateau_lr_factor: float = _setting(0.5, Between(0, 1, above=True), **_RUN_WIDE)
-    plateau_lr_patience: int = _setting(5000, Whole(0), **_RUN_WIDE)
-    plateau_lr_min_delta: float = _setting(0.0, NON_NEGATIVE, **_RUN_WIDE)
+    plateau_lr_enabled: bool = _run_wide(False, flag, flag_takes_number=True, absent=False)
+    plateau_lr_factor: float = _run_wide(0.5, Between(0, 1, above=True), absent=0.5)
+    plateau_lr_patience: int = _run_wide(5000, Whole(0), absent=5000)
+    plateau_lr_min_delta: float = _run_wide(0.0, NON_NEGATIVE, absent=0.0)
     # The relative term suits a loss; for "psnr_stretched" use min_delta ~0.05 dB and min_delta_rel 0.
-    plateau_lr_min_delta_rel: float = _setting(0.01, NON_NEGATIVE, **_RUN_WIDE)
-    plateau_lr_cooldown: int = _setting(2000, Whole(0), **_RUN_WIDE)
-    plateau_lr_min_lr: float = _setting(1e-6, NON_NEGATIVE, **_RUN_WIDE)
-    plateau_lr_metric: str = _choice("combined_loss", ("combined_loss", "psnr_stretched"),
-                                     **_RUN_WIDE)
-    plateau_rollback_min_gap: float = _setting(0.2, NON_NEGATIVE, **_RUN_WIDE)
-    plateau_lr_recovery: bool = _setting(True, flag, flag_takes_number=True,
-                                         **_RUN_WIDE)
+    plateau_lr_min_delta_rel: float = _run_wide(0.01, NON_NEGATIVE, absent=0.01)
+    plateau_lr_cooldown: int = _run_wide(2000, Whole(0), absent=2000)
+    plateau_lr_min_lr: float = _run_wide(1e-6, NON_NEGATIVE, absent=1e-6)
+    plateau_lr_metric: str = _run_wide("combined_loss", one_of(_PLATEAU_METRICS), choices=_PLATEAU_METRICS,
+                                       absent="combined_loss")
+    plateau_rollback_min_gap: float = _run_wide(0.2, NON_NEGATIVE, absent=0.2)
+    plateau_lr_recovery: bool = _run_wide(True, flag, flag_takes_number=True, absent=True)
 
     def _check_together(self) -> None:
         bad = [step for step in self.milestones if step % self.evaluate_every]
@@ -551,14 +564,14 @@ class ExecutionSettings(Settings):
     """
 
     seed: int | None = _setting(None, Optional(Whole(0)), **_OF_THE_RUN)
-    deterministic: bool = _setting(False, flag, **_RUN_WIDE)
+    deterministic: bool = _run_wide(False, flag, absent=False)
     xla: bool = _setting(False, flag, keyword="jit_compile", origin_key="jit_compile",
                          recorded=Recorded.ALWAYS)
     bf16: bool = _setting(False, flag, keyword="mixed_precision", origin_key="mixed_precision",
                           recorded=Recorded.ALWAYS)
     # A Python loop per step leaves the GPU ~25% idle; 50 steps gain nothing over 25.
-    steps_per_call: int = _setting(25, Whole(1), **_RUN_WIDE)
-    device_prefetch: bool = _setting(True, flag, **_RUN_WIDE)
+    steps_per_call: int = _run_wide(25, Whole(1), absent=25)
+    device_prefetch: bool = _run_wide(True, flag, absent=True)
 
 
 GROUPS: dict[str, type[Settings]] = {
