@@ -67,6 +67,10 @@ from euclid_polish.web import fasrc_queue as _fasrc_queue
 from euclid_polish.web import remote
 from euclid_polish.web.jobs import REGISTRY
 
+#: The data folder of this process when the run starts. ``Config`` reads its variable at every call, and the
+#: fixture below points the variable at a temporary folder for child processes only.
+_DATA_DIR_AT_START = Config.DATA_DIR
+
 
 class _SessionNullSSH:
     """Pretends to be connected; .run returns (0, '', '') for everything.
@@ -237,6 +241,10 @@ def _redirect_writable_config_paths(
     # Child Python processes construct Config afresh.  Point those processes
     # at the same temporary boundary instead of letting them inherit ./data.
     monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", str(pkg_tmp / "data"))
+    # In this process the data folder stays the one at the start, which the goldens record; the paths that
+    # tests write to are redirected one by one below. The viewer results go to the temporary folder.
+    monkeypatch.setattr(Config, "DATA_DIR", _DATA_DIR_AT_START)
+    monkeypatch.setenv("EUCLID_POLISH_RESULTS_DIR", str(pkg_tmp / "data" / "viewer_results"))
     vis_psf_dir = str(pkg_tmp / "vis_psf")
     os.makedirs(vis_psf_dir, exist_ok=True)
     monkeypatch.setattr(Config, "VIS_PSF_DIR", vis_psf_dir, raising=False)

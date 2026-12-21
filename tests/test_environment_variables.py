@@ -81,7 +81,13 @@ def test_config_with_the_variables_empty():
     }
 
 
-def test_the_folders_of_config_are_read_at_every_call(monkeypatch):
+@pytest.fixture
+def data_dir_not_written(monkeypatch):
+    """Forget the data folder that tests/conftest.py writes, so that its variable counts."""
+    monkeypatch.delattr(Config, "DATA_DIR")
+
+
+def test_the_folders_of_config_are_read_at_every_call(monkeypatch, data_dir_not_written):
     monkeypatch.setenv("EUCLID_POLISH_DATA_DIR", "/later/data")
     monkeypatch.setenv("EUCLID_POLISH_TNG_STORE_DIR", "/later/store")
     assert (Config.DATA_DIR, Config.EUCLID_PSF_DIR, Config.TNG_SKIRT_STORE_DIR) == (
@@ -151,7 +157,7 @@ def test_nexus_plates_folder(monkeypatch, value, expected):
     (None, None, Path("./data/viewer_results")),
     (None, "", Path("viewer_results")),
 ])
-def test_results_folder(monkeypatch, results, data, expected):
+def test_results_folder(monkeypatch, data_dir_not_written, results, data, expected):
     """Without the results variable (or with it empty) the results are in the data folder of the settings."""
     _set(monkeypatch, "EUCLID_POLISH_RESULTS_DIR", results)
     _set(monkeypatch, "EUCLID_POLISH_DATA_DIR", data)
