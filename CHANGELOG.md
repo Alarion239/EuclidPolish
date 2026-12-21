@@ -108,9 +108,9 @@ What behaves differently for code that already used the package:
   galaxies, keep the atlas store, the box-light table and the galaxy properties, download cutouts and sky fields,
   join record shards and score fields, and the thread of `ResourceSampler`, run each task in a copy of the context
   of the thread that submits it (`settings.ContextThreadPool`); they used to see only the environment and the
-  `Config` writes. `_image.start_view_read` and `scoring.FieldMeasurements` take a pool from their caller: pass a
-  `ContextThreadPool`. Threads that you start yourself, spawned processes and the threads of `tf.data` still do
-  not see a `settings_context`.
+  `Config` writes. A function that takes an executor from you runs the tasks in the context of that executor's
+  threads, so pass a `ContextThreadPool`. Threads that you start yourself, spawned processes and the threads of
+  `tf.data` still do not see a `settings_context`.
 
 - **Only single networks run.** The combiners, spatial gates, averages and spread of several networks, the
   ensemble evaluation and the freezing of ensemble studies are gone, with their scripts and console pages.

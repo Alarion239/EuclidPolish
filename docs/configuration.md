@@ -30,11 +30,12 @@ with ep.settings_context(data_dir="/scratch/data", vis_dir="/tmp/figures"):
 
 `settings_context` holds for the current thread or asyncio task and nests. The worker threads that library
 functions start (for example to read TNG galaxies, fetch cutouts or score fields) see it too: each task runs in a
-copy of the context of the thread that hands it over (`euclid_polish.settings.ContextThreadPool`). A function that
-takes a pool from you, such as `tng._image.start_view_read`, expects a `ContextThreadPool` or a pool whose threads
-you own. A thread that you start yourself, a spawned process and the threads of `tf.data` do not see it: they see
-the environment and the `Config` writes. For such work, set the variable or pass the values on. A write to `Config`
-holds for the whole process. `Settings` can be pickled, so a worker process can receive them.
+copy of the context of the thread that hands it over (`euclid_polish.settings.ContextThreadPool`). If you hand
+a library function an executor of your own, pass a `ContextThreadPool`; another executor runs the tasks in the
+context of its own threads. A thread that you start yourself, a spawned process and the threads of `tf.data` do
+not see it: they see the environment and the `Config` writes. For such work, set the variable or pass the values
+on. A write to `Config` holds for the whole process. `Settings` can be pickled, so a worker process can receive
+them.
 
 A data path that is not given explicitly is computed from its folder when it is asked for, so a new `data_dir`
 moves all such paths.
