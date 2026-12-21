@@ -5,7 +5,8 @@ mosaic. This module finds the pixels of a simulated observation above the full w
 zeroes a blocky patch around them. Real fields also have bright cores that survived, so the blackout has a
 probability, which grows with the peak over the well.
 
-The wells are in ``Config.STAR_SATURATION_WELL_E``, in electrons of the whole stack per 0.10 arcsec pixel:
+The wells are in :data:`euclid_polish.instrument.STAR_SATURATION_WELL_E`, in electrons of the whole stack
+per 0.10 arcsec pixel:
 
 * VIS: blooming starts near 51 kADU per readout at 3.48 e-/ADU (McCracken et al. 2025, Euclid Q1), which
   is 177 480 e-, or 709 920 e- for four exposures. Stars then saturate near VIS 17.8.
@@ -14,7 +15,7 @@ The wells are in ``Config.STAR_SATURATION_WELL_E``, in electrons of the whole st
 
 The NISP levels hold for stars only. Galaxy nuclei are recorded far above them and lose irregular patches
 of their brightest pixels, probably because a star packs its light into one 0.3 arcsec detector pixel. A
-source that is mostly galaxy light therefore saturates at ``Config.SATURATION_EXTENDED_WELL_FACTOR`` times
+source that is mostly galaxy light therefore saturates at :data:`SATURATION_EXTENDED_WELL_FACTOR` times
 the well and loses only the pixels above that level.
 
 :mod:`~euclid_polish.sky.observation.blank_pixels` is the newer model of the same effect.
@@ -28,7 +29,18 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import find_objects, label, maximum, maximum_position
 
-from euclid_polish.config import BandConfig, Config
+from euclid_polish.config import BandConfig
+from euclid_polish.instrument import EUCLID, STAR_SATURATION_WELL_E
+
+# The blackout probability rises in log(peak/well) from the probability just above the well (training's
+# ``saturation_mask_prob``) at the first ratio to SATURATION_MASK_PROB_BRIGHT at the second. In 172 real
+# archive fields, sources up to ~6x the well are masked ~23% of the time, brighter ones 6 times out of 7.
+SATURATION_MASK_PROB_BRIGHT = 0.9
+SATURATION_MASK_RAMP_WELL_RATIOS = (5.0, 20.0)
+# The wells hold for star cores. Smooth galaxy light is recorded far above them, so a source whose peak is
+# less than half starlight saturates at this multiple of the well, and loses only the pixels above it.
+# Measured on the mosaic of one bright galaxy nucleus.
+SATURATION_EXTENDED_WELL_FACTOR = 5.0
 
 
 class StarSaturationModel:
@@ -38,7 +50,7 @@ class StarSaturationModel:
     ----------
     well_e : dict of str to float, optional
         Level in electrons per LR pixel, by band name, from which a pixel saturates. Default
-        ``Config.STAR_SATURATION_WELL_E``.
+        :data:`euclid_polish.instrument.STAR_SATURATION_WELL_E`.
     rect_min_px, rect_max_px : int, optional
         Smallest and largest side of a rectangle in LR pixels.
     max_rects : int, optional
@@ -54,12 +66,12 @@ class StarSaturationModel:
         self,
         *,
         well_e: dict[str, float] | None = None,
-        rect_min_px: int = Config.STAR_SATURATION_RECT_MIN_PX,
-        rect_max_px: int = Config.STAR_SATURATION_RECT_MAX_PX,
-        max_rects: int = Config.STAR_SATURATION_MAX_RECTS,
+        rect_min_px: int = 3,
+        rect_max_px: int = 6,
+        max_rects: int = 3,
     ):
         self._well_e = dict(well_e if well_e is not None
-                            else Config.STAR_SATURATION_WELL_E)
+                            else STAR_SATURATION_WELL_E)
         self.rect_min_px = int(rect_min_px)
         self.rect_max_px = int(rect_max_px)
         self.max_rects = int(max_rects)
@@ -255,8 +267,8 @@ def apply_saturation_masking(
     star_trigger: np.ndarray | None = None,
     mask_probability: float = 1.0,
     bright_mask_probability: float | None = None,
-    bright_well_ratios: tuple[float, float] = Config.SATURATION_MASK_RAMP_WELL_RATIOS,
-    extended_well_factor: float = Config.SATURATION_EXTENDED_WELL_FACTOR,
+    bright_well_ratios: tuple[float, float] = SATURATION_MASK_RAMP_WELL_RATIOS,
+    extended_well_factor: float = SATURATION_EXTENDED_WELL_FACTOR,
 ) -> None:
     """Zero the saturated sources of an observation in place.
 
@@ -308,7 +320,7 @@ def apply_saturation_masking(
     star = _light_like(lr_4ch, star_trigger, "star_trigger")
     if probability <= 0.0:
         return
-    wells = np.asarray([model.well_depth_e(Config.get_band(name)) for name in band_names], dtype=np.float32)
+    wells = np.asarray([model.well_depth_e(EUCLID[name]) for name in band_names], dtype=np.float32)
     saturated = trigger >= wells.reshape((1, 1, -1))
     stars, galaxies = _choose_sources(trigger, star, wells, np.any(saturated, axis=-1), settings, rng)
     for k in range(len(band_names)):

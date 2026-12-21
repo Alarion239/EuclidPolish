@@ -267,14 +267,10 @@ class Config(metaclass=_ConfigType):
     # Saturation: which sources are blacked out
     # =====================================================================
 
-    # The blackout probability rises in log(peak/well) from TRAIN_SATURATION_MASK_PROB at the first
-    # ratio to this value at the second. In 172 real archive fields, sources up to ~6x the well are
-    # masked ~23% of the time, brighter ones 6 times out of 7.
+    # Copies of the blackout ramp and the galaxy-light well in euclid_polish/sky/observation/saturation.py,
+    # where they are explained; the library reads saturation.py.
     SATURATION_MASK_PROB_BRIGHT = 0.9
     SATURATION_MASK_RAMP_WELL_RATIOS = (5.0, 20.0)
-    # The wells (STAR_SATURATION_WELL_E) hold for star cores. Smooth galaxy light is recorded far above
-    # them, so a source whose peak is less than half starlight saturates at this multiple of the well,
-    # and loses only the pixels above it. Measured on the mosaic of one bright galaxy nucleus.
     SATURATION_EXTENDED_WELL_FACTOR = 5.0
 
     # =====================================================================
@@ -302,9 +298,7 @@ class Config(metaclass=_ConfigType):
     SIM_VIS_ZEROPOINT_E          = BAND_VIS.sim_zeropoint_e          # AB mag of 1 e⁻ over the stack
     SKY_E_PER_S_PER_ARCSEC2      = BAND_VIS.sky_e_per_s_per_arcsec2  # e⁻/s/arcsec²
 
-    # Name of the mosaic noise model, euclid_polish.sky.observation.noise.apply_archive_noise. It is
-    # stamped into records and training runs, and records of another model are refused: change it
-    # whenever that function changes its output.
+    # Copy of euclid_polish.sky.observation.noise.NOISE_MODEL, the name of the mosaic noise model.
     NOISE_MODEL = "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6"
 
     # Band order of the network input and of the target: the model maps band k to band k.
@@ -325,7 +319,8 @@ class Config(metaclass=_ConfigType):
     VIS_SATURATION_GAIN_E_PER_ADU = instrument.VIS_SATURATION_GAIN_E_PER_ADU   # e⁻/ADU
     VIS_SATURATION_BLOOMING_ADU   = instrument.VIS_SATURATION_BLOOMING_ADU     # ADU per readout
     STAR_SATURATION_WELL_E = instrument.STAR_SATURATION_WELL_E
-    # Side of a masked rectangle, LR pixels, and how many may overlap.
+    # Copies of the keyword defaults of StarSaturationModel (sky/observation/saturation.py): side of a
+    # masked rectangle, LR pixels, and how many may overlap. The library reads the keywords.
     STAR_SATURATION_RECT_MIN_PX  = 3
     STAR_SATURATION_RECT_MAX_PX  = 6
     STAR_SATURATION_MAX_RECTS    = 3        # 1..3 overlapping rectangles
@@ -554,10 +549,8 @@ class Config(metaclass=_ConfigType):
     # about the VIS stack's 1 sigma per arcsec² (deep stacks reach ~29.5, Borlaff+ 2022). <= 0 disables.
     TNG_SB_TRUNCATE_MAG_ARCSEC2 = 28.0  # AB mag/arcsec²
 
-    # Noise texture of live training with ``noise_texture_jitter``: every scene and band draws the number
-    # of stacked exposures from this range, so that a member cannot fit one texture, plus a white part of
-    # up to WHITE_MAX of the noise variance. The range is centered on real Q1 sky: NISP lag-1 correlation
-    # 0.74-0.86 against 0.80 on the sky, VIS 0.17-0.29 against 0.205.
+    # Copies of the defaults of NoiseTextureJitter (euclid_polish/sky/observation/noise.py); the library
+    # reads NoiseTextureJitter.
     NOISE_TEXTURE_JITTER_EXPOSURES = (2, 6)
     NOISE_TEXTURE_JITTER_WHITE_MAX = 0.0
     # Random tilt of a stamp's spectrum, exp(ε·ln(λ_b/λ_H)) with ε ~ N(0, SIGMA0 + SIGMA_SLOPE·ln(1+z)):

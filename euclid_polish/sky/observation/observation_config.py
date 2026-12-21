@@ -5,9 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID, NISP_RESAMPLE_KERNEL
 from euclid_polish.sky.observation.field_variations import DepthVariation
-from euclid_polish.sky.observation.noise import MosaicNoise, NoiseTextureJitter
+from euclid_polish.sky.observation.noise import NOISE_MODEL, MosaicNoise, NoiseTextureJitter
+from euclid_polish.sky.observation.saturation import (
+    SATURATION_MASK_PROB_BRIGHT,
+    SATURATION_MASK_RAMP_WELL_RATIOS,
+)
 
 if TYPE_CHECKING:
     from euclid_polish.sky.observation.artifacts import ArtifactConfig
@@ -99,10 +103,10 @@ class ObservationSimulatorConfig:
     add_noise: bool = True
     add_artifacts: bool = True
     add_saturation: bool = True
-    nisp_resample_kernel: str = Config.NISP_RESAMPLE_KERNEL
-    hr_pixel_scale: float = Config.DEFAULT_PIXEL_SCALE
+    nisp_resample_kernel: str = NISP_RESAMPLE_KERNEL
+    hr_pixel_scale: float = EUCLID.hr_scale_arcsec
     artifact_config: ArtifactConfig | None = None
-    noise_model: str = Config.NOISE_MODEL
+    noise_model: str = NOISE_MODEL
     draw_mer_noise_levels: bool = True
     noise_texture_exposures: tuple[int, int] | None = None
     noise_texture_white_max: float = 0.0
@@ -112,10 +116,8 @@ class ObservationSimulatorConfig:
     psf_warp_alpha_max: float = 0.0
     psf_warp_sigma: float = 3.0
     saturation_mask_prob: float = 1.0
-    saturation_mask_prob_bright: float = Config.SATURATION_MASK_PROB_BRIGHT
-    saturation_mask_ramp_well_ratios: tuple[float, float] = (
-        Config.SATURATION_MASK_RAMP_WELL_RATIOS
-    )
+    saturation_mask_prob_bright: float = SATURATION_MASK_PROB_BRIGHT
+    saturation_mask_ramp_well_ratios: tuple[float, float] = SATURATION_MASK_RAMP_WELL_RATIOS
     blank_pixels: str | None = None
     add_distant_star_wings: bool = True
     distant_star_wing_probability: float = 0.20
@@ -151,9 +153,9 @@ class ObservationSimulatorConfig:
             )
         if self.hr_pixel_scale <= 0:
             raise ValueError("hr_pixel_scale must be positive")
-        if self.noise_model != Config.NOISE_MODEL:
+        if self.noise_model != NOISE_MODEL:
             raise ValueError(
-                f"noise_model must be {Config.NOISE_MODEL!r}; it identifies the "
+                f"noise_model must be {NOISE_MODEL!r}; it identifies the "
                 f"implemented noise model and cannot be chosen (got "
                 f"{self.noise_model!r})"
             )

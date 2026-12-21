@@ -7,6 +7,7 @@ drifting.
 
 from __future__ import annotations
 
+import inspect
 from typing import Any
 
 import pytest
@@ -17,10 +18,12 @@ from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import core as psf_core
 from euclid_polish.psf import star_clusters
 from euclid_polish.psf.psf_extractor import PSFExtractionConfig
+from euclid_polish.sky.observation import noise, saturation
 from euclid_polish.sky.observation.artifacts import ArtifactConfig
 from tests._homes import same
 
 VIS = EUCLID["VIS"]
+SATURATION_SHAPE = inspect.signature(saturation.StarSaturationModel.__init__).parameters
 
 HOMES: dict[str, Any] = {
     # euclid_polish.instrument
@@ -86,6 +89,17 @@ HOMES: dict[str, Any] = {
     "STREAK_WIDTH_PIX_MAX": ArtifactConfig.streak_width_pix_max,
     "STREAK_AMP_SIGMA_MIN": ArtifactConfig.streak_amp_sigma_min,
     "STREAK_AMP_SIGMA_MAX": ArtifactConfig.streak_amp_sigma_max,
+    # euclid_polish.sky.observation.noise
+    "NOISE_MODEL": noise.NOISE_MODEL,
+    "NOISE_TEXTURE_JITTER_EXPOSURES": noise.NoiseTextureJitter.exposures,
+    "NOISE_TEXTURE_JITTER_WHITE_MAX": noise.NoiseTextureJitter.white_max,
+    # euclid_polish.sky.observation.saturation
+    "SATURATION_MASK_PROB_BRIGHT": saturation.SATURATION_MASK_PROB_BRIGHT,
+    "SATURATION_MASK_RAMP_WELL_RATIOS": saturation.SATURATION_MASK_RAMP_WELL_RATIOS,
+    "SATURATION_EXTENDED_WELL_FACTOR": saturation.SATURATION_EXTENDED_WELL_FACTOR,
+    "STAR_SATURATION_RECT_MIN_PX": SATURATION_SHAPE["rect_min_px"].default,
+    "STAR_SATURATION_RECT_MAX_PX": SATURATION_SHAPE["rect_max_px"].default,
+    "STAR_SATURATION_MAX_RECTS": SATURATION_SHAPE["max_rects"].default,
 }
 
 

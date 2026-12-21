@@ -16,7 +16,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from euclid_polish.config import BandConfig, Config
+from euclid_polish.config import BandConfig
 from euclid_polish.instrument import Instrument
 from euclid_polish.sky.observation.artifacts import (
     ArtifactConfig,
@@ -25,6 +25,10 @@ from euclid_polish.sky.observation.artifacts import (
 from euclid_polish.sky.observation.field_variations import DepthVariation
 from euclid_polish.sky.observation.mer_noise_levels import load_mer_noise_levels
 from euclid_polish.sky.observation.parts import NoiseModel
+
+#: Name of the mosaic noise model, :func:`apply_archive_noise`. It is stamped into records and training
+#: runs, and records of another model are refused: change it whenever that function changes its output.
+NOISE_MODEL = "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6"
 
 # ---------------------------------------------------------------------------
 # Detector noise of independent pixels
@@ -245,6 +249,10 @@ def dithered_unit_noise(
 class NoiseTextureJitter:
     """Ranges of the random noise texture of :func:`jittered_unit_noise`.
 
+    Live training with ``noise_texture_jitter`` draws the number of stacked exposures per scene and band
+    from this range, so that a member cannot fit one texture. The default range is centered on real Q1
+    sky: NISP lag-1 correlation 0.74-0.86 against 0.80 on the sky, VIS 0.17-0.29 against 0.205.
+
     Parameters
     ----------
     exposures : tuple of int, optional
@@ -253,8 +261,8 @@ class NoiseTextureJitter:
         Largest variance of the added white noise, as a fraction of the pixel variance of the stack.
     """
 
-    exposures: tuple[int, int] = Config.NOISE_TEXTURE_JITTER_EXPOSURES
-    white_max: float = Config.NOISE_TEXTURE_JITTER_WHITE_MAX
+    exposures: tuple[int, int] = (2, 6)
+    white_max: float = 0.0
 
     def __post_init__(self) -> None:
         lo, hi = (int(v) for v in self.exposures)
