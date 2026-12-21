@@ -12,6 +12,7 @@ import importlib.util
 import re
 import shlex
 import sys
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
@@ -28,6 +29,7 @@ from euclid_polish.settings import DATA_PATHS, VARIABLES, Settings
 from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.settings import FACTS, Facts
+from tests.test_tutorial import interactive_errors
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = sorted((ROOT / "examples").glob("*.py"))
@@ -41,7 +43,8 @@ def page(name: str) -> str:
 
 
 def blocks(text: str, language: str) -> list[str]:
-    return re.findall(rf"^```{language}\n(.*?)^```", text, re.S | re.M)
+    """The code blocks of ``language``, also those indented under a list item, without their indent."""
+    return [textwrap.dedent(found[2]) for found in re.finditer(rf"^( *)```{language}\n(.*?)^\1```", text, re.S | re.M)]
 
 
 def commands(text: str) -> list[list[str]]:
@@ -109,11 +112,32 @@ def test_train_small_then_super_resolve(anywhere: Path, capsys: pytest.CaptureFi
 RUN_HERE = ["README.md", "docs/inference.md", "docs/training.md", "docs/extending.md",
             "docs/forward_model.md", "docs/configuration.md"]
 
+#: The pages whose Python blocks are fragments of a module, such as the hook of a package ``__init__``: they
+#: only compile.
+FRAGMENTS = ["CONTRIBUTING.md"]
+
 
 def test_the_python_blocks_of_every_page_run_somewhere() -> None:
     with_python = {path.relative_to(ROOT).as_posix() for path in PAGES
                    if blocks(path.read_text(encoding="utf-8"), "python")}
-    assert with_python == {*RUN_HERE, "docs/tutorial.md"}
+    assert with_python == {*RUN_HERE, *FRAGMENTS, "docs/tutorial.md"}
+
+
+def test_readme_blocks_parse_in_the_interactive_interpreter() -> None:
+    # A reader pastes these, as the blocks of the tutorial. The guides define classes, which belong in a file.
+    assert [interactive_errors(block) for block in blocks(page("README.md"), "python")] == [
+        [] for _ in blocks(page("README.md"), "python")]
+
+
+@pytest.mark.parametrize("name", FRAGMENTS)
+def test_python_fragments_compile(name: str) -> None:
+    for number, block in enumerate(blocks(page(name), "python")):
+        compile(block, f"{name}, python block {number}", "exec")
+
+
+def test_blocks_finds_an_indented_block() -> None:
+    text = "1. Write:\n\n   ```python\n   if x:\n       y()\n   ```\n"
+    assert blocks(text, "python") == ["if x:\n    y()\n"]
 
 
 @pytest.fixture(scope="module")
@@ -267,19 +291,23 @@ def test_documented_scripts_exist() -> None:
     assert not missing
 
 
+#: The programs whose options another file defines: serve.py and ``python -m euclid_polish_lab.web`` only
+#: call the console's program.
+PROGRAM_FILES = {"scripts/serve.py": "euclid_polish_lab/web/app.py",
+                 "euclid_polish_lab.web": "euclid_polish_lab/web/app.py"}
+
+
 def test_documented_script_options_exist() -> None:
-    checked = 0
+    checked = set()
     for name, words in DOCUMENTED:
-        script = next((word for word in words if word.startswith("scripts/")), None)
+        script = next((word for word in words if word.startswith("scripts/") or word in PROGRAM_FILES), None)
         if script is None:
             continue
-        # serve.py only calls the program of the package.
-        file = "euclid_polish_lab/web/app.py" if script == "scripts/serve.py" else script
-        source = (ROOT / file).read_text(encoding="utf-8")
+        source = (ROOT / PROGRAM_FILES.get(script, script)).read_text(encoding="utf-8")
         for option in (word for word in words if word.startswith("--")):
             assert f'"{option}"' in source, f"{name}: {script} has no {option}"
-            checked += 1
-    assert checked
+            checked.add((script, option))
+    assert {("euclid_polish_lab.web", "--port"), ("euclid_polish_lab.web", "--debug")} <= checked
 
 
 def test_documented_euclid_polish_commands_parse() -> None:
