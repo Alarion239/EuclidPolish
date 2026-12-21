@@ -107,15 +107,18 @@ There are four kinds of setting, and each has one home.
 - **A training setting** is a field of a group in `euclid_polish/training/settings.py`, made with `_setting`
   or `_choice`; see the row in [Extending](#extending). Its row in the table of
   [docs/training.md](docs/training.md#all-settings) is checked against the code. A program reads its default
-  with `setting_default("<name>")`. Some defaults, such as the learning rate and the number of steps, also
-  have a copy in `Config` for scripts outside the repository: change the copy with the default, and
-  `tests/test_config_homes.py` checks that the two are equal and that no program reads the copy.
+  with `setting_default("<name>")`. A default that `Config` names too, such as the learning rate or the number
+  of steps, is a constant in `euclid_polish/_training_defaults.py` under the setting's name in upper case: its
+  field reads `defaults.<NAME>`, and `Config` computes its name from the same constant. Change the value there
+  only. `tests/test_config_homes.py` checks that it is written once and that no program but
+  `scripts/run_pipeline.py` reads the `Config` name.
 - **A setting of the whole run** of `scripts/train_ensemble.py`, which every member shares, is made with
   `_run_wide(default, check, absent=<literal>)`. `absent` is what continuing a member whose `origin.json`
   lacks the setting uses. Add the setting to the `absent` table of
   [docs/training.md](docs/training.md#settings-of-the-whole-run) and to `OLD_RUN_WIDE` in
-  `tests/test_continue_old_members.py`. If `Config` keeps a copy of its default, change both, as for a
-  training setting.
+  `tests/test_continue_old_members.py`. If its default is in `euclid_polish/_training_defaults.py`, change it
+  there, as for a training setting. `absent` stays a literal of its own, because it records what continuing an
+  old member used.
 - **A machine setting** (a folder, a switch of this machine) is a field of `Settings` and a `Variable` in
   `VARIABLES`, both in `euclid_polish/settings.py`; a data path is also a row of `DATA_PATHS`. Add its row to
   the tables of [docs/configuration.md](docs/configuration.md); a test builds the tables from the code and

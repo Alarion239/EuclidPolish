@@ -100,8 +100,11 @@ What behaves differently for code that already used the package:
   `PLATEAU_ROLLBACK_MIN_EVALS` in `training.run_setup`. Values, `origin.json`, flags and help are unchanged. The
   `Config` names (`TRAIN_*`, `TARGET_PSF_FWHM_*`, `GRAD_*`, `LR_*`, `PLATEAU_*`, `NONNEG_SR_WEIGHT`,
   `SINH_STRETCH_CLIP`, `DEFAULT_TRAIN_STEPS`, `DEFAULT_BATCH_SIZE`, `DEFAULT_EVALUATE_EVERY`,
-  `DEFAULT_VALIDATE_IMAGES`, `DEFAULT_NUM_RES_BLOCKS` and `DEFAULT_HR_CROP_SIZE`) keep their values as copies, and
-  a write to one no longer changes the library; the lab's menu, evaluations and console still read some of them.
+  `DEFAULT_VALIDATE_IMAGES`, `DEFAULT_NUM_RES_BLOCKS` and `DEFAULT_HR_CROP_SIZE`) keep their values, and a write
+  to one no longer changes the library; the lab's menu, evaluations and console still read some of them. The 24
+  names of training settings among them (the steps, batch, validation interval, learning rate, plateau-guard
+  settings, execution, depth and augmentation probabilities) are computed from `euclid_polish._training_defaults`,
+  which the settings fields read too, so each of these values is written once; the others are copies.
 - **The PSF folder of live training is read when it is called.** `member_psf_sets` without `psf_dir` uses the
   setting `euclid_psf_dir` now, so a `settings_context` or a write to `Config.EUCLID_PSF_DIR` reaches it; it used
   to keep the folder of the import.
