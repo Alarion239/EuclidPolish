@@ -11,17 +11,18 @@
  * before the FASRC status and the SLURM feed have answered. */
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { JOBS_FEED_KEY, cancelSlurmJob, useJobsFeed } from "../../../api/jobs";
-import { queryClient, useResource } from "../../../api/query";
+import { cancelSlurmJob, useJobsFeed } from "../../../api/jobs";
+import { useResource } from "../../../api/query";
 import { openInspector } from "../../../app/inspector";
 import { pagePath } from "../../../app/nav";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import { useFasrcStatus } from "../../../app/status";
 import { formatDateTime, formatRelative } from "../../../format";
 import { useUrlState } from "../../../hooks/useUrlState";
 import {
   Badge, Button, Callout, Card, CardBody, CardHead, DataTable, EmptyState, FactsList, IconButton, Page, Segmented,
-  Skeleton, Toolbar, ToolbarGroup, ToolbarSpacer, Tooltip, confirm, toast, type DataColumn,
+  Skeleton, Tooltip, confirm, toast, type DataColumn,
 } from "../../../ui";
 import { ConnectionBar } from "../Connection";
 import { LocalJobCard, askCancel } from "../LocalJob";
@@ -29,18 +30,13 @@ import { QueuePanel } from "../Queue";
 import {
   jobStateTone, liveItems, mergeCliJobs, scopeCounts, type LiveItem, type LiveRow, type Scope, type SqueueRow,
 } from "../model";
+import { useSlurmAnswered } from "../slurm";
 import { SlurmMonitor } from "../steps/SlurmMonitor";
 import "../runs.css";
 
 const SCOPES: Scope[] = ["all", "local", "slurm"];
 const SCOPE_LABEL: Record<Scope, string> = { all: "All", local: "This laptop", slurm: "SLURM" };
 const parseScope = (raw: string): Scope | undefined => ((SCOPES as string[]).includes(raw) ? raw as Scope : undefined);
-
-/** Whether the shared SLURM feed has answered once (the feed itself reports
- *  an empty list while its first poll is in flight). */
-function useSlurmAnswered(): boolean {
-  return queryClient.getQueryState([...JOBS_FEED_KEY, "slurm"])?.data !== undefined;
-}
 
 async function cancelSlurm(item: LiveItem) {
   if (!(await confirm({ title: `Cancel SLURM job ${item.id}?`, message: `${item.label}: scancel on FASRC; the job stops at once.`,
@@ -82,6 +78,13 @@ function useLiveItems() {
   const all = useMemo(() => liveItems(feed.jobs, mergeCliJobs(feed.slurm as LiveRow[], squeue.data?.rows)),
     [feed.jobs, feed.slurm, squeue.data]);
   return { feed, fasrc, slurmAnswered, squeue, all };
+}
+
+/** What an empty list means: offline, nothing is known about cluster jobs. */
+function emptyTitle(scope: Scope, offline: boolean): string {
+  if (scope === "local") return "No local job is running";
+  if (offline) return scope === "slurm" ? "Cluster jobs unknown" : "No local jobs; cluster jobs unknown";
+  return scope === "slurm" ? "No SLURM job is running or queued" : "Nothing is running";
 }
 
 /** The live list and the selected job's monitor. */
@@ -160,7 +163,7 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
             onRowClick={(i) => setJob(i.source === "local" ? i.key : i.id)}
             loading={!settled && !rows.length}
             empty={settled ? (
-              <EmptyState compact icon="activity" title={scope === "local" ? "No local job is running" : scope === "slurm" ? "No SLURM job is running or queued" : "Nothing is running"}
+              <EmptyState compact icon="activity" title={emptyTitle(scope, offline)}
                 action={<Button asChild size="sm"><Link to={pagePath("runs", { tab: "steps" })}>Run a FASRC step</Link></Button>}>
                 Finished runs are in the history.
               </EmptyState>
@@ -180,22 +183,25 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
 
 export default function Live() {
   const live = useLiveItems();
-  const { feed } = live;
+  const { feed, fasrc } = live;
   const [scope, setScope] = useUrlState<Scope>("scope", "all", { parse: parseScope });
   const counts = scopeCounts(live.all);
+  // Offline, the callout over the list carries the one Connect button.
+  const calledOut = scope !== "local" && !!fasrc.data && (feed.fasrcOffline || !fasrc.data.ssh_connected);
   return (
     <Page className="runs-page">
-      <Toolbar label="Live jobs">
-        <ToolbarGroup label="Scope" hideLabel>
+      <WorkspaceActions>
+        {!calledOut && <ConnectionBar />}
+        <IconButton size="sm" icon="reset" label="Refresh" onClick={feed.refresh} />
+      </WorkspaceActions>
+      <div className="runs-stack">
+        <div className="runs-row">
           <Segmented<Scope> size="sm" value={scope} onChange={setScope} aria-label="Scope"
             options={SCOPES.map((s) => ({ value: s, label: counts[s] ? `${SCOPE_LABEL[s]} · ${counts[s]}` : SCOPE_LABEL[s] }))} />
-        </ToolbarGroup>
-        <ToolbarSpacer />
-        <ConnectionBar />
-        <IconButton size="sm" icon="reset" label="Refresh" onClick={feed.refresh} />
-      </Toolbar>
-      <LiveList live={live} scope={scope} />
-      <QueuePanel />
+        </div>
+        <LiveList live={live} scope={scope} />
+        <QueuePanel />
+      </div>
     </Page>
   );
 }

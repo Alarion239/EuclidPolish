@@ -33,6 +33,13 @@ export type StepHistoryResp = { ok: boolean; step_id: string; history: HistoryRo
 export type HistoryResp = {
   ok: boolean; total: number; offset: number; limit: number; rows: HistoryRow[];
   facets: { steps: Record<string, number>; states: Record<string, number> }; unresolved: number;
+  /** Up to when the job log is known to be complete, and how many runs have no known end. */
+  log_updated_at?: string | null; unknown_end?: number;
+};
+/** POST (form `confirm=1`): read the cluster and add the runs the log lacks. */
+export const HISTORY_IMPORT_URL = "/api/fasrc/history/import";
+export type HistoryImportResult = {
+  ok: boolean; added: number; updated: number; other_jobs: number; members: number; members_without_a_job: string[];
 };
 export const historyUrl = (opts: { step?: string; state?: string; q?: string; limit?: number; offset?: number } = {}) =>
   `/api/fasrc/history${qs({ limit: 2000, ...opts })}`;
@@ -105,6 +112,7 @@ export type RunUsage = {
   peak_mem_mb: number | null; mem_ratio: number | null; time_ratio: number | null;
   gpu_util: number | null; gpu_mem_used_mb: number | null;
   units: number | null; units_label: string | null; key_label: string | null; label: string | null;
+  summary?: string;
 };
 /** One step: its summary, its runs (newest first, ≤ 200) and the advisor's
  *  recommendation for a run like its latest counted one. */

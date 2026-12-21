@@ -478,6 +478,64 @@ describe("Runs › History", () => {
   });
 });
 
+describe("cluster jobs that cannot be seen", () => {
+  it("never says nothing is running while FASRC is offline, and offers one Connect", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: false } });
+    routes["GET /api/fasrc/current-submission"] = () => ({ status: 503, body: { ok: false, error: "FASRC not connected", code: "fasrc_offline" } });
+    show(<Live />, "/runs/live");
+    expect(await screen.findByText("No local jobs; cluster jobs unknown")).toBeTruthy();
+    expect(screen.queryByText("Nothing is running")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Connect" })).toHaveLength(1);
+  });
+});
+
+describe("Runs › History · what happened", () => {
+  const OOM = { jobid: "30", step_id: "ensemble_train", state: "OUT_OF_MEMORY", state_display: "OUT_OF_MEMORY",
+    submitted_at: "2026-09-02T00:00:00Z", ended_at: "2026-09-02T12:00:00Z", summary: "EuclidPOLISH 258 · 200k steps",
+    failure: "Out of memory: used 32 of 32 GB after 12 h 27 m", req_memory: "32G", source: "cluster",
+    saved_logs: ["/logs/a.err"], params: { member_names: "member_258" }, exit_code: "0:125" };
+  beforeEach(() => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: false } });
+    routes["GET /api/fasrc/history"] = () => ({ body: { ...LEDGER, rows: [OOM], unresolved: 3, unknown_end: 3,
+      log_updated_at: "2026-09-02T12:00:00Z" } });
+    routes["GET /api/fasrc/steps/status"] = () => ({ body: { ssh_connected: false, steps: [] } });
+    routes["GET /api/fasrc/runs/log"] = () => ({ body: { ok: true, path: "/logs/a.err", saved: true, saved_at: "2026-09-02T12:01:00Z",
+      page: 0, page_size: 200, total_lines: 1, start_line: 1, end_line: 1, has_older: false, has_newer: false, content: "Killed: out of memory" } });
+    routes["GET /ensemble/universal.json"] = () => ({ body: { models: [{ name: "member_279" }] } });
+  });
+
+  it("names the run by its summary, dates it, and says how old the log is", async () => {
+    show(<History />, "/runs/history");
+    const grid = await screen.findByRole("grid", { name: "Run history" });
+    expect(await within(grid).findByText("EuclidPOLISH 258 · 200k steps")).toBeTruthy();
+    expect(within(grid).getByRole("columnheader", { name: /Ended/ })).toBeTruthy();
+    expect(within(grid).getByText("CLI")).toBeTruthy();
+    expect(await screen.findByText(/Job log last updated .* 3 runs with unknown end state/)).toBeTruthy();
+    expect(await screen.findByText("EuclidPOLISH 279 has no run on record")).toBeTruthy();
+  });
+
+  it("puts the reason first in the card, keeps the error lines offline and offers a repeat with more memory", async () => {
+    show(<History />, "/runs/history?run=30");
+    expect(await screen.findByText("Out of memory: used 32 of 32 GB after 12 h 27 m")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Repeat with 48G" }).getAttribute("href")).toBe("/models/train?from=30&memory=48G");
+    expect(await screen.findByText(/Killed: out of memory/)).toBeTruthy();
+  });
+
+  it("imports the runs of a shell only after a confirmation that says what is read", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: true } });
+    routes["POST /api/fasrc/history/import"] = () => ({ body: { ok: true, job_id: "imp" } });
+    routes["GET /api/jobs/imp"] = () => ({ body: { job_id: "imp", label: "import", status: "done", duration: 1, error: null, log: "",
+      log_truncated: false, result: { ok: true, added: 2, updated: 0, members_without_a_job: [] }, progress: { current: 1, total: 1, pct: 100, label: "" } } });
+    show(<History />, "/runs/history");
+    fireEvent.click(await screen.findByRole("button", { name: "Import runs from FASRC…" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog.textContent).toContain("It only reads there");
+    expect(posts("/api/fasrc/history/import")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(posts("/api/fasrc/history/import")[0]?.form).toEqual({ confirm: "1" }));
+  });
+});
+
 /* ── Steps ───────────────────────────────────────────────────────────────── */
 
 describe("Runs › Steps", () => {
@@ -513,6 +571,19 @@ describe("Runs › Steps", () => {
     const first = within(nav).getAllByRole("button")[0];
     expect(first.textContent).toContain(QUERY.label);
     await waitFor(() => expect(first.getAttribute("aria-current")).toBe("true"));
+  });
+
+  it("hands training over to Models › Train, with no second form", async () => {
+    show(<Steps />, "/runs/steps?step=ensemble_train");
+    expect(await screen.findByText("Training is set up in Models › Train")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Submit\b/ })).toBeNull();
+  });
+
+  it("opens Models › Train on the job a training clone link names", async () => {
+    let path = "";
+    const At = () => { const l = useLocation(); path = l.pathname + l.search; return null; };
+    show(<><Steps /><At /></>, "/runs/steps?step=ensemble_train&clone=41");
+    await waitFor(() => expect(path).toBe("/models/train?from=41"));
   });
 
   it("warns when the linked step is not registered", async () => {

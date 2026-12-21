@@ -48,6 +48,11 @@
   .runs-steps { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); }
   .runs-steplist { position: sticky; top: var(--s2); max-height: calc(100vh - var(--topbar-h, 48px) - var(--s4)); overflow: auto; }
 }
+/* Resources has one flat list of steps: it stays beside the numbers down to a
+   narrower page, so the picked step answers in the first screen at 1100 px. */
+@container runs (min-width: 640px) and (max-width: 899px) {
+  .runs-steps--res { grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); }
+}
 .runs-steplist { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
 .runs-steplist__group { display: flex; flex-direction: column; gap: 2px; scroll-margin-top: var(--s3); }
 .runs-steplist__stage { margin: 0 0 2px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-dim); }
@@ -91,3 +96,7 @@
 .runs-use__fill { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .runs-use[data-tone="bad"] .runs-use__fill { background: var(--bad); }
 .runs-use[data-tone="warn"] .runs-use__fill { background: var(--warn); }
+
+/* History: the job log's age above the table; a run card names its run in full */
+.runs-age { margin: 0; font-size: var(--fs-xs); color: var(--text-dim); }
+.runs-card__title { font-size: var(--fs-md); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }

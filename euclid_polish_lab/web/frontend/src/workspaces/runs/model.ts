@@ -6,6 +6,7 @@
 import type { Job } from "../../api/jobs";
 import { pagePath } from "../../app/nav";
 import { formatCount } from "../../format";
+import { modelName } from "../shared/modelName";
 import type { Tone } from "../../ui";
 /* ── SLURM states ─────────────────────────────────────────────────────────── */
 
@@ -58,6 +59,15 @@ export type HistoryRow = {
   jobid: string;
   step_id?: string;
   label?: string;
+  /** The server's one line about the run: its models, steps and differences. */
+  summary?: string;
+  /** Why it did not complete, one sentence (null when it did, or not known). */
+  failure?: string | null;
+  /** `cluster`: imported from the cluster, not submitted from this console. */
+  source?: "console" | "cluster";
+  /** Error logs of a failed run kept here, readable without the cluster. */
+  saved_logs?: string[];
+  ended_at?: string | null;
   /** False for an imported run whose settings nothing records: it cannot be cloned. */
   settings_recorded?: boolean;
   submitted_at?: string;
@@ -299,6 +309,14 @@ export function modelNumbers(params: Record<string, unknown> | null | undefined)
   return modelNames(params).flatMap((name) => /^member_0*(\d+)$/.exec(name)?.[1] ?? []);
 }
 
+/** How the model filter names number `n`: by the network the summary of one of
+ *  its runs gives, else just "Model n" (an old run does not say). */
+export function modelLabel(n: string, rows: readonly HistoryRow[]): string {
+  const named = rows.find((r) => new RegExp(`^(EuclidPOLISH|POLISH) ${n}( ·|$)`).test(r.summary ?? ""));
+  if (!named) return `Model ${n}`;
+  return modelName(`member_${n}`, "long", { polish: named.summary!.startsWith("POLISH") });
+}
+
 /** "models 199–202" for a contiguous run of numbers, "models 190, 196"
  *  otherwise, "model 7" for one; names that are not member_<n> as written. */
 export function modelsText(names: readonly string[]): string {
@@ -311,11 +329,12 @@ export function modelsText(names: readonly string[]): string {
   return contiguous ? `models ${sorted[0]}–${sorted[sorted.length - 1]}` : `models ${sorted.join(", ")}`;
 }
 
-/** A SLURM job's label with the models it makes: "Train models 199–202" for
- *  a training job, whatever its label said when it was submitted, and
- *  "<label> · models 199–202" for another, unless the label already names
- *  them. */
-export function jobLabel(row: ParamsCarrier & { label?: string | null; step_id?: string | null }): string {
+/** A SLURM job's one-line name: the server's `summary` of a row of the job
+ *  log, else its label with the models it makes ("Train models 199–202" for
+ *  a training job, "<label> · models 199–202" for another, unless the label
+ *  already names them). */
+export function jobLabel(row: ParamsCarrier & { label?: string | null; step_id?: string | null; summary?: unknown }): string {
+  if (typeof row.summary === "string" && row.summary) return row.summary;
   const raw = String(row.label || row.step_id || "");
   const models = modelsText(modelNames(paramsOf(row)));
   if (row.step_id === "ensemble_train") return models ? `Train ${models}` : "Train models";
@@ -392,6 +411,8 @@ export function scopeCounts(items: readonly { source: "local" | "slurm" }[]): Re
 export type HistoryItem = {
   key: string; source: "local" | "slurm"; id: string; submitted: number | null; step: string; state: string;
   label: string; elapsed: number | null; row?: HistoryRow; job?: Job;
+  /** When it ended (epoch s); null while unfinished or not recorded. */
+  ended: number | null;
 };
 
 const epoch = (v: unknown): number | null => {
@@ -409,13 +430,14 @@ export function historyItems(ledger: readonly HistoryRow[], local: readonly Job[
   const items: HistoryItem[] = ledger.map((r) => ({
     key: String(r.jobid), source: "slurm" as const, id: String(r.jobid), submitted: epoch(r.submitted_at),
     step: String(r.step_id ?? ""), state: rowState(r), label: jobLabel(r) || String(r.jobid),
-    elapsed: finiteNumber(r.elapsed_seconds), row: r,
+    elapsed: finiteNumber(r.elapsed_seconds), row: r, ended: isLiveState(rowState(r)) ? null : epoch(r.ended_at),
   }));
   for (const j of local) {
     if (j.status === "running") continue;
     items.push({
       key: `local:${j.job_id}`, source: "local", id: j.job_id, submitted: j.started ?? null, step: j.kind ?? "",
       state: j.status.toUpperCase(), label: j.label, elapsed: finiteNumber(j.duration), job: j,
+      ended: epoch(j.finished),
     });
   }
   return items.map((it, i) => ({ it, i }))

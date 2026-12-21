@@ -16,6 +16,7 @@ import { Link } from "react-router-dom";
 import { useResource } from "../../../api/query";
 import { pagePath } from "../../../app/nav";
 import { usePageActions } from "../../../app/palette";
+import { WorkspaceActions } from "../../../app/workspace";
 import Plot from "../../../charts/Plot";
 import { C, statusColor } from "../../../colors";
 import { formatCount, formatDateTime, formatDuration, formatNumber } from "../../../format";
@@ -25,7 +26,6 @@ import {
   Num, Page, Skeleton, SummaryLine, type DataColumn,
 } from "../../../ui";
 import { AdviceChanges, AdviceNotes } from "../../shared/ResourceAdvice";
-import { PageLead } from "../../shared/PageLead";
 import {
   ADVICE_FIELDS, adviceHeadline, adviceRows, fieldLabel, levelText, rateText, type Recommendation,
 } from "../../shared/resourceAdviceModel";
@@ -240,11 +240,11 @@ function UseBar({ used, requested, text, tone }: {
 
 function runColumns(needsGpu: boolean): DataColumn<RunUsage>[] {
   return [
-    { id: "run", header: "Run", width: 220, accessor: (r) => `${r.label ?? ""} ${r.jobid} ${r.submitted_at ?? ""}`,
+    { id: "run", header: "Run", width: 220, accessor: (r) => `${r.summary || r.label || ""} ${r.jobid} ${r.submitted_at ?? ""}`,
       sortFn: (a, b) => String(a.submitted_at ?? "").localeCompare(String(b.submitted_at ?? "")),
       cell: (r) => (
         <span className="runs-cell2">
-          <span title={r.label ?? r.jobid}>{r.label || `#${r.jobid}`}</span>
+          <span title={r.summary || r.label || r.jobid}>{r.summary || r.label || `#${r.jobid}`}</span>
           <span className="runs-dim runs-small mono">#{r.jobid} · {formatDateTime(r.submitted_at)}</span>
         </span>
       ) },
@@ -303,10 +303,7 @@ export default function Resources() {
   }, [stepId]);
 
   const lead = (
-    <PageLead right={<IconButton size="sm" icon="reset" label="Reload" onClick={reload} />}>
-      What past runs of each FASRC step asked for against what they used (the local job ledger, sacct and Jobstats),
-      and what to ask for next.
-    </PageLead>
+    <WorkspaceActions><IconButton size="sm" icon="reset" label="Reload" onClick={reload} /></WorkspaceActions>
   );
   if (list.loading && !list.data) return <Page className="runs-page">{lead}<Skeleton lines={6} /></Page>;
   if (list.error && !list.data) {
@@ -325,7 +322,7 @@ export default function Resources() {
   return (
     <Page className="runs-page">
       {lead}
-      <div className="runs-steps">
+      <div className="runs-steps runs-steps--res">
         <StepList steps={steps} current={stepId} onPick={pick} />
         <div className="runs-stack" ref={bodyRef}>
           {missing ? (
