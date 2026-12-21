@@ -18,7 +18,6 @@ from euclid_polish.population.survey.star_colors import (
     Q1_STELLAR_COLOR_SAMPLE_VERSION,
     stellar_color_fields,
 )
-from euclid_polish.sky.generation.stellar_sed import magnitude_errors
 
 #: A catalog row as ``csv.DictReader`` gives it.
 Row = Mapping[str, Any]
@@ -31,6 +30,13 @@ POINT_LIKE_MIN = 0.9
 #: Why a row can give no color, in the order of the checks.
 _REJECTIONS: tuple[str, ...] = (
     "not_point_like", "no_phz_weight", "no_psf_magnitude", "incomplete_flux", "low_snr")
+#: 2.5 / ln 10: magnitude error per unit fractional flux error.
+_MAG_PER_FRACTIONAL_FLUX = 2.5 / math.log(10.0)
+
+
+def magnitude_errors(flux: np.ndarray, flux_error: np.ndarray) -> np.ndarray:
+    """Linearized AB magnitude errors 2.5/ln10 · σ_F / F."""
+    return _MAG_PER_FRACTIONAL_FLUX * np.asarray(flux_error) / np.asarray(flux)
 
 
 @dataclass(frozen=True)

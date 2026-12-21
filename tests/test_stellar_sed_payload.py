@@ -12,12 +12,12 @@ import copy
 import numpy as np
 import pytest
 
+from euclid_polish.population.calibration.star_color_model import build_star_color_model
 from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.stellar_sed import (
     EmpiricalStellarPrior,
     StarColorModel,
     bin_moments,
-    build_star_color_model,
     color_noise_covariance,
     deconvolved_draw,
 )

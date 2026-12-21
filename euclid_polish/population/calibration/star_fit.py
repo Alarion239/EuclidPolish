@@ -13,6 +13,7 @@ import numpy as np
 from euclid_polish.config import Config
 from euclid_polish.population.archive import write_artifact
 from euclid_polish.population.calibration.artifacts import star_candidate_path
+from euclid_polish.population.calibration.star_color_model import build_star_color_model
 from euclid_polish.population.calibration.star_counts_fit import GaiaCounts, fit_star_magnitude_law
 from euclid_polish.population.calibration.star_fit_report import StarFit, fit_report
 from euclid_polish.population.calibration.star_sample import (
@@ -33,7 +34,6 @@ from euclid_polish.population.survey.star_colors import (
 )
 from euclid_polish.population.survey.star_counts import read_q1_phz_star_counts
 from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
-from euclid_polish.sky.generation.stellar_sed import build_star_color_model
 
 _STAR_POPULATION_VERSION = 7
 #: The law is Euclid alone; Gaia G counts are only overlaid for comparison.
