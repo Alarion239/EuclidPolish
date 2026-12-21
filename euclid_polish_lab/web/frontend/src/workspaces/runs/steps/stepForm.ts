@@ -85,8 +85,9 @@ export const DESTRUCTIVE_FLAGS: ReadonlySet<string> = new Set(["force", "force_r
 
 /** Schema defaults, overlaid by the last successful run's params (a `null`
  *  there — a blank or a fresh-entropy seed — keeps the default; the
- *  `DESTRUCTIVE_FLAGS` keep theirs too), then by an explicit clone source.
- *  Returns the values and where they came from. */
+ *  `DESTRUCTIVE_FLAGS` keep theirs too); an explicit clone source overlays
+ *  the defaults alone, so a clone holds nothing of another run. Returns the
+ *  values and where they came from. */
 export function initialValues(
   step: Step, opts: { clone?: ParamSource | null } = {},
 ): { values: FormValues; source: PrefillSource } {
@@ -94,7 +95,7 @@ export function initialValues(
   const values = defaultValues(params);
   let source: PrefillSource = "defaults";
   const last = step.last_params;
-  if (last && typeof last === "object") {
+  if (!opts.clone && last && typeof last === "object") {
     for (const p of params) {
       const v = last[p.name];
       if (v === null || v === undefined || DESTRUCTIVE_FLAGS.has(p.name)) continue;
@@ -271,8 +272,8 @@ export function resourcesFromRow(step: Step, row: Record<string, unknown>): Reso
   const base = defaultResources(step);
   const pick = (v: unknown, fallback: string) => (v === undefined || v === null || String(v).trim() === "" ? fallback : String(v));
   return {
-    n_cpus: pick(row.req_cpus, base.n_cpus),
-    n_gpus: pick(row.req_gpus, base.n_gpus),
+    n_cpus: step.fixed_cpus != null ? base.n_cpus : pick(row.req_cpus, base.n_cpus),
+    n_gpus: step.fixed_gpus != null ? base.n_gpus : pick(row.req_gpus, base.n_gpus),
     memory: pick(row.req_memory, base.memory),
     time_limit: pick(row.req_time_limit, base.time_limit),
   };

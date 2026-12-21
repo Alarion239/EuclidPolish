@@ -83,7 +83,9 @@ export function StepHistory({ step, refreshKey, onClone }: {
   const history = useResource<StepHistoryResp>(stepHistoryUrl(step.step_id), [refreshKey], { ttl: 30_000 });
   const rows = useMemo(() => history.data?.history ?? [], [history.data]);
   const names = useMemo(() => (step.task_params ?? []).map((p) => p.name), [step.task_params]);
-  const varying = useMemo(() => varyingParams(rows, names, 4), [rows, names]);
+  // A training run is told apart by its summary (models, steps, differences), not by raw params.
+  const summarized = step.step_id === "ensemble_train" && rows.some((r) => r.summary);
+  const varying = useMemo(() => (summarized ? [] : varyingParams(rows, names, 4)), [rows, names, summarized]);
   // A CPU step has no GPU column (a GPU someone requested by hand stays in the ledger).
   const gpu = useMemo(() => step.needs_gpu && rows.some(hasGpu), [rows, step.needs_gpu]);
   const columns = useMemo<DataColumn<HistoryRow>[]>(() => [
@@ -94,6 +96,8 @@ export function StepHistory({ step, refreshKey, onClone }: {
       cell: (r) => <Badge size="sm" tone={jobStateTone(rowState(r))}>{rowState(r)}</Badge> },
     { id: "elapsed", header: "Elapsed", numeric: true, width: 84, accessor: (r) => finiteNumber(r.elapsed_seconds),
       cell: (r) => formatDuration(finiteNumber(r.elapsed_seconds)) },
+    ...(summarized ? [{ id: "summary", header: "Run", width: 360, accessor: (r: HistoryRow) => r.summary ?? "",
+      cell: (r: HistoryRow) => <span className="ops-small">{r.summary ?? "—"}</span> }] : []),
     ...varying.map<DataColumn<HistoryRow>>((name) => ({
       id: `p.${name}`, header: humanName(name), headerText: name, accessor: (r) => paramText(rowParams(r)[name]),
       cell: (r) => <span className="mono ops-small">{paramText(rowParams(r)[name])}</span>,
@@ -115,7 +119,7 @@ export function StepHistory({ step, refreshKey, onClone }: {
           </Button>
         </span>
       ) },
-  ], [varying, gpu, onClone]);
+  ], [varying, gpu, onClone, summarized]);
   if (history.error && !rows.length) return <Callout tone="bad" title="Could not load the run history">{history.error.message}</Callout>;
   return (
     <DataTable rows={rows} columns={columns} rowKey={(r) => String(r.jobid)} dense height={300}

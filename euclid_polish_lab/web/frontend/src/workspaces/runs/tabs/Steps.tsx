@@ -3,19 +3,22 @@
  * fields, Generation, Training, Figures), and the selected step's card
  * (params, resources, a confirmed Queue / Submit, its previous runs). Each
  * step names its home: the tab whose drawer embeds it (ensemble_train →
- * Models › Train). URL: `step`, `clone=<jobid>` (fill the form from that
- * run; History's Clone links here), `stage` (the group to open on), `sq`
- * (the list filter). */
+ * Models › Train). Training itself is set up there only: ensemble_train shows
+ * a handover with its past runs, and its `?clone=` link opens Models › Train
+ * on that job. On a narrow page a chosen step folds the list into a select.
+ * URL: `step`, `clone=<jobid>` (fill the form from that run; History's Clone
+ * links here), `stage` (the group to open on), `sq` (the list filter). */
 import { useEffect, useMemo, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { useResource } from "../../../api/query";
 import { usePageActions } from "../../../app/palette";
 import { useUrlState } from "../../../hooks/useUrlState";
-import { Badge, Callout, Icon, Input, Page, Skeleton } from "../../../ui";
+import { Badge, Callout, Field, Icon, Input, Page, Select, Skeleton } from "../../../ui";
 import { ConnectionBar } from "../Connection";
 import { historyUrl, type HistoryResp } from "../api";
 import { revealBelowFold, rowParams, stageOfStep, stepHome, stepsByStage } from "../model";
 import { StepCard, useStepsStatus } from "../steps/StepCard";
+import { TrainingHandover, trainCloneHref } from "../steps/TrainingHandover";
 import "../runs.css";
 
 export default function Steps() {
@@ -61,7 +64,17 @@ export default function Steps() {
     ? groups.map((g) => ({ ...g, steps: g.steps.filter((s) => `${s.label} ${s.step_id}`.toLowerCase().includes(needle)) }))
       .filter((g) => g.steps.length)
     : groups;
-  const home = current ? stepHome(current.step_id) : null;
+  // A link to a step (or a clone) may arrive with the card below the list.
+  const linked = !!stepId || !!cloneId;
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || !current) return;
+    arrived.current = true;
+    if (linked) requestAnimationFrame(() => revealBelowFold(cardRef.current));
+  }, [current, linked]);
+  const training = current?.step_id === "ensemble_train";
+  if (training && cloneId) return <Navigate replace to={trainCloneHref(cloneId)} />;
+  const home = current && !training ? stepHome(current.step_id) : null;
   const initial = cloneable && current && String(cloneable.step_id) === current.step_id
     ? { params: rowParams(cloneable), resources: cloneable, jobid: cloneId } : null;
   return (
@@ -69,7 +82,11 @@ export default function Steps() {
       {steps.loading && !steps.data ? <Skeleton lines={6} />
         : steps.error && !steps.data ? <Callout tone="bad" title="Could not load the FASRC steps">{steps.error.message}</Callout>
         : (
-          <div className="runs-steps">
+          <div className="runs-steps" data-chosen={linked || undefined}>
+            <div className="ops-steps-select">
+              <Field label="Step"><Select value={current?.step_id ?? ""} onChange={pick}
+                options={groups.flatMap((g) => g.steps.map((s) => ({ value: s.step_id, label: `${g.label} · ${s.label}` })))} /></Field>
+            </div>
             <nav className="runs-steplist" aria-label="FASRC steps by stage">
               <Input size="sm" value={q} onChange={setQ} icon="search" clearable placeholder="Filter steps…" aria-label="Filter steps" />
               <div className="runs-steplist__groups">
@@ -117,11 +134,11 @@ export default function Steps() {
                     {home ? <>
                       <span>Home tab</span>
                       <Link to={home.to}>{home.label} <Icon name="chevronRight" size={12} /></Link>
-                    </> : <span>No console tab embeds this step yet.</span>}
+                    </> : !training && <span>No console tab embeds this step yet.</span>}
                     <span className="runs-spacer" />
                     <ConnectionBar />
                   </div>
-                  {cloneId && clone.loading ? <Skeleton lines={5} /> : (
+                  {training ? <TrainingHandover step={current} /> : cloneId && clone.loading ? <Skeleton lines={5} /> : (
                     <StepCard key={`${current.step_id}:${initial ? cloneId : ""}`} step={current}
                       sshConnected={!!steps.data?.ssh_connected} initial={initial} />
                   )}
