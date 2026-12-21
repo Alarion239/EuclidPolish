@@ -28,7 +28,6 @@ from euclid_polish.settings import DATA_PATHS, VARIABLES, Settings
 from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.settings import FACTS, Facts
-from scripts import train_ensemble
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = sorted((ROOT / "examples").glob("*.py"))
@@ -296,6 +295,8 @@ def test_readme_shell_commands_run(anywhere: Path) -> None:
 
 @pytest.mark.tensorflow
 def test_documented_training_commands(tmp_path: Path) -> None:
+    from scripts import train_ensemble  # imports TensorFlow; the other tests of this module run without it
+
     script = "scripts/train_ensemble.py"
     found = [words[words.index(script) + 1:] for name, words in DOCUMENTED
              if name == "production_training.md" and script in words]
