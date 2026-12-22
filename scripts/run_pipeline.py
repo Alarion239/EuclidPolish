@@ -118,6 +118,20 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--psf-wings", choices=PSF_WINGS, default=AS_MEASURED,
                     help="'halo_matched' subtracts the flat pedestal of the "
                          "measured kernels when they are loaded. Default %(default)s.")
+    ap.add_argument("--psf-warp-prob", type=float,
+                    default=RECIPES["training"]["psf_warp_prob"],
+                    help="Probability that each generated dirty exposure "
+                         "receives an elastic deformation of its shared "
+                         "empirical PSF. Default 1; 0 disables it.")
+    ap.add_argument("--psf-warp-alpha-max", type=float,
+                    default=RECIPES["training"]["psf_warp_alpha_max"],
+                    help="Maximum observation-PSF elastic displacement in HR "
+                         "pixels; alpha is drawn uniformly from [0, max] "
+                         "for each exposure (default 20).")
+    ap.add_argument("--psf-warp-sigma", type=float,
+                    default=RECIPES["training"]["psf_warp_sigma"],
+                    help="Gaussian smoothing scale of the elastic "
+                         "displacement field in HR pixels (default 3).")
     ap.add_argument("--lr-pixels", choices=LR_PIXELS, default=ObservationSimulatorConfig.lr_pixels,
                     help="Sum the HR pixels of an LR pixel, or read the "
                          "convolved scene at its center. Default %(default)s.")
@@ -140,20 +154,6 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
                     help="What the roll and the warp do with negative pixels of a "
                          "kernel. Kernels with corrected wings always keep "
                          "them. Default %(default)s.")
-    ap.add_argument("--psf-warp-prob", type=float,
-                    default=RECIPES["training"]["psf_warp_prob"],
-                    help="Probability that each generated dirty exposure "
-                         "receives an elastic deformation of its shared "
-                         "empirical PSF. Default 1; 0 disables it.")
-    ap.add_argument("--psf-warp-alpha-max", type=float,
-                    default=RECIPES["training"]["psf_warp_alpha_max"],
-                    help="Maximum observation-PSF elastic displacement in HR "
-                         "pixels; alpha is drawn uniformly from [0, max] "
-                         "for each exposure (default 20).")
-    ap.add_argument("--psf-warp-sigma", type=float,
-                    default=RECIPES["training"]["psf_warp_sigma"],
-                    help="Gaussian smoothing scale of the elastic "
-                         "displacement field in HR pixels (default 3).")
     ap.add_argument("--saturation-mask-prob", type=float,
                     default=RECIPES["training"]["saturation_mask_prob"],
                     help="Only with --blank-pixels off: probability that an "
