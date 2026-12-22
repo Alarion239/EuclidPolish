@@ -22,6 +22,7 @@ from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.run_setup import write_run_files
 from euclid_polish_lab.training import members
 from scripts import pregenerate_psf_rotations, run_pipeline, train_ensemble
+from tests.test_examples import commands, page
 from tests.test_forward_onthefly import _stellar_prior_payload
 
 CLUSTERS = 16                        # the split keeps cluster 15 for the test
@@ -51,35 +52,44 @@ def _write_pool(kernels: str, folder: Path, monkeypatch) -> str:
     return str(folder)
 
 
-@pytest.fixture(scope="module")
-def made(tmp_path_factory):
-    """A set of records, the folder of its kernels and its store."""
-    root = tmp_path_factory.mktemp("made")
+def _make(root: Path, kernels: str, *flags: str) -> ProvStore:
+    """Small records of ``scripts/run_pipeline.py`` in ``root``, and the store that knows them."""
     (root / "records").mkdir()
-    kernels = _write_kernels(root / "kernels")
     store = ProvStore(str(root / "prov"))
     with pytest.MonkeyPatch.context() as patched:
         patched.setattr(request, "make_generation_context",
                         lambda config, seed=None: begin_generation_run(store, config, seed=seed))
         args = run_pipeline.parse_args([
-            "--records-dir", str(root / "records"), "--psf-dir", kernels, "--ntrain", "1", "--nvalid", "1",
+            *flags, "--records-dir", str(root / "records"), "--psf-dir", kernels, "--ntrain", "1", "--nvalid", "1",
             "--ntest", "1", "--image-size", "96", "--galaxy-density-arcmin2", "0", "--lens-density-arcmin2", "0",
-            # The console writes six digits.
-            "--star-density-arcmin2", f"{stellar_prior_density_arcmin2(STARS):g}",
-            "--star-prior-json", json.dumps(STARS), "--onthefly-train", "--seed", "3",
-            "--test-sources", "held_out"])
+            "--star-prior-json", json.dumps(STARS), "--onthefly-train", "--seed", "3"])
         run = run_pipeline._record_run(args)
         serial.generate_scenes(run, run.models.scene_simulator(run.models.psf_sets(), None))
         serial.observe_scenes(run)
+    return store
+
+
+@pytest.fixture(scope="module")
+def made(tmp_path_factory):
+    """A set of records, the folder of its kernels and its store."""
+    root = tmp_path_factory.mktemp("made")
+    kernels = _write_kernels(root / "kernels")
+    # The console writes six digits of the density.
+    store = _make(root, kernels, "--star-density-arcmin2", f"{stellar_prior_density_arcmin2(STARS):g}",
+                  "--test-sources", "held_out")
     return root / "records", kernels, store
+
+
+def _know(store: ProvStore, monkeypatch) -> None:
+    for module in (observation, description, provenance):
+        monkeypatch.setattr(module, "default_store", lambda: store)
 
 
 @pytest.fixture
 def records(made, tmp_path, monkeypatch) -> Path:
     """A copy of the set that a test may change."""
     folder, _, store = made
-    for module in (observation, description, provenance):
-        monkeypatch.setattr(module, "default_store", lambda: store)
+    _know(store, monkeypatch)
     return Path(shutil.copytree(folder, tmp_path / "records"))
 
 
@@ -107,6 +117,22 @@ def test_records_and_training_of_one_recipe_fit(made, records, tmp_path, monkeyp
     pool = _write_pool(made[1], tmp_path / "pool", monkeypatch)
     capsys.readouterr()
     _check(records, pool)
+    assert "⚠" not in capsys.readouterr().out
+
+
+def _documented(name: str, script: str) -> list[str]:
+    """The options of the first command of a page that runs ``script``."""
+    return next(words[words.index(script) + 1:] for words in commands(page(name)) if script in words)
+
+
+def test_the_documented_records_fit_the_documented_recipe(made, tmp_path, monkeypatch, capsys):
+    values = {"$DENSITY": str(stellar_prior_density_arcmin2(STARS))}
+    flags = [values.get(word, word) for word in _documented("docs/data_preparation.md", "scripts/run_pipeline.py")]
+    _know(_make(tmp_path, made[1], *flags), monkeypatch)
+    pool = _write_pool(made[1], tmp_path / "pool", monkeypatch)
+    capsys.readouterr()
+    recipe = _documented("docs/production_training.md", "scripts/train_ensemble.py")
+    _check(tmp_path / "records", pool, "--test-sources", "shared", *recipe)
     assert "⚠" not in capsys.readouterr().out
 
 

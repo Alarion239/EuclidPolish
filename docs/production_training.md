@@ -87,17 +87,19 @@ five fields. The PSF warp and the dark cores belong to **System › Config**, wh
 Its defaults, a warp of up to 5 and a blackout of 0.5, are those of the recipe. If a value was changed and saved
 there, the run is not this recipe, and the page names the setting.
 
+- **It needs records made for it**: `--blank-pixels dr1` and the star density of the prior, neither of which is
+  the default of `run_pipeline.py`. [The records command](data_preparation.md#records) has both. The run stops
+  if the validation records say otherwise, or if their PSF kernels are not those of the rotation pools. With
+  `--onthefly-train` the records hold only the clean scenes of the training split, which is all it reads there.
 - The best checkpoint is the one with the lowest [full loss](training.md#the-full-loss).
 - Leave out the five `--real-equivariance` flags to train without real cutouts: the run then says at its
   start that the term is off and records `real_sky_term` in `origin.json`. Set the path to your own file
   otherwise; the lab's cutouts are not distributed. Keep the `.json` that
   `scripts/build_real_equivariance_tiles.py` writes beside it: without the positions the run cannot check that
   the held-out cutouts are new to it, and says so.
-- It takes a GPU for about two days, 16 CPUs and 32 GB of memory. A run cut off by a time limit goes on with
-  `--mode continue --target-steps 4000000` and the flags of the live forward model above: the same plan, so it
-  stays one-shot. `--xla` compiles the step and `--bf16` runs the residual blocks in bfloat16, both for training
-  only. `scripts/benchmark_train_step.py` and `scripts/benchmark_forward_onthefly.py` time the network and
-  the simulation.
+- It takes a GPU for about two days, 16 CPUs and 32 GB of memory. `--xla` compiles the step and `--bf16` runs
+  the residual blocks in bfloat16, both for training only. `scripts/benchmark_train_step.py` and
+  `scripts/benchmark_forward_onthefly.py` time the network and the simulation.
 - `origin.json` records `one_shot`: true for a network from random weights, false for a fork, and false once
   a resumed run changes what the network learns or for how long, or reads other PSF kernels.
 - **The corrections are not in it.** Those of the [observation](forward_model.md#corrections-that-are-off-by-default)
@@ -109,12 +111,30 @@ there, the run is not this recipe, and the page names the setting.
 - **No stored network was trained by this command.** The networks that the recipe's settings come from were
   trained in several runs ([details](decisions/training.md#the-euclidpolish-recipe)).
 
+**A run cut off by a time limit** goes on with the same plan, so it stays one-shot. Submit this until it says
+`nothing to train`:
+
+```bash
+python -u scripts/train_ensemble.py --mode continue --members member_NNN --target-steps 4000000 \
+    --base-seed 1234 --batch-size 4 \
+    --forward-onthefly 1 --psf-subset 64 --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 \
+    --saturation-mask-prob 0.5 \
+    --star-prior-file data/population_comparison/calibrations/star_population_active.json
+```
+
+- Replace 1234 by the `seed` in the network's `origin.json`. It chooses the 64 PSF clusters. Without the flag the
+  seed is a new random one, and the network trains on other clusters from there on, which `one_shot` does not
+  show. The examples are new after a restart in either case.
+- The other flags are those that a continued run does not take from `origin.json`. It prints each value that
+  differs from the recorded one, so this command prints none.
+- If the job was killed between the last validation and the end, it writes the missing `final/`.
+
 Other settings are in the [table of settings](training.md#all-settings); every setting is a flag or a key of
 `--member-spec`. `--member-spec` takes a JSON list with one object per network, for runs that compare settings:
 
 ```bash
 python -u scripts/train_ensemble.py --mode add --count 2 --steps 200000 --loss l2 \
-    --forward-onthefly 1 --num-res-blocks 16 --xla --bf16 \
+    --forward-onthefly 1 --blank-pixels dr1 --num-res-blocks 16 --xla --bf16 \
     --star-prior-file data/population_comparison/calibrations/star_population_active.json \
     --member-spec '[{"asinh_knees":[1,10,100,1000],"learn_output_knee":true},{"asinh_knee":30}]'
 ```
@@ -128,7 +148,8 @@ continued run with another target, are not one-shot.
 python -u scripts/train_ensemble.py --mode continue --members member_NNN --target-steps 1200000 \
     --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
 python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1 --steps 70000 --loss l2 \
-    --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
+    --forward-onthefly 1 --blank-pixels dr1 \
+    --star-prior-file data/population_comparison/calibrations/star_population_active.json
 ```
 
 - **Continue** goes on from the last validation, in `last/`, with the state of the guards. The folder of an
@@ -140,8 +161,10 @@ python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1
   plateau guard are those that the member's `origin.json` records, unless a flag names them
   ([training](training.md#settings-of-the-whole-run)).
 - **Fork** copies the best weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
-  and the data follow the flags.
-- Settings are checked before any folder is made.
+  and the data follow the flags, so name the blank pixels of your records.
+- **A refused run leaves no folder.** The settings are checked before one is made. The records, the rotation
+  pools and the real cutouts are checked before the records are copied, and if they do not fit, the script
+  removes the new folder, says what is wrong and ends with status 2.
 
 ## Folders and registry
 

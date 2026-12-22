@@ -25,6 +25,7 @@ from astropy.io import fits
 import euclid_polish as ep
 from euclid_polish.cli import app
 from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.settings import DATA_PATHS, VARIABLES, Settings
 from euclid_polish.tng.settings import TNGSettings
 from euclid_polish.training.recipe import TrainingRecipe
@@ -332,17 +333,37 @@ def test_readme_shell_commands_run(anywhere: Path) -> None:
 
 
 @pytest.mark.tensorflow
-def test_documented_training_commands(tmp_path: Path) -> None:
-    from scripts import train_ensemble  # imports TensorFlow; the other tests of this module run without it
+def test_documented_training_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                      capsys: pytest.CaptureFixture[str]) -> None:
+    # These import TensorFlow; the other tests of this module run without it.
+    from euclid_polish.training.origin import read_origin
+    from euclid_polish.training.run_setup import write_run_files
+    from euclid_polish_lab.training import members
+    from scripts import train_ensemble
 
     script = "scripts/train_ensemble.py"
     found = [words[words.index(script) + 1:] for name, words in DOCUMENTED
              if name == "production_training.md" and script in words]
     args = [train_ensemble.parse_args(words) for words in found]
-    assert [item.mode for item in args] == ["add", "add", "continue", "fork"]
-    production, comparison = args[:2]
+    assert [item.mode for item in args] == ["add", "continue", "add", "continue", "fork"]
+    production, resumed, comparison = args[:3]
     (spec,) = train_ensemble.build_specs(production, tmp_path)
     recipe = spec.recipe(batch_size=production.batch_size, evaluate_every=production.evaluate_every,
                          checkpoint_metric=production.checkpoint_metric)
     assert recipe.replace(seed=None) == TrainingRecipe.euclid_polish(real_equivariance_tiles=production.real_equivariance_tiles)
     assert len(train_ensemble.build_specs(comparison, tmp_path)) == 2
+
+    # The command for a run that was cut off changes nothing that the run recorded.
+    member = tmp_path / spec.name
+    started = recipe.replace(seed=resumed.base_seed)
+    files: dict[str, Any] = {"forked_from": None, "record": {}, "learned_knee_bounds": None, "data": None}
+    write_run_files(str(member), started, EUCLID, new=True, **files)
+    monkeypatch.setattr(members, "continued_from", lambda folder: 1000)
+    resumed.members = spec.name
+    (again,) = train_ensemble.build_specs(resumed, tmp_path)
+    schedule = members.continued_run_settings(str(member), {"batch_size": resumed.batch_size})
+    write_run_files(str(member), again.recipe(started.network, **schedule), EUCLID, new=False, **files)
+    said = capsys.readouterr().out
+    assert members.CHANGED_PREFIX not in said and "one-shot" not in said
+    origin = read_origin(member)
+    assert origin["one_shot"] and again.seed == origin["seed"]

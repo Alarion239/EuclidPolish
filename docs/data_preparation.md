@@ -122,6 +122,19 @@ The priors are fitted in the console, frozen as JSON and activated:
 3. **TNG**: download the atlas, refresh the properties, measure the radii.
 
 A generation job takes the galaxy and star densities from the active priors, whatever System › Config says.
+
+**To try a fit before you activate it**, make a small set of records with it in a folder of their own. The script
+refuses a galaxy fit that is not marked as active, so mark a copy. The active prior stays as it is:
+
+```bash
+python -c "import json, sys; json.dump({**json.load(open(sys.argv[1])), 'active': True}, open(sys.argv[2], 'w'))" \
+    data/population_comparison/calibrations/euclid_galaxy_population_candidate.json trial_galaxies.json
+```
+
+Give `trial_galaxies.json` to `--joint-galaxy-population-file` of the [records command](#records), with
+`--records-dir trial_records`. A star fit (`star_population_candidate.json`) needs no mark; take the density from
+it too.
+
 With `EUCLID_POLISH_CALIBRATION_RELEASE=dr1` the same fits run on DR1 and write to their own folder
 (`scripts/run_dr1_population_calibration.py`).
 
@@ -173,12 +186,13 @@ The Euclid PSF varies over the field of view, so each band has a `PSFSet` of reg
   instead and records it in the provenance (`psf_kinds`).
 - **Rotation pools.** `scripts/pregenerate_psf_rotations.py` writes `euclid_psf_rotpool_<BAND>.fits`: each
   regional kernel and 12 random rolls of it. Live training draws from a subset of the regions
-  (`--psf-subset`), chosen by the seed of the network. Without pools it stops, unless
-  `EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`. Extracting the PSFs again deletes the pools, so rebuild them. A roll
-  sets negative pixels to zero; `--keep-negative-pixels` keeps them, and kernels with corrected wings always
-  do. The header of a pool says both (`WINGS`, `SIGNED`) and names the kernels it was built from (`KERNELS`).
-  Live training refuses a pool that does not fit its settings, and the script does not replace a pool of
-  another kind unless `--overwrite` is given.
+  (`--psf-subset`), chosen by the seed of the network, so a run that is continued needs [the same
+  `--base-seed`](production_training.md#the-recipe). Without pools it stops, unless
+  `EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`; `--psf-dir` names their folder. Extracting the PSFs again deletes the
+  pools, so rebuild them. A roll sets negative pixels to zero; `--keep-negative-pixels` keeps them, and
+  kernels with corrected wings always do. The header of a pool says both (`WINGS`, `SIGNED`) and names the
+  kernels it was built from (`KERNELS`). Live training refuses a pool that does not fit its settings, and the
+  script does not replace a pool of another kind unless `--overwrite` is given.
 
 ## Observation
 
@@ -193,14 +207,23 @@ change `NOISE_MODEL` in `euclid_polish/sky/observation/noise.py` and its copy `C
 ## Records
 
 ```bash
+STARS=data/population_comparison/calibrations/star_population_active.json
+DENSITY=$(python -c "import json, sys; print(json.load(open(sys.argv[1]))['population']['density_arcmin2'])" "$STARS")
 python scripts/run_pipeline.py --skip-train --gen-workers 8 --image-size 510 \
-    --ntrain 64 --nvalid 16 --ntest 16 \
+    --ntrain 64 --nvalid 16 --ntest 16 --blank-pixels dr1 \
     --joint-galaxy-population-file data/population_comparison/calibrations/joint_galaxy_population_active.json \
-    --star-prior-file data/population_comparison/calibrations/star_population_active.json
+    --star-prior-file "$STARS" --star-density-arcmin2 "$DENSITY"
 ```
 
-This is what the cluster step `synthetic_generate` runs, there with 6400, 100 and 100 fields. It needs the
-active priors, the TNG atlas, its properties and radii, and the PSFs.
+These records fit [the recipe](production_training.md#the-recipe) of EuclidPOLISH, which stops on others:
+
+- `--blank-pixels dr1`. The default is `dr1_light2`, which is also that of the training script.
+- `--star-density-arcmin2` with the density of the star prior. Live training takes it from the prior, but this
+  script does not: its default is 1.39 per arcmin².
+
+The cluster step `synthetic_generate` runs the same script with 6400, 100 and 100 fields. It takes both densities
+from the active priors; choose `dr1` in its field `blank_pixels`. The run needs the active priors, the TNG atlas,
+its properties and radii, and the PSFs.
 
 | File in `data/images/records_v2/` | Contents |
 |---|---|
