@@ -27,6 +27,7 @@ import json
 import os
 import sys
 import time
+from dataclasses import replace
 from typing import Any
 
 # One BLAS thread per process, set before numpy is imported: every parallel worker has one CPU. TensorFlow
@@ -50,16 +51,20 @@ from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, Spl
 from euclid_polish.forward.record_sets.serial import generate_scenes, observe_scenes
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID
+from euclid_polish.io.holdout import SHARED, TEST_SOURCES
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.settings import get_settings
+from euclid_polish.sky.generation.mer_aperture import GAUSSIAN_IN_STAMP, VIS_APERTURES
 from euclid_polish.sky.generation.phz_galaxy_prior import build_phz_galaxy_population_payload
 from euclid_polish.sky.generation.sky_config import default_radius_manifest_path
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
+from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL, STAR_POSITIONS
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 from euclid_polish.tng import box_face
 from euclid_polish.tng.radius_manifest import ensure_manifest
+from euclid_polish.tng.settings import FROM_FIRST_RING, HALFLIGHT_RADII, TNGSettings
 from euclid_polish_lab.observability.stage_timer import StageTimer
 from euclid_polish_lab.tng import box_light
 from euclid_polish_lab.tng.atlas_store import sync_working_copy
@@ -150,6 +155,11 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
                          "or a comma list of far, nisp_taper, off_field "
                          "(needs far), trails (needs --blank-pixels), infield "
                          "or infield=<VIS cap>.")
+    ap.add_argument("--star-positions", choices=STAR_POSITIONS, default=NEAREST_PIXEL,
+                    help="Where the stars of the hr and dirty images are: on the "
+                         "nearest HR pixel (default) or at their exact position "
+                         "between the pixels. Not with the far field or the "
+                         "trails of --bright-stars.")
 
 
 def _add_size_options(ap: argparse.ArgumentParser) -> None:
@@ -224,6 +234,22 @@ def _add_galaxy_options(ap: argparse.ArgumentParser) -> None:
                     help="TNG stellar-properties CSV (required for strict generation).")
     ap.add_argument("--tng-radius-manifest", default="",
                     help="Versioned measured TNG VIS-radius manifest.")
+    ap.add_argument("--tng-halflight-radius", choices=HALFLIGHT_RADII, default=FROM_FIRST_RING,
+                    help="How the half-light radius of a TNG galaxy is counted: from "
+                         "the first ring of pixels (default), which makes every "
+                         "rendered galaxy too large by one native pixel, or from "
+                         "the center.")
+    ap.add_argument("--vis-aperture", choices=VIS_APERTURES, default=GAUSSIAN_IN_STAMP,
+                    help="The 2-FWHM aperture that turns a catalog magnitude into a "
+                         "total flux: a Gaussian PSF in an aperture that ends at the "
+                         "galaxy's stamp (default), or the measured growth of stars in "
+                         "a whole aperture, which makes most galaxies about 23%% "
+                         "brighter and the smallest ones much fainter.")
+    ap.add_argument("--test-sources", choices=TEST_SOURCES, default=SHARED,
+                    help="held_out keeps a tenth of the TNG galaxies and of the PSF "
+                         "clusters for the test split and out of the others; shared "
+                         "(default) draws all splits from all of them. Train with the "
+                         "same value.")
     ap.add_argument("--cosmos-vis-offset-mag", type=float, default=None,
                     help="Embedded fitted VIS-F814W magnitude offset.")
     ap.add_argument("--cosmos-vis-magnitude-slope", type=float, default=None,
@@ -364,6 +390,8 @@ def _scene_config(args: argparse.Namespace) -> SkySimulatorConfig:
         tng_galaxy_dir=args.tng_dir,
         tng_properties_csv=args.tng_properties,
         tng_radius_manifest_path=args.tng_radius_manifest or default_radius_manifest_path(),
+        tng=replace(TNGSettings.from_environment(), halflight_radius=args.tng_halflight_radius),
+        vis_aperture=args.vis_aperture,
         strict_population_artifacts=True,
         star_density_arcmin2=args.star_density_arcmin2,
         star_prior_payload=json.loads(args.star_prior_json) if args.star_prior_json else None,
@@ -387,7 +415,8 @@ def _record_run(args: argparse.Namespace) -> RecordRun:
             observation=_observation_config_from_args(args),
             population=_population_payload(args) if with_galaxies else None,
             psf_dir=args.psf_dir,
-            require_empirical_psf=args.require_empirical_psf),
+            require_empirical_psf=args.require_empirical_psf,
+            test_sources=args.test_sources),
         seed=resolve_seed(args.seed),
         log=_log,
     )
@@ -494,6 +523,7 @@ def _observation_config_from_args(args: argparse.Namespace) -> ObservationSimula
         nisp_psf_taper=stars["nisp_psf_taper"],
         off_field_stars=stars["off_field_stars"],
         bright_star_trails=stars["bright_star_trails"],
+        star_positions=args.star_positions,
     )
 
 

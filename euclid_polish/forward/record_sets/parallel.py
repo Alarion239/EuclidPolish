@@ -29,6 +29,7 @@ from euclid_polish.forward.record_sets.shards import (
 )
 from euclid_polish.forward.record_sets.starfull import observe_with_stars
 from euclid_polish.image.tfio import open_writer
+from euclid_polish.io.holdout import SHARED, part_of_split
 from euclid_polish.observability.reporter import Reporter
 from euclid_polish.sky.generation.gen_provenance import (
     GenerateAndConvolveProvenanceConfig,
@@ -46,27 +47,32 @@ _REPORT_INTERVAL_S = 2.0
 
 @dataclass(frozen=True)
 class ShardMaker:
-    """The models of one process, and the folder its parts go to."""
+    """The models of one process, and the folder its parts go to. ``observations`` has one simulator per part
+    of the PSF clusters that a split can draw from, see :meth:`ModelSetup.part`."""
 
     scenes: SkySimulator
-    observation: ObservationSimulator
+    observations: dict[str, ObservationSimulator]
     records_dir: str
+    test_sources: str = SHARED
 
     @classmethod
     def build(cls, models: ModelSetup, records_dir: str) -> ShardMaker:
         prior = models.galaxy_prior()
         psf_sets = models.psf_sets()
         return cls(scenes=models.scene_simulator(psf_sets, prior),
-                   observation=models.observation_simulator(psf_sets), records_dir=records_dir)
+                   observations=models.observation_simulators(psf_sets), records_dir=records_dir,
+                   test_sources=models.test_sources)
 
     def warm_up(self) -> None:
         """Compile what the workers need, so that forked ones inherit it."""
         self.scenes.warm_up()
-        self.observation.warm_up()
+        for observation in self.observations.values():
+            observation.warm_up()
 
     def make(self, shard: Shard) -> None:
         """Write the parts of one shard. They do not depend on the shards this process made before."""
-        self.scenes.reset_donor_balance()
+        part = part_of_split(self.test_sources, shard.split)
+        self.scenes.reset_donor_balance(part)
         rng = np.random.default_rng(shard.seed)
         reporter = Reporter.from_env()
         reporter.set_worker_step(shard.number, 0, shard.count, shard.split)
@@ -83,7 +89,7 @@ class ShardMaker:
                     scene.stamp = shard.stamps.clean_stamp(shard.split)
                 clean.write(scene, index=i)
                 if observed is not None:
-                    lr, hr = observe_with_stars(self.observation, scene, drawn.get("stars"), rng)
+                    lr, hr = observe_with_stars(self.observations[part], scene, drawn.get("stars"), rng)
                     lr.index = hr.index = i
                     lr.subset = hr.subset = shard.split
                     if shard.stamps is not None:

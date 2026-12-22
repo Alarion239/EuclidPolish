@@ -30,7 +30,7 @@ def observe_with_stars(simulator: ObservationSimulator, scene: Image,
     if stars:
         star_scene = np.zeros_like(scene.data)
         for star in stars:
-            deposit_star_record(star_scene, star)
+            deposit_star_record(star_scene, star, positions=simulator.config.star_positions)
     return simulator.process(scene, rng=rng, star_hr_4ch=star_scene)
 
 

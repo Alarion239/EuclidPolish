@@ -11,11 +11,14 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets.files import KINDS, RECORD_KINDS, SPLITS, remove_files, remove_parts
+from euclid_polish.forward.record_sets.observation import describe_observation
+from euclid_polish.io.holdout import EVERY, SHARED, TEST, TRAINING, check_test_sources, part_of_split
 from euclid_polish.psf.psf_library import load_all_band_psf_sets, psf_kinds
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.generation.gen_provenance import GenerationContext, make_generation_context
 from euclid_polish.sky.generation.phz_galaxy_prior import population_prior_from_payload
 from euclid_polish.sky.generation.sky_simulator import SkySimulator, SkySimulatorConfig
+from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -100,6 +103,10 @@ class ModelSetup:
     psf_dir : str
     require_empirical_psf : bool or None
         See :func:`~euclid_polish.psf.psf_library.load_all_band_psf_sets`.
+    test_sources : {"shared", "held_out"}
+        Whether the test may show the TNG galaxies and the PSF clusters of the other splits. With
+        ``"shared"`` it does, so a test score also rewards what the network remembers of them. With
+        ``"held_out"`` a tenth of both is kept for the test, see :mod:`euclid_polish.io.holdout`.
     """
 
     scenes: SkySimulatorConfig
@@ -107,6 +114,10 @@ class ModelSetup:
     population: dict[str, Any] | None = field(repr=False)
     psf_dir: str
     require_empirical_psf: bool | None = None
+    test_sources: str = SHARED
+
+    def __post_init__(self) -> None:
+        check_test_sources(self.test_sources)
 
     def psf_sets(self) -> dict[str, PSFSet]:
         return load_all_band_psf_sets(psf_dir=self.psf_dir, require_empirical=self.require_empirical_psf,
@@ -120,6 +131,16 @@ class ModelSetup:
 
     def observation_simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
         return ObservationSimulator(psf_sets_by_band=psf_sets, config=self.observation)
+
+    def observation_simulators(self, psf_sets: dict[str, PSFSet]) -> dict[str, ObservationSimulator]:
+        """The simulator of every part that a split of the run can draw from (:meth:`part`)."""
+        parts = (EVERY,) if self.test_sources == SHARED else (TRAINING, TEST)
+        return {part: self.observation_simulator({band: kernels.of_part(part)
+                                                  for band, kernels in psf_sets.items()}) for part in parts}
+
+    def part(self, split: str) -> str:
+        """The part of the galaxies and clusters that a split draws from."""
+        return part_of_split(self.test_sources, split)
 
 
 @dataclass(frozen=True)
@@ -135,11 +156,18 @@ class RecordRun:
     seed: int
     log: Callable[[str], None]
 
-    def provenance(self, config: Any) -> GenerationContext | None:
-        """The identity of the run that made its records with ``config``; ``None`` when the store fails."""
+    def provenance(self, config: Any, *, observes: bool = True) -> GenerationContext | None:
+        """The identity of the run that made its records with ``config``; ``None`` when the store fails.
+
+        The description of every file says which sources the splits share, and, if the run ``observes`` its
+        scenes, the complete observation. Training compares both with its own.
+        """
         context = make_generation_context(config, seed=self.seed)
         if context is not None:
             context.descriptors["psf_kinds"] = psf_kinds(self.models.psf_dir)
+            context.descriptors["test_sources"] = self.models.test_sources
+            if observes:
+                context.descriptors["observation"] = describe_observation(self.models.observation)
         return context
 
     def log_targets(self) -> None:
@@ -164,6 +192,11 @@ class RecordRun:
             ("off-field stars", config.off_field_stars), ("trails", config.bright_star_trails)) if on]
         if bright_stars:
             self.log("  bright stars: " + ", ".join(bright_stars))
+        if config.star_positions != NEAREST_PIXEL:
+            self.log(f"  star positions: {config.star_positions}")
+        if self.models.test_sources != SHARED:
+            self.log(f"  test sources: {self.models.test_sources} (no other split has the galaxies "
+                     "and PSF clusters of the test)")
         if config.blank_pixels:
             self.log(f"  blank pixels: {config.blank_pixels.upper()} rates (pixels no exposure measured, "
                      "bright star cores)")

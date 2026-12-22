@@ -189,6 +189,16 @@ an example are defined in `euclid_polish/image/tfio.py`.
 - `--onthefly-train` writes only the clean scenes of the training split, for live training.
 - `--regenerate-splits validate,test` makes these splits again, `--force` all of them. Otherwise complete
   splits are kept.
-- `--blank-pixels` and `--bright-stars` choose the recipe of the observation, as in training.
+- `--blank-pixels`, `--bright-stars` and `--star-positions` choose the recipe of the observation, as in
+  training.
+- `--test-sources held_out` keeps a tenth of the TNG galaxies and of the PSF clusters for the test split; the
+  other splits never show them. The side of a galaxy follows from its subhalo id, that of a cluster from its
+  position in the PSF file (`euclid_polish/io/holdout.py`). Make all splits and train with the same value.
+- `--vis-aperture star_growth` and `--tng-halflight-radius from_center` correct the brightness and the size of
+  the galaxies. Both are off by default, see [the decisions](decisions/forward_model.md#brightness-of-a-galaxy).
 
-Records carry the name of the noise model. Training refuses validation records made with another one.
+The file next to each record file (`<id>.skytfrecordartifact.json`) holds every setting of its observation.
+Live training compares them with its own, names each setting that differs and stops, unless
+`--allow-observation-mismatch` is given. Settings that only make training images more varied are left out.
+Records made before 22 December 2026 do not have this description: their differences are printed, and training
+goes on. Another noise model stops training in either case.

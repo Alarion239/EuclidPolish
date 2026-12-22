@@ -14,6 +14,7 @@ from euclid_polish.forward.record_sets.files import (
     remove_files,
     sources_path,
 )
+from euclid_polish.forward.record_sets.observation import recorded_test_sources
 from euclid_polish.forward.record_sets.provenance import FileStamps, finalize
 from euclid_polish.forward.record_sets.request import OBSERVATION_STREAM, SCENE_STREAM, RecordRun, split_rng
 from euclid_polish.forward.record_sets.starfull import observe_with_stars, recorded_stars
@@ -55,7 +56,7 @@ def generate_scenes(run: RecordRun, simulator: SkySimulator) -> None:
     ``simulator`` is that of the run's models; the caller builds it, because it needs the galaxy atlas.
     """
     os.makedirs(run.records_dir, exist_ok=True)
-    provenance = run.provenance(run.models.scenes)
+    provenance = run.provenance(run.models.scenes, observes=False)
     run.log(f"  run_seed={run.seed}  (replay with --seed {run.seed})")
     run.log_targets()
     run.remove_old_files()
@@ -79,7 +80,7 @@ def _generate_split(run: RecordRun, split: str, simulator: SkySimulator, provena
     n = run.splits.size(split)
     # With its own generator and an unused set of donors every split replays, whatever the run does before it.
     rng = split_rng(run.seed, split, SCENE_STREAM)
-    simulator.reset_donor_balance()
+    simulator.reset_donor_balance(run.models.part(split))
     run.log(f"  {split}: generating {n} images  (run_seed={run.seed})")
     started = time.perf_counter()
     stamps = FileStamps(provenance, split)
@@ -109,9 +110,9 @@ def observe_scenes(run: RecordRun) -> None:
     psf_sets = run.models.psf_sets()
     for band, psf_set in psf_sets.items():
         run.log(f"  PSF[{band}]: {psf_set.n} kernel(s), shape={psf_set.shape}, {psf_set.pixel_scale}\"/pix")
-    simulator = run.models.observation_simulator(psf_sets)
+    simulators = run.models.observation_simulators(psf_sets)
     run.log_observation()
-    provenance = run.provenance(simulator.config)
+    provenance = run.provenance(run.models.observation)
     run.log(f"  run_seed={run.seed}  (replay with --seed {run.seed})")
     scenes = {split: _count_scenes(run.records_dir, split) for split in SPLITS}
     progress = _Progress("forward-modelling HR → LR",
@@ -132,12 +133,22 @@ def observe_scenes(run: RecordRun) -> None:
             run.log(f"  {split}: already complete — skipping")
             progress.add(scenes[split], f"{split} already complete")
         else:
+            _check_scene_sources(run, path)
+            simulator = simulators[run.models.part(split)]
             _observe_split(run, split, scenes[split], simulator, provenance, progress)
 
 
 def _count_scenes(records_dir: str, split: str) -> int:
     path = tfrecord_path(records_dir, f"clean_{split}")
     return sum(1 for _ in tf.data.TFRecordDataset(path)) if os.path.exists(path) else 0
+
+
+def _check_scene_sources(run: RecordRun, path: str) -> None:
+    """Raise ValueError if the scenes were made for another choice of the galaxies of the test."""
+    made_with = recorded_test_sources(path)
+    if made_with != run.models.test_sources:
+        raise ValueError(f"{path} was generated with test_sources={made_with!r}, but this run observes with "
+                         f"{run.models.test_sources!r}; use the same value or generate the scenes again")
 
 
 def _scene_file_id(path: str) -> ProvId | None:
