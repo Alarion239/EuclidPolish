@@ -344,16 +344,18 @@ class TrainingRecipe:
         """Build the recipe that an ``origin.json`` records.
 
         The settings of the whole run that an older file lacks take the values of its time
-        (:func:`run_wide_settings`), and so do the PSF warp and the blackout. Other settings that the file
-        does not record take their defaults, except where :func:`recorded_settings` knows better.
+        (:func:`run_wide_settings`), and so do the PSF warp and the blackout, unless the run had a data
+        object of its own. Other settings that the file does not record take their defaults, except where
+        :func:`recorded_settings` knows better.
 
         Raises
         ------
         ValueError
             If a recorded value is not valid.
         """
-        of_its_time = {name: facts.absent for name, facts in FACTS.items()
-                       if facts.recorded is Recorded.ALWAYS and facts.absent is not None}
+        of_its_time = {} if "data" in origin else {
+            name: facts.absent for name, facts in FACTS.items()
+            if facts.recorded is Recorded.ALWAYS and facts.absent is not None}
         return cls().replace(**(of_its_time | run_wide_settings(origin) | recorded_settings(origin)))
 
     # -- named recipes -- #
