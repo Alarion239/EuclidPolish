@@ -75,6 +75,9 @@ def digest(image: np.ndarray) -> str:
 CORRECTIONS_OFF = {
     "lr_pixels": "sum",
     "source_noise": "photon",
+    "defect_rates": "nominal",
+    "psf_warp_center": "free",
+    "psf_negative_pixels": "clip",
 }
 
 

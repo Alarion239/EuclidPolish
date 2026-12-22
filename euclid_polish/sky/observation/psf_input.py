@@ -14,6 +14,7 @@ from euclid_polish.psf.model import ElasticWarp, EnsemblePSF, PSFModel, as_psf_m
 from euclid_polish.psf.psf_library import make_gaussian_psf, psf_side_pixels_for_band
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
+from euclid_polish.sky.observation.steady_psf import SteadyEnsemblePSF
 
 log = logging.getLogger(__name__)
 
@@ -64,10 +65,14 @@ def _config_of_model(
             raise ValueError(
                 "randomize_psf=False needs the mean of a set of kernels, which "
                 f"{type(psf).__name__} does not have")
-        return replace(config, psf_unrotated_prob=1.0, psf_warp_prob=0.0)
+        return replace(config, psf_unrotated_prob=1.0, psf_warp_prob=0.0,
+                       psf_warp_center="free", psf_negative_pixels="clip")
+    steady = isinstance(psf, SteadyEnsemblePSF)
     warp = psf.warp or ElasticWarp(prob=0.0, alpha_max=0.0)
     return replace(config, psf_unrotated_prob=psf.unrotated_prob, psf_warp_prob=warp.prob,
-                   psf_warp_alpha_max=warp.alpha_max, psf_warp_sigma=warp.sigma)
+                   psf_warp_alpha_max=warp.alpha_max, psf_warp_sigma=warp.sigma,
+                   psf_warp_center=psf.center if steady else "free",
+                   psf_negative_pixels=psf.negative if steady else "clip")
 
 
 def resolve_psf(
@@ -104,6 +109,9 @@ def resolve_psf(
         sets = model.sets
     warp = ElasticWarp(float(config.psf_warp_prob), float(config.psf_warp_alpha_max),
                        float(config.psf_warp_sigma))
-    ensemble = EnsemblePSF(
-        sets, instrument=instrument, unrotated_prob=float(config.psf_unrotated_prob), warp=warp)
-    return ensemble, config
+    unrotated_prob = float(config.psf_unrotated_prob)
+    if (config.psf_warp_center, config.psf_negative_pixels) == ("free", "clip"):
+        return EnsemblePSF(sets, instrument=instrument, unrotated_prob=unrotated_prob, warp=warp), config
+    return SteadyEnsemblePSF(
+        sets, center=config.psf_warp_center, negative=config.psf_negative_pixels, instrument=instrument,
+        unrotated_prob=unrotated_prob, warp=warp), config

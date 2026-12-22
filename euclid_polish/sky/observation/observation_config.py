@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from euclid_polish.instrument import EUCLID, NISP_RESAMPLE_KERNEL
+from euclid_polish.sky.observation.defect_rates import check_defect_rates
 from euclid_polish.sky.observation.field_variations import DepthVariation
 from euclid_polish.sky.observation.noise import (
     NOISE_MODEL,
@@ -18,6 +19,7 @@ from euclid_polish.sky.observation.saturation import (
     SATURATION_MASK_PROB_BRIGHT,
     SATURATION_MASK_RAMP_WELL_RATIOS,
 )
+from euclid_polish.sky.observation.steady_psf import check_negative_pixels, check_warp_center
 
 if TYPE_CHECKING:
     from euclid_polish.sky.observation.artifacts import ArtifactConfig
@@ -44,6 +46,11 @@ class ObservationSimulatorConfig:
         Pixel scale of the scene in arcsec. 0.10 must be a whole multiple of it.
     artifact_config : ArtifactConfig, optional
         Rates of the detector artifacts. None means the calibrated ones.
+    defect_rates : {"nominal", "measured"}
+        ``"nominal"`` takes the rates of ``artifact_config``. ``"measured"`` takes those of DR1 mosaics with
+        as many exposures. At 3 or 4 exposures the nominal VIS sky has 66 times too many spikes and the NISP
+        sky 3 to 5 times, and real VIS mosaics show no dead pixels. See
+        :mod:`~euclid_polish.sky.observation.defect_rates`.
     noise_model : str
         Name of the noise model, stored so that training can refuse records made with another one. It
         cannot be chosen.
@@ -74,6 +81,14 @@ class ObservationSimulatorConfig:
         Probability that the drawn PSF is not rolled by a random angle.
     psf_warp_prob, psf_warp_alpha_max, psf_warp_sigma : float
         Elastic deformation of the drawn PSF, see :class:`~euclid_polish.psf.ElasticWarp`.
+    psf_warp_center : {"free", "core"}
+        ``"free"`` lets the deformation move the sources against the target, by 6 mas per axis in VIS at a
+        strength of 5 and 24 mas at 20. ``"core"`` keeps the VIS core in place, and moves all bands together.
+    psf_negative_pixels : {"clip", "keep"}
+        ``"clip"`` sets the negative pixels of a kernel to 0 after its roll and after its warp. That moves
+        2% of the VIS light from within 3 arcsec to beyond 10. ``"keep"`` leaves them. Kernels of a rotation
+        pool were clipped when the pool was made. See
+        :class:`~euclid_polish.sky.observation.steady_psf.SteadyEnsemblePSF`.
     saturation_mask_prob : float
         Probability that a source just above the well turns into a rectangular blackout. 1 blacks out
         every one.
@@ -163,6 +178,9 @@ class ObservationSimulatorConfig:
     noise_region_step_max: float = DepthVariation.region_step[1]
     lr_pixels: str = "sum"
     source_noise: str = "photon"
+    defect_rates: str = "nominal"
+    psf_warp_center: str = "free"
+    psf_negative_pixels: str = "clip"
 
     def __post_init__(self) -> None:
         if self.blank_pixels == "off":
@@ -182,6 +200,9 @@ class ObservationSimulatorConfig:
             )
         check_lr_pixels(self.lr_pixels)
         check_source_noise(self.source_noise)
+        check_defect_rates(self.defect_rates)
+        check_warp_center(self.psf_warp_center)
+        check_negative_pixels(self.psf_negative_pixels)
         if float(self.psf_warp_alpha_max) < 0.0:
             raise ValueError("psf_warp_alpha_max must be >= 0")
         if float(self.psf_warp_sigma) <= 0.0:

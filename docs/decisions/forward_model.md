@@ -66,6 +66,41 @@ and 99.98%).
 The kernels themselves have a ripple from pixel to pixel that the sum hides, and their cores are narrower than
 real stars in NISP. Those errors belong to the kernels, and `"center"` does not repair them.
 
+## Roll and warp of the kernels
+
+`psf_warp_center`, `psf_negative_pixels`; `steady_psf.SteadyEnsemblePSF`
+
+Measured on 2026-12-21 with 8 kernels per band. The shift is that of the core under a Gaussian weight of 0.15",
+over 40 draws; the light is the mean over 24 rolled kernels at a warp strength of up to 5.
+
+| | Off | On |
+|---|---|---|
+| Shift of the VIS core per axis, strength up to 5 / 20 | 3.6 / 14.1 mas | 0.03 / 0.02 mas |
+| Shift of the H core against the VIS core | 2.2 / 8.6 mas | 0.6 / 2.2 mas |
+| VIS light within 3" / beyond 10" | 89.1 / 8.3% | 91.4 / 6.1% |
+| Y light within 3" / beyond 10" | 84.6 / 12.1% | 86.9 / 9.8% |
+| H light within 3" / beyond 10" | 84.4 / 11.9% | 85.6 / 10.7% |
+
+A centroid without a weight moves by 6.0 and 24.1 mas in VIS. The bands have one displacement field, so the
+constant that keeps the VIS core moves them all alike.
+
+## Rates of detector defects
+
+`defect_rates`, `defect_rates.MEASURED_DEFECTS`
+
+Spikes per million sky pixels away from blank pixels, in DR1 mosaics by number of exposures, against simulated
+sky with the default rates. Measured on 2026-12-21.
+
+| Exposures | VIS real / simulated | Y | J | H |
+|---|---|---|---|---|
+| 1 or 2 | 1.95 / 32.7 | 13.3 / 15.0 | 6.75 / 14.3 | 4.36 / 15.2 |
+| 3 or 4 | 0.62 / 41.1 | 4.82 / 16.4 | 4.16 / 15.2 | 2.97 / 13.8 |
+| 5 or more | 0 / 47.9 | 0 / 16.4 | 0 / 17.5 | 0.08 / 16.0 |
+
+Next to blank pixels real mosaics have more spikes, which these counts leave out. With them VIS has 1.6 per
+million at 3 or 4 exposures. None of 81543 bright VIS pixels at 3 or 4 exposures is dead, against 3 in ten
+thousand simulated. Q1 has 1.8 VIS spikes and 4 dead of 97061 bright pixels.
+
 ## Depth of a field and pointing seams
 
 `ObservationSimulatorConfig.noise_global_scale_*`, `noise_region_*`; `field_variations.DepthVariation`

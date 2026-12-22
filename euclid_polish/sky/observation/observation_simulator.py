@@ -225,7 +225,7 @@ class ObservationSimulator:
         psf = measured_kernels(self._psf)
         annuli = join_annuli(cfg, psf, self.instrument)
         if annuli:
-            self._psf = psf = tapered_at(psf, annuli, self.instrument)
+            self._psf = psf = tapered_at(psf, annuli)
         params = load_far_field_params() if cfg.bright_star_far_field else None
         spikes = KernelSpikes(DEFAULT_SPIKES if params is None else params.n_spikes)
         if params is not None:
@@ -351,7 +351,8 @@ class ObservationSimulator:
             lr_e = custom_noise.apply(signal_e, band, draws.custom_noise_state)
             if cfg.add_artifacts:
                 lr_e = inject_mosaic_artifacts(
-                    lr_e, band, rng, cfg.artifact_config, pixel_sigma_e=pixel_scatter(lr_e - signal_e))
+                    lr_e, band, rng, cfg.artifact_config, pixel_sigma_e=pixel_scatter(lr_e - signal_e),
+                    defect_rates=cfg.defect_rates)
         elif cfg.add_noise:
             lr_e = apply_archive_noise(
                 signal_e, band, rng,
@@ -361,6 +362,7 @@ class ObservationSimulator:
                 sky_rms_e=draws.noise_state.sky_rms_e.get(band.name),
                 noise_texture=self._mosaic.texture,
                 source_noise=self._mosaic.source_noise,
+                defect_rates=cfg.defect_rates,
             )
         else:
             lr_e = signal_e

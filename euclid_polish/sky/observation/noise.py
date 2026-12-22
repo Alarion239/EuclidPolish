@@ -22,6 +22,7 @@ from euclid_polish.sky.observation.artifacts import (
     ArtifactConfig,
     inject_artifacts,
 )
+from euclid_polish.sky.observation.defect_rates import check_defect_rates, measured_rates
 from euclid_polish.sky.observation.field_variations import DepthVariation
 from euclid_polish.sky.observation.mer_noise_levels import load_mer_noise_levels
 from euclid_polish.sky.observation.parts import NoiseModel
@@ -404,6 +405,8 @@ def inject_mosaic_artifacts(
     artifact_config: ArtifactConfig | None = None,
     *,
     pixel_sigma_e: float,
+    defect_rates: str = "nominal",
+    sky_rms_e: float | None = None,
 ) -> np.ndarray:
     """Give one noisy band the detector artifacts that survive the mosaic.
 
@@ -423,12 +426,20 @@ def inject_mosaic_artifacts(
     pixel_sigma_e : float
         Sky scatter of single pixels in electrons, which sets the height of the streaks. At 0 there are
         none.
+    defect_rates : {"nominal", "measured"}, optional
+        ``"measured"`` replaces the rates of cosmic rays, hot and dead pixels by those of real mosaics with
+        as many exposures, see :mod:`~euclid_polish.sky.observation.defect_rates`.
+    sky_rms_e : float, optional
+        Sky noise of the scene, which tells the number of exposures (:func:`coverage_exposures`).
 
     Returns
     -------
     ndarray, shape (H, W), float32, electrons per LR pixel
     """
+    check_defect_rates(defect_rates)
     cfg = artifact_config or ArtifactConfig()
+    if defect_rates == "measured":
+        cfg = measured_rates(cfg, band.name, coverage_exposures(band, sky_rms_e))
     area_ratio = float(_detector_factor(band) ** 2)
     per_mosaic_pixel = replace(
         cfg,
@@ -451,6 +462,7 @@ def apply_archive_noise(
     sky_rms_e: float | None = None,
     noise_texture: NoiseTextureJitter | None = None,
     source_noise: str = "photon",
+    defect_rates: str = "nominal",
 ) -> np.ndarray:
     """Give one band the noise of a delivered mosaic.
 
@@ -480,6 +492,8 @@ def apply_archive_noise(
         Draw the texture with :func:`jittered_unit_noise` instead.
     source_noise : {"photon", "mer_rms", "smooth_light"}, optional
         Picks the slope, see :func:`source_variance_slope`. The default is photon noise, a slope of 1.
+    defect_rates : {"nominal", "measured"}, optional
+        How often the artifacts occur, as for :func:`inject_mosaic_artifacts`.
 
     Returns
     -------
@@ -524,7 +538,8 @@ def apply_archive_noise(
     if add_artifacts:
         depth = 1.0 if noise_scale is None else float(np.median(noise_scale))
         observed = inject_mosaic_artifacts(
-            observed, band, rng, artifact_config, pixel_sigma_e=sky_rms * depth * float(np.std(unit)))
+            observed, band, rng, artifact_config, pixel_sigma_e=sky_rms * depth * float(np.std(unit)),
+            defect_rates=defect_rates, sky_rms_e=sky_rms_e)
     return np.asarray(observed, dtype=np.float32)
 
 
