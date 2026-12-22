@@ -34,12 +34,17 @@ import subprocess
 import sys
 import time
 import traceback
+from functools import partial
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (  # noqa: E402
+    COLOR_SFR_NOISE_REMOVAL_VERSIONS,
+    ONE_GAUSSIAN,
+)
 from euclid_polish_lab.population.calibration.galaxy_fit import (
     fit_euclid_joint_galaxy_candidate,  # noqa: E402
 )
@@ -112,9 +117,9 @@ def catalogue() -> dict:
     return {k: meta.get(k) for k in ("rows", "cone_count", "area_arcmin2")}
 
 
-def galaxy_fit() -> dict:
+def galaxy_fit(color_noise_removal: str = ONE_GAUSSIAN) -> dict:
     law = fit_q1_galaxy_aperture_counts()
-    candidate = fit_euclid_joint_galaxy_candidate()
+    candidate = fit_euclid_joint_galaxy_candidate(color_noise_removal=color_noise_removal)
     try:
         build_galaxy_distributions()
     except Exception as exc:  # noqa: BLE001 - plots only; the candidate is written
@@ -169,12 +174,17 @@ def main() -> int:
                         help=f"comma-separated subset of {', '.join(STEPS)}")
     parser.add_argument("--keep-going", action="store_true",
                         help="run later steps even if one fails")
+    parser.add_argument("--color-noise-removal", choices=sorted(COLOR_SFR_NOISE_REMOVAL_VERSIONS),
+                        default=ONE_GAUSSIAN,
+                        help="how galaxy_fit removes the measurement noise from the colors; measured_colors "
+                             "keeps the rare red galaxies that one_gaussian loses (default: %(default)s)")
     args = parser.parse_args()
     steps = [s.strip() for s in args.steps.split(",") if s.strip()]
     unknown = sorted(set(steps) - set(STEPS))
     if unknown:
         parser.error(f"unknown steps: {unknown}")
 
+    runners = {**RUNNERS, "galaxy_fit": partial(galaxy_fit, args.color_noise_removal)}
     os.environ[RELEASE_ENV] = "dr1"
     release = active_release()
     out_dir = population_dir()
@@ -188,7 +198,7 @@ def main() -> int:
         log(f"=== {step}")
         t0 = time.monotonic()
         try:
-            result = RUNNERS[step]()
+            result = runners[step]()
             summary[step] = {"ok": True, "seconds": round(time.monotonic() - t0, 1),
                              "finished": time.strftime("%Y-%m-%dT%H:%M:%S"), **result}
             log(f"{step} done in {time.monotonic() - t0:.0f} s: {result}")

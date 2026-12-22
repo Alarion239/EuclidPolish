@@ -8,6 +8,7 @@ from typing import Any
 
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.io.tolerant import read_json
+from euclid_polish.sky.generation.priors.conditional_color_sfr import MEASURED_COLORS, ONE_GAUSSIAN
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_KIND,
     JOINT_EUCLID_GALAXY_VERSION,
@@ -25,21 +26,47 @@ from euclid_polish_lab.population.census import files as census_files
 from euclid_polish_lab.population.conditional_color_sfr_fit import fit_conditional_color_sfr_payload
 from euclid_polish_lab.population.survey import galaxy_counts, galaxy_sizes
 
+#: How the generator removes the noise from the colors, as the artifact names and describes it.
+_COLOR_NOISE_REMOVAL = {
+    ONE_GAUSSIAN: (
+        "analytic_neighborhood_single_gaussian_extreme_deconvolution",
+        "analytic neighbourhood deconvolution"),
+    MEASURED_COLORS: (
+        "measured_neighborhood_colors_with_maximum_likelihood_weights",
+        "maximum-likelihood weights on the measured colours of the neighbourhood"),
+}
 
-def fit_euclid_joint_galaxy_candidate() -> dict[str, Any]:
+
+def fit_euclid_joint_galaxy_candidate(*, color_noise_removal: str = ONE_GAUSSIAN) -> dict[str, Any]:
     """Fit the galaxy population to the stored Q1 queries and write it as the candidate.
+
+    See :func:`euclid_joint_galaxy_payload`, which fits without writing.
+    """
+    payload = euclid_joint_galaxy_payload(color_noise_removal=color_noise_removal)
+    write_artifact(joint_galaxy_candidate_path(), payload)
+    return payload
+
+
+def euclid_joint_galaxy_payload(*, color_noise_removal: str = ONE_GAUSSIAN) -> dict[str, Any]:
+    """Fit the galaxy population to the stored Q1 queries.
 
     The VIS counts give the brightness, the joint bins of magnitude and Sersic radius give the sizes, and a
     forest over the sources of the census gives the NISP/VIS flux ratios with the star-formation rate.
 
+    Parameters
+    ----------
+    color_noise_removal : {"one_gaussian", "measured_colors"}
+        How the measurement noise is removed from the colors. ``measured_colors`` keeps the galaxies with
+        rare colors, which ``one_gaussian`` takes for noise: 5 of 6 with VIS-H > 2.5 at VIS 24-25.6.
+
     Returns
     -------
     dict
-        The candidate as written to :func:`joint_galaxy_candidate_path`: the fitted laws, the curves of the
+        The candidate: the fitted laws, the curves of the
         calibration page, what the generator does with them, and where every number comes from.
     """
     survey = GalaxySurvey.read()
-    fit = _fit(survey)
+    fit = _fit(survey, color_noise_removal)
     core = {
         "version": JOINT_EUCLID_GALAXY_VERSION,
         "kind": JOINT_EUCLID_GALAXY_KIND,
@@ -56,12 +83,10 @@ def fit_euclid_joint_galaxy_candidate() -> dict[str, Any]:
     }
     fingerprint = hashlib.sha256(
         json.dumps(core, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    payload = {**core, "fingerprint": fingerprint, "active": False}
-    write_artifact(joint_galaxy_candidate_path(), payload)
-    return payload
+    return {**core, "fingerprint": fingerprint, "active": False}
 
 
-def _fit(survey: GalaxySurvey) -> GalaxyFit:
+def _fit(survey: GalaxySurvey, color_noise_removal: str) -> GalaxyFit:
     sizes = survey.sizes
     radius_law = fit_linear_conditional_radius_law_from_binned_counts(
         sizes.magnitude_edges, sizes.log_radius_edges, sizes.selected_radii, sizes.expected_radii)
@@ -82,6 +107,7 @@ def _fit(survey: GalaxySurvey) -> GalaxyFit:
         census_files.euclid_catalog_meta_path(),
         radius_law=radius_law,
         expected_catalog_version=census_files.CATALOG_VERSION,
+        noise_removal=color_noise_removal,
     )
     return GalaxyFit(
         magnitude_law=magnitude_law,
@@ -115,7 +141,7 @@ def _generation(survey: GalaxySurvey, fit: GalaxyFit) -> dict[str, Any]:
         "sampling_order": (
             "radius_marginal_then_brightness_given_radius_then_colors_sfr_given_brightness_and_radius"),
         "color_sampling": "empirical_forest_row_resampling_given_vis_2fwhm_and_re",
-        "color_deconvolution": "analytic_neighborhood_single_gaussian_extreme_deconvolution",
+        "color_deconvolution": _COLOR_NOISE_REMOVAL[_color_noise_removal(fit)][0],
         "color_rendering": (
             "preserve_sampled_observed_Re_then_exact_VIS_2FWHM_"
             "normalization_then_per_band_nisp_over_vis_ratio_scalars"),
@@ -176,14 +202,19 @@ def _provenance(survey: GalaxySurvey, fit: GalaxyFit) -> dict[str, Any]:
     }
 
 
+def _color_noise_removal(fit: GalaxyFit) -> str:
+    """The noise removal of the fitted color model; a model that names none uses one Gaussian."""
+    return str(fit.color_model.get("noise_removal", ONE_GAUSSIAN))
+
+
 def _color_provenance(fit: GalaxyFit) -> dict[str, Any]:
     model, diagnostics = fit.color_model, fit.color_diagnostics
     return {
         "colors": (
             "empirical NISP/VIS 2FWHM flux ratios plus PHZ SFR "
             "resampled from real Q1 rows through a conditional forest; "
-            "measurement noise removed by analytic neighbourhood "
-            "deconvolution; no per-galaxy redshift is assigned"
+            f"measurement noise removed by {_COLOR_NOISE_REMOVAL[_color_noise_removal(fit)][1]}; "
+            "no per-galaxy redshift is assigned"
         ),
         "color_selection": model["selection"],
         "color_weight_policy": model["weight_policy"],
