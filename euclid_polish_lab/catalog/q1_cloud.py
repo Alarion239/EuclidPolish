@@ -61,8 +61,8 @@ def _read(url: str, first: int | None = None, last: int | None = None, *, attemp
         if first is None or last is None or len(data) == last - first + 1:
             return data
         failure = OSError(f"the answer was too short, {len(data)} bytes")
-    last = f"{type(failure).__name__}: {failure}"
-    raise OSError(f"{url}: failed {attempts} times, last with {last}") from failure
+    reason = f"{type(failure).__name__}: {failure}"
+    raise OSError(f"{url}: failed {attempts} times, last with {reason}") from failure
 
 
 def mosaic_url(tile_id: str, band: str) -> str:
