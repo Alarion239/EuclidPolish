@@ -329,17 +329,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--psf-dir", default=None, help="ePSF folder (default: the configured one)")
     p.add_argument("--tune-fields", type=int, default=8)
     p.add_argument("--test-fields", type=int, default=100)
+    p.add_argument("--overwrite", action="store_true", help="replace the results that --out already holds")
     args = p.parse_args(argv)
+    settings_path, scores_path = (os.path.join(args.out, name) for name in ("settings.npz", "scores.json"))
+    held = [path for path in (settings_path, scores_path) if os.path.lexists(path)]
+    if held and not args.overwrite:
+        p.error(f"{', '.join(held)} exists; pass --overwrite to replace the results in --out")
     os.makedirs(args.out, exist_ok=True)
     kernels = mean_kernels(args.psf_dir)
-    settings_path = os.path.join(args.out, "settings.npz")
     settings = tune(validation_fields(args.records, args.tune_fields), kernels, Config.TARGET_PSF_FWHM_ARCSEC,
                     log=print)
     settings.save(settings_path)
     scores = score(make(kernels, settings),
                    scoring.field_pairs(args.test_records, range(args.test_fields)), settings.target_fwhm)
-    write_json(os.path.join(args.out, "scores.json"), {"tuned_on_validation_fields": settings.n_fields,
-                                                       "scores": scores})
+    write_json(scores_path, {"tuned_on_validation_fields": settings.n_fields, "scores": scores})
     for name, row in scores.items():
         print(f"{name:>16}  {row['mean']:.2f} dB  " + " / ".join(f"{v:.2f}" for v in row["integrated"]))
     return 0

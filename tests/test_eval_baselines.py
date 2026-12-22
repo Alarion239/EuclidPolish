@@ -100,3 +100,19 @@ def test_baselines_are_scored_with_the_networks_own_measures(tuned):
     curve = scoring.field_curve(np.zeros((2 * SIDE, 2 * SIDE, 4), np.float32), fields[0][2], FWHM)
     assert got["integrated"] == pytest.approx(integrated_psnr(curve).tolist(), abs=1e-4)
     assert got["n_fields"] == 1 and got["mean"] == pytest.approx(float(integrated_psnr(curve).mean()), abs=1e-4)
+
+
+@pytest.mark.parametrize("name", ["settings.npz", "scores.json"])
+def test_a_finished_run_is_only_replaced_when_asked(tmp_path, monkeypatch, name):
+    monkeypatch.setattr(baselines, "mean_kernels", lambda _folder: KERNELS)
+    monkeypatch.setattr(baselines, "validation_fields", lambda _folder, n: [_field(1)][:n])
+    monkeypatch.setattr(baselines.scoring, "field_pairs", lambda _folder, _indices: iter([(3, *_field(3))]))
+    monkeypatch.setattr(baselines, "Grid", lambda: GRID)
+    command = ["--records", "r", "--test-records", "t", "--out", str(tmp_path)]
+    (tmp_path / name).write_text("mine")
+    with pytest.raises(SystemExit):
+        baselines.main(command)
+    assert [path.name for path in tmp_path.iterdir()] == [name] and (tmp_path / name).read_text() == "mine"
+    assert baselines.main([*command, "--overwrite"]) == 0
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["scores.json", "settings.npz"]
+    assert (tmp_path / name).read_bytes() != b"mine"
