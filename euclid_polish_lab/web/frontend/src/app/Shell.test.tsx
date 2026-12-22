@@ -198,7 +198,7 @@ describe("Shell", () => {
     await screen.findByText("sky:atlas");
     fireEvent.click(screen.getByRole("button", { name: "Display settings" }));
     const dlg = await screen.findByRole("dialog", { name: "Display" });
-    fireEvent.change(within(dlg).getByLabelText("Colour"), { target: { value: "lupton" } });
+    fireEvent.change(within(dlg).getByLabelText("Color"), { target: { value: "lupton" } });
     expect(useDisplay.getState().color).toBe("lupton");
     fireEvent.click(within(dlg).getByRole("switch", { name: "Invert" }));
     expect(useDisplay.getState().invert).toBe(true);
@@ -707,6 +707,7 @@ describe("Shell polish", () => {
 
   it("badges Home in the rail with the number of health alerts, worst tone", async () => {
     routes["GET /api/system/alerts"] = () => ({ body: ALERTS });
+    routes["GET /api/system/loop"] = () => ({ body: { computed_at: ALERTS.computed_at, ttl_s: 60, stages: [], counts: {}, errors: {} } });
     mount();
     await screen.findByText("sky:atlas");
     const rail = screen.getByRole("navigation", { name: "Workspaces" });
