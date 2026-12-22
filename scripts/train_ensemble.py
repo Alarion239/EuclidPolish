@@ -158,8 +158,8 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--records-dir", default=Config.RECORDS_DIR_V2)
     p.add_argument("--allow-observation-mismatch", action="store_true",
                    help="Train even if the validation records say that they were "
-                        "made or observed with other settings than live training "
-                        "uses, or do not say it; the differences are printed.")
+                        "observed with other settings than live training uses; "
+                        "the differences are printed.")
     p.add_argument("--mode", choices=["add", "continue", "fork"],
                    default="add")
     p.add_argument("--count", type=int, default=None,
