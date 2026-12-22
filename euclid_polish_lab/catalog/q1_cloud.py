@@ -6,8 +6,10 @@ about 50 stars of the PSF sample share one. No login is needed. The pixels are t
 
 from __future__ import annotations
 
+import http.client
 import os
 import re
+import time
 import urllib.request
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -23,6 +25,8 @@ _FOLDERS = {
 }
 _BLOCK = 2880
 _TIMEOUT_S = 120
+#: Seconds before the second attempt; every later wait is twice the one before.
+_FIRST_WAIT_S = 1.0
 #: Rows read at once, about 300 MB of a mosaic.
 _MAX_ROWS = 4000
 
@@ -37,20 +41,28 @@ class Target:
 
 
 def _read(url: str, first: int | None = None, last: int | None = None, *, attempts: int = 4) -> bytes:
-    """The bytes ``first`` to ``last`` (inclusive) of a file, or all of it. A short answer is a failure."""
+    """The bytes ``first`` to ``last`` (inclusive) of a file, or all of it.
+
+    A short answer and a connection that drops are failures. After ``attempts`` of them it raises OSError.
+    """
     request = urllib.request.Request(url)
     if first is not None and last is not None:
         request.add_header("Range", f"bytes={first}-{last}")
+    failure: Exception = OSError("not asked")
     for attempt in range(attempts):
+        if attempt:
+            time.sleep(_FIRST_WAIT_S * 2 ** (attempt - 1))
         try:
             with urllib.request.urlopen(request, timeout=_TIMEOUT_S) as answer:
                 data = answer.read()
-            if first is None or last is None or len(data) == last - first + 1:
-                return data
-        except OSError:
-            if attempt + 1 == attempts:
-                raise
-    raise OSError(f"{url}: the answer was too short {attempts} times")
+        except (OSError, http.client.HTTPException) as error:
+            failure = error
+            continue
+        if first is None or last is None or len(data) == last - first + 1:
+            return data
+        failure = OSError(f"the answer was too short, {len(data)} bytes")
+    last = f"{type(failure).__name__}: {failure}"
+    raise OSError(f"{url}: failed {attempts} times, last with {last}") from failure
 
 
 def mosaic_url(tile_id: str, band: str) -> str:

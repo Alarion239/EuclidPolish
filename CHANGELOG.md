@@ -572,6 +572,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- Reading the Q1 mosaics from the cloud copy retries a connection that drops inside a body, and one failed
+  mosaic no longer ends `download_star_cutouts_cloud.py`; the script also says how many stars fit into no mosaic.
 - **A star query that the Euclid archive does not answer is an error.** `query_brightest_stars.py` wrote an empty
   `stars.csv` and reported success when the archive had a server error.
 - A resumed parallel generation dropped the galaxy and lens rows of `sources_<split>.csv`.

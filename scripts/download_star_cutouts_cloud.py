@@ -71,17 +71,22 @@ def main(argv: list[str] | None = None) -> int:
     for band in args.bands.split(","):
         folder = Config.cutout_dir_for_band(band, root=os.path.join(args.output_dir, Config.CUTOUTS_SUBDIR))
         os.makedirs(folder, exist_ok=True)
-        written = 0
+        written = left_out = 0
         with ThreadPoolExecutor(args.workers) as pool:
             jobs = {pool.submit(download_tile, tile, band, stars, folder, args.size): tile
                     for tile, stars in tiles.items()}
             for done, job in enumerate(as_completed(jobs), start=1):
+                tile = jobs[job]
                 try:
                     written += job.result()
-                except OSError as error:
+                except Exception as error:  # noqa: BLE001 - one bad mosaic must not end the others
                     failed += 1
-                    print(f"  {band} {jobs[job]}: {error}", flush=True)
+                    print(f"  {band} {tile}: {type(error).__name__}: {error}", flush=True)
+                else:
+                    left_out += sum(not os.path.exists(cutout_path(folder, s.star_id, args.size))
+                                    for s in tiles[tile])
                 print(f"  {band}: {done} of {len(jobs)} mosaics, {written} cutouts", flush=True)
+        print(f"  {band}: {left_out} star(s) fit into no mosaic (too close to its edge)", flush=True)
     return 1 if failed else 0
 
 

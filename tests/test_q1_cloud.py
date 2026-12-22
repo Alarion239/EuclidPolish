@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import urllib.error
 
@@ -59,6 +60,14 @@ def test_a_star_at_the_edge_is_left_out(mosaic):
     assert [s.star_id for s, _ in cut_stars("u", stars, 11)] == [2]
 
 
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """The waits between the attempts, without sleeping."""
+    slept: list[float] = []
+    monkeypatch.setattr(q1_cloud.time, "sleep", slept.append)
+    return slept
+
+
 def test_a_short_answer_is_asked_again(monkeypatch):
     answers = [b"abc", b"abcde"]
     monkeypatch.setattr(q1_cloud.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(answers.pop(0)))
@@ -72,6 +81,48 @@ def test_an_error_that_stays_is_raised(monkeypatch):
     monkeypatch.setattr(q1_cloud.urllib.request, "urlopen", fail)
     with pytest.raises(OSError, match="down"):
         q1_cloud._read("http://x", 0, 4)
+
+
+class _Dropped(io.BytesIO):
+    def read(self, *args):
+        raise http.client.IncompleteRead(b"ab", 3)
+
+
+def test_a_dropped_body_is_asked_again_after_a_growing_wait(monkeypatch, waits):
+    answers = [_Dropped(), _Dropped(), io.BytesIO(b"abcde")]
+    monkeypatch.setattr(q1_cloud.urllib.request, "urlopen", lambda *a, **k: answers.pop(0))
+    assert q1_cloud._read("http://x", 0, 4) == b"abcde"
+    assert len(waits) == 2 and 0 < waits[0] < waits[1]
+
+
+def test_a_body_that_always_drops_is_an_os_error(monkeypatch, waits):
+    monkeypatch.setattr(q1_cloud.urllib.request, "urlopen", lambda *a, **k: _Dropped())
+    with pytest.raises(OSError, match="IncompleteRead") as raised:
+        q1_cloud._read("http://x", 0, 4)
+    assert isinstance(raised.value.__cause__, http.client.IncompleteRead)
+    assert len(waits) == 3
+
+
+def test_a_failed_mosaic_is_counted_and_the_others_go_on(mosaic, monkeypatch, tmp_path, capsys):
+    _, wcs, _ = mosaic
+    inside, edge = _target(wcs, 1, 20, 30), _target(wcs, 2, 3, 60)
+    tiles = {"7": [inside, edge], "8": [_target(wcs, 3, 50, 33)]}
+    monkeypatch.setattr(script, "stars_by_tile", lambda csv, size: (tiles, 0))
+
+    def url(tile, band):
+        if tile == "8":
+            raise ValueError("expected float32 pixels")
+        return "u"
+
+    monkeypatch.setattr(script, "mosaic_url", url)
+    status = script.main(["--stars", "s.csv", "--output-dir", str(tmp_path), "--bands", "VIS,Y_E",
+                          "--size", "11", "--workers", "1"])
+    out = capsys.readouterr().out
+    assert status == 1
+    for band in ("VIS", "Y_E"):
+        assert f"{band} 8: ValueError: expected float32 pixels" in out
+        assert f"{band}: 1 star(s) fit into no mosaic" in out
+    assert len(list(tmp_path.rglob("star_0001_11.fits"))) == 2
 
 
 def test_a_missing_mosaic_is_named(monkeypatch):
