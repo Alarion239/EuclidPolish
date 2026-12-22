@@ -34,7 +34,13 @@ from astropy.io import fits
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format
-from euclid_polish.psf.core import PSF, SIGNED_CARD, resolve_pixel_scale
+from euclid_polish.psf.core import (
+    PSF,
+    SIGNED_CARD,
+    read_contains_pixel,
+    resolve_pixel_scale,
+    write_contains_pixel,
+)
 from euclid_polish.psf.wings import HaloLaw
 
 
@@ -128,6 +134,12 @@ class PSFSet(StampCarrier):
         """Whether a member keeps the negative noise of its wings; see :class:`PSF`."""
         return any(p.signed for p in self.psfs)
 
+    @property
+    def contains_pixel(self) -> bool | None:
+        """:attr:`PSF.contains_pixel` of the members, None if they do not agree."""
+        values = {p.contains_pixel for p in self.psfs}
+        return values.pop() if len(values) == 1 else None
+
     # ------------------------------------------------------------------
     # Construction
     # ------------------------------------------------------------------
@@ -189,6 +201,7 @@ class PSFSet(StampCarrier):
             pixel_scale=self.pixel_scale,
             oversampling=self.oversampling,
             signed=self.signed,
+            contains_pixel=self.contains_pixel,
         ).with_unit_sum()
         return replace(mean, fwhm_arcsec=mean.measure_fwhm_arcsec())
 
@@ -315,6 +328,12 @@ class PSFSet(StampCarrier):
         ``psf.core``) to every member."""
         return self._with_psfs([p.background_cleaned() for p in self.psfs])
 
+    def as_signed(self) -> PSFSet:
+        """The set with every member marked :attr:`PSF.signed`, so that no roll or warp clips it."""
+        if all(p.signed for p in self.psfs):
+            return self
+        return self._with_psfs([replace(p, signed=True) for p in self.psfs])
+
     def halo_matched(self, law: HaloLaw) -> PSFSet:
         """:meth:`PSF.halo_matched` on every member: each kernel has its own pedestal."""
         return self._with_psfs([p.halo_matched(law) for p in self.psfs])
@@ -363,6 +382,7 @@ class PSFSet(StampCarrier):
                 float(mean.fwhm_arcsec), "Mean PSF FWHM (arcsec)")
         if mean.signed:
             primary.header["SIGNED"] = SIGNED_CARD
+        write_contains_pixel(primary.header, mean)
         primary.header["COMMENT"] = (
             "PSFSet: HDU0=mean (sum=1), HDU1..N=cluster PSFs (sum=1).")
         if self.stamp is not None:
@@ -383,6 +403,7 @@ class PSFSet(StampCarrier):
                                       "Measured FWHM (arcsec)")
             if unit.signed:
                 hdu.header["SIGNED"] = SIGNED_CARD
+            write_contains_pixel(hdu.header, unit)
             if self.centroids is not None and i < len(self.centroids):
                 ra, dec = self.centroids[i]
                 hdu.header["RA"] = (float(ra), "Cluster centroid RA (deg)")
@@ -460,7 +481,8 @@ class PSFSet(StampCarrier):
                     if "FWHM" in h.header else None
                 )
                 member = PSF(data=data, pixel_scale=scale, fwhm_arcsec=fwhm, oversampling=oversamp,
-                             signed=bool(h.header.get("SIGNED", False)))
+                             signed=bool(h.header.get("SIGNED", False)),
+                             contains_pixel=read_contains_pixel(h.header))
                 members.append(member.with_unit_sum(f"the PSF {h.name or 'PRIMARY'} of {fits_path}")
                                if normalise else member)
                 if "RA" in h.header and "DEC" in h.header:

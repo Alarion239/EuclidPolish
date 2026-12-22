@@ -62,6 +62,9 @@ DEFAULT_PSF_FITS_FILENAME = "euclid_psf.fits"
 
 #: Value and comment of the header card ``SIGNED`` of a :attr:`PSF.signed` kernel. Other kernels have no card.
 SIGNED_CARD = (True, "Wings keep negative noise: do not clip")
+#: Name and comment of the header card of :attr:`PSF.contains_pixel`. A kernel whose card ``OVERSAMP`` already
+#: says it has none.
+CONTAINS_PIXEL_CARD = ("HASPIXEL", "Values include the detector pixel")
 
 #: Pixel scales in arcsec closer than this are the same grid.
 _SCALE_ATOL = 1e-6
@@ -120,6 +123,20 @@ def _usable_sum(data: np.ndarray, name: str) -> float:
     return total
 
 
+def read_contains_pixel(header: fits.Header) -> bool | None:
+    """The :attr:`PSF.contains_pixel` that the card of a header states, or None without the card."""
+    value = header.get(CONTAINS_PIXEL_CARD[0])
+    return None if value is None else bool(value)
+
+
+def write_contains_pixel(header: fits.Header, psf: PSF) -> None:
+    """Write :attr:`PSF.contains_pixel` into ``header``, unless it is unknown or ``OVERSAMP`` implies it."""
+    implied = None if psf.oversampling is None else psf.oversampling != 1
+    if psf.contains_pixel is not None and psf.contains_pixel != implied:
+        name, comment = CONTAINS_PIXEL_CARD
+        header[name] = (psf.contains_pixel, comment)
+
+
 @dataclass(eq=False, repr=False)
 class PSF(StampCarrier):
     """A PSF kernel and its pixel scale.
@@ -138,11 +155,16 @@ class PSF(StampCarrier):
     fwhm_arcsec : float, optional
         FWHM in arcsec, as given by the source of the kernel.
     oversampling : int, optional
-        Oversampling of the kernel relative to the detector, as used to build it. Information only.
+        Oversampling of the kernel relative to the detector, as used to build it. 1 for a kernel that was
+        not built from the pixels of an image.
     signed : bool, optional
         The kernel keeps negative pixels: its far wings are noise around a small true level. :meth:`rotated`
         and :meth:`elastic_warp` then do not set them to zero. Clipping such wings leaves only the positive
         half of the noise, which puts 3 to 4% of the light back into a false halo.
+    contains_pixel : bool, optional
+        True: the values are light in a detector pixel at that offset, as in a kernel measured on images.
+        False: they are the PSF of the optics alone. By default ``oversampling`` decides, 1 for False and
+        more for True; without it the answer is None, not known.
     """
 
     data: np.ndarray
@@ -150,8 +172,13 @@ class PSF(StampCarrier):
     fwhm_arcsec: float | None = None
     oversampling: int | None = None
     signed: bool = False
+    contains_pixel: bool | None = None
 
     PROV_FORMAT: ClassVar[Format] = Format.FITS
+
+    def __post_init__(self) -> None:
+        if self.contains_pixel is None and self.oversampling is not None:
+            self.contains_pixel = self.oversampling != 1
 
     # The dataclass comparison would compare arrays, and the one inherited from StampCarrier only stamps.
     def __eq__(self, other: object) -> bool:
@@ -216,7 +243,7 @@ class PSF(StampCarrier):
         )
 
     @classmethod
-    def from_array(cls, data: np.ndarray, pixel_scale: float) -> PSF:
+    def from_array(cls, data: np.ndarray, pixel_scale: float, *, contains_pixel: bool | None = None) -> PSF:
         """A PSF from an image of it, scaled to unit sum.
 
         Parameters
@@ -225,6 +252,8 @@ class PSF(StampCarrier):
             The PSF in any unit, background subtracted, centered in the stamp (see :meth:`recentred`).
         pixel_scale : float
             Pixel scale of ``data`` in arcsec.
+        contains_pixel : bool, optional
+            Whether the values already include the detector pixel, see :class:`PSF`.
 
         Returns
         -------
@@ -239,11 +268,13 @@ class PSF(StampCarrier):
         values = np.asarray(data, dtype=np.float64)
         if values.ndim != 2 or values.size == 0:
             raise ValueError(f"a PSF must be a 2-D image, got shape {values.shape}")
-        return cls(data=(values / _usable_sum(values, "the PSF")).astype(np.float32), pixel_scale=scale)
+        return cls(data=(values / _usable_sum(values, "the PSF")).astype(np.float32), pixel_scale=scale,
+                   contains_pixel=contains_pixel)
 
     @classmethod
     def from_function(
         cls, function: Callable[[np.ndarray, np.ndarray], np.ndarray], pixel_scale: float, size: int,
+        *, contains_pixel: bool | None = None,
     ) -> PSF:
         """A PSF from a formula, scaled to unit sum.
 
@@ -259,6 +290,9 @@ class PSF(StampCarrier):
             Pixel scale of the kernel in arcsec.
         size : int
             Side of the kernel in pixels. Must be odd, so that the center is a pixel.
+        contains_pixel : bool, optional
+            Whether the formula already includes the detector pixel, see :class:`PSF`. False for the optics
+            alone.
 
         Returns
         -------
@@ -271,7 +305,7 @@ class PSF(StampCarrier):
         values = np.asarray(function(x, y))
         if values.shape != (size, size):
             raise ValueError(f"function must return shape {(size, size)}, got {values.shape}")
-        return cls.from_array(values, scale)
+        return cls.from_array(values, scale, contains_pixel=contains_pixel)
 
     # ------------------------------------------------------------------
     # Properties
@@ -845,6 +879,7 @@ class PSF(StampCarrier):
             )
         if unit.signed:
             hdu.header["SIGNED"] = SIGNED_CARD
+        write_contains_pixel(hdu.header, unit)
         # FITS header values are strict 7-bit ASCII — no em-dashes, no
         # smart quotes. Stick to plain ASCII text.
         hdu.header["COMMENT"] = (
@@ -906,6 +941,7 @@ class PSF(StampCarrier):
             fwhm_arcsec=float(cast(Any, header["FWHM"])) if "FWHM" in header else None,
             oversampling=int(cast(Any, header["OVERSAMP"])) if "OVERSAMP" in header else None,
             signed=bool(header.get("SIGNED", False)),
+            contains_pixel=read_contains_pixel(header),
         )
         if normalise:
             psf = psf.with_unit_sum(f"the PSF of {fits_path}")
