@@ -3,8 +3,8 @@
 A stamp divided by its own sum carries whatever lies around the star into the ePSF. In the 511 px cutouts of
 the Q1 stars, the sum of a cutout is 2.2 to 2.4 times the light of the star (median; 1.2 to 9 for single
 stars), and the median sky is 4e-7 (VIS) to 9e-7 (H) of the flux per pixel, flat from about 12 arcsec outward.
-The halo of the star there is 20 to 30 times weaker, but over the whole stamp it adds up to 0.3 (VIS) to 0.9%
-(H) of the light, three quarters of what a star has beyond 10 arcsec. A plain annulus would remove it, so the
+The halo of the star there is 20 to 30 times weaker, but over the whole stamp it adds up to 0.3 (VIS) to 0.8%
+(H) of the light, about 60% of what a star has beyond 10 arcsec. A plain annulus would remove it, so the
 annulus is corrected with the measured halo law.
 """
 

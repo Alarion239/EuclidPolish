@@ -5,9 +5,10 @@
     2026. Without smoothing the NISP kernels gain a checkerboard of a fifth of their peak in 10 iterations and
     are 6 to 9% narrower than held-out stars, and the cutouts leave a flat pedestal.
 ``corrected``
-    NISP is smoothed with the 5x5 ``quadratic`` kernel of photutils, which brings the ripple to about 1% of
-    the peak and the width to within 1% of held-out stars. VIS is not smoothed: its kernel is already right,
-    and ``quadratic`` would make it 15% too wide. Every star gets a local sky, and its neighbors are masked.
+    NISP is smoothed with the 5x5 ``quadratic`` kernel of photutils, which brings the ripple below 1% of
+    the peak and the width to 0.98 to 1.00 of held-out stars. VIS is not smoothed: its kernel is already
+    right, and ``quadratic`` would make it 15% too wide. Every star gets a local sky, and its neighbors are
+    masked.
 """
 
 from __future__ import annotations
