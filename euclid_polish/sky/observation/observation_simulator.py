@@ -58,7 +58,11 @@ from euclid_polish.sky.observation.noise import (
     apply_archive_noise,
     inject_mosaic_artifacts,
 )
-from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig, mosaic_noise
+from euclid_polish.sky.observation.observation_config import (
+    NEAREST_PIXEL,
+    ObservationSimulatorConfig,
+    mosaic_noise,
+)
 from euclid_polish.sky.observation.optics import convolve_stars, stamp_kernels
 from euclid_polish.sky.observation.parts import (
     Artifact,
@@ -453,7 +457,8 @@ class ObservationSimulator:
             Stamp(id=mint_id(store), parents=parents, schema_version=3,
                   subset=hr.subset))
 
-    def _check_scene(self, hr_4ch: Image, star_hr_4ch: np.ndarray | None) -> np.ndarray | None:
+    def _check_scene(self, hr_4ch: Image, star_hr_4ch: np.ndarray | None,
+                     star_positions: str) -> np.ndarray | None:
         """Raise ValueError if the scene does not fit; return the star plane as float32."""
         if abs(hr_4ch.pixel_scale_arcsec - self.config.hr_pixel_scale) > _SCENE_SCALE_TOLERANCE_ARCSEC:
             raise ValueError(
@@ -472,6 +477,10 @@ class ObservationSimulator:
                 f"star_hr_4ch shape {star_data.shape} must match HR scene "
                 f"shape {hr_4ch.data.shape}"
             )
+        if star_positions != self.config.star_positions:
+            raise ValueError(
+                f"the simulator has star_positions={self.config.star_positions!r}, but the stars were drawn "
+                f"with {star_positions!r}; draw them with the same value and say it")
         return star_data
 
     def process(
@@ -480,6 +489,7 @@ class ObservationSimulator:
         rng: np.random.Generator | None = None,
         *,
         star_hr_4ch: np.ndarray | None = None,
+        star_positions: str = NEAREST_PIXEL,
     ) -> tuple[Image, Image]:
         """Observe one scene.
 
@@ -490,9 +500,13 @@ class ObservationSimulator:
         rng : numpy.random.Generator, optional
             Random source. None draws a fresh seed.
         star_hr_4ch : ndarray, shape (H, W, 4), electrons, optional
-            The stars, each in one pixel. They go through the same PSF as the scene. Giving them apart
-            lets saturation tell star cores from galaxy light, and lets the caller choose a target
-            without stars.
+            The stars, each in one pixel or, with ``star_positions="exact"``, in a small patch with
+            negative weights (:mod:`~euclid_polish.sky.generation.scene_stars`). They go through the same
+            PSF as the scene. Giving them apart lets saturation tell star cores from galaxy light, and lets
+            the caller choose a target without stars.
+        star_positions : {"nearest_pixel", "exact"}
+            How ``star_hr_4ch`` was drawn. The simulator cannot move the stars, so another value than its
+            setting is a ValueError.
 
         Returns
         -------
@@ -502,7 +516,7 @@ class ObservationSimulator:
         hr : Image
             The clean target: scene plus stars, trimmed to whole LR pixels.
         """
-        star_data = self._check_scene(hr_4ch, star_hr_4ch)
+        star_data = self._check_scene(hr_4ch, star_hr_4ch, star_positions)
         if rng is None:
             rng = np.random.default_rng()
         # Children leave the stream of the built-in stages as it is. They are

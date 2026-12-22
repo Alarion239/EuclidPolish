@@ -460,7 +460,8 @@ class OnTheFlyForward:
         self._inject_stars(stars, rng)
         scene = Image(data=field, pixel_scale_arcsec=self.pixel_scale_arcsec,
                       band_names=band_names, is_clean=True)
-        observed, truth = self._sim.process(scene, rng, star_hr_4ch=stars)
+        observed, truth = self._sim.process(
+            scene, rng, star_hr_4ch=stars, star_positions=self.star_positions)
         lr = self._nisp_artefacts(np.asarray(observed.data, np.float32), rng)
         target = np.asarray(truth.data, np.float32)
         # Blurring before the crops are cut keeps their borders free of edge effects.

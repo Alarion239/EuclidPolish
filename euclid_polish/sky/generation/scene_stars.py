@@ -10,6 +10,7 @@ there as well. The patch has small negative weights, which only the plane before
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -77,9 +78,28 @@ def _deposit_star(
     positions: str = NEAREST_PIXEL,
 ) -> None:
     """Drop a point source in all four bands. ``positions`` is of STAR_POSITIONS."""
+    fluxes = [ab_mag_to_electrons(float(band_magnitudes[name]), Config.get_band(name))
+              for name in Config.LR_INPUT_BAND_NAMES]
+    deposit_point(canvas_4ch, x_pix, y_pix, fluxes, positions=positions)
+
+
+def deposit_point(canvas: np.ndarray, x_pix: float, y_pix: float, fluxes: Sequence[float], *,
+                  positions: str) -> None:
+    """Add a point of light to ``canvas``, shape ``(H, W, C)``; nothing if it is outside.
+
+    Parameters
+    ----------
+    canvas : ndarray, electrons per HR pixel
+    x_pix, y_pix : float
+        Position in HR pixels.
+    fluxes : sequence of float, electrons
+        One per band.
+    positions : {"nearest_pixel", "exact"}
+        See the module.
+    """
     if positions not in STAR_POSITIONS:
         raise ValueError(f"star positions must be one of {', '.join(STAR_POSITIONS)}, got {positions!r}")
-    H, W, C = canvas_4ch.shape
+    H, W = canvas.shape[:2]
     ix = int(round(x_pix))
     iy = int(round(y_pix))
     if not (0 <= ix < W and 0 <= iy < H):
@@ -92,12 +112,10 @@ def _deposit_star(
     reach = patch.shape[0] // 2
     top, left = iy - reach, ix - reach
     rows, columns = slice(max(0, top), iy + reach + 1), slice(max(0, left), ix + reach + 1)
-    inside = canvas_4ch[rows, columns]
+    inside = canvas[rows, columns]
     patch = patch[rows.start - top:, columns.start - left:][:inside.shape[0], :inside.shape[1]]
-    for k, band_name in enumerate(Config.LR_INPUT_BAND_NAMES):
-        band = Config.get_band(band_name)
-        mag_k = float(band_magnitudes[band_name])
-        inside[..., k] += (ab_mag_to_electrons(mag_k, band) * patch).astype(np.float32)
+    for k, flux in enumerate(fluxes):
+        inside[..., k] += (flux * patch).astype(np.float32)
 
 
 def deposit_star_record(canvas: np.ndarray, star: dict, *, positions: str = NEAREST_PIXEL) -> None:

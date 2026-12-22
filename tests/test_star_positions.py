@@ -7,6 +7,7 @@ import math
 import numpy as np
 import pytest
 
+import euclid_polish as ep
 from euclid_polish.config import Config
 from euclid_polish.image import Image
 from euclid_polish.photometry import ab_mag_to_electrons
@@ -69,7 +70,8 @@ def test_the_observation_moves_the_star_to_the_same_position():
         simulator = ObservationSimulator(psf_sets_by_band=psf_sets(), config=config)
         empty = Image(data=np.zeros((SIDE, SIDE, 4), np.float32), pixel_scale_arcsec=0.05,
                       band_names=Config.LR_INPUT_BAND_NAMES, is_clean=True)
-        lr, _ = simulator.process(empty, rng=np.random.default_rng(1), star_hr_4ch=_plane(x, 32.0, positions))
+        lr, _ = simulator.process(empty, rng=np.random.default_rng(1), star_hr_4ch=_plane(x, 32.0, positions),
+                                  star_positions=positions)
         return np.asarray(lr.data)[..., 0]
 
     middle, exact = observed(32.0, NEAREST_PIXEL), observed(31.6, EXACT)
@@ -129,3 +131,37 @@ def test_combinations_that_do_not_work_are_refused():
         ObservationSimulatorConfig(star_positions=EXACT, bright_star_far_field=True)
     with pytest.raises(ValueError, match="needs target_fwhm_arcsec=0.066"):
         OnTheFlyForward(psf_sets(), star_positions=EXACT, target_fwhm_arcsec=0.1)
+
+
+# -- the public forward model and scenes -- #
+
+def _clean_model(positions: str) -> ep.EuclidForwardModel:
+    return ep.EuclidForwardModel(ep.PSFModel.gaussian(), recipe="clean", star_positions=positions)
+
+
+def test_scenes_and_forward_model_keep_the_position_of_a_star():
+    scene, stars = ep.SersicScenes(size=128, n_galaxies=0, n_stars=1, star_positions=EXACT).draw_with_stars(rng=3)
+    [star] = scene.metadata["stars"]
+    assert star["x_pix"] % 1 and star["y_pix"] % 1
+    truth = _clean_model(EXACT).observe(scene, stars=stars, rng=1).truth.data
+    target = blur_target_array(np.asarray(truth), pixel_scale_arcsec=0.05)[..., 0]
+    assert _center(target) == pytest.approx((star["x_pix"], star["y_pix"]), abs=0.01)
+    np.testing.assert_allclose(ep.SersicScenes(
+        size=128, n_galaxies=0, n_stars=1, star_positions=EXACT).draw(rng=3).data, stars)
+
+
+@pytest.mark.parametrize(("scenes", "model"), [(NEAREST_PIXEL, EXACT), (EXACT, NEAREST_PIXEL)])
+def test_a_star_plane_made_with_other_positions_is_refused(scenes, model):
+    scene, stars = ep.SersicScenes(size=128, n_stars=3, star_positions=scenes).draw_with_stars(rng=3)
+    with pytest.raises(ValueError, match=f"star_positions='{model}'.*'{scenes}'"):
+        _clean_model(model).observe(scene, stars=stars, rng=1)
+    _clean_model(scenes).observe(scene, stars=stars, rng=1)
+    _clean_model(model).observe(scene, rng=1)
+
+
+def test_scenes_with_stars_on_pixels_are_unchanged():
+    scene, stars = ep.SersicScenes(size=128, n_stars=3).draw_with_stars(rng=3)
+    assert "star_positions" not in scene.metadata
+    assert np.count_nonzero(stars[..., 0]) == 3 and stars.min() == 0.0
+    with pytest.raises(ValueError, match="star_positions"):
+        ep.SersicScenes(star_positions="middle")

@@ -38,6 +38,10 @@ arrays is `ep.Image(pixels, 0.05, ep.EUCLID.band_names, is_clean=True)`.
 A `PSFModel`, such as `PSFModel.gaussian()`, keeps its own warp, here none. Pass a dict of PSFs to get the
 warp of the recipe. The `repr` of the model shows which one it has.
 
+With `EuclidForwardModel(star_positions="exact")` the star plane must hold every star at its exact position too:
+draw it with `SersicScenes(star_positions="exact")`. A plane of your own says how it was drawn in
+`scene.metadata["star_positions"]`. If plane and model differ, `observe` raises an error.
+
 The values are in `euclid_polish.forward.RECIPES`; `observation_config(recipe, **changes)`
 of the same package gives the settings without a model.
 
