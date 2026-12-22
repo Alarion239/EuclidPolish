@@ -305,7 +305,7 @@ state before v3 that holds the default of its version, magenta `#ff00ff` or
 slate `#5b6475`, gets it too).
 
 **Match surface brightness across pixel scales** (`area.ts`;
-`DisplaySettings.matchSurfaceBrightness`, off by default): under the shared e⁻/pixel stretch, HR and SR at 0.05″
+`DisplaySettings.matchSurfaceBrightness`; until the user chooses, on for real sky and off elsewhere): under the shared e⁻/pixel stretch, HR and SR at 0.05″
 look about 4× dimmer than LR at 0.1″ at the same surface brightness (Records
 record 0: galaxy center LR 1323 e⁻ vs HR 433.7 e⁻ at VIS 21.48 vs 21.51 AB).
 When on, each e⁻ tier's display values are scaled by (ref / pixscale)²
@@ -486,7 +486,11 @@ which viewer owns the keys.
   `saveBlocked` (with smaller sets of frames that can be saved), which
   `SaveToasts.tsx` shows. A saved crop offers the way to its sheet. One crop
   may hold several models (at most `RESULT_MAX_TIERS` tiers).
+- The `jwst` tier is named "JWST <filter>" by the filter its frame draws
+  (`tierShort` / `tierLabel`). A save keeps only the native F200W plane of a
+  cube with every filter; the strip and the toast say so.
 - `matchSurfaceBrightness` is null until the user chooses; then a viewer
-  matches on real sky (`meta.real_sky`) and not elsewhere. Readouts and
+  matches on real sky (`meta.real_sky`) and not elsewhere (the Display panel
+  says "On for real sky"). Readouts and
   exports stay in e⁻ per native pixel.
 

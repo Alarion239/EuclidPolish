@@ -39,6 +39,8 @@ function TierChips({ collapsed = false }: { collapsed?: boolean }) {
   const meta = useViewer((s) => s.meta);
   const tiers = useViewer((s) => s.tiers);
   useViewer((s) => s.index);   // per-object tier availability
+  useViewer((s) => s.shown.jwst);   // the JWST chip is named by the filter drawn
+  useViewer((s) => s.overlay.jwst);
   if (!meta) return null;
   const all = meta.tiers ?? [];
   const chips = chipTiers(all, tiers).filter((t) => !collapsed || tiers.includes(t.key));
@@ -49,8 +51,9 @@ function TierChips({ collapsed = false }: { collapsed?: boolean }) {
       {all.length > 1 && chips.map((t) => {
         const on = tiers.includes(t.key);
         const disabled = !on && ctrl.tierDisabled(t.key);
-        const name = t.short_label ?? shortTierLabel(t.label);
-        const full = sentenceLabel(t.label);
+        const jwst = t.key === "jwst";
+        const name = jwst ? ctrl.tierShort(t.key) : t.short_label ?? shortTierLabel(t.label);
+        const full = sentenceLabel(jwst ? ctrl.tierLabel(t.key) : t.label);
         // A tier this object does not have: dimmed, not clickable, its tooltip says why.
         // Else the tooltip is the tier's own hint (what it is), or its full name.
         const why = disabled ? `${full}: ${ctrl.missingTierLabel(t.key)}` : name !== full ? full : "";

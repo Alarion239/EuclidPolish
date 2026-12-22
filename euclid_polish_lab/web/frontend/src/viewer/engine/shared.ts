@@ -89,7 +89,7 @@ export type ViewerStoreState = {
   /** The last save that could not happen, and the last one that did (`seq`
    *  grows, so a repeat is announced again). */
   saveBlocked: { seq: number; reason: string; choices: SaveChoice[] } | null;
-  saved: { seq: number; id: string; regime: string } | null;
+  saved: { seq: number; id: string; regime: string; recipes: string[]; note: string } | null;
   recording: boolean;
   hot: boolean;
   /** Bumped when a frame's pixels change (lens popups redraw). */

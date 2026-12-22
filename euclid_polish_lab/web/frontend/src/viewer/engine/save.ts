@@ -3,6 +3,7 @@
  * shows as a toast with the frames that can be saved instead). */
 import { apiPost, isAbortError } from "../../api/client";
 import { figureLayout } from "../fit";
+import { shortTierLabel } from "../barModel";
 import { serializeSelection } from "../selection";
 import type { SaveChoice, SaveStatus } from "../types";
 import { errMessage, NATIVE_F200W_SAVE_REASON, RESULT_MAX_TIERS, RESULT_SAVEABLE_TIERS } from "./shared";
@@ -11,6 +12,8 @@ import { EngineLens } from "./lens";
 /** A real-collection model tier (m:<spec>): saved as that model's SR. */
 const isModelTier = (t: string) => String(t).startsWith("m:");
 const saveable = (t: string) => isModelTier(t) || RESULT_SAVEABLE_TIERS.has(String(t).toLowerCase());
+/** "LR", "LR and HR", "LR, HR and BHR". */
+const listed = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 export abstract class EngineSave extends EngineLens {
   private saveSeq = 0;
@@ -41,8 +44,16 @@ export abstract class EngineSave extends EngineLens {
     const models = frames.filter(isModelTier);
     const sets = models.length
       ? models.map((m) => ({ label: this.tierShort(m), tiers: frames.filter((t) => images.includes(t) || t === m) }))
-      : [{ label: "the images only", tiers: images }];
+      : [{ label: listed(images.map((t) => shortTierLabel(this.tierShort(t)))), tiers: images }];
     return sets.filter((c) => c.tiers.length < frames.length && !this.saveBlockReason(c.tiers));
+  }
+  /** What a saved crop holds in place of the JWST frame shown ("" when the
+   *  same): of a cube with every NIRCam filter only its native F200W plane. */
+  jwstSaveNote(frames: string[] = this.frameKeys()): string {
+    const shown = this.s.shown.jwst;
+    if (!frames.includes("jwst") || shown?.kind !== "cube") return "";
+    const { bands, directRgb } = shown.rec;
+    return !directRgb && bands.length > 1 && bands.includes("F200W") ? "JWST is saved as native F200W." : "";
   }
   protected setSaveStatus(save: SaveStatus) { this.set({ save }); }
   private reportBlocked(reason: string) {
@@ -71,17 +82,19 @@ export abstract class EngineSave extends EngineLens {
       // on screen); the backend refuses unknown display fields (viewer_results._display).
       display: { color: st.color, layout: figureLayout(s.fit, frames.length), knee: st.knee, gain: st.gain, transfers: st.transfers },
     };
+    const note = this.jwstSaveNote(frames);
     const controller = new AbortController();
     this.saveController = controller;
     this.set({ saveInFlight: true, saveBlocked: null });
     this.setSaveStatus({ text: "Saving matched raw cubes…", tone: "busy" });
     try {
-      const result = await apiPost<{ result_id?: string; id?: string; result?: { regime?: string } }>(
+      const result = await apiPost<{ result_id?: string; id?: string; result?: { regime?: string; recipes?: string[] } }>(
         "/viewer/results", payload, { json: true, signal: controller.signal });
       const id = result.result_id || result.id;
       if (!this.destroyed) {
         this.setSaveStatus({ text: `Saved ${id || "result"}`, tone: "saved" });
-        if (id) this.set({ saved: { seq: ++this.saveSeq, id, regime: result.result?.regime ?? (s.meta?.real_sky ? "real" : "synthetic") } });
+        const regime = result.result?.regime ?? (s.meta?.real_sky ? "real" : "synthetic");
+        if (id) this.set({ saved: { seq: ++this.saveSeq, id, regime, recipes: result.result?.recipes ?? [], note } });
       }
     } catch (e) {
       if (!this.destroyed && !isAbortError(e)) {

@@ -4,7 +4,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { mergeDisplay, useDisplay, type DisplaySettings } from "../../state/display";
 import { readStorage } from "../../state/storage";
 import { plainLabel, reservedBarRows, safeStorage } from "../barModel";
-import { type Prepared } from "../color";
+import { shownBandIndex, type Prepared } from "../color";
 import { sharedCubeCache } from "../cube";
 import { parseResidualKey, residualLabel } from "../residual";
 import type { ImageViewerProps, ViewerState } from "../types";
@@ -78,8 +78,21 @@ export abstract class EngineCore {
   linked(): boolean { return useDisplay.getState().linked && !this.s.unlinked; }
   K0(): number { return (this.s.meta && this.s.meta.color && this.s.meta.color.default_asinh) || 100; }
 
-  /** The name of a tier where space is short ("257 @ 4M"). */
+  /** "JWST F200W": the JWST tier with the filter its frame draws (the band
+   *  switch of a NEXUS cube moves through F090W to F200W); "JWST" until drawn. */
+  private jwstName(): string {
+    const shown = this.s.shown.jwst;
+    if (shown?.kind !== "cube") return "JWST";
+    const rec = shown.rec;
+    if (rec.directRgb) return this.s.params.jwst_band === "temperature" ? "JWST temperature" : "JWST color";
+    const color = this.settings().color;
+    if (color === "temp" && rec.bands.length > 1) return "JWST temperature";
+    const band = rec.bands[shownBandIndex(rec.bands, color, this.s.meta?.color.bands)];
+    return band ? `JWST ${band}` : "JWST";
+  }
+  /** The name of a tier where space is short ("257 @ 4M", "JWST F200W"). */
   tierShort(key: string): string {
+    if (key === "jwst" && this.tierMeta(key)) return this.jwstName();
     return this.tierMeta(key)?.short_label ?? this.tierLabel(key);
   }
   tierMeta(key: string) { return (this.s.meta?.tiers ?? []).find((t) => t.key === key); }
@@ -87,6 +100,9 @@ export abstract class EngineCore {
     const r = parseResidualKey(key);
     if (r) return residualLabel(r.op, this.tierLabel(r.a), this.tierLabel(r.b));
     const label = this.tierMeta(key)?.label;
+    if (key === "jwst" && label != null && this.s.shown.jwst?.kind === "cube") {
+      return `${this.jwstName()}${/native/.test(label) ? " (native)" : ""}`;
+    }
     return label != null ? plainLabel(label) : key;
   }
   protected currentObject() { return this.s.meta?.objects?.[this.s.index]; }

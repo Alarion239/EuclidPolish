@@ -16,6 +16,8 @@ import { heatbarModel, heatbarStops } from "./export";
 import { ViewerContext } from "./hooks";
 import { ImageViewer, parseView, serializeView } from "./ImageViewer";
 import { ProfilePanel } from "./ProfilePanel";
+import { SaveToasts } from "./SaveToasts";
+import { Toaster, toast } from "../ui/toast";
 import type { ViewerApi, ViewerMeta } from "./types";
 
 const COLOR = (golden as unknown as { color_meta: ColorMeta }).color_meta;
@@ -430,6 +432,84 @@ describe("ViewerController", () => {
     expect(posted.map((p) => p.tiers)).toEqual([["lr", ALL[1]]]);
     expect(posted[0].tiers).toEqual(choice.tiers);
     c.destroy();
+  });
+
+  it("a choice in the toast that is refused leaves the refusal on screen", async () => {
+    const base = defaultHandler(modelMeta());
+    mockBackend(async (url) => {
+      if (url.pathname === "/viewer/results") return json({ error: "no room" }, 400);
+      if (url.searchParams.get("tier")?.startsWith("m:")) return cube(8, 8, 4, (i) => i, { "X-Cube-Pixscale": "0.05", "X-Cube-WCS": JSON.stringify(WCS_SR) });
+      return base(url);
+    });
+    const c = new ViewerController({ collection: "test", tiers: ALL });
+    await c.start();
+    render(<><Toaster /><SaveToasts ctrl={c} /></>);
+    await act(() => c.saveCropToResults());
+    expect(await screen.findByText(/freeze a matched crop/)).toBeTruthy();
+    // freezing answers "freeze a crop first": the toast goes
+    act(() => { c.toggleFrozen("lr", 0.5, 0.5); });
+    await waitFor(() => expect(screen.queryByText(/freeze a matched crop/)).toBeNull());
+    c.addResidual("diff", ALL[1], ALL[2]);
+    await waitFor(() => expect(c.s.status[c.s.residuals[0]]?.kind).toBe("ready"));
+    await act(() => c.saveCropToResults());
+    fireEvent.click(await screen.findByRole("button", { name: "257 @ 4M" }));
+    await act(() => new Promise((r) => setTimeout(r, 600)));
+    expect(screen.getByText(/Save failed: .*no room/, { selector: "[data-title]" })).toBeTruthy();
+    toast.dismiss();
+    c.destroy();
+  });
+
+  it("names a choice without models by the frames it saves", async () => {
+    mockBackend(defaultHandler());
+    const c = new ViewerController({ collection: "test", tiers: ["lr", "sr"] });
+    await c.start();
+    c.toggleFrozen("lr", 0.5, 0.5);
+    c.addResidual("diff", "sr", "lr");
+    await waitFor(() => expect(c.s.status[c.s.residuals[0]]?.kind).toBe("ready"));
+    await c.saveCropToResults();
+    expect(c.s.saveBlocked!.choices.map((x) => x.label)).toEqual(["LR and SR"]);
+    c.destroy();
+  });
+
+  const nircam = ["F090W", "F115W", "F150W", "F200W"];
+  function jwstBackend() {
+    const color: ColorMeta = { ...COLOR, bands: { ...COLOR.bands,
+      ...Object.fromEntries(nircam.map((f, i) => [f, { ...COLOR.bands.VIS, euclid_band: ["VIS", "Y_E", "J_E", "H_E"][i] }])) } };
+    const m = meta({ color, objects: [{ id: "a", ra: 150, dec: 2 }],
+      tiers: [{ key: "lr", label: "LR", unit: "e-" }, { key: "jwst", label: "JWST · the filter matched to the shown band (native)", unit: "MJy/sr" }] });
+    const base = defaultHandler(m);
+    mockBackend(async (url) => {
+      if (url.pathname === "/viewer/results") return json({ id: "vr-3", result_id: "vr-3" }, 201);
+      if (url.searchParams.get("tier") === "jwst") {
+        return cube(8, 8, 4, (i) => i, { "X-Cube-Bands": nircam.join(","), "X-Cube-Pixscale": "0.05", "X-Cube-Unit": "MJy/sr", "X-Cube-WCS": JSON.stringify(WCS_SR) });
+      }
+      return base(url);
+    });
+  }
+
+  it("calls the JWST tier JWST with the filter it is drawing", async () => {
+    jwstBackend();
+    const c = new ViewerController({ collection: "test", tiers: ["lr", "jwst"] });
+    await c.start();
+    expect(c.tierShort("jwst")).toBe("JWST F090W");
+    expect(c.tierLabel("jwst")).toBe("JWST F090W (native)");
+    c.setColor("H_E");
+    expect(c.tierShort("jwst")).toBe("JWST F200W");
+    c.destroy();
+  });
+
+  it("says in the strip that the JWST image is saved as F200W, whatever filter it shows", async () => {
+    jwstBackend();
+    const start = vi.spyOn(ViewerController.prototype, "start");
+    render(<MemoryRouter><ImageViewer collection="test" tiers={["lr", "jwst"]} /></MemoryRouter>);
+    await screen.findAllByText("JWST F090W");
+    const c = start.mock.contexts.at(-1) as ViewerController;
+    act(() => { c.toggleFrozen("lr", 0.5, 0.5); });
+    const strip = await screen.findByRole("region", { name: "Frozen crop" });
+    expect(within(strip).getByText("JWST is saved as native F200W.")).toBeTruthy();
+    await act(() => c.saveCropToResults());
+    expect(c.s.saved).toMatchObject({ note: "JWST is saved as native F200W." });
+    start.mockRestore();
   });
 
   it("the figure's heat bar carries the frame's stretch, black point, colormap and invert", async () => {

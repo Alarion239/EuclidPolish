@@ -9,32 +9,40 @@ import type { ViewerController } from "./controller";
 
 function Toasts({ ctrl, navigate }: { ctrl: ViewerController; navigate: NavigateFunction | null }) {
   useEffect(() => {
-    let { saveBlocked, saved } = ctrl.store.getState();
+    let { saveBlocked, saved, frozen } = ctrl.store.getState();
+    // Each refusal is a toast of its own: one raised under the id of a toast
+    // that is closing would close with it.
+    let blockedToast: string | null = null;
+    const dismissBlocked = () => { if (blockedToast) toast.dismiss(blockedToast); blockedToast = null; };
     return ctrl.store.subscribe(() => {
       const s = ctrl.store.getState();
       if (s.saveBlocked && s.saveBlocked !== saveBlocked) {
-        const { reason, choices } = s.saveBlocked;
+        const { seq, reason, choices } = s.saveBlocked;
+        dismissBlocked();
+        blockedToast = `crop-save-blocked-${seq}`;
         toast.error(reason, {
-          id: "crop-save-blocked",
+          id: blockedToast,
           description: choices.length ? (
             <span className="cv-savewith">Save with: {choices.map((c) => (
-              <Button key={c.label} size="sm" onClick={() => {
-                toast.dismiss("crop-save-blocked");
-                void ctrl.saveCropToResults(c.tiers);
-              }}>{c.label}</Button>
+              <Button key={c.label} size="sm" onClick={() => { void ctrl.saveCropToResults(c.tiers); }}>{c.label}</Button>
             ))}</span>
           ) : undefined,
         });
       }
+      // a new frozen crop answers what the toast asked for
+      if (s.frozen && !frozen) dismissBlocked();
       if (s.saved && s.saved !== saved) {
-        const { id, regime } = s.saved;
-        toast.dismiss("crop-save-blocked");
-        toast.success("Crop saved to results", navigate ? {
-          action: { label: "Open in Figures > Sheet", onClick: () => navigate(gridHref([id], regime)) },
-          duration: 10000,
-        } : undefined);
+        const { id, regime, recipes, note } = s.saved;
+        dismissBlocked();
+        toast.success("Crop saved to results", {
+          description: note || undefined,
+          ...(navigate ? {
+            action: { label: "Open in Figures > Sheet", onClick: () => navigate(gridHref([id], regime, recipes)) },
+            duration: 10000,
+          } : {}),
+        });
       }
-      ({ saveBlocked, saved } = s);
+      ({ saveBlocked, saved, frozen } = s);
     });
   }, [ctrl, navigate]);
   return null;

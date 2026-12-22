@@ -89,6 +89,7 @@ function Strip({ selection }: { selection: Selection }) {
         </Button>
         <Button size="sm" onClick={() => ctrl.onExportFigure?.()}>Export</Button>
         <Button size="sm" onClick={() => ctrl.clearAllLenses()}>Unfreeze</Button>
+        {ctrl.jwstSaveNote() && <span className="cv-strip__note">{ctrl.jwstSaveNote()}</span>}
       </div>
       <div className="cv-strip__crops">
         {keys.map((k) => (
