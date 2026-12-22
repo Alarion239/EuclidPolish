@@ -54,9 +54,9 @@ a laptop) and adds a section to `battery.md` and a key to `battery.json`.
   or a file that calls the width unknown, is an error. So is a target wider than the common width.
 - **Truth.** `hr_test` holds the scene with its stars before the PSF and before any target blur: a star is one
   lit pixel with all its light. Every reader smooths it itself, so every common width is possible. The
-  exception is a set made with `star_positions` `exact`: its stars are made for a blur of
-  0.066 arcsec. At 0.10 arcsec they are up to 6% of the peak off, the same for every network, and a common
-  width below 0.066 is refused.
+  exception is a set made with `star_positions` `exact`: its stars are made for a blur of 0.066 arcsec. At
+  0.10 arcsec they are up to 6% of the peak off, the same for every network, and a common width below 0.066 is
+  refused.
 - **What is reported**, for VIS and the mean of the NISP bands (every band is in the JSON): the PSNR at each
   knee; the light of stars and galaxies over that of the truth, in circles around the true positions, by VIS
   magnitude; the width of the mean star, which includes the scatter of the positions; and the light in sky

@@ -269,5 +269,3 @@ def test_the_command_takes_networks_and_a_records_folder(tmp_path, fields, monke
     assert "common_width" not in run.TESTS
     with pytest.raises(ValueError, match="at least 0.1"):
         run.run(list(infos), str(out), tests=["common_width"], common_fwhm=0.08, log=lambda msg: None)
-
-
