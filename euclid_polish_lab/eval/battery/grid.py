@@ -112,8 +112,9 @@ def window_stats(img: np.ndarray, origins) -> dict[str, np.ndarray]:
 def protocol_z(img: np.ndarray, border: int) -> np.ndarray:
     """z of the detector's non-overlapping windows, with ``border`` px of the image dropped.
 
-    Shape ``(rows, columns, bands)``. For analysis scripts. The scores come from :func:`window_stats`, like the
-    rows of the battery, not from the detector's own run on a whole image, which returned garbage on the cluster.
+    Shape ``(rows, columns, bands)``. For analysis scripts. The scores come from :func:`window_stats`, like
+    the rows of the battery, not from the detector's own run on a whole image, which returned garbage on the
+    cluster.
     """
     h, w = img.shape[:2]
     crop = img[border:h - border, border:w - border]
