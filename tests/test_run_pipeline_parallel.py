@@ -35,6 +35,10 @@ from euclid_polish.image import Image, ImageSet
 from euclid_polish.image.tfio import read_images, tfrecord_path
 from euclid_polish.provenance.records import ConfigSnapshot
 from euclid_polish.psf.psf_library import load_all_band_psfs
+from euclid_polish.sky.generation.cosmos_tng_prior import (
+    JOINT_EUCLID_GALAXY_KIND,
+    JOINT_EUCLID_GALAXY_VERSION,
+)
 from euclid_polish.sky.generation.gen_provenance import GenerateAndConvolveProvenanceConfig
 from euclid_polish.sky.generation.priors.magnitude_law import StraightMagnitudeLaw
 from euclid_polish.sky.generation.sky_simulator import (
@@ -123,6 +127,22 @@ def test_generation_manifest_preflight_precedes_force_cleanup(
     with pytest.raises(ValueError, match="manifest repair failed"):
         rp.step_generate_and_convolve_parallel(args)
     assert [path.read_bytes() for path in old] == [b"old"] * 2
+
+
+def test_a_prior_that_cannot_be_drawn_from_stops_the_run_before_its_workers(tmp_path, monkeypatch):
+    """A fitted candidate that nobody activated, or a star file that is not a prior: each worker would fail."""
+    for name in ("make_records", "_sync_tng_atlas_from_store"):
+        monkeypatch.setattr(rp, name, lambda *args, **options: pytest.fail("the run went on"))
+    options = ["--records-dir", str(tmp_path), "--gen-workers", "2", "--ntrain", "1", "--nvalid", "0",
+               "--ntest", "0"]
+    args = rp.parse_args([*options, "--galaxy-density-arcmin2", "10"])
+    args.joint_galaxy_population_json = json.dumps(
+        {"kind": JOINT_EUCLID_GALAXY_KIND, "version": JOINT_EUCLID_GALAXY_VERSION, "valid": True, "active": False})
+    with pytest.raises(ValueError, match="joint galaxy population is not active and valid"):
+        rp.step_generate_and_convolve_parallel(args)
+    stars = rp.parse_args([*options, "--galaxy-density-arcmin2", "0", "--star-prior-json", '{"population": {}}'])
+    with pytest.raises(ValueError, match="stellar prior requires a straight magnitude-count law"):
+        rp.step_generate_and_convolve_parallel(stars)
 
 
 def test_generation_warp_cli_configures_shared_forward_for_all_splits():

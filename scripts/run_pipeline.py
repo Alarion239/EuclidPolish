@@ -58,6 +58,7 @@ from euclid_polish.sky.generation.mer_aperture import GAUSSIAN_IN_STAMP, VIS_APE
 from euclid_polish.sky.generation.phz_galaxy_prior import build_phz_galaxy_population_payload
 from euclid_polish.sky.generation.sky_config import default_radius_manifest_path
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
+from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.defect_rates import DEFECT_RATES
@@ -668,8 +669,11 @@ def step_generate_and_convolve_parallel(args: argparse.Namespace) -> None:
     run = _record_run(args)
     os.makedirs(args.records_dir, exist_ok=True)
     workers = max(1, int(args.gen_workers))
-    # The atlas is checked here, before old records are deleted and before the workers start: each of them
-    # would find the same fault on its own.
+    # The priors and the atlas are checked here, before old records are deleted and before the workers start:
+    # each of them would find the same fault on its own, and the run would end with a broken pool.
+    run.models.galaxy_prior()
+    if run.models.scenes.star_prior_payload:
+        EmpiricalStellarPrior.from_payload(run.models.scenes.star_prior_payload)
     _sync_tng_atlas_from_store(args, workers=workers)
     _refresh_box_light_table(args, workers=workers)
     _ensure_generation_radius_manifest(args, workers=workers, reporter=Reporter.from_env())
