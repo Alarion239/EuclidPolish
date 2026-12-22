@@ -232,6 +232,23 @@ def test_the_run_records_its_metric_and_its_holdout(tmp_path):
             origin["real_equivariance_n_held_out"]) == ("full_loss", 40, 2)
 
 
+@pytest.mark.parametrize("positions", [None, [10.0] * 3 + [20.0] * 35 + [30.0, 10.0]], ids=["unknown", "known"])
+@pytest.mark.parametrize("origin", [None, {"op": "add"}], ids=["library", "lab"])
+def test_every_run_records_the_real_tiles_of_both_sides(tmp_path, capsys, positions, origin):
+    tiles = tmp_path / "tiles.npy"
+    np.save(tiles, np.random.default_rng(0).normal(5, 5, (40, 24, 24, 4)).astype(np.float32))
+    if positions is not None:                                           # three tiles lie under the last one
+        tiles.with_suffix(".json").write_text(json.dumps({"tiles": [{"ra": 5.0, "dec": dec} for dec in positions]}))
+    train(tmp_path / "run", real_equivariance=0.3, real_equivariance_tiles=str(tiles),
+          real_equivariance_mask=(1, 0), origin=origin)
+    recorded = json.loads((tmp_path / "run" / "origin.json").read_text())
+    known = positions is not None
+    expected = (40, 2, 35, True) if known else (40, 2, 38, False)
+    assert tuple(recorded[f"real_equivariance_{name}"]
+                 for name in ("n_tiles", "n_held_out", "n_training", "overlap_checked")) == expected
+    assert ("has no positions" in capsys.readouterr().out) is not known
+
+
 def test_too_small_validation_images_are_refused_before_training():
     settings = TrainSettings(isotropy_penalty=0.5, isotropy_scales=((64.0, 4.0, 8.0, 1.0), (32.0, 2.0, 4.0, 1.0)))
     with pytest.raises(ValueError, match="windows of 64 px"):

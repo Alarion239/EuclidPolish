@@ -438,10 +438,11 @@ def with_real_sky(
     record: dict[str, Any] = {"real_equivariance_n_tiles": int(tiles.shape[0]),
                               "real_equivariance_batch": batch}
     if settings.checkpoint_metric == "full_loss":
-        drawn, kept = hold_out(tiles.shape[0], tile_positions(path, tiles.shape[0]),
-                               tiles.shape[1] * pixel_scale_arcsec / 3600.0)
+        positions = tile_positions(path, tiles.shape[0])
+        drawn, kept = hold_out(tiles.shape[0], positions, tiles.shape[1] * pixel_scale_arcsec / 3600.0)
         held_out = central_crops(tiles, kept, lr_crop)
-        record["real_equivariance_n_held_out"] = len(kept)
+        record |= {"real_equivariance_n_held_out": len(kept), "real_equivariance_n_training": len(drawn),
+                   "real_equivariance_overlap_checked": positions is not None}
     crops_seed = stream_seed(seed or 0, _resumed_step(folder, settings) or 0) + _REAL_CROPS_SEED
     real = real_crop_dataset(tiles, crop=lr_crop, batch_size=batch, seed=crops_seed, indices=drawn)
     train = tf.data.Dataset.zip((train, real)).map(
@@ -458,6 +459,9 @@ def with_real_sky(
         near = tiles.shape[0] - len(drawn) - len(held_out)
         print(f"  real tiles: {len(drawn)} for training, the last {len(held_out)} held out for the full loss"
               + (f", {near} unused because they can overlap those" if near else ""))
+        if not record["real_equivariance_overlap_checked"]:
+            print(f"  real tiles: {path} has no positions ({os.path.splitext(path)[0]}.json is missing), so "
+                  "it was NOT checked whether tiles for training overlap the held-out ones")
     return RealSky(train, penalty, held_out, record)
 
 
@@ -610,15 +614,16 @@ def write_run_files(
     data : mapping or None
         ``TrainingData.describe()`` of the examples; None for Euclid records and the live forward model.
     origin : mapping, optional
-        The content of ``origin.json`` from the caller of ``Model.train``. Default: made from the rest.
+        The content of ``origin.json`` from the caller of ``Model.train``, to which ``record`` is added.
+        Default: made from the rest.
     """
     os.makedirs(folder, exist_ok=True)
     bounds = learned_knee_bounds or LEARNED_KNEE_BOUNDS_E
     if new:
         if origin is None:
-            origin = _own_origin(recipe, forked_from, bounds, data) | record
-        # The origin of the caller does not know what only the start of the run knows.
-        write_origin(folder, {**origin, **{key: record[key] for key in ("real_sky_term",) if key in record}})
+            origin = _own_origin(recipe, forked_from, bounds, data)
+        # An origin of the caller does not know what only the start of the run knows, such as the real tiles.
+        write_origin(folder, {**origin, **record})
     else:
         _record_a_changed_plan(folder, _own_origin(recipe, forked_from, bounds, data))
     if data is not None and not new:
