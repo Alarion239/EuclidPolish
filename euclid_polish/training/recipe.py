@@ -344,8 +344,8 @@ class TrainingRecipe:
         """Build the recipe that an ``origin.json`` records.
 
         The settings of the whole run that an older file lacks take the values of its time
-        (:func:`run_wide_settings`), and so do the PSF warp and the blackout. Other settings that the file does not record take their defaults, except
-        where :func:`recorded_settings` knows better.
+        (:func:`run_wide_settings`), and so do the PSF warp and the blackout. Other settings that the file does
+        not record take their defaults, except where :func:`recorded_settings` knows better.
 
         Raises
         ------

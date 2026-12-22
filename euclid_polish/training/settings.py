@@ -420,7 +420,8 @@ class ObservationSettings(Settings):
     forward_onthefly: bool = _setting(False, flag, flag_takes_number=True, **_OF_THE_RUN)
     psf_subset: int | None = _setting(None, Optional(Whole(1)), stands_for=DEFAULT_PSF_SUBSET, **_OF_THE_RUN)
     psf_warp_prob: float = _setting(defaults.PSF_WARP_PROB, PROBABILITY, **_OF_THE_RUN)
-    psf_warp_alpha_max: float = _setting(defaults.PSF_WARP_ALPHA_MAX, NON_NEGATIVE, absent=20.0, **_OF_THE_RUN)
+    psf_warp_alpha_max: float = _setting(defaults.PSF_WARP_ALPHA_MAX, NON_NEGATIVE, absent=20.0,
+                                         **_OF_THE_RUN)
     psf_warp_sigma: float = _setting(defaults.PSF_WARP_SIGMA, NON_NEGATIVE, **_OF_THE_RUN)
     saturation_mask_prob: float = _setting(defaults.SATURATION_MASK_PROB,
                                            Between(0, TRAIN_SATURATION_MASK_PROB_MAX), absent=0.2,
