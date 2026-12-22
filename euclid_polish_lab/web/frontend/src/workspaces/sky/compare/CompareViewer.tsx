@@ -67,8 +67,12 @@ function useRerun(record: ExperimentRecord, specs: readonly string[], missing: r
   return { named, unchecked, run: runnable ? rerunSpecs(record, specs) : [] };
 }
 
-const missingText = (named: readonly { name: string; why: string }[]): string =>
-  named.map((m) => (m.why ? `${m.name}, ${m.why}` : m.name)).join("; ");
+/** The names, those that share a reason listed together before it. */
+function missingText(named: readonly { name: string; why: string }[]): string {
+  const byReason = new Map<string, string[]>();
+  for (const m of named) byReason.set(m.why, [...(byReason.get(m.why) ?? []), m.name]);
+  return [...byReason].map(([why, names]) => `${names.join(", ")}${why ? ` — ${why}` : ""}`).join("; ");
+}
 
 function NotCached({ record, tile, specs, missing }: {
   record: ExperimentRecord; tile: string; specs: string[]; missing: string[];

@@ -118,7 +118,7 @@ export function SourcesMenu({ defaultN, busy }: { defaultN: number; busy?: boole
   const items: MenuItem[] = [
     { label: "Grouped analysis…", onSelect: () => setOpen("grouped") },
     { label: "Query Q1 galaxies…", onSelect: () => setOpen("galaxies") },
-    { label: "Fetch the Q1 lens catalogue…", onSelect: () => { void fetchLensCatalogue(); } },
+    { label: "Fetch the Q1 lens catalog…", onSelect: () => { void fetchLensCatalogue(); } },
     { label: "Sync the evaluation results from FASRC…", onSelect: () => { void syncEvaluation(); } },
     { label: "Drop the cached eye/solar PNGs…", onSelect: () => { void dropCachedPngs(); } },
     { type: "separator" },

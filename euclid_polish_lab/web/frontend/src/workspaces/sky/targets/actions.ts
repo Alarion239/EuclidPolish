@@ -26,7 +26,7 @@ export function planLines(plan: ProductionPlan): string[] {
   if (plan.nexus) out.push(`${plural(plan.nexus.tiles.length, "NEXUS × JWST tile")}: NEXUS field inference, the per-tile SR the NEXUS viewer and plates read.`);
   if (plan.tiles.length) out.push(`${plural(plan.tiles.length, "other tile")}: one production comparison (every SR is scored).`);
   if (plan.catalogue) {
-    out.push(`${plural(plan.catalogue.stale, "lens candidate or Q1 galaxy", "lens candidates and Q1 galaxies")}: the grouped analysis re-makes the stale reconstructions (${plan.catalogue.n} per lens grade, ${3 * plan.catalogue.n} galaxies; current ones are reused).`);
+    out.push(`${plural(plan.catalog.stale, "lens candidate or Q1 galaxy", "lens candidates and Q1 galaxies")}: the grouped analysis re-makes the stale reconstructions (${plan.catalog.n} per lens grade, ${3 * plan.catalog.n} galaxies; current ones are reused).`);
   }
   return out;
 }
@@ -60,7 +60,7 @@ export async function runProductionPlan(plan: ProductionPlan): Promise<number> {
     if (r.ok) started += 1;
   }
   if (plan.catalogue) {
-    const r = await startJob("/api/evaluation/run-grouped", { n: plan.catalogue.n, synthetic: 0 },
+    const r = await startJob("/api/evaluation/run-grouped", { n: plan.catalog.n, synthetic: 0 },
       { key: "catalog-eval:grouped", onDone: refreshTargets });
     announce(r.ok, "Grouped analysis", r.ok ? undefined : r.error);
     if (r.ok) started += 1;
@@ -99,8 +99,8 @@ export async function queryGalaxies(n: number, regenerate: boolean): Promise<boo
 /** Download the Euclid Q1 strong-lens catalog (synchronous). */
 export async function fetchLensCatalogue(): Promise<boolean> {
   const yes = await confirm({
-    title: "Fetch the Q1 strong-lens catalogue?",
-    message: "Downloads the Euclid Q1 discovery-engine lens catalogue (≈ 0.4 MB, Zenodo) and rewrites lens_catalog/lenses.csv.",
+    title: "Fetch the Q1 strong-lens catalog?",
+    message: "Downloads the Euclid Q1 discovery-engine lens catalog (≈ 0.4 MB, Zenodo) and rewrites lens_catalog/lenses.csv.",
     confirmLabel: "Fetch",
   });
   if (!yes) return false;

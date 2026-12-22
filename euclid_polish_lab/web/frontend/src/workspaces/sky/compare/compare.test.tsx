@@ -321,7 +321,7 @@ describe("Sky › Compare, what could not be loaded", () => {
     const line = await screen.findByLabelText("Models without a cached SR");
     // production then was 257, which this machine's catalog does not have
     await waitFor(() => expect(line.textContent).toContain(
-      "Not cached on nexus/f200w-0001: EuclidPOLISH 257 (production then), no checkpoint here; EuclidPOLISH 211."));
+      "Not cached on nexus/f200w-0001: EuclidPOLISH 257 (production then) — no checkpoint here; EuclidPOLISH 211."));
     fireEvent.click(within(line).getByRole("button", { name: "Re-run on this tile…" }));
     // never today's production in place of the earlier one
     const dlg = await answer(/Run 2 models on 1 tile/, "Run");

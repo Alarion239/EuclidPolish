@@ -53,8 +53,8 @@ const STATE_WORD: Record<string, string> = { all: "All", current: "Current", sta
 function PickingFor({ models, selected, onBack, onCancel }: {
   models: readonly string[]; selected: number; onBack: () => void; onCancel: () => void;
 }) {
-  const catalogue = useModels();
-  const production = currentProductionName(catalogue.data?.models);
+  const catalog = useModels();
+  const production = currentProductionName(catalog.data?.models);
   const words = models.map((s) => (s !== "production" ? specWords(s) : production ? `${production} (production)` : "the production model"));
   const names = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0] ?? "no model yet";
   return (
@@ -335,7 +335,7 @@ export default function Targets() {
             })}
             {failed > 0 && !(scoredOnly && scoredN) && (
               <Caption>
-                {formatCount(failed)} catalogue cutout{failed === 1 ? "" : "s"} failed to download and {failed === 1 ? "has" : "have"} no reconstruction.{" "}
+                {formatCount(failed)} catalog cutout{failed === 1 ? "" : "s"} failed to download and {failed === 1 ? "has" : "have"} no reconstruction.{" "}
                 <button type="button" className="tg-link" onClick={() => setShowFailed(!showFailed)}>
                   {showFailed ? "Hide them" : "Show them"}
                 </button>

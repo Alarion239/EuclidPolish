@@ -50,7 +50,8 @@ function ModelRow({ m, checked, onToggle, compact, twin }: {
           <span className="res-models__name">{name}</span>
           {production && name !== "production" && <>{" "}<Badge size="sm" tone="info">production</Badge></>}
           {twin?.note && <>{" "}<span className="res-models__twin muted">{twin.note}</span></>}
-          {(!compact || !m.available) && why && <>{" "}<span className="res-models__detail muted">{why}</span></>}
+          {/* the twin's note stands for its facts, which are production's */}
+          {(m.available ? !compact && !twin?.note : true) && why && <>{" "}<span className="res-models__detail muted">{why}</span></>}
         </Checkbox>
       </span>
     </Tooltip>
