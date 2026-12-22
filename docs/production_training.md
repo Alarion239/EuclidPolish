@@ -40,7 +40,8 @@ validation.
 
 - Gradients are clipped at global norm 5 ([Pascanu+ 2013](https://arxiv.org/abs/1211.5063)).
 - After the warmup, a window between two validations whose largest gradient exceeds 50 and ten times the median
-  of the last five windows sends the network back to its best checkpoint. Two returns halve the learning rate.
+  of the last five windows sends the network back to its last healthy validation. Two returns halve the
+  learning rate.
   More than eight halvings stop the network; the script then names it and exits with status 1, after training
   the other networks of the run.
 - The plateau guard cuts the learning rate when validation stalls. It is off, and works with `l1` only.
@@ -73,9 +74,12 @@ python -u scripts/train_ensemble.py --mode add --count 1 --steps 900000 --evalua
     --real-equivariance-batch 2 --real-equivariance-ramp 0.223333,0.446667 --real-equivariance-mask 4,4 \
     --forward-onthefly 1 --psf-subset 64 --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 \
     --saturation-mask-prob 0.5 --blank-pixels dr1 --xla --bf16 \
+    --checkpoint-metric psnr \
     --star-prior-file data/population_comparison/calibrations/star_population_active.json
 ```
 
+- `--checkpoint-metric psnr` is how that network was selected. A new network leaves it out: its best checkpoint
+  is then the one with the lowest [full loss](training.md#the-full-loss).
 - Leave out the five `--real-equivariance` flags to train without real cutouts, and set the path to your file
   otherwise.
 - **This does not reproduce the production network by itself.** That one was forked from a network trained for
@@ -106,13 +110,14 @@ python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1
     --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
 ```
 
-- **Continue** goes on from the best checkpoint. What defines the network and what it learns stays as recorded
-  in `origin.json`; batch size, PSF warp, crops and the data path follow the flags, and the script
-  prints each one that changes. The learning rate is that of the new, longer schedule at the current step, so
-  it jumps up. The peak, floor and warmup of that schedule, the validations, the milestones and the plateau guard
-  are those that the member's `origin.json` records, unless a flag names them
+- **Continue** goes on from the last validation, in `last/`, with the state of the guards. The folder of an
+  older run has no `last/` and goes on from the best checkpoint. What defines the network and what it learns
+  stays as recorded in `origin.json`; batch size, PSF warp, crops and the data path follow the flags, and the
+  script prints each one that changes. The learning rate is that of the new, longer schedule at the current
+  step, so it jumps up. The peak, floor and warmup of that schedule, the validations, the milestones and the
+  plateau guard are those that the member's `origin.json` records, unless a flag names them
   ([training](training.md#settings-of-the-whole-run)).
-- **Fork** copies weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
+- **Fork** copies the best weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
   and the data follow the flags.
 - Settings are checked before any folder is made.
 

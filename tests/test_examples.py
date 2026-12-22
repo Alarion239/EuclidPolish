@@ -342,6 +342,7 @@ def test_documented_training_commands(tmp_path: Path) -> None:
     assert [item.mode for item in args] == ["add", "add", "continue", "fork"]
     production, comparison = args[:2]
     (spec,) = train_ensemble.build_specs(production, tmp_path)
-    recipe = spec.recipe(batch_size=production.batch_size, evaluate_every=production.evaluate_every)
+    recipe = spec.recipe(batch_size=production.batch_size, evaluate_every=production.evaluate_every,
+                         checkpoint_metric=production.checkpoint_metric)
     assert recipe.replace(seed=None) == TrainingRecipe.production(production.real_equivariance_tiles)
     assert len(train_ensemble.build_specs(comparison, tmp_path)) == 2
