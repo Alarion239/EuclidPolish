@@ -75,7 +75,8 @@ the Display row open are portalled and follow the app theme.
   menu ▾ has every tier); the second moves its rarely used groups into a
   More menu (⋯) — export, then layout, tools, compare, zoom — until it fits.
   Display, the navigation and "Open large" never move. Only below ~300 px
-  does a row still wrap; no control is ever cut off or scrolled out of sight
+  does a row still wrap (tier chips wider than the row, five or more selected
+  on a phone, wrap inside their group); no control is ever cut off or scrolled out of sight
   (barModel tests sweep 300–480 px). A group in More, or collapsed, keeps
   the width it had in the bar (no flip-flop). Measured: 37 px for one row,
   67 px for two (the NEXUS tile card at 228 px, three tiers at 356 px:

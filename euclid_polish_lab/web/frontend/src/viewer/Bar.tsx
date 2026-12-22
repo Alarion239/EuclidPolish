@@ -4,7 +4,8 @@
  * inspector panel or the bottom sheet: 300–480 px) keeps two rows: its band
  * chips collapse into one select and the rarely used groups (export,
  * layout, tools, compare, zoom — in that order) move into a More menu (⋯);
- * only below ~300 px does a row still wrap. No control is ever cut off or
+ * only below ~300 px does a row still wrap (tier chips wider than the row wrap
+ * inside their group at any width). No control is ever cut off or
  * scrolled out of sight.
  *
  *   what  tier chips ▾ · band / color

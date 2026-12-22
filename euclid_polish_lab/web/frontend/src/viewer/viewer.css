@@ -71,6 +71,8 @@
    icon-only wraps onto another line — no control is ever cut off */
 .cv-bar__row[data-wrap] { flex-wrap: wrap; }
 .cv-bar__row[data-wrap] > .cv-bar__spacer { display: none; }
+/* many tier chips: the group takes the row and its chips wrap inside it */
+.cv-bar__row[data-wrap] > .cv-bar__tiers { flex-shrink: 1; flex-wrap: wrap; min-width: 0; }
 /* before the meta arrives: the height the bar will have (barModel.reservedBarRows) */
 .cv-bar[data-rows="2"]:empty { min-height: 67px; }
 .cv-bar__row > :not(.cv-bar__spacer) { flex-shrink: 0; }   /* measured at their natural width */
