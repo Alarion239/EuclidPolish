@@ -27,14 +27,14 @@
     "sha256": "09e3999e3e69ae0ff1e0d209e82f8d2bcfe1f8da2a63e011d3dfc32145a09366"
    },
    "sha256": {
-    "/api/galaxy-distributions": "a57cb68a70efc2bf7842136b014f74ffc99b6676eb309ece91083355e0706659",
+    "/api/galaxy-distributions": "23ee0901f054100f1d7d381f1ed0acb9bbca227942c6b7c1a7e0367c3283c5f2",
     "/api/galaxy-distributions/joint-pair?x=magnitude&y=log_radius": "92c4927d43197d565fa44546d4cb9a0a7b8ca0ca133974d5389afc50bc9cc22d",
-    "/api/galaxy-distributions?include_training=1": "29ddfb26ad7b5481f9f9e933f8b9705b9d5038552d6ee7a8654c84f258da9de0",
+    "/api/galaxy-distributions?include_training=1": "ac9f369c569ab2ebf338242fde4d30ec1dbd9e2c9166264b35fc031172a2c264",
     "/api/population-comparison": "59d1eeaba61638043c37846c44a7bcb1a49968522bf37281f67c93cee9cdbca2",
-    "/api/star-distribution": "385488f992d81e89f5e7b9a837e41ff76caad3df33afa4be9f47bd7884edb6af",
-    "/api/star-distribution?include_training=1": "af1eeea91932e2e3e278ebfc0bae11110f3009ab18a62e28e228539a5823a843",
+    "/api/star-distribution": "248d68011227185baa9853e62181c3d87c8c22d69a78bb408fc85f35f7ab22b4",
+    "/api/star-distribution?include_training=1": "247860bc074a15a1d14c67d1b302aee22ef5e595a1520d3f234b10b453c5940e",
     "census": "345af2858b27388307e5441f8dca4d142b352c5e9739594b1cdde8178955b150",
-    "empty page": "09ec77b5cdd87418f884d7b7ab8c4678fb46e0cb260474c26810c3ad08869b01",
+    "empty page": "57ae449d6db49fdc7c1187a5e435815b375cc1272c3e57f5efb652f3b50835e0",
     "file calibrations/euclid_galaxy_population_candidate.json": "c5a9b36c8f4eb875c270f1a4f9abddcb22a3c08d7a891d2121c1da01ef6c4b64",
     "file calibrations/joint_galaxy_population_active.json": "899d5240cba83f3fb6d500b00aaa4e6bf43def6ab7c69aefa5e7428ae197404c",
     "file calibrations/star_population_active.json": "d7760f5415d43dca44996e2635a3c5ffba3c887ead11bbe668782608073cd940",
@@ -44,7 +44,7 @@
     "file euclid_population_phz_pdf.npz": "c6e9ebb81ca3ba2a148a2735161fe0e8c21c3cd9bf4f62d0798d6227f00edf3a",
     "file gaia_population.csv": "b799b3eb824597591494aff6f4fafeb6706eeabc4732f1730956b63fa7aff254",
     "file gaia_population.meta.json": "4cbe35ef4c0c452381ba81afd7ca9df423710b424810f1a3be95b6782ce181df",
-    "file galaxy_distributions.json": "242b2809216fa2e24832588abcd7d529038644f1576e05bb7deb4b665fbd3522",
+    "file galaxy_distributions.json": "89819a3f922b4e9affd976f6c4cef39938ee68893cba14b3158cf50cc2c24294",
     "file galaxy_joint_pairs.json": "48d896073eb9f933f0e1b1efc78cd643337546a68b3a91ec5f7013ac22cb6b8a",
     "file q1_galaxy_aperture_counts.json": "7f0ad2b55c4b906a4179555555cb4e0fdb81d21471cdc37086b56f9d6cedc042",
     "file q1_galaxy_aperture_fit.json": "88cd21b01ffef89fddb9914cb775446ff9ac4dd9018d4c59eb8de1007cf6c597",
@@ -62,7 +62,7 @@
     "star activation": "d7760f5415d43dca44996e2635a3c5ffba3c887ead11bbe668782608073cd940",
     "star fit": "7e8b69299f48420fbbd06c46a5a2c9e762860629f360d4a8f1be09a856a92a1a",
     "star queries": "c34803b7cb5de518e7d13b57189c6a02c1d8e71d88ff44b652764cb16254f9df",
-    "star-population-calibration pixels": "c75643c0110fa0dd1348a290bb48efbb22925ceb4c3d3e8a8c84a56edcd7fc1a"
+    "star-population-calibration pixels": "2b1330549efed2b3379d4ed2af7b344146024032d9eae06db0669e9c3d25fba0"
    },
    "summary": {
     "/api/galaxy-distributions": {
@@ -616,14 +616,14 @@
     "sha256": "5a6abd65860d8123be24c7becef65b2eabd919036c2e74d124628e21d00befe8"
    },
    "sha256": {
-    "/api/galaxy-distributions": "6cc1c0ed8f64fd6f7685b07e4885f266380add3fada9d5d816fadafc6a3bc90e",
+    "/api/galaxy-distributions": "3b5ca451c577f42ae34ea5c44b920f505eec86e56a66aa59241bfd2259d3c173",
     "/api/galaxy-distributions/joint-pair?x=magnitude&y=log_radius": "92c4927d43197d565fa44546d4cb9a0a7b8ca0ca133974d5389afc50bc9cc22d",
-    "/api/galaxy-distributions?include_training=1": "3310eda40f02db0b0bdab5b559c0f1915b3760152c039827c70c447e66988525",
+    "/api/galaxy-distributions?include_training=1": "5ce413dcac29a4a454c886764289f0fefd094c766c3d5146c5f9f88d38fa9ff0",
     "/api/population-comparison": "59d1eeaba61638043c37846c44a7bcb1a49968522bf37281f67c93cee9cdbca2",
-    "/api/star-distribution": "21770d1a87b597e5ab075c33de7d86214a94055df9ee1612a1eef063bf37b498",
-    "/api/star-distribution?include_training=1": "7c1cb33e81cc71c27a42c14068934691717a248e9d4904e7a89abf46d340a90a",
+    "/api/star-distribution": "f5b024a152ebc15172077008c436167fb7a7e7174cd2a8e7a3e0a6479664c87c",
+    "/api/star-distribution?include_training=1": "b74fe1f68c12bf9b1eb49e8f8451beb7c7f3522e04555b17436b619c491f5e9d",
     "census": "345af2858b27388307e5441f8dca4d142b352c5e9739594b1cdde8178955b150",
-    "empty page": "09ec77b5cdd87418f884d7b7ab8c4678fb46e0cb260474c26810c3ad08869b01",
+    "empty page": "57ae449d6db49fdc7c1187a5e435815b375cc1272c3e57f5efb652f3b50835e0",
     "file calibrations/euclid_galaxy_population_candidate.json": "cbae3f4ffa297735dfdd675d5c7bef1d04ccc6b4a4862e61dc1d921c0cfe66fa",
     "file calibrations/joint_galaxy_population_active.json": "537de0a8062eea93805ef98881fd0e1e90628ad28602c98bc5d116c3bb01e855",
     "file calibrations/star_population_active.json": "fd8789cdfe182b34d2b1f3067b5844daf3bd634a4cb215daaabdf27713ad491a",
@@ -633,7 +633,7 @@
     "file euclid_population_phz_pdf.npz": "c6e9ebb81ca3ba2a148a2735161fe0e8c21c3cd9bf4f62d0798d6227f00edf3a",
     "file gaia_population.csv": "2585e67dc4d024f60a82a595bc81831428201a8dd9ede1c3c66d2602819e2700",
     "file gaia_population.meta.json": "67a0ecaff7cb3c15fac8f173843f43e093bd6fef200d9ed0380620fa368c72a0",
-    "file galaxy_distributions.json": "13d8efce6200a58b46237290d86cc93313dd146f67dc4bb26159bfb89710b754",
+    "file galaxy_distributions.json": "ff3582628146b96c86f7b5838c191913ce8f4a491333dee7614a21e0f9c1037f",
     "file galaxy_joint_pairs.json": "92fe87bf31fd30c37a663c9f78a103ae4cbe44238dc620d873942f38c8e04a14",
     "file q1_galaxy_aperture_counts.json": "f40e7fd1e8703a8c46f9ecc98d60f233d7cd065255e1583ff3ad83ae8847b593",
     "file q1_galaxy_aperture_fit.json": "d7e3873478348d722c572a4ff3bd82d8c2ec31010a0edee6bc1d5531c85ccd93",
@@ -651,7 +651,7 @@
     "star activation": "fd8789cdfe182b34d2b1f3067b5844daf3bd634a4cb215daaabdf27713ad491a",
     "star fit": "505d2f9ba31cc2bceb5f26f4baa138644bf287d813f08da5717ccb4b4f8d4793",
     "star queries": "8c1868bf90c2e50d9476cbbe9af9ca6c7ff111f62ecfb050f2480265312e4d93",
-    "star-population-calibration pixels": "47bb4e474836f9b30099de01c000691a24d53b8a1736e3a395a8938f87470791"
+    "star-population-calibration pixels": "0dc213ab469b8f60a80c3b3fb9424bda18bb59df5bf237af67d7442899d27d90"
    },
    "summary": {
     "/api/galaxy-distributions": {
