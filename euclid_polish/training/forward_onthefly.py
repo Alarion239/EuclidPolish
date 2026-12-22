@@ -33,7 +33,7 @@ from euclid_polish.psf.psf_library import (
     psf_fallback_allowed,
 )
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.psf.rotpool import load_all_band_rotpools, rotpool_path
+from euclid_polish.psf.rotpool import load_all_band_rotpools, pool_wings, rotpool_path
 from euclid_polish.settings import get_settings
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars, inject_random_stars
@@ -52,6 +52,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
 from euclid_polish.sky.observation.off_field_stars import load_off_field_prior
+from euclid_polish.sky.observation.psf_wings import AS_MEASURED, psf_wing_laws
 from euclid_polish.training.settings import (
     DEFAULT_PSF_SUBSET,
     TRAIN_GALAXY_FLUX_SCALE_RANGE,
@@ -68,6 +69,7 @@ from euclid_polish.training.target_blur import (
 
 def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
                     psf_dir: str | os.PathLike[str] | None = None,
+                    psf_wings: str = AS_MEASURED, keep_negative_pixels: bool = False,
                     ) -> tuple[dict[str, PSFSet], str]:
     """The PSF sets a member's live forward model draws from.
 
@@ -80,6 +82,11 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
         Number of source clusters to take. Default :data:`DEFAULT_PSF_SUBSET`.
     psf_dir : str or path, optional
         Folder of the PSF files. Default: the folder ``euclid_psf_dir`` of the settings, read now.
+    psf_wings : {"as_measured", "halo_matched"}, optional
+        Wings the kernels must have, see :mod:`euclid_polish.sky.observation.psf_wings`. A pool has those it
+        was built with.
+    keep_negative_pixels : bool, optional
+        The rolls of the kernels must have kept their negative pixels.
 
     Returns
     -------
@@ -93,12 +100,15 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
     FileNotFoundError
         If there is no rotation pool. Unrotated clusters change the recipe, so they are only used with
         ``EUCLID_POLISH_ALLOW_PSF_FALLBACK=1``.
+    ValueError
+        If the pool was built with other wings, or clipped although ``keep_negative_pixels`` is set.
     """
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     subset = int(psf_subset) if psf_subset else DEFAULT_PSF_SUBSET
     pools = load_all_band_rotpools(psf_dir=psf_dir, subset_clusters=subset,
                                    subset_seed=seed)
     if pools is not None:
+        _check_pools(pools, psf_dir, psf_wings, keep_negative_pixels)
         n = pools[EUCLID["VIS"].name].n
         return pools, (f"pre-rotated pool, bagged to {subset} clusters "
                        f"({n} kernels/band, seed={seed})")
@@ -111,10 +121,29 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
             f"12 rolls reproduces the production pools); {PSF_FALLBACK_ENV}=1 "
             "allows training on the unrotated cluster sets.")
     sets = load_all_band_psf_sets(psf_dir=psf_dir,
-                                  target_pixel_scale=EUCLID.hr_scale_arcsec)
+                                  target_pixel_scale=EUCLID.hr_scale_arcsec,
+                                  wing_laws=psf_wing_laws(psf_wings))
+    if keep_negative_pixels:
+        sets = {name: kernels.as_signed() for name, kernels in sets.items()}
     return sets, ("no rotation pool on disk — full unrotated cluster sets "
                   "(build one with scripts/pregenerate_psf_rotations.py "
                   "for roll diversity + PSF bagging)")
+
+
+def _check_pools(pools: dict[str, PSFSet], psf_dir: str | os.PathLike[str], wings: str,
+                 keep_negative_pixels: bool) -> None:
+    """Raise ValueError unless the pools were built as the run asks."""
+    found = pool_wings(psf_dir)
+    if found != wings:
+        raise ValueError(
+            f"the rotation pools in {psf_dir} have the wings {found!r}, but the run asks for {wings!r}. "
+            f"Build others with scripts/pregenerate_psf_rotations.py --wings {wings} --out-dir <folder>")
+    clipped = [name for name, kernels in pools.items() if not kernels.signed]
+    if keep_negative_pixels and clipped:
+        raise ValueError(
+            f"the rotation pools in {psf_dir} were clipped when they were rolled ({', '.join(clipped)}), but "
+            "the run keeps negative pixels. Build others with scripts/pregenerate_psf_rotations.py "
+            "--keep-negative-pixels --out-dir <folder>")
 
 
 @dataclass(frozen=True, kw_only=True)
