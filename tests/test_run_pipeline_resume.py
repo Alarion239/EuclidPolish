@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import json
 import os
 
 import tensorflow as tf
@@ -256,6 +258,31 @@ def test_filter_sources_part_keeps_valid_rows_in_set(tmp_path):
     assert len(kept) == 2                         # field-1 row + partial row gone
     assert all(ln.split(",")[0] in ("0", "2") for ln in kept)
     assert "1,lens" not in out                    # filtered out
+
+
+def test_filter_sources_part_keeps_rows_with_quoted_commas(tmp_path):
+    """The render trace of a galaxy is JSON, so its rows hold more commas than columns."""
+    path = str(tmp_path / "sources_train.part0000.csv")
+    trace = json.dumps({"band": "VIS", "steps": [1, 2, 3], "note": 'a "quoted" word, and more'})
+
+    def row(field: int) -> dict[str, str]:
+        return {**dict.fromkeys(SOURCE_COLS, ""), "field_index": str(field), "type": "galaxy",
+                "tng_render_trace": trace, SOURCE_COLS[-1]: "1.25"}
+
+    with open(path, "w", newline="") as stream:
+        writer = csv.DictWriter(stream, SOURCE_COLS)
+        writer.writeheader()
+        writer.writerows(row(field) for field in (0, 1, 2, 2))
+    with open(path, newline="") as stream:
+        whole = stream.read()
+    lines = whole.splitlines(keepends=True)
+    # A cut in the last value leaves every column there, one in the trace leaves an open quote.
+    for lost in (len("5\r\n"), len(lines[-1]) // 2):
+        with open(path, "w", newline="") as stream:
+            stream.write(whole[:-lost])
+        keep_sources(path, {0, 2})
+        with open(path, newline="") as stream:
+            assert stream.read() == lines[0] + lines[1] + lines[3]
 
 
 def test_existing_part_sids_finds_clean_parts(tmp_path):

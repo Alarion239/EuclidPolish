@@ -8,7 +8,9 @@ their intact records and makes only the missing fields.
 from __future__ import annotations
 
 import contextlib
+import csv
 import glob
+import itertools
 import math
 import os
 from dataclasses import dataclass
@@ -159,11 +161,12 @@ def keep_sources(path: str, fields: set[int]) -> None:
     if not os.path.isfile(path):
         return
     with open(path, newline="") as catalog, open(path + ".tmp", "w", newline="") as shorter:
-        shorter.write(next(catalog, ""))
-        for line in catalog:
-            index = line.split(",", 1)[0].strip()
-            if line.count(",") == len(SOURCE_COLS) - 1 and index.isdigit() and int(index) in fields:
-                shorter.write(line)
+        # A last line without its end can lack a part of its last value, which the number of values hides.
+        rows = csv.reader(line for line in catalog if line.endswith("\n"))
+        kept = csv.writer(shorter)
+        kept.writerows(itertools.islice(rows, 1))
+        kept.writerows(row for row in rows if len(row) == len(SOURCE_COLS) and row[0].strip().isdigit()
+                       and int(row[0]) in fields)
     os.replace(path + ".tmp", path)
 
 
