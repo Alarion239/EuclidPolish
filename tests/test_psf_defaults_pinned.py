@@ -140,7 +140,7 @@ def test_extraction_settings():
 def test_console_psf_step_defaults():
     defaults = {param.name: param.default for param in EuclidPSFExtractStep.task_params}
     assert same(defaults, {"stars_per_psf": 400, "min_stars_per_psf": 200, "num_stars": 0,
-                           "recipe": "legacy"})
+                           "recipe": "legacy", "output_dir": None})
 
 
 def _default(function, name: str):
