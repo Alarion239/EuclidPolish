@@ -164,7 +164,7 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
                         "(default: the folder euclid_psf_dir of the settings). Pools "
                         "with corrected wings are in a folder of their own.")
     p.add_argument("--allow-observation-mismatch", action="store_true",
-                   help="Train even if the validation records were made or "
+                   help="Train even if the validation records say that they were "
                         "observed with other settings than live training uses; "
                         "the differences are printed.")
     p.add_argument("--mode", choices=["add", "continue", "fork"],
