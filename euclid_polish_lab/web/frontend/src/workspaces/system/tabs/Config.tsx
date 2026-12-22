@@ -42,6 +42,8 @@ type ConfigResp = {
   defaults?: ConfigValues; types?: Record<string, string>;
   used_by?: Record<string, string[]>; steps?: Record<string, string>;
   limits?: Record<string, Limit>;
+  /** The settings a continued model takes from its own record, not from here. */
+  kept_by_continued?: string[];
 };
 type SaveResp = { ok: boolean; config: ConfigValues; version?: string; note?: string | null; error?: string };
 type ConflictBody = { conflicts?: Conflict["fields"]; config?: ConfigValues; version?: string };
@@ -61,9 +63,19 @@ const shortNumber = (name: string, v: number) => {
 /** The active stellar prior's density (GET /api/realism/overview, star-prior). */
 type Overview = { items?: { id: string; facts?: { density_arcmin2?: number | null; is_active?: boolean } }[] };
 
-/** Which models a saved training value reaches. */
-const SCOPE: Partial<Record<GroupId, string>> = Object.fromEntries(
-  (["psf", "lr", "plateau"] as GroupId[]).map((g) => [g, "New and forked models. Continued models keep their own."]));
+/** The groups whose values a training job takes. */
+const TRAINING_GROUPS: ReadonlySet<string> = new Set(["psf", "lr", "plateau"]);
+
+/** Which models the saved values of a group reach, from the server's account of
+ *  what a continued model keeps; nothing is said of continued ones without it. */
+function reach(fields: readonly FieldMeta[], kept: readonly string[] | undefined): string {
+  if (!kept) return "New and forked models.";
+  const editable = fields.filter((f) => !f.readOnly);
+  const own = editable.filter((f) => kept.includes(f.name));
+  if (!own.length) return "New, forked and continued models.";
+  if (own.length === editable.length) return "New and forked models. Continued models keep their own.";
+  return `New and forked models, and continued ones except for ${own.map((f) => f.label).join(", ")}.`;
+}
 
 /** Where a step is set up: training on Models › Train, the others on Runs › Steps. */
 const stepLink = (step: string): string =>
@@ -302,7 +314,9 @@ export default function Config() {
                 <CardHead title={g.title} sub={<>
                   {g.sub}
                   {home && <> · <Link to={home.to} className="cfg-home">judged on {home.label}</Link></>}
-                  {SCOPE[g.id] && <span className="cfg-reach">{SCOPE[g.id]}</span>}
+                  {TRAINING_GROUPS.has(g.id) && <span className="cfg-reach">
+                    {reach(fields.filter((f) => f.group === g.id), data?.kept_by_continued)}
+                  </span>}
                 </>}
                   right={<StepChips ids={shared} steps={data?.steps ?? {}} label={`${g.title} is injected into`} />} />
                 <CardBody>

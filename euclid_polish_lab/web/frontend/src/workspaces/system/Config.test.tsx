@@ -280,11 +280,27 @@ describe("System › Config (unsaved edits and reach)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/elsewhere"));
   });
 
+  it("says for each training group whether a continued model keeps its own", async () => {
+    routes["GET /api/config"] = () => ({ body: { ok: true, config: { ...CONFIG, lr_peak: 0.0005 }, version: "v1", ...SCHEMA,
+      types: { ...SCHEMA.types, lr_peak: "float" }, kept_by_continued: ["lr_peak", "plateau_lr_enabled", "plateau_lr_metric"] } });
+    show(<Config />);
+    await screen.findByLabelText("Train scenes");
+    const reach = (label: string) => screen.getByLabelText(label).closest(".ui-card")!.querySelector(".cfg-reach")!.textContent;
+    expect(reach("PSF warp probability")).toBe("New, forked and continued models.");
+    expect(reach("Peak LR")).toBe("New and forked models. Continued models keep their own.");
+  });
+
+  it("claims nothing about continued models when the server does not say", async () => {
+    show(<Config />);
+    await screen.findByLabelText("Train scenes");
+    expect(screen.queryAllByText(/continued models/i)).toHaveLength(0);
+    expect(screen.getAllByText("New and forked models.").length).toBeGreaterThan(0);
+  });
+
   it("says which models a training value reaches, links training to Models › Train and folds the guard that is off", async () => {
     show(<Config />);
     await screen.findByLabelText("Train scenes");
     expect(screen.getByText("Saved values apply to jobs submitted from now on; running jobs keep theirs.")).toBeTruthy();
-    expect(screen.getAllByText("New and forked models. Continued models keep their own.").length).toBeGreaterThan(0);
     for (const chip of screen.getAllByRole("link", { name: "Ensemble train" })) expect(chip.getAttribute("href")).toBe("/models/train");
     expect(screen.queryByLabelText("Plateau monitor")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Changed from default/ }));
