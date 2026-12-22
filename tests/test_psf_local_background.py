@@ -16,6 +16,7 @@ from euclid_polish_lab.psf.psf_extractor import (
 )
 from euclid_polish_lab.sky.observation.psf_extraction import EXTRACTION_RECIPES, star_background
 from euclid_polish_lab.web.steps.registry import REGISTRY
+from euclid_polish_lab.web.steps.task_params import TaskParamError
 
 SIDE = 511
 SKY = 2.0
@@ -162,3 +163,25 @@ def test_the_console_steps_pass_the_corrections_only_when_chosen():
     assert extract.build_command({"recipe": "corrected"})[-2:] == ["--recipe", "corrected"]
     assert "--wings" not in pools.build_command({"wings": "as_measured"})
     assert pools.build_command({"wings": "halo_matched"})[-2:] == ["--wings", "halo_matched"]
+    assert pools.build_command({"keep_negative_pixels": "1"})[-1] == "--keep-negative-pixels"
+    assert "--keep-negative-pixels" not in pools.build_command({"keep_negative_pixels": "0"})
+
+
+@pytest.mark.parametrize(("step_id", "correction", "option"), [
+    ("extract_euclid_psf", {"recipe": "corrected"}, "--psf-dir"),
+    ("psf_rotation_pool", {"wings": "halo_matched"}, "--out-dir"),
+    ("psf_rotation_pool", {"keep_negative_pixels": "1"}, "--out-dir"),
+])
+def test_a_console_step_puts_corrected_files_into_a_folder_of_their_own(step_id, correction, option):
+    step = REGISTRY.get(step_id)
+    with pytest.raises(TaskParamError, match="output_dir"):
+        step.fill_task_params(correction)
+    filled = step.fill_task_params({**correction, "output_dir": "data/euclid_psf_new"})
+    command = step.build_command(filled)
+    assert command[command.index(option) + 1] == "data/euclid_psf_new"
+    assert option not in step.build_command(step.fill_task_params({}))
+
+
+def test_the_pool_step_can_read_the_kernels_of_another_folder():
+    command = REGISTRY.get("psf_rotation_pool").build_command({"psf_dir": "data/euclid_psf_new"})
+    assert command[command.index("--psf-dir") + 1] == "data/euclid_psf_new"

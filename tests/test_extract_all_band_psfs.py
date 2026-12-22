@@ -17,7 +17,7 @@ from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
-from euclid_polish.psf import PSF
+from euclid_polish.psf import PSF, PSFSet
 from euclid_polish_lab.psf.psf_extractor import PSFExtractionConfig, PSFExtractor
 from euclid_polish_lab.psf.star_clusters import cluster_star_indices, load_star_positions
 
@@ -146,7 +146,7 @@ def _fake_args(tmp_path, **over):
         "psf_dir": str(tmp_path / "psf"), "stars_per_psf": 100, "min_stars_per_psf": 50,
         "stars_csv": str(tmp_path / "stars.csv"), "max_procs": 1,
         "bands": "VIS,Y_E", "cache_dir": None, "keep_cache": False,
-        "recipe": "legacy"}
+        "recipe": "legacy", "overwrite": False}
     base.update(over)
     return argparse.Namespace(**base)
 
@@ -561,7 +561,7 @@ def test_a_corrected_run_is_recorded_and_does_not_reuse_legacy_kernels(tmp_path,
     recipes = []
     for recipe in ("legacy", "corrected", "corrected"):
         monkeypatch.setattr(gen, "parse_args", lambda recipe=recipe: _fake_args(
-            tmp_path, bands="VIS,Y_E", keep_cache=True, recipe=recipe))
+            tmp_path, bands="VIS,Y_E", keep_cache=True, recipe=recipe, overwrite=True))
         assert gen.main() == 0
         recipes.append(json.loads(signature.read_text()).get("recipe"))
         header = fits.getheader(tmp_path / "psf" / "euclid_psf_Y.fits")
@@ -572,3 +572,28 @@ def test_a_corrected_run_is_recorded_and_does_not_reuse_legacy_kernels(tmp_path,
     assert recipes[0] is None
     assert recipes[1] == recipes[2] and recipes[1]["Y_E"]["smoothing_kernel"] == "quadratic"
     assert built == [None] * 4 + [None, None, "quadratic", "quadratic"]
+
+
+@pytest.mark.parametrize(("first", "second"), [("legacy", "corrected"), ("corrected", "legacy")])
+def test_kernels_of_another_recipe_are_replaced_only_when_asked(tmp_path, monkeypatch, capsys, first, second):
+    """Records and live training read these files and the pools made from them."""
+    folder = tmp_path / "psf"
+    kernels = PSFSet.from_psfs([PSF(np.full((5, 5), 1.0 / 25, np.float32), 0.05)])
+    for band in Config.BANDS[:2]:
+        saved = kernels.save(str(folder), band.psf_fits_filename)
+        config = PSFExtractionConfig(**gen.EXTRACTION_RECIPES[first].settings(band.name))
+        gen._write_recipe_cards(saved, config)
+    before = (folder / "euclid_psf_Y.fits").read_bytes()
+    pool = folder / "euclid_psf_rotpool_Y_E.fits"
+    pool.write_text("in use")
+    options = {"bands": "VIS,Y_E", "recipe": second}
+    monkeypatch.setattr(gen, "parse_args", lambda: _fake_args(tmp_path, **options))
+    monkeypatch.setattr(gen, "load_bands", lambda *a: pytest.fail("the stars were read"))
+    assert gen.main() == 1
+    assert "--overwrite" in capsys.readouterr().out
+    assert (folder / "euclid_psf_Y.fits").read_bytes() == before and pool.exists()
+
+    monkeypatch.setattr(gen, "load_bands", lambda *a: {})
+    for allowed in ({"recipe": first}, {"overwrite": True}, {"psf_dir": str(tmp_path / "other")}):
+        monkeypatch.setattr(gen, "parse_args", lambda allowed=allowed: _fake_args(tmp_path, **{**options, **allowed}))
+        assert gen.main() == 0

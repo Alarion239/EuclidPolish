@@ -28,7 +28,7 @@ Usage:
     python scripts/extract_all_band_psfs.py --stars-per-psf 100 --vis-pixels 256
     python scripts/extract_all_band_psfs.py --num-stars 100 --cutout-size 256
     python scripts/extract_all_band_psfs.py --bands VIS,Y_E
-    python scripts/extract_all_band_psfs.py --vis-pixels 511 --recipe corrected
+    python scripts/extract_all_band_psfs.py --recipe corrected --psf-dir data/euclid_psf_corrected
 """
 
 from __future__ import annotations
@@ -195,6 +195,10 @@ def parse_args() -> argparse.Namespace:
                          "cutout divided by its sum. 'corrected': NISP smoothed "
                          "('quadratic'), a local sky subtracted from every star and "
                          "its neighbors masked. Default %(default)s.")
+    ap.add_argument("--overwrite", action="store_true",
+                    help="Replace kernels in --psf-dir that were made with another "
+                         "--recipe. Without it the script stops, because records "
+                         "and rotation pools are made from those kernels.")
     ap.add_argument("--max-procs", type=int, default=4,
                     help="Parallel ePSF (cluster) builds — set to the number "
                          "of allocated CPUs. Every pending (band, cluster) "
@@ -443,15 +447,34 @@ class EpsfBuilds:
                 return
 
 
+def _write_recipe_cards(path: str, cfg: PSFExtractionConfig) -> None:
+    """Write the choices of the recipe into a kernel file. Files without the cards are legacy ones."""
+    if cfg.smoothing_kernel is not None:
+        fits.setval(path, "SMOOTHK", value=cfg.smoothing_kernel,
+                    comment="EPSFBuilder smoothing kernel")
+    if cfg.local_background is not None:
+        fits.setval(path, "LOCALSKY", value=True, comment="Local sky subtracted, neighbors masked")
+
+
+def kernels_of_another_recipe(bands: list[BandConfig], recipe: str, psf_dir: str) -> list[str]:
+    """The kernel files in ``psf_dir`` that a run with ``recipe`` would replace by kernels of another kind."""
+    others = []
+    for band in bands:
+        path = os.path.join(psf_dir, band.psf_fits_filename)
+        if not os.path.isfile(path):
+            continue
+        header = fits.getheader(path)
+        wanted = EXTRACTION_RECIPES[recipe].settings(band.name)
+        found = (header.get("SMOOTHK"), bool(header.get("LOCALSKY", False)))
+        if found != (wanted["smoothing_kernel"], wanted["local_background"] is not None):
+            others.append(path)
+    return others
+
+
 def _save_band(band: str, stars: BandStars, psf_set: PSFSet, psf_dir: str) -> None:
     os.makedirs(psf_dir, exist_ok=True)
     saved = psf_set.save(psf_dir, filename=stars.filename)
-    # Files without these cards are from the legacy recipe.
-    if stars.cfg.smoothing_kernel is not None:
-        fits.setval(saved, "SMOOTHK", value=stars.cfg.smoothing_kernel,
-                    comment="EPSFBuilder smoothing kernel")
-    if stars.cfg.local_background is not None:
-        fits.setval(saved, "LOCALSKY", value=True, comment="Local sky subtracted, neighbors masked")
+    _write_recipe_cards(saved, stars.cfg)
     # A rotation pool made from the former kernels would silently stay in use for training.
     stale_pool = os.path.join(psf_dir, f"euclid_psf_rotpool_{band}.fits")
     if os.path.isfile(stale_pool):
@@ -503,6 +526,11 @@ def main() -> int:
         print(f"✗ --output-size must be positive, got {args.output_size}.")
         return 1
     bands = [Config.get_band(name.strip()) for name in args.bands.split(",") if name.strip()]
+    others = kernels_of_another_recipe(bands, args.recipe, args.psf_dir)
+    if others and not args.overwrite:
+        print(f"✗ {', '.join(others)} was not made with --recipe {args.recipe}. Write to another folder with "
+              "--psf-dir, or replace the kernels on purpose with --overwrite.")
+        return 1
     n_workers = max(1, int(args.max_procs))
     _print_settings(args, bands, n_workers)
 
