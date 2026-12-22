@@ -19,8 +19,8 @@ from euclid_polish.sky.generation.lens_population import (
 )
 from euclid_polish.sky.generation.priors.conditional_color_sfr import ColorSFRDraw, ConditionalColorSFRSampler
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
-from euclid_polish.sky.generation.tng_donors import UnusableStampError
-from euclid_polish.tng import TNGAtlas, TNGGalaxy, TNGRenderer
+from euclid_polish.sky.generation.tng_donors import TNGDonors, UnusableStampError
+from euclid_polish.tng import TNGGalaxy, TNGRenderer
 from euclid_polish.tng.redshift import (
     compactness_factor,
     physical_pc_to_arcsec,
@@ -132,7 +132,7 @@ class TNGLenses:
 
     Parameters
     ----------
-    atlas : TNGAtlas
+    donors : TNGDonors
         Galaxies for both roles.
     renderer : TNGRenderer
         Renders them at their redshifts.
@@ -143,9 +143,10 @@ class TNGLenses:
         deflector, star-forming ones for the source. Otherwise the renderer shifts the bands itself.
     """
 
-    def __init__(self, atlas: TNGAtlas, renderer: TNGRenderer, config: SkySimulatorConfig,
+    def __init__(self, donors: TNGDonors, renderer: TNGRenderer, config: SkySimulatorConfig,
                  colors: ConditionalColorSFRSampler | None) -> None:
-        self._atlas = atlas
+        self._donors = donors
+        self._atlas = donors.atlas
         self._renderer = renderer
         self._config = config
         self._colors = colors
@@ -160,7 +161,7 @@ class TNGLenses:
         return None
 
     def _attempt(self, rng: np.random.Generator) -> SceneLens | None:
-        galaxy = self._random_galaxy(rng)
+        galaxy = self._donors.random_galaxy(rng)
         orientation = int(rng.integers(1, N_ORIENTATIONS + 1))
         stellar_mass, sigma_v = self._stellar_mass_and_dispersion(galaxy, rng)
         params = sample_lens_geometry(rng, sigma_v)
@@ -171,7 +172,7 @@ class TNGLenses:
             view.native_re_px * TNG_NATIVE_PC_PER_PIXEL, params.z_lens) / compactness_factor(params.z_lens)
         if params.theta_E_arcsec < self._config.lens_theta_e_min_re_ratio * re_arcsec:
             return None
-        source_galaxy = self._random_galaxy(rng)
+        source_galaxy = self._donors.random_galaxy(rng)
         source_view = self._atlas.view(source_galaxy, int(rng.integers(1, N_ORIENTATIONS + 1)))
         if self._config.lens_require_showable and not self._is_showable(params, view, source_view):
             return None
@@ -181,9 +182,6 @@ class TNGLenses:
             return None
         return SceneLens(params, _Deflector(view, stellar_mass, sigma_v, re_arcsec),
                          deflector_light, source_light, self._config.pixel_scale)
-
-    def _random_galaxy(self, rng: np.random.Generator) -> TNGGalaxy:
-        return self._atlas.galaxies[int(rng.integers(0, len(self._atlas)))]
 
     def _stellar_mass_and_dispersion(self, galaxy: TNGGalaxy,
                                      rng: np.random.Generator) -> tuple[float, float]:

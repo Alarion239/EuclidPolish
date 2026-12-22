@@ -12,6 +12,7 @@ from euclid_polish.sky.generation.cosmos_tng_prior import CosmosTngDraw, GalaxyP
 from euclid_polish.sky.generation.derived_streams import derived_stream
 from euclid_polish.sky.generation.field_geometry import FieldGeometry
 from euclid_polish.sky.generation.galaxy_rules import rules_for
+from euclid_polish.sky.generation.mer_aperture import GAUSSIAN_IN_STAMP
 from euclid_polish.sky.generation.tng_donors import (
     DonorPick,
     NoRenderableTNGDonorError,
@@ -59,11 +60,13 @@ class TNGGalaxies:
         Renders the donor on the pixels of the scene.
     field : FieldGeometry
         Size of the scene.
+    vis_aperture : str
+        ``SkySimulatorConfig.vis_aperture``.
     """
 
     def __init__(self, prior: GalaxyPrior, donors: TNGDonors, renderer: TNGRenderer,
-                 field: FieldGeometry) -> None:
-        self._rules = rules_for(prior, donors, renderer, field.pixel_scale)
+                 field: FieldGeometry, *, vis_aperture: str = GAUSSIAN_IN_STAMP) -> None:
+        self._rules = rules_for(prior, donors, renderer, field.pixel_scale, vis_aperture)
         self._donors = donors
         self._field = field
 

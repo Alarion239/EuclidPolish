@@ -138,11 +138,11 @@ def scan_complete_galaxies(
         boxed = _box_galaxies(root, galaxies, require_dust_free=require_dust_free)
         cut = box_face.cut_galaxies()
         galaxies = [galaxy for galaxy in galaxies
-                    if galaxy.subhalo_id not in boxed and _canonical_id(galaxy.subhalo_id) not in cut]
+                    if galaxy.subhalo_id not in boxed and canonical_id(galaxy.subhalo_id) not in cut]
     return tuple(sorted(galaxies, key=_galaxy_sort_key))
 
 
-def _canonical_id(subhalo_id: str) -> str:
+def canonical_id(subhalo_id: str) -> str:
     """``"060123"`` and ``"60123"`` name one subhalo."""
     return str(int(subhalo_id)) if subhalo_id.isdigit() else subhalo_id
 

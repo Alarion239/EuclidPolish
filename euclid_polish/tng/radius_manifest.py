@@ -38,7 +38,7 @@ from euclid_polish.tng.atlas import (
 )
 from euclid_polish.tng.catalog import TNGPropertyCatalog
 from euclid_polish.tng.image import TNGSurfaceBrightnessImage
-from euclid_polish.tng.settings import TNGSettings
+from euclid_polish.tng.settings import FROM_CENTER, TNGSettings
 from euclid_polish.tng.types import (
     N_ORIENTATIONS,
     TNG_FITS_BANDS,
@@ -110,7 +110,7 @@ class TNGRadiusManifest(Mapping[tuple[str, int], float]):
         """Validate and materialize the live radius-manifest JSON schema.
 
         The radii must have been measured as ``tng`` renders (:meth:`TNGSettings.from_environment` when not
-        given).
+        given). ``tng.halflight_radius`` says how they are counted.
         """
         tng = TNGSettings.from_environment() if tng is None else tng
         if payload.get("version") != MANIFEST_VERSION:
@@ -137,7 +137,7 @@ class TNGRadiusManifest(Mapping[tuple[str, int], float]):
                 raise ValueError("malformed TNG radius-manifest entry") from exc
             if key in radii:
                 raise ValueError(f"duplicate TNG radius-manifest entry {key!r}")
-            radii[key] = radius
+            radii[key] = _radius_from_center(radius, key) if tng.halflight_radius == FROM_CENTER else radius
 
         try:
             expected_count = int(payload.get("expected_count", len(radii)))
@@ -179,6 +179,17 @@ class TNGRadiusManifest(Mapping[tuple[str, int], float]):
             f"TNGRadiusManifest(entries={len(self)}, "
             f"fingerprint={self.fingerprint!r})"
         )
+
+
+def _radius_from_center(radius: float, key: tuple[str, int]) -> float:
+    """The radius of a view counted from its center instead of the outer edge of the first ring.
+
+    Below one pixel the measurement is a floor value and not a count of rings, so nothing can be added to it.
+    """
+    if radius < 1.0:
+        raise ValueError(f"the half light of TNG view {key!r} lies in its first ring ({radius:g} pixels); "
+                         "its radius from the center is unknown")
+    return radius + 1.0
 
 
 def manifest_path(path: str | None = None) -> str:

@@ -13,6 +13,11 @@ from euclid_polish.sky.observation.saturation import (
     SATURATION_MASK_RAMP_WELL_RATIOS,
 )
 
+NEAREST_PIXEL = "nearest_pixel"
+EXACT = "exact"
+#: The values of :attr:`ObservationSimulatorConfig.star_positions`.
+STAR_POSITIONS = (NEAREST_PIXEL, EXACT)
+
 if TYPE_CHECKING:
     from euclid_polish.sky.observation.artifacts import ArtifactConfig
 
@@ -94,6 +99,12 @@ class ObservationSimulatorConfig:
     bright_star_trails : bool
         Blank the bleed trails (VIS) and persistence trails (NISP) of bright stars. Needs
         ``blank_pixels``.
+    star_positions : {"nearest_pixel", "exact"}
+        Where a star of the scene is put, in the observation and the target alike.
+        ``"nearest_pixel"`` moves it to the closest HR pixel, by 0.019 arcsec on average.
+        ``"exact"`` keeps its position (:mod:`~euclid_polish.sky.generation.scene_stars`). Who makes
+        the star plane reads it. Not with ``bright_star_far_field`` or ``bright_star_trails``, which
+        take every pixel with star light for a star of its own.
     add_noise_variation : bool
         Vary the depth between fields and put pointing seams in some. The ``noise_global_*`` and
         ``noise_region_*`` fields are explained in
@@ -134,6 +145,7 @@ class ObservationSimulatorConfig:
     off_field_stars: bool = False
     off_field_min_peak_sigma: float = 0.05
     bright_star_trails: bool = False
+    star_positions: str = NEAREST_PIXEL
     add_noise_variation: bool = True
     noise_global_scale_min: float = DepthVariation.global_scale[0]
     noise_global_scale_max: float = DepthVariation.global_scale[1]
@@ -206,6 +218,12 @@ class ObservationSimulatorConfig:
             raise ValueError("off_field_min_peak_sigma must be > 0")
         if self.bright_star_trails and not self.blank_pixels:
             raise ValueError("bright_star_trails needs blank_pixels (a release)")
+        if self.star_positions not in STAR_POSITIONS:
+            raise ValueError(
+                f"star_positions must be one of {', '.join(STAR_POSITIONS)}, got {self.star_positions!r}")
+        if self.star_positions == EXACT and (self.bright_star_far_field or self.bright_star_trails):
+            raise ValueError("star_positions='exact' does not work with bright_star_far_field or "
+                             "bright_star_trails: they take every pixel with star light for a star")
 
 
 def depth_variation(config: ObservationSimulatorConfig) -> DepthVariation:

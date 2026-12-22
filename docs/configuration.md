@@ -70,8 +70,9 @@ setting, so it raises for a bad word in any of them; the folders of `Config` rea
 `output/nexus_comparisons` in the repository, and of `events_path` no progress file.
 
 The two TNG switches change pixels, so they are no machine settings but `TNGSettings` of
-`euclid_polish.tng`, which `SkySimulatorConfig.tng` records with each run. `TNGSettings.from_environment()`
-reads the two variables when it is called; a `SkySimulatorConfig`, a `TNGRenderer`, `TNGAtlas.open` and the
+`euclid_polish.tng`, which `SkySimulatorConfig.tng` records with each run. Its third setting,
+`halflight_radius`, has no variable: `run_pipeline.py --tng-halflight-radius` sets it.
+`TNGSettings.from_environment()` reads the two variables when it is called; a `SkySimulatorConfig`, a `TNGRenderer`, `TNGAtlas.open` and the
 radius-manifest tools call it when they are made or called without settings. The renderer passes its settings to
 the threads that read galaxies, and a worker process gets them with the configuration, so neither reads the
 environment. `settings_context` does not know them. `Config.Tng.STAR_MASK` and `REQUIRE_DUST_FREE` still read the

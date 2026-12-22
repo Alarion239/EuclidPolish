@@ -30,6 +30,7 @@ import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.image import Image, Role
+from euclid_polish.io.holdout import EVERY
 from euclid_polish.provenance.defaults import mint_id
 from euclid_polish.provenance.records import Stamp
 from euclid_polish.provenance.store import ProvStore
@@ -153,7 +154,7 @@ class SkySimulator:
             side=self.config.image_size, pixel_scale=self.config.pixel_scale,
             padding=int(self.config.galaxy_off_field_padding_hr_pix))
         aperture_reach = maximum_aperture_reach_pixels(
-            population_prior, vis_psf_set, self.config.pixel_scale)
+            population_prior, vis_psf_set, self.config.pixel_scale, self.config.vis_aperture)
         self._tng_max_output_side = int(2 * max(self.config.image_size, aperture_reach + 2) + 1)
         self.tng_renderer = TNGRenderer(
             pixel_scale_arcsec=self.config.pixel_scale,
@@ -173,18 +174,22 @@ class SkySimulator:
             self._donors = TNGDonors(self.tng_atlas, self.config.pixel_scale,
                                      strict=self.config.strict_population_artifacts)
             if population_prior is not None:
-                self._galaxies = TNGGalaxies(population_prior, self._donors, self.tng_renderer, self._field)
+                self._galaxies = TNGGalaxies(population_prior, self._donors, self.tng_renderer, self._field,
+                                             vis_aperture=self.config.vis_aperture)
             if self.tng_atlas:
                 colors = None if population_prior is None else population_prior.color_sfr_sampler
-                self._lenses = TNGLenses(self.tng_atlas, self.tng_renderer, self.config, colors)
+                self._lenses = TNGLenses(self._donors, self.tng_renderer, self.config, colors)
 
     def warm_up(self) -> None:
         """Compile the renderer's numba kernels; a generation parent calls
         this once so the workers it forks inherit them compiled."""
         self.tng_renderer.warm_up()
 
-    def reset_donor_balance(self) -> None:
+    def reset_donor_balance(self, part: str = EVERY) -> None:
         """Forget every donor pick, so later draws balance from zero again.
+
+        ``part`` of :mod:`euclid_polish.io.holdout` says which TNG galaxies the scenes may show from now on,
+        as galaxies, deflectors and lensed sources.
 
         Each pick down-weights its donor by ``(1 + uses)^-0.5`` for later
         picks. Generation calls this before every parallel shard and every
@@ -192,7 +197,7 @@ class SkySimulator:
         depending on what the same process generated before it.
         """
         if self._donors is not None:
-            self._donors.reset_balance()
+            self._donors.reset_balance(part)
 
     def generate(self, rng: np.random.Generator | None = None, *, store: ProvStore | None = None,
                  **kwargs: Any) -> Image:

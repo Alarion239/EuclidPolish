@@ -24,7 +24,7 @@ from euclid_polish.sky.generation.cosmos_tng_prior import (
     GalaxyPrior,
     JointGalaxyPopulationPrior,
 )
-from euclid_polish.sky.generation.mer_aperture import MerAperture
+from euclid_polish.sky.generation.mer_aperture import GAUSSIAN_IN_STAMP, MerAperture
 from euclid_polish.sky.generation.tng_donors import DonorPick, TNGDonors, UnusableStampError
 from euclid_polish.tng import TNGRenderer
 from euclid_polish.tng.types import RenderedTNG, TNGView
@@ -114,15 +114,18 @@ class JointGalaxies(GalaxyRules):
     ----------
     pixel_scale : float
         Pixel scale of the scene in arcsec.
+    vis_aperture : str
+        How the MER aperture is modeled, see :mod:`~euclid_polish.sky.generation.mer_aperture`.
     """
 
     looks_ahead = True
 
     def __init__(self, prior: JointGalaxyPopulationPrior, donors: TNGDonors, renderer: TNGRenderer,
-                 pixel_scale: float) -> None:
+                 pixel_scale: float, vis_aperture: str = GAUSSIAN_IN_STAMP) -> None:
         super().__init__(donors, renderer)
         self._prior = prior
         self._pixel_scale = pixel_scale
+        self._vis_aperture = vis_aperture
 
     def draw(self, rng: np.random.Generator, color_rng: np.random.Generator,
              is_wanted: Callable[[float], bool]) -> CosmosTngDraw | None:
@@ -138,7 +141,8 @@ class JointGalaxies(GalaxyRules):
     def render(self, view: TNGView, draw: CosmosTngDraw, rng: np.random.Generator) -> RenderedTNG:
         rendered = self._renderer.render_observed_radius(view, draw.re_arcsec, rng=rng)
         aperture = MerAperture.of(
-            self._prior.sample_aperture_fwhm(rng, magnitude=draw.target_vis_mag), self._pixel_scale)
+            self._prior.sample_aperture_fwhm(rng, magnitude=draw.target_vis_mag), self._pixel_scale,
+            self._vis_aperture)
         try:
             normalized = self._renderer.normalize_vis_2fwhm(
                 rendered,
@@ -146,6 +150,7 @@ class JointGalaxies(GalaxyRules):
                 psf_kernel=aperture.kernel,
                 psf_fwhm_arcsec=aperture.fwhm_arcsec,
                 psf_identity=aperture.source,
+                cut_at_stamp=aperture.cut_at_stamp,
             )
             return self._renderer.apply_empirical_colors(
                 normalized,
@@ -159,10 +164,10 @@ class JointGalaxies(GalaxyRules):
 
 
 def rules_for(prior: GalaxyPrior, donors: TNGDonors, renderer: TNGRenderer,
-              pixel_scale: float) -> GalaxyRules:
-    """The rules for the kind of population that ``prior`` is."""
+              pixel_scale: float, vis_aperture: str = GAUSSIAN_IN_STAMP) -> GalaxyRules:
+    """The rules for the kind of population that ``prior`` is. Only the joint one has an aperture."""
     if isinstance(prior, JointGalaxyPopulationPrior):
-        return JointGalaxies(prior, donors, renderer, pixel_scale)
+        return JointGalaxies(prior, donors, renderer, pixel_scale, vis_aperture)
     if prior.morphology_mode == RANDOM_DONORS:
         return RandomDonorGalaxies(prior, donors, renderer)
     return CatalogGalaxies(prior, donors, renderer)

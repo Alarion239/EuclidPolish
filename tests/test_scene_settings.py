@@ -64,11 +64,13 @@ def asdict_tng(config: SkySimulatorConfig) -> dict:
 
 
 def test_the_scene_config_records_the_switches_and_the_renderer_identity(no_switches):
-    assert asdict_tng(SkySimulatorConfig()) == {"star_mask": False, "require_dust_free": False}
+    assert asdict_tng(SkySimulatorConfig()) == {"star_mask": False, "require_dust_free": False,
+                                                "halflight_radius": "from_first_ring"}
     no_switches.setenv("EUCLID_POLISH_TNG_STAR_MASK", "1")
     config = SkySimulatorConfig()
     assert config.tng == TNGSettings(star_mask=True)
-    assert asdict_tng(config) == {"star_mask": True, "require_dust_free": False}
+    assert asdict_tng(config) == {"star_mask": True, "require_dust_free": False,
+                                  "halflight_radius": "from_first_ring"}
     assert config.tng_radius_rendering == rendering_name(True) == "euclid_sersic_shrink_only_v6"
     assert config.tng_radius_renderer_fingerprint == renderer_fingerprint(True)
     whole = SkySimulatorConfig(tng=TNGSettings())                  # an explicit value beats the environment

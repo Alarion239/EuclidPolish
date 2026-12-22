@@ -44,7 +44,7 @@ from euclid_polish.tng.redshift import (
     rebin_factor_for_redshift,
     tolman_dimming_factor,
 )
-from euclid_polish.tng.settings import TNGSettings
+from euclid_polish.tng.settings import FROM_FIRST_RING, TNGSettings
 from euclid_polish.tng.types import (
     TNG_MODEL_BANDS,
     TNG_NATIVE_PC_PER_PIXEL,
@@ -76,19 +76,21 @@ def rendering_name(star_mask: bool) -> str:
     return "euclid_sersic_shrink_only_v6" if star_mask else "euclid_sersic_shrink_only_v7"
 
 
-def renderer_fingerprint(star_mask: bool) -> str:
+def renderer_fingerprint(star_mask: bool, halflight_radius: str = FROM_FIRST_RING) -> str:
     """The renderer's cache identity, with or without the star mask (with
-    it, the v6 identity unchanged)."""
+    it, the v6 identity unchanged). ``halflight_radius`` is that of
+    :class:`TNGSettings`; its first value leaves the identity as it was."""
     frames = (f"dust_free_star_mask|scatter_glow_{Config.Tng.SCATTER_GLOW_BLUR_PC:g}_"
               f"{Config.Tng.SCATTER_GLOW_FADE_PC:g}_{Config.Tng.STAR_BODY_SMOOTH_PC:g}|"
               if star_mask else "whole_dusty_frames|")
     glow = f"glow_fade_reach_{GLOW_FADE_REACH:g}|" if star_mask else ""
+    radius = "" if halflight_radius == FROM_FIRST_RING else f"halflight_radius_{halflight_radius}|"
     return hashlib.sha256(
         (
             f"{rendering_name(star_mask)}|"
             f"typed_cube_boundary|shrink_only|eligible_orientation|{frames}"
             f"box_galaxies_out_{Config.Tng.MAX_OUTSIDE_STAR_FRACTION:g}|"
-            f"box_face_galaxies_out_{Config.Tng.MIN_BOX_FACE_DISTANCE_KPC:g}kpc|{glow}"
+            f"box_face_galaxies_out_{Config.Tng.MIN_BOX_FACE_DISTANCE_KPC:g}kpc|{glow}{radius}"
             "one_area_resample|no_output_remeasurement|bounded_support|"
             "mer_photometric_fwhm_adjoint_2fwhm|"
             f"exponential_circular_window_{SOFT_WINDOW_INNER_FRACTION:g}_{SOFT_WINDOW_DECADES:g}|vis_log_sb_rolloff"
@@ -177,7 +179,8 @@ class TNGRenderer:
     ) -> None:
         self.tng = TNGSettings.from_environment() if tng is None else tng
         self.radius_rendering = rendering_name(self.tng.star_mask)
-        self.radius_renderer_fingerprint = renderer_fingerprint(self.tng.star_mask)
+        self.radius_renderer_fingerprint = renderer_fingerprint(
+            self.tng.star_mask, self.tng.halflight_radius)
         self.pixel_scale_arcsec = positive_finite(
             pixel_scale_arcsec, "pixel_scale_arcsec"
         )
@@ -376,8 +379,12 @@ class TNGRenderer:
         psf_kernel: np.ndarray,
         psf_fwhm_arcsec: float,
         psf_identity: str = "",
+        cut_at_stamp: bool = True,
     ) -> RenderedTNG:
-        """Apply one shared scalar fixing the centered VIS two-FWHM flux."""
+        """Apply one shared scalar fixing the centered VIS two-FWHM flux.
+
+        ``cut_at_stamp``: see :meth:`~euclid_polish.tng.vis_aperture.VISApertures.flux`.
+        """
         if not np.isclose(
             rendered.pixel_scale_arcsec,
             self.pixel_scale_arcsec,
@@ -395,6 +402,7 @@ class TNGRenderer:
             circular_psf=circular_psf,
             psf_fwhm_arcsec=fwhm,
             psf_identity=psf_identity or fingerprint,
+            cut_at_stamp=cut_at_stamp,
         )
         if not np.isfinite(measured) or measured <= 0.0:
             raise ValueError("resized TNG has no positive VIS 2FWHM flux")
