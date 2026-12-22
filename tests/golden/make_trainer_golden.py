@@ -4,7 +4,9 @@ A network with one weight trains on batches that set the norm of every gradient,
 from a list, so each case drives the guards on purpose: gradient spikes, NaN, collapse, plateaus, a resumed
 run, a data set that ends. Job files, the console and resumed runs rely on these decisions and lines.
 
-Rewrite the reference with ``python -m tests.golden.make_trainer_golden``, and only when a change is intended.
+:data:`REFERENCE` is from before runs kept the complete state of their last validations in ``last/``, and stays as it
+is. ``python -m tests.golden.make_trainer_golden`` writes :data:`LAST_REFERENCE`, which holds the runs with ``last/``;
+do it only when a change is intended.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from euclid_polish.training.spike_guard import SpikeLimits
 from euclid_polish.training.trainer import Trainer
 
 REFERENCE = Path(__file__).with_name("trainer.json")
+LAST_REFERENCE = Path(__file__).with_name("trainer_last.json")
 
 NAN = float("nan")
 _DIGITS = 5
@@ -105,7 +108,8 @@ CASES: dict[str, list[dict[str, Any]]] = {
          "train": {"steps": 25, "evaluate_every": 5}}],
     "goes_on_with_another_validation_set": [
         {"norms": [1.0], "scores": [(30, 0.5), (28, 0.6)], "train": {"steps": 10, "evaluate_every": 5}},
-        {"norms": [1.0], "scores": [(20, 0.8), (22, 0.7), (21, 0.75), (23, 0.6)],
+        # The scores of the restored network, of the best checkpoint and of loss_best/, then those of the run.
+        {"norms": [1.0], "scores": [(20, 0.8), (22, 0.7), (22, 0.7), (21, 0.75), (23, 0.6)],
          "train": {"steps": 20, "evaluate_every": 5}}],
     "goes_on_with_the_halved_rate": [
         {"norms": [1.0] * 5 + [500.0] * 10 + [1.0], "init": {"schedule": True, **PLATEAU},
@@ -319,7 +323,7 @@ def run_case(name: str, root: Path) -> list[dict[str, Any]]:
 
 
 def main() -> None:
-    """Write the reference file."""
+    """Write the reference of the runs with ``last/``."""
     cases = {}
     for name in CASES:
         with tempfile.TemporaryDirectory() as folder:
@@ -327,7 +331,7 @@ def main() -> None:
     text = ",\n".join(f"{json.dumps(name)}: [\n" + ",\n".join(
         " {" + ",\n  ".join(f"{json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}"
                             for key, value in run.items()) + "}" for run in runs) + "]" for name, runs in cases.items())
-    REFERENCE.write_text("{" + text + "}\n", encoding="utf-8")
+    LAST_REFERENCE.write_text("{" + text + "}\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
