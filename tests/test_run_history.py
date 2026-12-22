@@ -21,7 +21,7 @@ KNEES = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]
 def _spec(**changes):
     """A member_spec entry of a EuclidPOLISH model at the recipe of the Train page, with ``changes``."""
     return json.dumps([{"learn_output_knee": True, "asinh_knees": KNEES, "num_res_blocks": 16, "loss": "l2",
-                        "icnr": True, "loss_floor": 1.0, "isotropy_penalty": 0.5, **changes}])
+                        "icnr": False, "loss_floor": 1.0, "isotropy_penalty": 0.5, **changes}])
 
 
 def _train_params(name="member_258", **patch):
@@ -54,14 +54,14 @@ def client(tmp_path, monkeypatch):
 
 
 def test_a_summary_names_the_model_the_steps_and_only_what_differs():
-    _record("1", _train_params(member_spec=_spec(galaxy_blur_prob=0.5, icnr=False)))
+    _record("1", _train_params(member_spec=_spec(galaxy_blur_prob=0.3, icnr=True)))
     _record("2", {"mode": "continue", "members": "member_258", "continue_basis": "target",
                   "target_steps": "950000", "loss": "l1", "icnr": "0", "member_spec": ""},
             submitted="2026-09-02T00:00:00Z")
     by_id = {job["jobid"]: job["summary"] for job in training_jobs()}
-    assert by_id["1"] == "EuclidPOLISH 258 · 200k steps · ICNR off, blur 0.5"
+    assert by_id["1"] == "EuclidPOLISH 258 · 200k steps · ICNR on, blur 0.3"
     # the loss and ICNR of the form do not reach a continued model: it keeps its own
-    assert by_id["2"] == "EuclidPOLISH 258 · continued to 950k steps · ICNR off, blur 0.5"
+    assert by_id["2"] == "EuclidPOLISH 258 · continued to 950k steps · ICNR on, blur 0.3"
 
 
 def test_a_summary_of_several_models_says_in_what_they_differ_and_guesses_nothing():
@@ -260,7 +260,7 @@ def test_import_adds_the_missing_runs_and_is_idempotent(client):
     train, gen = rows["500"], rows["501"]
     assert train["source"] == "cluster"
     assert train["submitted_at"] == "2026-11-20T14:00:00Z"
-    assert train["summary"] == "EuclidPOLISH 280 · 1M steps · blur 0.5"
+    assert train["summary"] == "EuclidPOLISH 280 · 1M steps · output knee 0.1, ICNR on, blank pixels dr1_light2"
     assert (train["max_rss_mb"], train["req_memory"], train["req_gpus"]) == ("20000.0", "32G", "1")
     assert train["log_path"].endswith(f"{TRAIN_NAME}.out")
     assert (gen["step_id"], gen["state_display"], gen["log_path"]) == ("synthetic_generate", "OUT_OF_MEMORY", "")
