@@ -342,7 +342,7 @@ function SkyContextMenu({ at, onClose, onCentre }: { at: ContextEvent; onClose: 
   const items: MenuItem[] = onSky ? [
     { type: "label", label: coordText(ra, dec, "sex") },
     { label: "What covers this point", onSelect: () => openInspector({ kind: "source", id: pointTargetId(ra, dec) }) },
-    { label: "Centre here", onSelect: () => onCentre(ra, dec) },
+    { label: "Center here", onSelect: () => onCentre(ra, dec) },
     { type: "separator" },
     { label: "Cache a 25.6″ tile here…", onSelect: () => { void cacheTileAt(ra, dec); } },
     { label: "Cache a tile + run production…", onSelect: () => { void cacheTileAt(ra, dec, { run: true }); } },

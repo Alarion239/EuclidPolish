@@ -377,7 +377,7 @@ describe("per-frame statistics (Files)", () => {
   it("puts the WCS on one caption line", () => {
     const wcs: WcsSummary = { ctype: ["RA---TAN", "DEC--TAN"], ra: 150, dec: 2, pixscale_arcsec: 0.1,
       width_arcsec: 25.6, height_arcsec: 25.6, fov_deg: 0.007, corners: [], constructed: false };
-    expect(wcsCaption(wcs)).toBe("Centre 10h00m00.00s +02°00′00.0″ · 0.1″ pixels · 25.6″ × 25.6″ · RA---TAN DEC--TAN");
+    expect(wcsCaption(wcs)).toBe("Center 10h00m00.00s +02°00′00.0″ · 0.1″ pixels · 25.6″ × 25.6″ · RA---TAN DEC--TAN");
     expect(wcsCaption({ ...wcs, constructed: true })).toMatch(/· WCS built from RA\/DEC$/);
     expect(wcsCaption(null)).toBe("No celestial WCS: the viewer assumes 0.1″ pixels.");
   });

@@ -107,11 +107,11 @@ export async function fetchLensCatalogue(): Promise<boolean> {
   try {
     const r = (await apiPost<{ ok?: boolean; error?: string; rows?: number }>("/api/evaluation/fetch-catalog", {})) ?? {};
     if (r.ok === false || r.error) throw new Error(String(r.error ?? "refused"));
-    toast.success(`Lens catalogue: ${formatCount(r.rows)} rows`);
+    toast.success(`Lens catalog: ${formatCount(r.rows)} rows`);
     void invalidate("/api/sky/");
     return true;
   } catch (e) {
-    toast.error("Lens catalogue: failed", { description: errorText(e) });
+    toast.error("Lens catalog: failed", { description: errorText(e) });
     return false;
   }
 }

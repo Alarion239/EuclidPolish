@@ -48,7 +48,7 @@ export function layerOpacity(info: LayerInfo, setting?: LayerSetting): number {
 export const FOOTPRINTS_INFO: LayerInfo = {
   id: "jwst-footprints", label: "JWST footprints in view", group: "coverage", kind: "polygons", count: 0,
   bbox: null, style: {}, ready: true, reason: null, fill_action: null,
-  description: "MAST observation polygons near the view centre", url: null,
+  description: "MAST observation polygons near the view center", url: null,
 };
 
 export function buildSpecs(a: {

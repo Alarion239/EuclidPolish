@@ -63,7 +63,7 @@ export function SkyDisplaySection() {
       <div className="sky-display__head"><strong>Pixel overlays</strong><span className="muted">LR / SR / JWST FITS</span></div>
       <div className="sky-display__grid">
         <Switch checked={d.overlay.follow} onChange={(v) => d.set({ overlay: { ...d.overlay, follow: v } })}>
-          Follow the viewer colours
+          Follow the viewer colors
         </Switch>
         {!d.overlay.follow && (
           <>

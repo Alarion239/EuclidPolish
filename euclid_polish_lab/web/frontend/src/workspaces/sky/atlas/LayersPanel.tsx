@@ -164,7 +164,7 @@ function LayerRow({ info, spec, data, url, onZoomTo }: {
             <div className="sky-layer__pop">
               {about && <p className="muted">{about}</p>}
               {info.kind !== "moc" && (
-                <Field label="Colour">
+                <Field label="Color">
                   <Select value={setting?.color ?? ""} options={choices}
                     onChange={(v) => {
                       const next = on ? url.layers : [...url.layers, { id: info.id }];
@@ -220,7 +220,7 @@ export function LayersPanel({ url, layers, data, specs, loading, error, onRetry,
       <OverlayHipsSection url={url} />
       <PixelOverlaysSection url={url} />
       {error && (
-        <Callout tone="bad" title="Layer catalogue unavailable" action={<Button size="sm" onClick={onRetry}>Retry</Button>}>
+        <Callout tone="bad" title="Layer catalog unavailable" action={<Button size="sm" onClick={onRetry}>Retry</Button>}>
           {error}
         </Callout>
       )}

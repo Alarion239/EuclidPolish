@@ -320,7 +320,7 @@ describe("the real-tile card", () => {
     // its two numbers: the LR and SR total VIS flux (it has no holes or R)
     expect(screen.getByText("Total VIS flux")).toBeTruthy();
     expect(screen.getByText("123k")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Catalogue evaluation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Catalog evaluation" }));
     expect(await screen.findByText("EuclidPOLISH 279")).toBeTruthy();
     expect(screen.getByRole("link", { name: "SR" }).getAttribute("href")).toBe("/eval-files/lensA/SR.fits");
   });

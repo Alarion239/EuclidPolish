@@ -468,7 +468,7 @@ export function histClipText(h: Histogram): string | null {
 export function wcsCaption(wcs: WcsSummary | null | undefined): string {
   if (!wcs) return "No celestial WCS: the viewer assumes 0.1″ pixels.";
   return [
-    `Centre ${formatRaDec(wcs.ra, wcs.dec)}`,
+    `Center ${formatRaDec(wcs.ra, wcs.dec)}`,
     `${formatNumber(wcs.pixscale_arcsec, { sig: 4 })}″ pixels`,
     `${formatNumber(wcs.width_arcsec, { sig: 4 })}″ × ${formatNumber(wcs.height_arcsec, { sig: 4 })}″`,
     wcs.ctype.join(" "),

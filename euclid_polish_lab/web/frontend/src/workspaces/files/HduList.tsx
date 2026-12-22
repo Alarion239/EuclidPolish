@@ -22,7 +22,7 @@ export type HduRow = {
 };
 
 const TYPE_TONE: Record<string, Tone> = {
-  image: "accent", table: "info", vector: "good", colour: "warn", empty: "neutral", other: "neutral",
+  image: "accent", table: "info", vector: "good", color: "warn", empty: "neutral", other: "neutral",
 };
 
 export function hduRows(s: InspectResponse): HduRow[] {
@@ -42,7 +42,7 @@ export function hduRows(s: InspectResponse): HduRow[] {
   }));
   for (const g of s.band_groups) {
     rows.push({
-      key: g.id, label: "★", name: g.prefix.replace(/[_\-\s]+$/, "") || "4 bands", type: "colour", dims: shapeText(g.shape), dtype: "",
+      key: g.id, label: "★", name: g.prefix.replace(/[_\-\s]+$/, "") || "4 bands", type: "color", dims: shapeText(g.shape), dtype: "",
       unit: g.bunit, size: null, wcs: g.wcs ? (g.wcs.constructed ? "constructed" : "wcs") : "",
       bands: `HDUs ${g.hdus.join(" ")}`, hdu: null, group: g,
     });

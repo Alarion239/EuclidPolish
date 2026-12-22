@@ -37,7 +37,7 @@ const STATIC_PLATES: StaticPlateDef[] = [
     sub: "Q1 aggregates vs generated sources under the active law (2 × 2)",
     url: plateUrl("/view/galaxy-distribution-plate"), source: { to: "/synthetic/galaxies", label: "Galaxies" } },
   { id: "stars", title: "Stellar population calibration", minHeight: 460,
-    sub: "Q1 PHZ VIS counts and the fitted law · fitted and noise-tested colours",
+    sub: "Q1 PHZ VIS counts and the fitted law · fitted and noise-tested colors",
     url: plateUrl("/view/star-population-calibration"), source: { to: "/synthetic/stars", label: "Stars" } },
 ];
 

@@ -503,7 +503,7 @@ export function cardDelta(
   let label = focus ? cardName(card.models?.[focus], focus) : "";
   if (ratio == null && card.source === "eval") {
     ratio = num(card.extras?.flux_ratio_sr_over_lr);
-    label = madeBy ? `SR (${madeBy})` : "catalogue SR";
+    label = madeBy ? `SR (${madeBy})` : "catalog SR";
   }
   const text = deltaMagText(ratio);
   return text ? { label, text, warn: deltaMagWarn(fluxDeltaMag(ratio)) } : null;
@@ -516,7 +516,7 @@ export function evalHeadline(row: { lr_total_e?: unknown; sr_total_e?: unknown }
   const lr = num(row?.lr_total_e), sr = num(row?.sr_total_e);
   const facts: CardFact[] = [];
   if (lr != null) facts.push({ label: "LR", value: formatApprox(lr, { sign: false }), unit: "e⁻", hint: "Total VIS flux of the LR cutout" });
-  if (sr != null) facts.push({ label: "SR", value: formatApprox(sr, { sign: false }), unit: "e⁻", hint: "Total VIS flux of the catalogue evaluation's SR" });
+  if (sr != null) facts.push({ label: "SR", value: formatApprox(sr, { sign: false }), unit: "e⁻", hint: "Total VIS flux of the catalog evaluation's SR" });
   return facts.length ? facts : null;
 }
 
@@ -526,7 +526,7 @@ export function cardFiles(card: Pick<CardLike, "files">, specs: readonly string[
   const files = card.files ?? {};
   const href = (path: string) => `/files?${new URLSearchParams({ fits: path }).toString()}`;
   const out = files.lr ? [{ key: "lr", label: "LR", href: href(files.lr) }] : [];
-  if (files.sr) out.push({ key: "sr", label: "SR (catalogue evaluation)", href: href(files.sr) });
+  if (files.sr) out.push({ key: "sr", label: "SR (catalog evaluation)", href: href(files.sr) });
   for (const spec of sortSpecs(specs)) {
     const path = files[`m:${spec}`];
     if (path) out.push({ key: `m:${spec}`, label: specWords(spec), href: href(path) });

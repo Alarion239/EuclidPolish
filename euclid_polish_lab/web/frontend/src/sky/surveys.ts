@@ -31,7 +31,7 @@ const Q1 = `${CDS}/Euclid/Q1`;
 const EUCLID_CREDIT = "Euclid Q1 (ESA/Euclid Consortium, CC BY-NC 3.0 IGO) via CDS";
 
 export const BASE_SURVEYS: readonly BaseSurvey[] = [
-  { id: "q1-color", label: "Euclid Q1 colour", group: "Euclid", url: `${Q1}/CDS_P_Euclid_Q1_color`, format: "png", credit: EUCLID_CREDIT },
+  { id: "q1-color", label: "Euclid Q1 color", group: "Euclid", url: `${Q1}/CDS_P_Euclid_Q1_color`, format: "png", credit: EUCLID_CREDIT },
   {
     id: "q1-vis", label: "Euclid Q1 VIS", group: "Euclid", url: `${Q1}/CDS_P_Euclid_Q1_VIS`, format: "fits",
     color: { colormap: "grayscale", stretch: "asinh", minCut: -0.0008109, maxCut: 0.04716 }, credit: EUCLID_CREDIT,
@@ -44,8 +44,8 @@ export const BASE_SURVEYS: readonly BaseSurvey[] = [
     url: "https://esdchips.esac.esa.int/Euclid/Q1_MER/VIS/ESAC_P_EUC_VIS/", format: "fits",
     color: { colormap: "grayscale", stretch: "asinh" }, credit: "Euclid Q1 via ESA ESASky",
   },
-  { id: "dss2", label: "DSS2 colour", group: "All-sky", url: `${CDS}/DSS/DSSColor`, format: "jpeg", credit: "DSS2 (STScI / Caltech) via CDS" },
-  { id: "2mass", label: "2MASS colour", group: "All-sky", url: `${CDS}/2MASS/Color`, format: "jpeg", credit: "2MASS (UMass / IPAC-Caltech) via CDS" },
+  { id: "dss2", label: "DSS2 color", group: "All-sky", url: `${CDS}/DSS/DSSColor`, format: "jpeg", credit: "DSS2 (STScI / Caltech) via CDS" },
+  { id: "2mass", label: "2MASS color", group: "All-sky", url: `${CDS}/2MASS/Color`, format: "jpeg", credit: "2MASS (UMass / IPAC-Caltech) via CDS" },
   { id: "panstarrs", label: "Pan-STARRS DR1", group: "All-sky", url: `${CDS}/Pan-STARRS/DR1/color-z-zg-g`, format: "jpeg", credit: "Pan-STARRS1 DR1 via CDS" },
   { id: "unwise", label: "unWISE", group: "All-sky", url: `${CDS}/unWISE/color-W2-W1W2-W1`, format: "jpeg", credit: "unWISE (WISE / NEOWISE) via CDS" },
   { id: "desi", label: "DESI Legacy DR10", group: "All-sky", url: `${CDS}/DESI-legacy-surveys/DR10/CDS_P_DESI-Legacy-Surveys_DR10_color`, format: "png", credit: "DESI Legacy Imaging Surveys DR10 via CDS" },

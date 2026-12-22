@@ -258,8 +258,8 @@ describe("Sky atlas", () => {
     show("/sky/atlas?ra=268.38&dec=65.1&fov=0.2&layers=-");
     const survey = await screen.findByRole("combobox", { name: "Survey" }) as HTMLSelectElement;
     const labels = [...survey.options].map((o) => o.textContent);
-    expect(labels.slice(0, 5)).toEqual(["Euclid Q1 colour", "Euclid Q1 VIS", "Euclid Q1 NISP Y", "Euclid Q1 NISP J", "Euclid Q1 NISP H"]);
-    expect(labels).toContain("DSS2 colour (all-sky)");
+    expect(labels.slice(0, 5)).toEqual(["Euclid Q1 color", "Euclid Q1 VIS", "Euclid Q1 NISP Y", "Euclid Q1 NISP J", "Euclid Q1 NISP H"]);
+    expect(labels).toContain("DSS2 color (all-sky)");
     fireEvent.change(survey, { target: { value: "q1-vis" } });
     await waitFor(() => expect(search().get("base")).toBe("q1-vis"));
   });

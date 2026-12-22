@@ -159,7 +159,7 @@ export default function RealTileInspector({ id }: { id: string }) {
   const onTargets = location.pathname === "/sky/targets";
   const more: MenuItem[] = [
     ...(hasPos ? [
-      { label: "Cache a 25.6″ tile at its centre…", onSelect: () => { void cacheTileAt(ra, dec); } },
+      { label: "Cache a 25.6″ tile at its center…", onSelect: () => { void cacheTileAt(ra, dec); } },
       { label: "Download a JWST × Euclid pair here…", onSelect: () => { void downloadPair({ ra, dec }); } },
     ] : []),
     ...(c.source === "nexus" ? [{
@@ -236,7 +236,7 @@ export default function RealTileInspector({ id }: { id: string }) {
         )}
       </div>
       <p className="res-card__sentence">
-        {status ? status.text : <span className="muted">Reading the catalogue evaluation…</span>}
+        {status ? status.text : <span className="muted">Reading the catalog evaluation…</span>}
         {!c.model_ready && <> <Badge size="sm" tone="warn" title="The tile has no four-band LR input yet">LR incomplete</Badge></>}
       </p>
       {headline ? (
@@ -305,7 +305,7 @@ export default function RealTileInspector({ id }: { id: string }) {
         </Section>
       )}
       {c.source === "eval" && evalCard.data && (
-        <Section title="Catalogue evaluation" collapsible defaultOpen={false}>
+        <Section title="Catalog evaluation" collapsible defaultOpen={false}>
           <EvalProvenance card={evalCard.data} />
         </Section>
       )}

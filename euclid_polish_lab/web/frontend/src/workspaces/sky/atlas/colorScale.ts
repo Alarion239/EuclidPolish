@@ -252,6 +252,6 @@ export function colorOptions(info: LayerInfo, features: readonly SkyFeature[]): 
     const distinct = new Set(vals.map(String)).size;
     if (allNum ? distinct > 1 : distinct >= 2 && distinct <= 12) out.push({ value: `by.${k}`, label: `By ${PROP_LABEL[k] ?? k}` });
   }
-  for (const t of FIXED_TOKENS) out.push({ value: t, label: t.startsWith("cat-") ? `Colour ${Number(t.slice(4)) + 1}` : t });
+  for (const t of FIXED_TOKENS) out.push({ value: t, label: t.startsWith("cat-") ? `Color ${Number(t.slice(4)) + 1}` : t });
   return out;
 }

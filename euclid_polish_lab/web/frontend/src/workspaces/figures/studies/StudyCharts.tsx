@@ -364,7 +364,7 @@ export function PairedChart(p: ChartProps) {
           <Caption>
             Mean over {first?.nFields != null ? formatCount(first.nFields) : "the"} test fields of the per-field difference in knee-integrated PSNR
             against {first?.reference ?? ref}, with its 95 % paired bootstrap interval ({first?.resamples != null ? formatCount(first.resamples) : "2,000"} resamples,
-            seed {first?.seed ?? 0}). In the plot a point is in its band's colour when the interval excludes zero and grey when it does not;
+            seed {first?.seed ?? 0}). In the plot a point is in its band's color when the interval excludes zero and gray when it does not;
             in the table green is above zero, red below.
           </Caption>
         </>

@@ -48,7 +48,7 @@ function EvalViewer({ spec, layer }: { spec: SourceViewerSpec & { evalRef: strin
   if (!card.data) {
     return (
       <p className="muted sky-card__note">
-        {card.error?.status === 404 ? "No catalogue-eval reconstruction of this object yet." : card.error?.message ?? "No reconstruction."}
+        {card.error?.status === 404 ? "No catalog-eval reconstruction of this object yet." : card.error?.message ?? "No reconstruction."}
       </p>
     );
   }

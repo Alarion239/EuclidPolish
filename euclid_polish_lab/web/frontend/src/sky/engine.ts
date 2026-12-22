@@ -424,7 +424,7 @@ export class SkyEngine {
         const sig = colorSig(entry.color);
         if (entry.color && sig !== cur.colorSig) {
           try { applyLayerColor(cur.layer, entry.color); cur.colorSig = sig; } catch (err) {
-            console.warn(`sky: could not recolour ${entry.key}`, err);
+            console.warn(`sky: could not recolor ${entry.key}`, err);
           }
         }
         cur.entry = entry;
@@ -453,7 +453,7 @@ export class SkyEngine {
     try {
       applyLayerColor(layer, color);
     } catch (err) {
-      console.warn("sky: could not apply the background colour settings", err);
+      console.warn("sky: could not apply the background color settings", err);
     }
   }
 

@@ -198,8 +198,8 @@ function Loaded({ detail, reload }: { detail: StudyDetail; reload: () => void })
               <Select size="sm" aria-label="Group by" value={group} onChange={(v) => { setGroup(v); setReference(""); }} options={groupOptions} />
             </ToolbarGroup>
             {!group && (
-              <ToolbarGroup label="Colour by">
-                <Select size="sm" aria-label="Colour by" value={colourBy} onChange={setColour}
+              <ToolbarGroup label="Color by">
+                <Select size="sm" aria-label="Color by" value={colourBy} onChange={setColour}
                   options={groupFields.map((f) => ({ value: f, label: GROUP_LABEL[f] ?? f }))} />
               </ToolbarGroup>
             )}

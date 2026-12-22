@@ -213,7 +213,7 @@ describe("a file", () => {
     expect(screen.queryByText("0 / 319 electron")).toBeNull();
     expect(calls.some((c) => c.url === "/api/inspect/image/stats?fits=data%2Feval_results%2Fcat.fits&hdu=0&plane=0")).toBe(true);
     // the sky is one caption line; the file bar has the one sky link
-    expect(screen.getByText(/Centre 10h00m00\.00s \+02°00′00\.0″ · 0\.1″ pixels/)).toBeTruthy();
+    expect(screen.getByText(/Center 10h00m00\.00s \+02°00′00\.0″ · 0\.1″ pixels/)).toBeTruthy();
     const sky = screen.getAllByRole("link", { name: /Show on sky/ });
     expect(sky.length).toBe(1);
     expect(sky[0].getAttribute("href")).toMatch(/^\/sky\/atlas\?ra=150\.000000&dec=2\.000000&fov=/);

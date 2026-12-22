@@ -199,7 +199,7 @@ function AnalyseRow({ finished, analyses, busy }: {
   return (
     <div className="kn-pt__start">
       <Field label="Analyze a run">
-        <Select size="sm" aria-label="Run to analyse" value={run.id} onChange={setPicked}
+        <Select size="sm" aria-label="Run to analyze" value={run.id} onChange={setPicked}
           options={finished.map((r) => ({ value: r.id, label: runText(r, when(r.created, r.id)),
             hint: r.sampling && r.sampling !== "class" ? `${r.sampling} sampling` : "per-class sampling" }))} />
       </Field>

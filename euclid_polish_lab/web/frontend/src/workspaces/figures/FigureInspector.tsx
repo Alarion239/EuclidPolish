@@ -86,7 +86,7 @@ export default function FigureInspector({ id }: { id: string }) {
       <Section title="Crop">
         <DefList dense items={[
           side != null && ["side", `${formatNumber(side, { digits: 3 })}″`],
-          result.center && ["centre", formatRaDec(result.center.ra, result.center.dec, { mode: "both" })],
+          result.center && ["center", formatRaDec(result.center.ra, result.center.dec, { mode: "both" })],
           !!result.selection?.source_tier && ["anchored on", result.selection.source_tier],
           ...tiers.map((t) => {
             const f = result.files?.[t];

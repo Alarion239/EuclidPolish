@@ -31,7 +31,7 @@ export function StatusBar({ url }: { url: AtlasUrl }) {
   return (
     <div className="sky-status" role="group" aria-label="Sky status">
       <span className="sky-status__pos mono" aria-live="off">
-        <span className="sky-status__k">{cursor ? "Cursor" : "Centre"}</span>
+        <span className="sky-status__k">{cursor ? "Cursor" : "Center"}</span>
         {pos ? (
           gal ? (
             <span>l {formatDeg(gal[0], 4)} b {formatDeg(gal[1], 4, { signed: true })}</span>

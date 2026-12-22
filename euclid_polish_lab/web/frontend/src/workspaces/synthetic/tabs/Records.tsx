@@ -203,7 +203,7 @@ function TruthControls({ truth, overlay, onOverlay, index, split }: {
         </Chip>
       ))}
       {counts && counts.off_field > 0 && (
-        <Tooltip content="Centred outside the frame, their light spills in (dashed)">
+        <Tooltip content="Centered outside the frame, their light spills in (dashed)">
           <span tabIndex={0} className="dt-caption__note dt-ov--wide">{counts.off_field} off-field</span>
         </Tooltip>
       )}

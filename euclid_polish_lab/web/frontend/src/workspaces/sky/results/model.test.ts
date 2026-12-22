@@ -394,7 +394,7 @@ describe("the tile card's headline, Δm footer and files", () => {
     const evalCard = { source: "eval", models: {}, extras: { flux_ratio_sr_over_lr: 0.97 } };
     expect(cardDelta(evalCard, null, "EuclidPOLISH 279"))
       .toEqual({ label: "SR (EuclidPOLISH 279)", text: "Δm +0.03 (flux ×0.97)", warn: false });
-    expect(cardDelta(evalCard, null)?.label).toBe("catalogue SR");
+    expect(cardDelta(evalCard, null)?.label).toBe("catalog SR");
   });
 
   it("gives a catalogue object its LR and SR fluxes as the headline numbers", () => {
@@ -413,6 +413,6 @@ describe("the tile card's headline, Δm footer and files", () => {
     expect(cardFiles({ files: undefined }, ["production"])).toEqual([]);
     // a catalog object's own evaluation SR
     expect(cardFiles({ files: { lr: "data/eval_results/o/original_stack.fits", sr: "data/eval_results/o/SR.fits" } }, []).map((f) => f.label))
-      .toEqual(["LR", "SR (catalogue evaluation)"]);
+      .toEqual(["LR", "SR (catalog evaluation)"]);
   });
 });
