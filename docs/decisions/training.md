@@ -17,6 +17,7 @@ continued member goes on as before whatever the default is today:
 |---|---|---|
 | `blank_pixels` | without blank pixels | 2026-11-22 |
 | `bright_stars` | without the bright-star recipe | 2026-11-27 |
+| `lr_pixels`, `source_noise`, `defect_rates`, `psf_warp_center`, `psf_negative_pixels`, `psf_wings` | without this [correction](../forward_model.md#corrections-that-are-off-by-default) | 2026-12-22 |
 | `star_positions` | with stars on the nearest pixel | 2026-12-22 |
 | `test_sources` | with all PSF clusters and galaxies | 2026-12-22 |
 | `nisp_artefacts` | without pasted artifacts and without the mask | 2026-12-12 |

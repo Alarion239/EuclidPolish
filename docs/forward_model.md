@@ -144,9 +144,8 @@ The measured PSFs come from stars in the mosaics, so they already contain the 0.
 0.05" (`lr_pixels="sum"`, the default) applies it a second time. `"center"` reads the convolved scene at the
 center of every LR pixel instead, with a cubic spline, and multiplies by 4. A kernel without the pixel
 (`contains_pixel=False`, as `PSF.gaussian` makes) is summed either way, and the simulator logs which bands are. A
-kernel that does not say (`contains_pixel=None`) is refused. The present kernels have cores that are too narrow,
-and the sum hides it: with `"center"` VIS stars come out 2.4% too narrow and NISP stars lose another 1%, so the
-setting belongs together with rebuilt kernels.
+kernel that does not say (`contains_pixel=None`) is refused. The setting belongs together with
+[rebuilt kernels](#which-ones-belong-together).
 
 ### Noise
 
@@ -200,27 +199,63 @@ Euclid's mosaics show no clipped cores. Pixels that no exposure measured are 0.
 
 ## Corrections that are off by default
 
-The defaults repeat the training data of existing models. Each of these settings corrects one known error of the
-simulation, adds no random draw, and is stored with records like every setting. A record without the field
-was made with it off.
+The defaults repeat the training data of existing models. Each setting below corrects one measured error of the
+simulation. All are off by default, and no network has been trained with them yet, so their effect on the
+results is not known. The measurements are in [decisions/forward_model.md](decisions/forward_model.md) and
+[data_preparation.md](data_preparation.md#psfs).
 
-| Setting | Off | On | What it corrects |
+| Setting | Off | On | What it corrects, as measured |
 |---|---|---|---|
-| `lr_pixels` | `"sum"` | `"center"` | VIS stars 7 to 9% too wide |
-| `source_noise` | `"photon"` | `"smooth_light"`, `"mer_rms"` | Noise on bright pixels too small |
-| `defect_rates` | `"nominal"` | `"measured"` | VIS spikes 25 times too common, dead VIS pixels |
-| `psf_warp_center` | `"free"` | `"core"` | Sources moved by the warp |
-| `psf_negative_pixels` | `"clip"` | `"keep"` | 2% of the VIS light moved into a halo |
+| `lr_pixels` | `"sum"` | `"center"` | The LR pixel is applied twice: VIS stars are 7 to 9% too wide and their peak is 11% too low |
+| `psf_wings` | `"as_measured"` | `"halo_matched"` | A flat pedestal under the kernels: 5.6 / 8.8 / 8.7 / 9.3% of the light (VIS / Y / J / H) lies beyond 5.5", with the setting 1.1 / 2.1 / 2.2 / 2.3%, in real stars 1.3 / 2.2 / 2.5 / 2.8% |
+| `psf_negative_pixels` | `"clip"` | `"keep"` | Clipping the wing noise in the roll and the warp makes a halo: 6.9 / 10.1 / 9.1 / 9.9% of the light then lies beyond 5.5", without it 5.5 / 8.7 / 8.5 / 9.2%. `halo_matched` turns it on |
+| `psf_warp_center` | `"free"` | `"core"` | The warp moves the VIS core by 3.6 mas per axis at a strength of up to 5 and by 14 mas at 20; with the setting by 0.03 mas or less |
+| `source_noise` | `"photon"` | `"smooth_light"`, `"mer_rms"` | Too little noise on bright pixels: the variance per electron is 1, in smooth light of real mosaics 1.35 / 1.8 / 1.7 / 1.7 |
+| `defect_rates` | `"nominal"` | `"measured"` | Too many VIS spikes: 41 per million pixels at 3 or 4 exposures, now 2.0, in DR1 1.6. In Y / J / H 16 / 15 / 14, now 5.3 / 4.4 / 4.0, in DR1 4.8 / 4.2 / 3.0 |
+| `star_positions` | `"nearest_pixel"` | `"exact"` | A star on the nearest pixel: its target is wrong by 40% of the peak, now below 0.01%, and its VIS observation by 15%, now 0.8% |
+| `vis_aperture` | `"gaussian_in_stamp"` | `"star_growth"` | The total flux of a galaxy is 22% too low in the median, and too high for the smallest ones |
+| `TNGSettings.halflight_radius` | `"from_first_ring"` | `"from_center"` | Galaxies are rendered 2% too large in the median, the smallest by 26% |
+| `test_sources` | `"shared"` | `"held_out"` | The test shows the galaxies and PSF clusters of the training; now 107 of 1140 galaxies and 3 of 44 clusters are kept for it |
 
-Records and live training take the same settings: the flags of `scripts/run_pipeline.py` and of
-`scripts/train_ensemble.py` have the same names (`--lr-pixels`, `--source-noise`, ...), and `origin.json` records
-them. `--psf-wings halo_matched` changes the kernels before they are observed and turns
-`psf_negative_pixels="keep"` on. Live training stops if its rotation pool, or the validation records, have
-other wings, and if the pool was clipped although negative pixels stay. Its pools are in a folder of their
-own, named by `--psf-dir`.
+`bright_stars` ([its recipe](decisions/forward_model.md#bright-stars)) is off by default too. Its far field and
+its trails do not work with `star_positions="exact"`. Its NISP taper removes the same light as `psf_wings`, so
+use only one of the two.
 
-`defect_rates="measured"` draws from the same stream, but fewer defects take fewer numbers, so later draws of the
-field change.
+### Which ones belong together
+
+- **The PSF.** Use `lr_pixels="center"`, `psf_wings="halo_matched"` (with it `psf_negative_pixels="keep"`) and
+  `psf_warp_center="core"` together, with kernels that were built again. The kernels of today have cores that are
+  too narrow, and the sum hides it: with `"center"` VIS stars come out 2.4% too narrow, and NISP stars, already
+  5 to 8% too narrow, lose another 1%. The extraction recipe `corrected` repairs the width, but its wings are not
+  confirmed, so take the wings from `halo_matched`.
+- **The noise.** `source_noise="smooth_light"` is what real pixels support. `"mer_rms"`, with 1.94 / 3.14 /
+  2.89 / 2.94 per electron, overstates the variance of smooth light by 1.4 to 1.7 times.
+- **The rest.** `defect_rates`, `star_positions`, `vis_aperture` and `halflight_radius` each stand alone. The
+  evidence for `vis_aperture` is good for stars and moderate for galaxies. Exact positions make a field with
+  five stars about 0.2 s slower.
+- **The test.** `test_sources="held_out"` changes no pixel model. Use it for record sets that are to measure how
+  well a network does on sources it has not seen.
+
+### How to turn them on
+
+The flags of `scripts/run_pipeline.py` and `scripts/train_ensemble.py` have the names of the settings
+(`--lr-pixels center`). `--vis-aperture` and `--tng-halflight-radius` belong to the scenes, so only generation
+has them. Live training also needs rotation pools that fit, in a folder of their own:
+
+```
+python scripts/pregenerate_psf_rotations.py --wings halo_matched --out-dir <folder>
+python scripts/train_ensemble.py --psf-dir <folder> --psf-wings halo_matched ...
+```
+
+- Record files describe every setting, and so does `origin.json`. A setting that is missing there was off.
+- Live training compares its observation with that of the validation records, setting by setting, and stops if one
+  differs. It also stops if its rotation pool has other wings, was clipped although negative pixels stay, or holds
+  out other clusters. A generation that is resumed compares the same settings with the files it finds.
+- `defect_rates="measured"` draws from the same stream, but fewer defects take fewer numbers, so later draws of
+  the field change. The other corrections of the observation add no draw.
+- `psf_warp_center="core"` allows `psf_warp_alpha_max` up to 20. It is made for cores as sharp as those of VIS
+  (0.16"). In a test with Gaussians it stopped with an error in 0.3% of the draws at a width of 0.45" and a
+  strength of 20, and in none at 0.3" or less.
 
 ## Order of the random draws
 

@@ -165,8 +165,8 @@ The Euclid PSF varies over the field of view, so each band has a `PSFSet` of reg
   to 1.
 - **Wings of existing kernels.** `--psf-wings halo_matched` of `run_pipeline.py` subtracts the flat pedestal of
   each kernel when it is loaded, and records it in the provenance (`psf_wings`). Live training reads the pools, so
-  they must be built with `pregenerate_psf_rotations.py --wings halo_matched --out-dir <folder>`. The width and the checkerboard stay
-  as they are. The default is `as_measured`.
+  they must be built with `pregenerate_psf_rotations.py --wings halo_matched --out-dir <folder>`. The width and
+  the checkerboard stay as they are. The default is `as_measured`.
 - **Check.** `scripts/check_psf_kernels.py --psf-dir <folder> --stars <held-out stars>` compares the width, the
   ripple and the wings of a set with real stars, and fails with the reasons.
 - **A missing band is an error.** `run_pipeline.py --allow-gaussian-psf` uses a Gaussian of the nominal width
@@ -218,7 +218,8 @@ an example are defined in `euclid_polish/image/tfio.py`.
 - `--onthefly-train` writes only the clean scenes of the training split, for live training.
 - `--regenerate-splits validate,test` makes these splits again, `--force` all of them. Otherwise complete
   splits are kept.
-- `--blank-pixels`, `--bright-stars` and `--star-positions` choose the recipe of the observation, as in
+- `--blank-pixels`, `--bright-stars` and the
+  [corrections](forward_model.md#corrections-that-are-off-by-default) choose the recipe of the observation, as in
   training.
 - `--test-sources held_out` keeps a tenth of the TNG galaxies and of the PSF clusters for the test split; the
   other splits never show them. The side of a galaxy follows from its subhalo id, that of a cluster from its
@@ -234,5 +235,6 @@ description. It compares the observation and the bright stars in the field with 
 size of the galaxies in `clean_train` with those in `dirty_validate`. It names each setting that differs and
 stops, unless `--allow-observation-mismatch` is given. Settings that only make training images more varied are
 left out. Records made before 22 December 2026 do not have the settings in their description: their differences
-are printed and training goes on, except for the corrections of the galaxies, which such records do not have.
+are printed and training goes on, except for the corrections of the galaxies and of the observation, which such
+records do not have.
 Another noise model stops training in either case.
