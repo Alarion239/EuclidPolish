@@ -1846,8 +1846,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   History page's missing-runs callout then says here too). No duration is shown before the length is
   stated. An estimate says which runs its rate comes from ("rough" when their settings differ), and
   a run of the same plan that hit its time limit makes it "More than N h".
-- A continued model resumes from its best checkpoint (`trainContinue.tsx`: the preview's
-  `from_step`, else the scored checkpoint): the card, the finished-run note, "Up to step N" (which
+- A continued model resumes from its last validation, an older one from its best checkpoint
+  (`trainContinue.tsx`: the preview's `from_step`, else the scored checkpoint): the card, the finished-run note, "Up to step N" (which
   lists what each model trains) and the advice count from there. A clone tells the advisor its job
   (`cloned_job`). While the past jobs cannot be read, a `?from=` link cannot be submitted; while the
   models cannot be read, Continue and Fork say so with Retry.

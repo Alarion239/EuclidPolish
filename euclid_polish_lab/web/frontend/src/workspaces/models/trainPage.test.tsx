@@ -204,7 +204,7 @@ describe("continuing from the best checkpoint", () => {
   it("says so on the card and in the finished note", async () => {
     best();
     show("/models/train?mode=continue&members=member_258");
-    expect(await screen.findByText(/950k trained, continues from its best checkpoint at 380k/)).toBeTruthy();
+    expect(await screen.findByText(/950k trained, continues from its checkpoint at 380k/)).toBeTruthy();
     expect(screen.getByText(/at step 380k/)).toBeTruthy();
     expect(screen.queryByText(/at step 950k/)).toBeNull();
   });

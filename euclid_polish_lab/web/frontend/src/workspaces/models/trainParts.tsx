@@ -75,11 +75,11 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, baseline, onKi
   );
 }
 
-/** A model's steps on its card; a best checkpoint before the last step is where a continue run starts. */
+/** A model's steps on its card; a checkpoint before the last step is where a continue run starts. */
 function stepsLine(model: StartModel, preview: Preview | null): string {
   const from = resumeStep(model, preview);
   return from != null && model.trained != null && from < model.trained
-    ? `${stepText(model.trained)} trained, continues from its best checkpoint at ${stepText(from)}` : model.steps;
+    ? `${stepText(model.trained)} trained, continues from its checkpoint at ${stepText(from)}` : model.steps;
 }
 
 export function ContinuePicker({ rows, picked, production, preview, onChange }: {

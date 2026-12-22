@@ -8,6 +8,7 @@ import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.training.validation import FULL_LOSS_COLUMNS
 from euclid_polish_lab import ensemble_registry as er
 from euclid_polish_lab.eval.stored_models import locations, score_store, training_curves
 from euclid_polish_lab.web.helpers import model_table
@@ -37,6 +38,21 @@ def test_training_curves_keep_the_loss_series_and_add_bands_gnorm_step_time(base
     assert m["step_time"] == [[1000, 110.0], [2000, 120.0]]
     assert m["asinh_knees"] == [0.1, 10.0] and m["output_knee"] == 10.0
     assert m["target_steps"] == 2000 and m["label"] == "01·psnr"
+
+
+def test_training_curves_hold_the_full_loss_and_its_parts_if_the_run_selects_by_it(base):
+    write_member(base, 1)
+    folder = write_member(base, 2)
+    log = os.path.join(folder, "training_log.csv")
+    with open(log, encoding="utf-8") as handle:
+        header, *rows = handle.read().splitlines()
+    with open(log, "w", encoding="utf-8") as handle:
+        handle.write("\n".join([",".join([header, *FULL_LOSS_COLUMNS]), *(row + ",0.5,0.3,,0.2," for row in rows)]))
+    old, new = training_curves.local_training_curves()
+    assert old["full_loss"] == [] and not any(old["full_loss_parts"].values())
+    assert new["full_loss"] == [[1000, 0.5], [2000, 0.5]]
+    assert new["full_loss_parts"] == {"accuracy": [[1000, 0.3], [2000, 0.3]], "nonneg": [],
+                                      "isotropy": [[1000, 0.2], [2000, 0.2]], "equivariance": []}
 
 
 def test_training_curves_skip_archived_members(base):

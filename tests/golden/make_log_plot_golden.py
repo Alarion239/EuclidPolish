@@ -14,6 +14,7 @@ from unittest import mock
 import matplotlib.pyplot as plt
 import numpy as np
 
+from euclid_polish.training.validation import FULL_LOSS_COLUMNS
 from euclid_polish_lab.training import log_plot
 
 REFERENCE = Path(__file__).with_name("log_plot.json")
@@ -43,6 +44,7 @@ CASES: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
     "all_panels": (_records(7, (*_EUCLID, "loss", "combined_loss"), baseline_at=3),
                    {"smooth_window": 3, "title_suffix": "\n(a run)"}),
     "other_bands": (_records(5, ("psnr_band_g", "psnr_band_r", "combined_loss"), baseline_at=0), {}),
+    "full_loss": (_records(5, (*_EUCLID, "combined_loss", *FULL_LOSS_COLUMNS)), {}),
     "unreadable_cells": ([{**row, "loss": "n/a", "combined_loss": 0.5, "is_baseline": "1.0"}
                           for row in _records(2, ())], {"smooth_window": 5}),
 }

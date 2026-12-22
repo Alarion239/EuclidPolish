@@ -473,7 +473,7 @@ function TrainingPlot({ rows, p }: { rows: CsvRow[]; p: ChartProps }) {
       <Legend items={legend} {...lg.legendProps} />
       <Plot {...lg.plotProps} xDomain={paddedDomain(rows.map((r) => num(r.step)), { pad: 0.01 })}
         yDomain={paddedDomain(rows.map((r) => num(r.value)), { pad: 0.05 })} series={series}
-        xLabel="step" yLabel={metric === "loss" ? "combined loss" : `validation PSNR${metric === "psnr" ? " (joint)" : ` ${bandShort(metric)}`} [dB]`}
+        xLabel="step" yLabel={metric === "loss" ? "mean absolute error" : `validation PSNR${metric === "psnr" ? " (joint)" : ` ${bandShort(metric)}`} [dB]`}
         aspect={0.42} xFormat={(v) => formatCount(Math.round(v))} yFormat={(v) => v.toFixed(metric === "loss" ? 4 : 2)} aria-label="Training curves" />
     </>
   );

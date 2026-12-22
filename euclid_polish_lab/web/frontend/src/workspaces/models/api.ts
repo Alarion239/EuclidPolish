@@ -56,7 +56,13 @@ export type MembersPayload = {
   universal?: string[] | null;
 };
 export type MemberCurves = {
-  psnr: Series2; band_psnr: Record<string, Series2>; loss_series: Series2; train_loss: Series2;
+  psnr: Series2; band_psnr: Record<string, Series2>;
+  /** The mean absolute error of the stretched validation images (log column `combined_loss`). */
+  loss_series: Series2;
+  train_loss: Series2;
+  /** The full loss that selects the checkpoint, and its parts; empty for a run that selects by PSNR.
+   *  Absent from a payload of an older server. */
+  full_loss?: Series2 | null; full_loss_parts?: Record<string, Series2> | null;
   gnorm: Series2; gnorm_max: Series2; step_time: Series2;
 };
 export type MemberDetail = {

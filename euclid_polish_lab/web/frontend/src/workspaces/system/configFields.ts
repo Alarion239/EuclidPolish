@@ -93,7 +93,7 @@ export const FIELDS: FieldMeta[] = [
   { name: "plateau_lr_enabled", label: "Plateau guard", group: "plateau", kind: "choice",
     hint: "Cut the LR (and roll back to the best checkpoint) when the validation metric stalls. Acts on L1 models only: L2 has no skip-only basin, and the guard misfires on its slow climbs." },
   { name: "plateau_lr_metric", label: "Plateau monitor", group: "plateau", kind: "choice",
-    hint: "combined_loss (lower is better) is the checkpoint metric and least noisy; psnr_stretched (higher is better) is the dB curve." },
+    hint: "combined_loss (lower is better) is the mean absolute error of the validation and least noisy; psnr_stretched (higher is better) is the dB curve." },
   { name: "plateau_lr_factor", label: "Plateau factor", group: "plateau", kind: "float", step: 0.01,
     hint: "Multiply the LR by this on each cut (0.5 halves it). Shares the LR scale with the gradient-spike guard; cuts compound." },
   { name: "plateau_lr_patience", label: "Plateau patience", group: "plateau", kind: "int", unit: "steps",
