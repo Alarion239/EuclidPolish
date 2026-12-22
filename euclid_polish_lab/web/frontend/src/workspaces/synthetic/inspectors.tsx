@@ -1,14 +1,13 @@
 /* Synthetic inspector kinds of Status, Noise and Fields (registered by ./register.ts). */
 import { Link } from "react-router-dom";
 import type { InspectorProps } from "../../app/inspector";
-import { useFasrcStatus } from "../../app/status";
 import { bandColor } from "../../colors";
 import { formatDeg, formatNumber, formatRaDec } from "../../format";
 import { Badge, Button, CopyButton, DefList, Details, EmptyState, JsonTree, Skeleton } from "../../ui";
 import { ImageViewer } from "../../viewer";
 import { useArchiveMeta, useNoisePosition, useOverview, type OverviewItem } from "./api";
 import { LoadState, SkyLink, StateDot, STATE_TONE, Swatch } from "./common";
-import { keyForUrl, offlinePolicy, runAction, useRealismJob, type JobKey } from "./jobs";
+import { keyForUrl, offlinePolicy, runAction, useCluster, useRealismJob, type JobKey } from "./jobs";
 import "./realism.css";
 
 const bandShort = (band: string) => band.replace("_E", "");
@@ -33,12 +32,11 @@ function scalarFacts(facts: Record<string, unknown>): [string, string][] {
 function ItemFix({ item }: { item: OverviewItem }) {
   const action = item.action!;
   const job = useRealismJob(keyForUrl(action.url) as JobKey);
-  const fasrc = useFasrcStatus().data;
-  const policy = offlinePolicy(action, fasrc ? !fasrc.ssh_connected : false);
+  const policy = offlinePolicy(action, useCluster());
   return (
     <Button size="sm" loading={job.busy} disabled={policy.disabled} title={policy.hint ?? undefined}
       onClick={() => void runAction(action)}>
-      {policy.disabled ? `${action.label} (FASRC offline)` : action.label}
+      {policy.disabled ? `${action.label} (${policy.hint})` : action.label}
     </Button>
   );
 }

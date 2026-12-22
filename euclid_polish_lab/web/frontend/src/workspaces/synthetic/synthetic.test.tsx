@@ -135,6 +135,7 @@ async function answer(title: RegExp | string, button: string) {
 }
 
 const paletteIds = () => usePaletteRegistry.getState().list().map((a) => a.id);
+const paletteAction = (id: string) => usePaletteRegistry.getState().list().find((a) => a.id === id);
 const runPalette = (id: string) => {
   const action = usePaletteRegistry.getState().list().find((a) => a.id === id);
   if (!action) throw new Error(`no palette action ${id}`);
@@ -219,6 +220,42 @@ describe("status", () => {
     act(() => runPalette("status-fix-galaxy-model"));
     await answer(/Activate model/, "Activate model");
     await waitFor(() => expect(posts("/api/galaxy-distributions/activate")).toHaveLength(1));
+  });
+
+  it("says the FASRC state is unknown, not online, when it cannot be read", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ status: 500, body: { ok: false, error: "boom" } });
+    routes["GET /api/realism/overview"] = () => ({
+      body: { ...OVERVIEW, gate: { ...OVERVIEW.gate, ready: true, blockers: [], message: null } } });
+    const Status = await tab("Status");
+    show(<Status />, "/synthetic/status");
+    expect(await screen.findByText(/^Next: check the FASRC connection, then regenerate them on FASRC\.$/)).toBeTruthy();
+    for (const name of ["Generate validate+test on FASRC", "Validate TNG radii on FASRC", "Sync ePSFs"])
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    expect(paletteAction("status-generate")).toMatchObject({ disabled: true, hint: "FASRC state unknown" });
+    noJobs();
+  });
+
+  it("keeps the cluster actions disabled before the first connection answer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => (String(input) === "/api/fasrc/status"
+      ? new Promise<Response>(() => {})
+      : new Response(JSON.stringify(routes[`GET ${String(input)}`]?.({}).body ?? {}), { status: 200 }))));
+    const Status = await tab("Status");
+    show(<Status />, "/synthetic/status");
+    const validate = await screen.findByRole("button", { name: "Validate TNG radii on FASRC" });
+    expect((validate as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Generate validate+test on FASRC" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("disables the palette's cluster actions with the buttons' reason while offline", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: false, last_error: "timed out" } });
+    routes["GET /api/realism/overview"] = () => ({
+      body: { ...OVERVIEW, gate: { ...OVERVIEW.gate, ready: true, blockers: [], message: null } } });
+    const Status = await tab("Status");
+    show(<Status />, "/synthetic/status");
+    await screen.findByRole("button", { name: "Validate TNG radii on FASRC" });
+    await waitFor(() => expect(paletteAction("status-generate")).toMatchObject({ disabled: true, hint: "FASRC is offline: connect first" }));
+    expect(paletteAction("status-fix-tng-radii")).toMatchObject({ disabled: true, hint: "FASRC is offline" });
+    expect(paletteAction("status-fix-galaxy-model")?.disabled).toBeFalsy();
   });
 
   it("shows the server's error text when the status fails", async () => {

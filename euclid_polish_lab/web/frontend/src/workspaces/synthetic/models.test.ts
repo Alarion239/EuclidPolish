@@ -122,10 +122,16 @@ describe("pixels model", () => {
 
 describe("FASRC offline policy", () => {
   it("disables only gated endpoints offline; self-connecting jobs stay enabled and say so", () => {
-    expect(offlinePolicy({ requires_fasrc: true }, false)).toEqual({ disabled: false, hint: null });
-    expect(offlinePolicy({ requires_fasrc: true }, true)).toEqual({ disabled: true, hint: "FASRC is offline" });
-    expect(offlinePolicy({ self_connects: true }, true)).toEqual({ disabled: false, hint: "FASRC is offline: the job connects first" });
-    expect(offlinePolicy({}, true)).toEqual({ disabled: false, hint: null });
+    expect(offlinePolicy({ requires_fasrc: true }, "on")).toEqual({ disabled: false, hint: null });
+    expect(offlinePolicy({ requires_fasrc: true }, "off")).toEqual({ disabled: true, hint: "FASRC is offline" });
+    expect(offlinePolicy({ self_connects: true }, "off")).toEqual({ disabled: false, hint: "FASRC is offline: the job connects first" });
+    expect(offlinePolicy({}, "off")).toEqual({ disabled: false, hint: null });
+  });
+
+  it("disables every cluster action while the connection state is unknown", () => {
+    for (const action of [{ requires_fasrc: true }, { self_connects: true }])
+      expect(offlinePolicy(action, "unknown")).toEqual({ disabled: true, hint: "FASRC state unknown" });
+    expect(offlinePolicy({}, "unknown")).toEqual({ disabled: false, hint: null });
   });
 });
 

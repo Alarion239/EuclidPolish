@@ -8,7 +8,7 @@ import { bandColor } from "../../../colors";
 import { formatNumber, superscript } from "../../../format";
 import { logTicks, type Tick } from "../../../ticks";
 import type { Band, FieldComparison } from "../api";
-import { SAMPLE_LABEL, bandLabel, type Visible } from "./model";
+import { SAMPLE_LABEL, bandLabel, histogramSeries, quantileSeries, type Visible } from "./model";
 
 export type Sigmas = Partial<Record<Band, number>>;
 
@@ -50,15 +50,18 @@ export function noiseTicks([lo, hi]: readonly [number, number]): Tick[] {
 
 const marker = { synthetic: "filled", real: "diamond" } as const;
 
-/** One point per stored bin that holds pixels, at the bin's center; the
- *  exact-zero bin stays hidden, as in the linear view. */
+/** One point per stored bin that holds pixels, at the bin's center; the bin
+ *  holding 0 e⁻ stays hidden, as in the linear view. The CSV is the linear
+ *  view's (stored values). */
 export function noiseHistogramSeries(fields: FieldComparison, v: Visible, sigmas: Sigmas): Series[] {
+  const stored = histogramSeries(fields, v);
+  let n = 0;
   return v.bands.flatMap((band) => {
     const h = fields.histograms[band];
     return v.samples.map((s): Series => ({
       x: h.x.map((x) => toNoise(x, sigmas[band]) ?? Number.NaN),
       y: h[s].map((y, i) => (i === h.zero_bin || !(y > 0) ? null : y)),
-      color: bandColor(band), mode: "scatter", marker: marker[s], width: 2.6,
+      csv: stored[n++], color: bandColor(band), mode: "scatter", marker: marker[s], width: 2.6,
       name: `${bandLabel(band)} · ${SAMPLE_LABEL[s]}`, key: `${band}:${s}`,
     }));
   });
@@ -75,24 +78,26 @@ export function firstBin(fields: FieldComparison, band: Band): { edge: number; s
 /** Quantiles at evenly spaced positions (the 99th and 99.9th percentiles are
  *  apart), in noise units. */
 export function noiseQuantileSeries(fields: FieldComparison, v: Visible, sigmas: Sigmas): Series[] {
+  const stored = quantileSeries(fields, v);
+  let n = 0;
   return v.bands.flatMap((band) => {
     const q = fields.quantiles[band];
     return v.samples.map((s): Series => ({
-      x: q.q.map((_, i) => i), y: q[s].map((y) => toNoise(y, sigmas[band])), color: bandColor(band),
+      x: q.q.map((_, i) => i), y: q[s].map((y) => toNoise(y, sigmas[band])), csv: stored[n++], color: bandColor(band),
       width: s === "synthetic" ? 2.6 : 2.3, dash: s === "synthetic" ? undefined : [10, 5], dots: true, marker: marker[s],
       name: `${bandLabel(band)} · ${SAMPLE_LABEL[s]}`, key: `${band}:${s}`,
     }));
   });
 }
 
-/** Synthetic − real at each percentile, per band: in noise units, or in e⁻. */
+/** Synthetic − real at each percentile, per band: in noise units at evenly
+ *  spaced positions, or in e⁻ at the percentiles. The CSV is the e⁻ one. */
 export function quantileResidualSeries(fields: FieldComparison, v: Visible, sigmas: Sigmas | null): Series[] {
   return v.bands.map((band) => {
     const q = fields.quantiles[band];
     const difference = q.synthetic.map((y, i) => (y == null || q.real[i] == null ? null : y - q.real[i]!));
-    return {
-      x: q.q.map((_, i) => i), y: sigmas ? difference.map((d) => toNoise(d, sigmas[band])) : difference,
-      color: bandColor(band), width: 2.2, dots: true, name: bandLabel(band), key: `${band}:synthetic`,
-    };
+    const stored = { x: q.q, y: difference };
+    const drawn = sigmas ? { x: q.q.map((_, i) => i), y: difference.map((d) => toNoise(d, sigmas[band])), csv: stored } : stored;
+    return { ...drawn, color: bandColor(band), width: 2.2, dots: true, name: bandLabel(band), key: `${band}:synthetic` };
   });
 }

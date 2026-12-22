@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { seriesToCSV } from "../../../charts/plotModel";
 import { pixelsPayload } from "../testFixtures";
+import { histogramSeries, quantileSeries } from "./model";
 import {
   bandSigmas, firstBin, noiseHistogramSeries, noiseQuantileSeries, noiseText, noiseTicks, quantileResidualSeries, toNoise,
 } from "./noiseAxis";
@@ -40,5 +42,13 @@ describe("noise-unit axis of the pixel charts", () => {
     expect(quantileResidualSeries(fields, all, null)[0].y[0]).toBeCloseTo(q.synthetic[0] - q.real[0], 12);
     expect(quantileResidualSeries(fields, all, sigmas)[0].y[0])
       .toBeCloseTo(Math.asinh((q.synthetic[0] - q.real[0]) / sigmas.VIS!), 12);
+  });
+
+  it("exports the stored values from both views: the CSV does not depend on the drawn axis", () => {
+    expect(seriesToCSV(noiseHistogramSeries(fields, all, sigmas))).toBe(seriesToCSV(histogramSeries(fields, all)));
+    expect(seriesToCSV(noiseQuantileSeries(fields, all, sigmas))).toBe(seriesToCSV(quantileSeries(fields, all)));
+    const stored = seriesToCSV(quantileResidualSeries(fields, all, null));
+    expect(seriesToCSV(quantileResidualSeries(fields, all, sigmas))).toBe(stored);
+    expect(stored.split("\r\n")[1].split(",")[1]).toBe(String(fields.quantiles.VIS.q[0]));
   });
 });

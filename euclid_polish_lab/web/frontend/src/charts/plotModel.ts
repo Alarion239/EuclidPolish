@@ -294,7 +294,8 @@ export const formatValue = (v: number): string => formatNumber(v, { sig: 4 });
 
 /** Long-format CSV: `series,x,y` (+ `low,high`, `errorLow,errorHigh` when
  *  any series carries them). Cells go through the DataTable encoder
- *  (RFC 4180 quoting, spreadsheet formulas in series names defused). */
+ *  (RFC 4180 quoting, spreadsheet formulas in series names defused). A
+ *  series drawn transformed exports its stored values (`Series.csv`). */
 export function seriesToCSV(series: Series[]): string {
   const band = series.some((s) => s.low || s.high);
   const err = series.some((s) => s.errorLow || s.errorHigh);
@@ -304,8 +305,9 @@ export function seriesToCSV(series: Series[]): string {
   const lines = [head.join(",")];
   series.forEach((s, si) => {
     const name = seriesName(s, si);
-    for (let i = 0; i < s.x.length; i++) {
-      const row: (string | number | null | undefined)[] = [name, s.x[i], s.y[i]];
+    const { x, y } = s.csv ?? s;
+    for (let i = 0; i < x.length; i++) {
+      const row: (string | number | null | undefined)[] = [name, x[i], y[i]];
       if (band) row.push(s.low?.[i], s.high?.[i]);
       if (err) row.push(s.errorLow?.[i], s.errorHigh?.[i]);
       if (named) row.push(s.pointLabels?.[i]);

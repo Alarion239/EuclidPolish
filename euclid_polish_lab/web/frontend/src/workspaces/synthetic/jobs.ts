@@ -5,7 +5,9 @@
 import { useEffect, useRef } from "react";
 import { isTerminal, useJob, type Job } from "../../api/jobs";
 import { invalidate } from "../../api/query";
+import { fasrcState } from "../../app/fasrcConnection";
 import { startJob } from "../../app/RunActions";
+import { useFasrcStatus } from "../../app/status";
 import { confirm } from "../../ui";
 import type { ItemAction } from "./api";
 
@@ -71,16 +73,28 @@ export function runAction(action: ItemAction, label = action.label): Promise<str
   });
 }
 
-/** An action while FASRC is offline: a gated endpoint (`requires_fasrc`)
- *  is disabled; a self-connecting job stays enabled and says it connects
- *  first (it reports a failed connection in the job). */
+/** The connection as the top-bar pill says it: "unknown" before the first
+ *  answer and when the status cannot be read. */
+export type Cluster = "on" | "off" | "unknown";
+
+export function useCluster(): Cluster {
+  const status = useFasrcStatus();
+  return fasrcState(status.data, status.loading).state;
+}
+
+export const UNKNOWN_HINT = "FASRC state unknown";
+
+/** A cluster action under each state: offline, a gated endpoint
+ *  (`requires_fasrc`) is disabled and a self-connecting job stays enabled
+ *  and says it connects first (it reports a failed connection in the job);
+ *  unknown, both are disabled. An action that needs no cluster is left alone. */
 export function offlinePolicy(
-  action: { requires_fasrc?: boolean; self_connects?: boolean }, offline: boolean,
+  action: { requires_fasrc?: boolean; self_connects?: boolean }, cluster: Cluster,
 ): { disabled: boolean; hint: string | null } {
-  if (!offline) return { disabled: false, hint: null };
+  if (cluster === "on" || !(action.requires_fasrc || action.self_connects)) return { disabled: false, hint: null };
+  if (cluster === "unknown") return { disabled: true, hint: UNKNOWN_HINT };
   if (action.requires_fasrc) return { disabled: true, hint: "FASRC is offline" };
-  if (action.self_connects) return { disabled: false, hint: "FASRC is offline: the job connects first" };
-  return { disabled: false, hint: null };
+  return { disabled: false, hint: "FASRC is offline: the job connects first" };
 }
 
 /** Follow a keyed job; `onEnd` runs once when it leaves "running", after

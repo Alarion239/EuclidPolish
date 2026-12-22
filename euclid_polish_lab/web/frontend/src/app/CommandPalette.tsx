@@ -183,7 +183,7 @@ export function CommandPalette() {
     bias: heading === RUN_GROUP ? -1 : 0,
     items: list.map((a) => ({
       key: `action:${a.id}`, label: a.label, keywords: a.keywords, shortcut: a.shortcut,
-      disabled: a.disabled, icon: "command" as IconName, run: a.run,
+      disabled: a.disabled, hint: a.hint, icon: "command" as IconName, run: a.run,
     })),
   }));
   const groups = rankPalette(query, [

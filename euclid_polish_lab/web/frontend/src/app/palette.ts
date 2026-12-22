@@ -26,6 +26,8 @@ export type PageAction = {
   /** tinykeys combo, e.g. "Shift+E" or "$mod+Enter". */
   shortcut?: string;
   disabled?: boolean;
+  /** Said beside the entry, e.g. why it is disabled. */
+  hint?: string;
   run: () => void;
 };
 

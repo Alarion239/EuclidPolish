@@ -8,6 +8,7 @@ import { formatCount, formatNumber, formatRelative } from "../../format";
 import type {
   Band, Comparison, FieldComparison, GalaxyPayload, OverviewItem, OverviewPayload, PixelsPayload, StarPayload,
 } from "./api";
+import type { Cluster } from "./jobs";
 import { generatedDensity } from "./stars/model";
 
 export type Verdict = { text: string; tone?: Tone };
@@ -229,8 +230,9 @@ const ingredientWords = (i: OverviewItem) => INGREDIENT_WORDS[i.id] ?? i.label;
  *  "blocked". */
 export type StatusLead = { conclusion: string; tone: Tone; next: string; generate: "needed" | "optional" | "blocked" };
 
-export function statusLead(data: OverviewPayload, offline: boolean, now = Date.now()): StatusLead {
-  const step = (text: string) => `Next: ${offline ? "connect to FASRC, then " : ""}${text}.`;
+export function statusLead(data: OverviewPayload, cluster: Cluster, now = Date.now()): StatusLead {
+  const first = cluster === "on" ? "" : cluster === "off" ? "connect to FASRC, then " : "check the FASRC connection, then ";
+  const step = (text: string) => `Next: ${first}${text}.`;
   if (!data.gate.ready) {
     const n = data.gate.blockers.length;
     return {

@@ -18,7 +18,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
 import { WorkspaceActions } from "../../../app/workspace";
-import { useFasrcStatus } from "../../../app/status";
 import { bandColor } from "../../../colors";
 import { StepById } from "../../../fasrc";
 import { formatCount, formatDateTime } from "../../../format";
@@ -32,7 +31,7 @@ import { Drawer, DrawerButton, LoadState, SkyLink, useDrawer } from "../common";
 import { Look, syncArchiveFields } from "../fields/Look";
 import { BANDS, SAMPLES, bandLabel, sampleChipLabel } from "../fields/model";
 import { BandLedger, Detection, GeometryCaption, PixelFigures, buildStatistics, useToggles } from "../fields/Stats";
-import { JOB, offlinePolicy, useRealismJob } from "../jobs";
+import { JOB, offlinePolicy, useCluster, useRealismJob } from "../jobs";
 import { lastComparison, listText, powerOff, scaleVerdict } from "../statusModel";
 import "../synthetic.css";
 
@@ -70,9 +69,8 @@ function ReferenceDrawer() {
   const archive = useArchiveMeta();
   const sync = useRealismJob(JOB.archiveSync);
   const info = archive.data?.archive;
-  const fasrc = useFasrcStatus().data;
   // The archive sync is a self-connecting job: enabled offline, and says so.
-  const syncHint = offlinePolicy({ self_connects: true }, fasrc ? !fasrc.ssh_connected : false).hint ?? undefined;
+  const policy = offlinePolicy({ self_connects: true }, useCluster());
   const stale = !!info?.valid && !!info.complete && !info.current;
   return (
     <Drawer flag="ref" title="Real reference" sub="the multipoint Euclid archive fields the synthetic fields are compared with"
@@ -81,8 +79,9 @@ function ReferenceDrawer() {
         {info?.ready ? `${archiveOverview(info)}. Per field: ${archiveFieldBreakdown(info)}.` : archiveOverview(info)}
       </p>
       <div className="rl-row">
-        <Tooltip content={syncHint ?? "Pulls the multipoint manifest and its four-band FITS bundles (confirmed)"}>
-          <Button variant="primary" icon="download" loading={sync.busy} onClick={() => void syncArchiveFields()}>
+        <Tooltip content={policy.hint ?? "Pulls the multipoint manifest and its four-band FITS bundles (confirmed)"}>
+          <Button variant="primary" icon="download" loading={sync.busy} disabled={policy.disabled}
+            onClick={() => void syncArchiveFields()}>
             Sync archive fields from FASRC
           </Button>
         </Tooltip>

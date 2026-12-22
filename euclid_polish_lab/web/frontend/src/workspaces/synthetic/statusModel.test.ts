@@ -142,16 +142,20 @@ describe("groups, records and the lead", () => {
     expect(recordsCell({ ...item("psf"), facts: { records_psf_kinds: { VIS: "empirical" } } }).text).toBe("empirical ePSFs");
   });
 
+  it("asks for the connection to be checked while its state is unknown", () => {
+    expect(statusLead(ready, "unknown", now).next).toBe("Next: check the FASRC connection, then regenerate them on FASRC.");
+  });
+
   it("leads with the conclusion and the next step", () => {
-    expect(statusLead(OVERVIEW, false, now)).toMatchObject({
+    expect(statusLead(OVERVIEW, "on", now)).toMatchObject({
       conclusion: "Generation is blocked: 1 ingredient is not ready.", generate: "blocked" });
-    expect(statusLead(ready, true, now)).toMatchObject({
+    expect(statusLead(ready, "off", now)).toMatchObject({
       conclusion: "Your local records were generated 61 d ago and miss the current stellar prior.",
       next: "Next: connect to FASRC, then regenerate them on FASRC.", generate: "needed" });
-    expect(statusLead(ready, false, now).next).toBe("Next: regenerate them on FASRC.");
-    expect(statusLead({ ...ready, records: undefined }, false, now).conclusion).toContain("holds no records yet");
+    expect(statusLead(ready, "on", now).next).toBe("Next: regenerate them on FASRC.");
+    expect(statusLead({ ...ready, records: undefined }, "on", now).conclusion).toContain("holds no records yet");
     const current = { ...ready, items: ready.items.filter((i) => i.records?.state !== "predates") };
-    expect(statusLead(current, false, now)).toMatchObject({ generate: "optional", next: "Nothing has to be regenerated." });
-    expect(statusLead(current, false, now).conclusion).toContain("The noise model could not be checked.");
+    expect(statusLead(current, "on", now)).toMatchObject({ generate: "optional", next: "Nothing has to be regenerated." });
+    expect(statusLead(current, "on", now).conclusion).toContain("The noise model could not be checked.");
   });
 });

@@ -21,6 +21,9 @@ export type Series = {
   hatch?: boolean;
   alpha?: number;
   fillAlpha?: number;
+  /** The stored values, when `x` and `y` are drawn transformed: the CSV holds
+   *  these, so an axis choice never changes an export. */
+  csv?: { x: number[]; y: (number | null)[] };
   /** Text beside a point, by index (a scatter's model names); also names
    *  the point in the readout and in the CSV's `label` column. */
   pointLabels?: (string | null | undefined)[];

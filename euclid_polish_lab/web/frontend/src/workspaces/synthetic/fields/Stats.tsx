@@ -77,6 +77,10 @@ function FigureCard({ title, sub, info, children, wide }: {
   );
 }
 
+/** What the histogram leaves out, in one wording for both views. */
+const hiddenBinText = (bin: number | null | undefined) => (bin == null ? ""
+  : bin === 0 ? "the first bin, which holds nearly all pixels, is not drawn" : "the bin holding 0 e⁻ is not drawn");
+
 /** The two charts of single pixel values: the histogram and the quantile
  *  profile with its synthetic − real panel. In noise units by default (both are
  *  unreadable on a linear e⁻ axis, which `?axis=e` keeps). */
@@ -85,7 +89,7 @@ function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: To
   const sigmas = bandSigmas(fields);
   const noise = axis !== "e";
   const unit = fields.histograms.VIS?.x_label ?? "pixel brightness (e⁻ / stack)";
-  const inSigma = "pixel brightness (background σ of its band, asinh)";
+  const inSigma = "brightness (σ, asinh)";
   const sigmaNote = BANDS.filter((b) => sigmas[b]).map((b) => `${bandLabel(b)} ${formatNumber(sigmas[b], { sig: 3 })} e⁻`).join(" · ");
 
   const hist = noise ? noiseHistogramSeries(fields, v, sigmas) : histogramSeries(fields, v);
@@ -93,6 +97,7 @@ function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: To
     .flatMap((s) => s.x.filter((_, i) => s.y[i] != null)) : BANDS.flatMap((b) => fields.histograms[b].x));
   const histY = noise ? logDomain(hist.flatMap((s) => s.y)) : domainOf(hist.flatMap((s) => s.y), 0, true);
   const first = firstBin(fields, "VIS");
+  const hidden = hiddenBinText(fields.histograms.VIS?.zero_bin);
 
   const quant = noise ? noiseQuantileSeries(fields, v, sigmas) : quantileSeries(fields, v);
   const values = BANDS.flatMap((b) => {
@@ -106,8 +111,7 @@ function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: To
   const at = (i: number) => (percentiles[Math.round(i)] != null ? percent(percentiles[Math.round(i)]) : "");
   const positions: [number, number] = [-0.3, Math.max(1, percentiles.length - 0.7)];
   const quantX: [number, number] = noise ? positions : [0.1, 99.9];
-  const residual = quantileResidualSeries(fields, v, noise ? sigmas : null)
-    .map((s) => (noise ? s : { ...s, x: percentiles }));
+  const residual = quantileResidualSeries(fields, v, noise ? sigmas : null);
   const residualY = domainOf([...residual.flatMap((s) => s.y), 0], 0.1);
   const percentTicks = noise ? percentiles.map((q, i) => ({ v: i, label: percent(q) }))
     : linearTicks(quantX, { count: 6, format: percent });
@@ -117,9 +121,9 @@ function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: To
     <>
       <FigureCard title="Brightness distribution"
         sub={noise ? "one point per stored bin · circles synthetic, diamonds real · log counts"
-          : "filled bars synthetic, hatched outlines real · the 0 e⁻ bin is hidden"}
+          : `filled bars synthetic, hatched outlines real${hidden ? ` · ${hidden}` : ""}`}
         info={"Every histogram uses the same 255×255 center crop at the native 0.1″ pixel scale. The stored bins are wide and linear in e⁻, "
-          + "and the exact-zero (first) bin is blanked to expose the signal wings. The CSV of the noise view holds drawn positions; switch to e⁻ for the stored values."}>
+          + `${hidden ? `and ${hidden}, so the signal wings show. ` : ""}The CSV holds the stored values in e⁻ in either view.`}>
         <BoundedPlot boundsLabel="Brightness distribution" xDomain={histX} yDomain={histY} yScale={noise ? "log" : "linear"}
           xTicks={noise ? noiseTicks(histX) : linearTicks(histX, { count: 6 })}
           yTicks={noise ? logTicks(histY, { maxTicks: 6, format: (y) => formatNumber(y) }) : linearTicks(histY, { count: 5 })}
@@ -130,7 +134,7 @@ function PixelValueFigures({ fields, t, axis }: { fields: FieldComparison; t: To
         {first && (
           <Caption>{`The first VIS bin, everything below ${formatNumber(first.edge, { sig: 3 })} e⁻, holds `
             + `${formatPercent(first.synthetic, 3)} of synthetic and ${formatPercent(first.real, 3)} of real pixels: `
-            + "this chart shows only the bright tail; the noise is in the quantile profile."}</Caption>
+            + `${fields.histograms.VIS.zero_bin === 0 ? "this chart shows only the bright tail; " : ""}the noise is in the quantile profile.`}</Caption>
         )}
       </FigureCard>
       <FigureCard title="Pixel quantile profile" sub="0.1st to 99.9th percentile · circles synthetic, diamonds real">

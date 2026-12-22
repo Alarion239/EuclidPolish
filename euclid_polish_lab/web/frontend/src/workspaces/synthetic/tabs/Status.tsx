@@ -14,7 +14,6 @@ import { Link } from "react-router-dom";
 import { FasrcConnectButton } from "../../../app/fasrcConnection";
 import { openInspector } from "../../../app/inspector";
 import { usePageActions } from "../../../app/palette";
-import { useFasrcStatus } from "../../../app/status";
 import { WorkspaceActions } from "../../../app/workspace";
 import { formatDateTime, formatRelative } from "../../../format";
 import { Badge, Button, Caption, Dialog, EmptyState, IconButton, Page, Tooltip } from "../../../ui";
@@ -22,15 +21,17 @@ import { Term } from "../../../ui/Term";
 import { useGalaxies, useOverview, usePixels, useStars, type ItemAction, type OverviewItem } from "../api";
 import { LoadState, StateDot } from "../common";
 import { GeneratePanel } from "../generate";
-import { keyForUrl, offlinePolicy, runAction, useRealismJob, type JobKey } from "../jobs";
+import {
+  UNKNOWN_HINT, keyForUrl, offlinePolicy, runAction, useCluster, useRealismJob, type Cluster, type JobKey,
+} from "../jobs";
 import {
   recordsCell, rowVerdict, stateWord, statusGroups, statusLead, type StatusLead, type VerdictContext,
 } from "../statusModel";
 import "../synthetic.css";
 
-function FixButton({ item, action, offline }: { item: OverviewItem; action: ItemAction; offline: boolean }) {
+function FixButton({ item, action, cluster }: { item: OverviewItem; action: ItemAction; cluster: Cluster }) {
   const job = useRealismJob(keyForUrl(action.url) as JobKey);
-  const policy = offlinePolicy(action, offline);
+  const policy = offlinePolicy(action, cluster);
   const button = (
     <Button size="sm" variant={item.state === "ok" ? "ghost" : "default"} loading={job.busy}
       disabled={policy.disabled} onClick={() => void runAction(action)}>
@@ -55,8 +56,8 @@ function RecordsCellView({ item }: { item: OverviewItem }) {
   );
 }
 
-function StatusRow({ item, ctx, offline, records }: {
-  item: OverviewItem; ctx: VerdictContext; offline: boolean; records: boolean;
+function StatusRow({ item, ctx, cluster, records }: {
+  item: OverviewItem; ctx: VerdictContext; cluster: Cluster; records: boolean;
 }) {
   const verdict = rowVerdict(item, ctx);
   const problem = item.state !== "ok";
@@ -75,7 +76,7 @@ function StatusRow({ item, ctx, offline, records }: {
         {problem && (
           <div className="syn-row__problem">{item.title}{item.detail ? <span className="syn-row__detail"> · {item.detail}</span> : null}</div>
         )}
-        {item.action && <div className="syn-row__fix"><FixButton item={item} action={item.action} offline={offline} /></div>}
+        {item.action && <div className="syn-row__fix"><FixButton item={item} action={item.action} cluster={cluster} /></div>}
       </div>
       {records && <RecordsCellView item={item} />}
       <div className="syn-row__actions">
@@ -91,8 +92,8 @@ function StatusRow({ item, ctx, offline, records }: {
   );
 }
 
-function Group({ title, items, ctx, offline, records = false }: {
-  title: string; items: OverviewItem[]; ctx: VerdictContext; offline: boolean; records?: boolean;
+function Group({ title, items, ctx, cluster, records = false }: {
+  title: string; items: OverviewItem[]; ctx: VerdictContext; cluster: Cluster; records?: boolean;
 }) {
   if (!items.length) return null;
   return (
@@ -102,28 +103,33 @@ function Group({ title, items, ctx, offline, records = false }: {
         {records && <span className="syn-group__col">Your <Term id="records">records</Term></span>}
       </header>
       <ul className="syn-rows">
-        {items.map((i) => <StatusRow key={i.id} item={i} ctx={ctx} offline={offline} records={records} />)}
+        {items.map((i) => <StatusRow key={i.id} item={i} ctx={ctx} cluster={cluster} records={records} />)}
       </ul>
     </section>
   );
 }
 
-function Lead({ lead, offline, onGenerate }: { lead: StatusLead; offline: boolean; onGenerate: () => void }) {
-  const blocked = lead.generate === "blocked";
-  const hint = blocked ? "Fix the blockers first" : offline ? "FASRC is offline: connect first"
-    : "Rebuild the validate and test splits with the current ingredients (the step card confirms)";
+/** Why Generate is disabled, or null. */
+function generateBlock(blocked: boolean, cluster: Cluster): string | null {
+  if (blocked) return "Fix the blockers first";
+  if (cluster === "unknown") return UNKNOWN_HINT;
+  return cluster === "off" ? "FASRC is offline: connect first" : null;
+}
+
+function Lead({ lead, cluster, onGenerate }: { lead: StatusLead; cluster: Cluster; onGenerate: () => void }) {
+  const why = generateBlock(lead.generate === "blocked", cluster);
   return (
     <>
       <p className="syn-gate__conclusion" data-tone={lead.tone}>{lead.conclusion}</p>
       <div className="syn-gate__line">
         <span className="syn-gate__next">{lead.next}</span>
-        <Tooltip content={hint}>
-          <span tabIndex={blocked || offline ? 0 : -1}>
-            <Button variant={lead.generate === "needed" && !offline ? "primary" : "default"} icon="server"
-              disabled={blocked || offline} onClick={onGenerate}>Generate validate+test on FASRC</Button>
+        <Tooltip content={why ?? "Rebuild the validate and test splits with the current ingredients (the step card confirms)"}>
+          <span tabIndex={why ? 0 : -1}>
+            <Button variant={lead.generate === "needed" && !why ? "primary" : "default"} icon="server"
+              disabled={why != null} onClick={onGenerate}>Generate validate+test on FASRC</Button>
           </span>
         </Tooltip>
-        {offline && !blocked && <FasrcConnectButton />}
+        {cluster === "off" && lead.generate !== "blocked" && <FasrcConnectButton />}
       </div>
     </>
   );
@@ -138,18 +144,22 @@ export default function Status() {
   const stars = useStars(false);
   const pixels = usePixels(false);
   const ctx: VerdictContext = { galaxies: galaxies.data, stars: stars.data, pixels: pixels.data };
-  const fasrc = useFasrcStatus().data;
-  const offline = fasrc ? !fasrc.ssh_connected : false;
+  const cluster = useCluster();
   const [generate, setGenerate] = useState(false);
+  const generateWhy = generateBlock(!data?.gate.ready, cluster);
   usePageActions([
     { id: "status-refresh", label: "Refresh the synthetic status", group: "Synthetic", keywords: ["priors", "gate", "readiness"],
       run: () => overview.reload() },
     { id: "status-generate", label: "Generate validate + test records on FASRC…", group: "Synthetic",
-      keywords: ["synthetic_generate", "regenerate"], disabled: !data?.gate.ready, run: () => setGenerate(true) },
-    ...(data?.items ?? []).filter((i) => i.action && i.state !== "ok").map((i) => ({
-      id: `status-fix-${i.id}`, label: `${i.action!.label} (${i.label})`, group: "Synthetic",
-      run: () => { void runAction(i.action!); },
-    })),
+      keywords: ["synthetic_generate", "regenerate"], disabled: !data || generateWhy != null,
+      hint: generateWhy ?? undefined, run: () => setGenerate(true) },
+    ...(data?.items ?? []).filter((i) => i.action && i.state !== "ok").map((i) => {
+      const policy = offlinePolicy(i.action!, cluster);
+      return {
+        id: `status-fix-${i.id}`, label: `${i.action!.label} (${i.label})`, group: "Synthetic",
+        disabled: policy.disabled, hint: policy.hint ?? undefined, run: () => { void runAction(i.action!); },
+      };
+    }),
   ]);
   const groups = data ? statusGroups(data.items) : null;
   return (
@@ -163,7 +173,7 @@ export default function Status() {
         {data && groups && (
           <>
             <section className="syn-gate" aria-label="Generation gate" data-ready={data.gate.ready}>
-              <Lead lead={statusLead(data, offline)} offline={offline} onGenerate={() => setGenerate(true)} />
+              <Lead lead={statusLead(data, cluster)} cluster={cluster} onGenerate={() => setGenerate(true)} />
               {!data.gate.ready && (
                 <ul className="syn-gate__blockers">
                   {data.gate.blockers.map((b) => <li key={b.message}><StateDot state="bad" /> {b.message}</li>)}
@@ -173,9 +183,9 @@ export default function Status() {
                 <Caption>Local test and validate records: {formatDateTime(data.records.generated_at)}</Caption>
               )}
             </section>
-            <Group title="Must be ready to generate" items={groups.gate} ctx={ctx} offline={offline} records />
-            <Group title="Change what is drawn" items={groups.drawn} ctx={ctx} offline={offline} records />
-            <Group title="Used by the realism checks" items={groups.checks} ctx={ctx} offline={offline} />
+            <Group title="Must be ready to generate" items={groups.gate} ctx={ctx} cluster={cluster} records />
+            <Group title="Change what is drawn" items={groups.drawn} ctx={ctx} cluster={cluster} records />
+            <Group title="Used by the realism checks" items={groups.checks} ctx={ctx} cluster={cluster} />
             {!data.items.length && <EmptyState icon="table" title="No status rows" />}
           </>
         )}

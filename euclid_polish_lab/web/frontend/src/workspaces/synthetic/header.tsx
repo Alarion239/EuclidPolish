@@ -9,11 +9,10 @@ import { useCallback, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { create } from "zustand";
 import { matchPage } from "../../app/manifest";
-import { useFasrcStatus } from "../../app/status";
 import { useUrlState } from "../../hooks/useUrlState";
 import { Badge, IconButton, Switch, Tooltip } from "../../ui";
 import { useOverview } from "./api";
-import { JOB, offlinePolicy, runAction, useRealismJob } from "./jobs";
+import { JOB, offlinePolicy, runAction, useCluster, useRealismJob } from "./jobs";
 
 export const TRAINING_TABS = new Set(["galaxies", "stars", "records"]);
 
@@ -49,13 +48,12 @@ export function SyntheticHeader() {
   const [training, setTraining] = useIncludeTraining();
   const overview = useOverview();
   const sync = useRealismJob(JOB.trainingSync);
-  const fasrc = useFasrcStatus().data;
+  const cluster = useCluster();
   if (!tab || !TRAINING_TABS.has(tab)) return null;
   const info = overview.data?.training;
   const available = !!info?.available;
-  const offline = fasrc ? !fasrc.ssh_connected : false;
   const syncLabel = available ? "Re-sync training catalog" : "Sync training catalog";
-  const policy = info ? offlinePolicy(info.sync, offline) : { disabled: true, hint: null };
+  const policy = info ? offlinePolicy(info.sync, cluster) : { disabled: true, hint: null };
   const state = !available ? { long: "no training", short: "no train" }
     : training ? { long: "train + test + val", short: "+ train" } : { long: "test + val", short: "test+val" };
   return (
