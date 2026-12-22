@@ -11,7 +11,7 @@ from euclid_polish.forward.base import Observation, ObservationModel, check_scen
 from euclid_polish.image import Image, Role
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.psf.model import as_psf_model, on_hr_grid
-from euclid_polish.sky.observation.optics import convolve_stars
+from euclid_polish.sky.observation.optics import PixelReading, check_lr_pixels, convolve_stars
 from euclid_polish.sky.observation.parts import (
     Artifact,
     NoiseModel,
@@ -25,7 +25,7 @@ from euclid_polish.sky.observation.parts import (
 class ForwardModel(ObservationModel):
     """What an instrument delivers of a clean scene, with parts of your choice.
 
-    The order is fixed: draw the PSF, convolve, sum HR pixels into LR pixels, add noise, then apply the
+    The order is fixed: draw the PSF, convolve, turn HR pixels into LR pixels, add noise, then apply the
     artifacts in list order. PSF, noise and artifacts have their own random streams, so with the same seed
     a change to one leaves the draws of the others as they were.
 
@@ -39,6 +39,10 @@ class ForwardModel(ObservationModel):
         See :mod:`euclid_polish.forward.artifacts`.
     instrument : Instrument, optional
         The bands and the two grids.
+    lr_pixels : {"sum", "center"}, optional
+        ``"sum"`` adds the HR pixels inside every LR pixel. ``"center"`` reads the convolved scene at the LR
+        pixel centers, for PSFs that already contain the LR pixel, such as those measured on LR images. A
+        Gaussian is summed either way.
 
     Examples
     --------
@@ -61,15 +65,18 @@ class ForwardModel(ObservationModel):
         noise: NoiseModel | None = None,
         artifacts: Sequence[Artifact] = (),
         instrument: Instrument = EUCLID,
+        lr_pixels: str = "sum",
     ) -> None:
         self.instrument = instrument
+        self.lr_pixels = check_lr_pixels(lr_pixels)
         self.psf = as_psf_model(psf, instrument)
         self.noise = None if noise is None else check_noise(noise)
         self.artifacts = check_artifacts(artifacts)
 
     def __repr__(self) -> str:
+        pixels = "" if self.lr_pixels == "sum" else f", lr_pixels={self.lr_pixels!r}"
         return (f"ForwardModel(psf={self.psf!r}, noise={self.noise!r}, artifacts={list(self.artifacts)!r}, "
-                f"instrument={self.instrument.name!r})")
+                f"instrument={self.instrument.name!r}{pixels})")
 
     def observe(
         self,
@@ -118,8 +125,9 @@ class ForwardModel(ObservationModel):
         planes = []
         for k, name in enumerate(self.instrument.band_names):
             psf = on_hr_grid(self.psf.kernel(name, psf_sample), self.instrument, name)
-            light = psf.convolved_with(sky[..., k])
+            reading = PixelReading.of(self.lr_pixels, psf, self.instrument.rebin)
+            light = psf.convolved_with(reading.padded(sky[..., k]))
             if stars is not None:
-                light = light + convolve_stars(stars[..., k], psf)
-            planes.append(Image.rebin_array(light, self.instrument.rebin))
+                light = light + convolve_stars(stars[..., k], psf, margin=reading.margin)
+            planes.append(reading.read(light))
         return np.stack(planes, axis=-1).astype(np.float32, copy=False)

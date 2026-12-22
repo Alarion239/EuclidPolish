@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from euclid_polish.instrument import EUCLID, NISP_RESAMPLE_KERNEL
 from euclid_polish.sky.observation.field_variations import DepthVariation
 from euclid_polish.sky.observation.noise import NOISE_MODEL, MosaicNoise, NoiseTextureJitter
+from euclid_polish.sky.observation.optics import check_lr_pixels
 from euclid_polish.sky.observation.saturation import (
     SATURATION_MASK_PROB_BRIGHT,
     SATURATION_MASK_RAMP_WELL_RATIOS,
@@ -41,6 +42,13 @@ class ObservationSimulatorConfig:
     noise_model : str
         Name of the noise model, stored so that training can refuse records made with another one. It
         cannot be chosen.
+    lr_pixels : {"sum", "center"}
+        How the convolved scene becomes LR pixels. ``"sum"`` adds the HR pixels, which applies the 0.1 arcsec
+        pixel twice, because the measured PSFs already contain it: simulated VIS stars are 7 to 9% too wide
+        and 11% too low. ``"center"`` reads the scene at the centers of the LR pixels, which leaves 0.3% and
+        0.7%.
+        A kernel that does not contain the pixel, such as a Gaussian, is summed either way, see
+        :func:`~euclid_polish.sky.observation.optics.contains_lr_pixel`.
     draw_mer_noise_levels : bool
         Draw the sky noise of a scene from the levels measured at Q1 positions, one position for all
         bands. Off uses the median level of every band.
@@ -142,6 +150,7 @@ class ObservationSimulatorConfig:
     noise_region_fraction_max: float = DepthVariation.region_fraction[1]
     noise_region_step_min: float = DepthVariation.region_step[0]
     noise_region_step_max: float = DepthVariation.region_step[1]
+    lr_pixels: str = "sum"
 
     def __post_init__(self) -> None:
         if self.blank_pixels == "off":
@@ -159,6 +168,7 @@ class ObservationSimulatorConfig:
                 f"implemented noise model and cannot be chosen (got "
                 f"{self.noise_model!r})"
             )
+        check_lr_pixels(self.lr_pixels)
         if float(self.psf_warp_alpha_max) < 0.0:
             raise ValueError("psf_warp_alpha_max must be >= 0")
         if float(self.psf_warp_sigma) <= 0.0:
