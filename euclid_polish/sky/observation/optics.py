@@ -9,7 +9,7 @@ The HR plane after the convolution becomes LR pixels in one of two ways, :data:`
   and the peak 0.890 times the true ones, the center 1.003 and 0.993.
 
 With ``"center"``, :func:`contains_lr_pixel` decides kernel by kernel, and a kernel of the optics alone is
-still summed.
+still summed. A kernel that does not say what it holds is an error.
 """
 
 from __future__ import annotations
@@ -42,11 +42,20 @@ def check_lr_pixels(value: str) -> str:
 def contains_lr_pixel(psf: PSF) -> bool:
     """Whether the values of a kernel are light in LR pixels, and not the PSF of the optics alone.
 
-    An oversampling of 1 marks a kernel that was not built from the pixels of a mosaic: a
-    :meth:`~euclid_polish.psf.PSF.gaussian`, also as the stand-in for a missing measured PSF. Every other
-    kernel is taken to be measured. A formula without the pixel must therefore say ``oversampling=1``.
+    Measured kernels and rotation pools say yes, and a :meth:`~euclid_polish.psf.PSF.gaussian` says no, also
+    as the stand-in for a missing measured PSF.
+
+    Raises
+    ------
+    ValueError
+        If the kernel does not say it (:attr:`~euclid_polish.psf.PSF.contains_pixel` is None).
     """
-    return psf.oversampling != 1
+    if psf.contains_pixel is None:
+        raise ValueError(
+            "lr_pixels='center' needs to know whether a kernel already contains the LR pixel, and this one "
+            "does not say. Pass contains_pixel=True to PSF, PSF.from_array or PSF.from_function for a kernel "
+            "measured on images, contains_pixel=False for the optics alone")
+    return psf.contains_pixel
 
 
 def summed_bands(psf: PSFModel) -> tuple[str, ...]:

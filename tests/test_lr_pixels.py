@@ -43,7 +43,7 @@ def star_in_pixels(count: int, step_arcsec: float, y_arcsec: float = 0.0, x_arcs
 
 def measured_kernel(side: int = SIDE) -> PSF:
     """The kernel that a perfect measurement on LR mosaics gives: pixel included, on the HR grid."""
-    return PSF.from_array(star_in_pixels(side, HR), HR)
+    return PSF.from_array(star_in_pixels(side, HR), HR, contains_pixel=True)
 
 
 def width_and_peak(stamp: np.ndarray) -> tuple[float, float]:
@@ -173,6 +173,21 @@ def test_a_kernel_of_the_optics_alone_is_summed(caplog):
     a, _ = center.process(scene_of(plane), np.random.default_rng(0))
     b, _ = simulator(optics_only, lr_pixels="sum").process(scene_of(plane), np.random.default_rng(0))
     np.testing.assert_array_equal(a.data, b.data)
+
+
+def test_a_kernel_that_does_not_say_whether_it_holds_the_pixel_is_refused():
+    """A guess would leave the pixel out of an optical model, or apply it twice to a measured kernel."""
+    unknown = PSF.from_array(measured_kernel().data, HR)
+    simulator(unknown, lr_pixels="sum")
+    with pytest.raises(ValueError, match="contains_pixel="):
+        simulator(unknown, lr_pixels="center")
+    bands = dict.fromkeys(EUCLID.band_names, unknown)
+    with pytest.raises(ValueError, match="contains_pixel="):
+        ForwardModel(bands, lr_pixels="center").observe(scene_of(np.zeros((64, 64))), rng=0)
+    optical = PSF.from_array(unknown.data, HR, contains_pixel=False)
+    np.testing.assert_array_equal(
+        *(simulator(optical, lr_pixels=how).process(scene_of(np.eye(64)), np.random.default_rng(0))[0].data
+          for how in ("sum", "center")))
 
 
 def test_the_rule_holds_per_band():
