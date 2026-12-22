@@ -2,8 +2,7 @@
    toolbar's choices (x axis, metric), the universal models' rows (status,
    the chosen metric, hardware, Δ vs production), the two plots' points and
    per-depth lines, the nearest point to a
-   click, the real-field facts of each spec from the newest Sky › Compare
-   run that scored THIS model, the Sky › Compare deep link, what to score
+   click, the Sky › Compare deep link, what to score
    and what to pull, and the summary. No React, no DOM.
 
    Training time is the payload's: Σ duration_s of a model's training-log
@@ -13,10 +12,10 @@
    (`scored_hours` / `scored_steps`). Production is one of these models
    (`production_model`); `production` is its own score. */
 import type {
-  ExperimentSummary, UniversalFasrcRow, UniversalHardware, UniversalPayload, UniversalReference, UniversalRow,
+  UniversalFasrcRow, UniversalHardware, UniversalPayload, UniversalReference, UniversalRow,
 } from "./api";
-import { benchmarkExperiment, kneeNum, memberNumber, type Bench } from "./model";
-import { modelName } from "../shared/modelName";
+import { kneeNum, memberNumber } from "./model";
+import { modelName, stepText } from "../shared/modelName";
 
 /* ── toolbar choices (URL state) ───────────────────────────────────────── */
 
@@ -280,67 +279,7 @@ export function numbersText(names: readonly string[], max = 6): string {
   return nums.length > max ? `${nums.slice(0, max).join(", ")} and ${nums.length - max} more` : nums.join(", ");
 }
 
-/* ── real fields (Sky › Compare) ───────────────────────────────────────── */
-
-type ExpDetail = { id: string; fingerprints?: Record<string, string | null> | null };
-type Catalog = { models: readonly { spec: string; fingerprint?: string | null }[] };
-
-/** One spec's real facts: from the newest Sky › Compare run that scored the
- *  CURRENT model (its fingerprint equals the catalog's), else the run that
- *  scored an earlier one, else none; "loading" while a record is not in. */
-export type RealPick =
-  | { state: "current"; expId: string; created?: string; label?: string; tileSet: string; bench: Bench }
-  | { state: "earlier"; expId: string; created?: string; label?: string }
-  | { state: "loading" }
-  | { state: "none" };
-
-/** How many of a spec's newest runs are checked for a current score. */
-export const REAL_WALK = 3;
-
-/** Each spec's real facts (`picks`) and the run records the walk reads
- *  (`ids`: every record it needs, loaded or not, so keep fetching all of
- *  them). Per spec, its runs newest first, at most `walk`: the first whose
- *  recorded fingerprint is the catalog's wins; a record not in yet stops
- *  the walk ("loading"); one that could not be read (`failed`) is skipped. */
-export function realPicks(specs: readonly string[], exps: readonly ExperimentSummary[] | null | undefined,
-  details: ReadonlyMap<string, ExpDetail>, catalog: Catalog | null | undefined, walk = REAL_WALK,
-  failed: ReadonlySet<string> = new Set()): { picks: Map<string, RealPick>; ids: string[] } {
-  const sorted = [...(exps ?? [])].filter((e) => e.summary && Object.keys(e.summary).length > 0)
-    .sort((a, b) => String(b.created ?? "").localeCompare(String(a.created ?? "")));
-  const current = catalog ? new Map(catalog.models.map((m) => [m.spec, m.fingerprint ?? null])) : null;
-  const picks = new Map<string, RealPick>();
-  const ids = new Set<string>();
-  for (const spec of specs) {
-    const runs = sorted.filter((e) => spec in (e.summary ?? {})).slice(0, Math.max(1, walk));
-    let pick: RealPick | null = null;
-    let earlier: RealPick | null = null;
-    for (const e of runs) {
-      ids.add(e.id);
-      if (failed.has(e.id)) continue;
-      const d = details.get(e.id);
-      if (!d || !current) { pick = { state: "loading" }; break; }
-      const fp = d.fingerprints?.[spec];
-      const bench = fp && fp === current.get(spec) ? benchmarkExperiment([e], e.id) : null;
-      const b = bench?.bySpec.get(spec);
-      if (bench && b) { pick = { state: "current", expId: e.id, created: e.created, label: e.label, tileSet: bench.tileSet, bench: b }; break; }
-      earlier ??= { state: "earlier", expId: e.id, created: e.created, label: e.label };
-    }
-    picks.set(spec, pick ?? earlier ?? { state: "none" });
-  }
-  return { picks, ids: [...ids] };
-}
-
-/** Of two real picks of ONE model — its own spec's and `production`'s, which
- *  runs it while it is production (a run that scored the current production
- *  fingerprint scored this model) — the current one, the newer when both
- *  are; else one still loading, else an earlier fit, else none. */
-export function preferCurrent(own: RealPick | undefined, viaProduction: RealPick | undefined): RealPick | undefined {
-  if (own?.state === "current" && viaProduction?.state === "current") {
-    return String(viaProduction.created ?? "") > String(own.created ?? "") ? viaProduction : own;
-  }
-  const rank = (p: RealPick | undefined) => (p?.state === "current" ? 3 : p?.state === "loading" ? 2 : p?.state === "earlier" ? 1 : 0);
-  return rank(viaProduction) > rank(own) ? viaProduction : own;
-}
+/* ── Sky › Compare ─────────────────────────────────────────────────────── */
 
 /** The Sky › Compare "New comparison" drawer with production and these specs
  *  picked: `/sky/compare?new=1&models=production,universal:member_211`. The
@@ -384,13 +323,9 @@ export function universalSummary(rows: readonly ShapedRow[],
 
 /* ── formatting ────────────────────────────────────────────────────────── */
 
-/** Steps as the axes read them: 950, 1.5k, 29k, 977k, 1.0M. */
+/** Steps as every page writes them (shared/modelName stepText): 950, 1.5k, 15M. */
 export function stepsShort(v: number | null | undefined): string {
-  if (!finite(v)) return "—";
-  if (v >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
-  if (v >= 1e4) return `${Math.round(v / 1e3)}k`;
-  if (v >= 1e3) return `${+(v / 1e3).toFixed(1)}k`;
-  return String(Math.round(v));
+  return finite(v) ? stepText(v) : "—";
 }
 
 /** Hours: "0.29 h", "2.58 h", "12.7 h". */

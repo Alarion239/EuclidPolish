@@ -1,22 +1,33 @@
 /* The real-field facts of models: each spec's newest Sky › Compare run that
-   scored the CURRENT model (universal.ts realPicks), used by the Scores
-   table and the model inspector. The production model also takes a run of
-   `production`, which runs it. Reads only. */
+   scored the CURRENT model (realPicks.ts), used by the Scores table and the
+   model inspector. Reads only. */
 import { useMemo, useState } from "react";
 import { useExperimentDetails, useExperiments, useModelCatalog } from "./api";
-import { preferCurrent, realPicks, type RealPick } from "./universal";
+import { newestRun, realPicks, type RealPick } from "./realPicks";
 
-export function useRealFacts(specs: readonly string[], productionSpec: string | null): (spec: string) => RealPick | undefined {
+export type RealFacts = {
+  pickOf: (spec: string) => RealPick | undefined;
+  /** The newest run's id (a new comparison can take its tiles). */
+  lastRun: string | null;
+  /** True when the runs could not be read; `reload` reads them again. */
+  failed: boolean;
+  reload: () => void;
+};
+
+export function useRealFacts(specs: readonly string[]): RealFacts {
   const exps = useExperiments();
   const catalog = useModelCatalog();
-  const all = useMemo(() => [...specs, ...(productionSpec ? ["production"] : [])], [specs, productionSpec]);
   const [ids, setIds] = useState<string[]>([]);
   const records = useExperimentDetails(ids);
-  // An unreadable catalog leaves every run "earlier" (nothing proven current), never "checking…" forever.
   const catalogFailed = !!catalog.error && !catalog.data;
-  const real = useMemo(() => realPicks(all, exps.data?.experiments, records.details,
-    catalog.data ?? (catalogFailed ? { models: [] } : null), undefined, records.failed), [all, exps.data, records, catalog.data, catalogFailed]);
+  const real = useMemo(() => realPicks(specs, exps.data?.experiments, records.details,
+    catalogFailed ? "failed" : catalog.data, undefined, records.failed), [specs, exps.data, records, catalog.data, catalogFailed]);
   if (real.ids.join(",") !== ids.join(",")) setIds(real.ids); // state derived from the previous render
-  return (spec) => (!exps.data && exps.loading ? { state: "loading" }
-    : spec === productionSpec ? preferCurrent(real.picks.get(spec), real.picks.get("production")) : real.picks.get(spec));
+  const failed = !!exps.error && !exps.data;
+  return {
+    pickOf: (spec) => (failed ? undefined : !exps.data ? { state: "loading" } : real.picks.get(spec)),
+    lastRun: newestRun(exps.data?.experiments)?.id ?? null,
+    failed,
+    reload: () => void exps.reload(),
+  };
 }

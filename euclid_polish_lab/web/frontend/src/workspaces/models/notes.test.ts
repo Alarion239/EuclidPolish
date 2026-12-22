@@ -12,7 +12,7 @@ describe("universal note", () => {
     expect(md).toContain("**EuclidPOLISH models** — 5 models · ∫PSNR over 0.1–10k e⁻, mean of the bands, on 100 test fields");
     const lines = md.split("\n");
     const first = lines.findIndex((l) => l.startsWith("| 2"));
-    expect(lines[first]).toBe("| 211 | 16 | 1.0M | 4 × 8 | learned | plain | A100 | 12.7 | 61.60 | +1.10 |");
+    expect(lines[first]).toBe("| 211 | 16 | 1M | 4 × 8 | learned | plain | A100 | 12.7 | 61.60 | +1.10 |");
     expect(md).toContain("| 215 | 16 | 200k | 4 × 8 | learned | XLA + bf16 | A100 MIG slice | 1.90 | 60.80 (stale) | +0.30 (stale) |");
     expect(md).toContain("Training time: Σ of the training log's windows");
     expect(md).not.toMatch(/combiner|gate/i);
@@ -22,7 +22,7 @@ describe("universal note", () => {
     const p = universalProduction();
     const md = universalNote(shapeRows(p, { metric: "mean" }), { nFields: 100, integration: p.integration, production: p.production_model });
     expect(md).toContain("**EuclidPOLISH models** — 5 models · production: EuclidPOLISH 210 · ∫PSNR over 0.1–10k e⁻");
-    expect(md).toContain("| 211 | 16 | 1.0M | 4 × 8 | learned | plain | A100 | 12.7 | 61.60 | +0.60 |");
+    expect(md).toContain("| 211 | 16 | 1M | 4 × 8 | learned | plain | A100 | 12.7 | 61.60 | +0.60 |");
     expect(md).toContain("| 210 (production) | 16 |");
   });
 });

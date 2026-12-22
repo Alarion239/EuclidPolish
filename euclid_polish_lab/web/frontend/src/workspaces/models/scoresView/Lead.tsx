@@ -7,7 +7,7 @@ import { Badge, Button, Callout, Num, SummaryLine } from "../../../ui";
 import { Term } from "../../../ui/Term";
 import { modelName } from "../../shared/modelName";
 import { db, dbDelta } from "../model";
-import { andList, type Caveats } from "../scores";
+import { andList, reasonsText, type Caveats } from "../scores";
 import { hoursText, type ShapedRow, type universalSummary } from "../universal";
 
 const Production = () => <Badge size="sm" tone="info">production</Badge>;
@@ -35,10 +35,7 @@ export function Lead({ s, why, nFields }: { s: Summary; why: Caveats; nFields: n
   const after = trainedFor(b);
   const psnr = <><Num unit="dB">{db(b.mean)}</Num> <Term id="integrated-psnr">integrated PSNR</Term></>;
   if (why.blocked) {
-    const reasons = [
-      why.predates.length ? `these fields are older than ${andList(why.predates)}` : null,
-      why.noises.length ? `the models were trained on different noise (${why.noises.join(", ")})` : null,
-    ].filter(Boolean).join(", and ");
+    const reasons = reasonsText(why, "these fields");
     return (
       <SummaryLine>
         Highest on the {nFields} test fields{why.date ? ` of ${why.date}` : ""}: <strong>{modelName(b.name)}</strong>

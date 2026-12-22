@@ -3,6 +3,7 @@
    wording, and the Train tab's helpers (the models it can start from, the
    running batch, the submit label, the forward model and LR schedule in
    words). No React, no DOM. */
+import { stepText } from "../shared/modelName";
 import type { SlurmJob } from "../../api/jobs";
 import { formatCount } from "../../format";
 import type { ExperimentSummary, KneeInfo, Tombstone, TrainingJob } from "./api";
@@ -73,11 +74,10 @@ export function dbDelta(v: number | null | undefined, digits = 2): string {
   return v > 0 ? `+${s}` : s.replace("-", "−");
 }
 
-/** "52k / 70k" style step progress. */
+/** "52k / 70k" style step progress, each count as everywhere else. */
 export function stepsText(step: number | null | undefined, target: number | null | undefined): string {
-  const k = (v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(v));
   if (step == null) return "—";
-  return target ? `${k(step)} / ${k(target)}` : k(step);
+  return target ? `${stepText(step)} / ${stepText(target)}` : stepText(step);
 }
 
 /** Series `[[step, v]…]` → Plot-ready x/y arrays. */

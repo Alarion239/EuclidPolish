@@ -10,7 +10,7 @@
    references dashed), the resolution at one brightness vs steps, and the
    learned output knee vs steps. Read-only (GETs). */
 import { useMemo } from "react";
-import Plot, { type Guide, type Series } from "../../charts/Plot";
+import Plot, { modelColor, type Guide, type Series } from "../../charts/Plot";
 import { categorical, viridis } from "../../colors";
 import { useResource } from "../../api/query";
 import { formatDate } from "../../format";
@@ -19,6 +19,7 @@ import { logTicks } from "../../ticks";
 import { modelName, stepText } from "../shared/modelName";
 import { Term } from "../../ui/Term";
 import { Caption, Segmented, Select, SummaryLine, Num, Table, Toolbar, ToolbarGroup } from "../../ui";
+import { referenceName, type Reference } from "./milestoneReference";
 
 type ScanPoint = { multiple: number; sb: number; arcsec: number };
 type MilestoneRow = {
@@ -27,7 +28,11 @@ type MilestoneRow = {
 };
 type MemberMilestones = {
   member: string; steps: MilestoneRow[];
-  resolution: Record<string, { jwst_filter?: string | null; noise_sb?: number | null; models: Record<string, ScanPoint[]> }>;
+  resolution: Record<string, {
+    jwst_filter?: string | null; noise_sb?: number | null; models: Record<string, ScanPoint[]>;
+    /** Which model the report's `production` was, and when. */
+    reference?: Reference | null;
+  }>;
 };
 export type MilestonesPayload = { members: MemberMilestones[] };
 /** A reference line of the ∫PSNR chart (production, another universal model). */
@@ -48,7 +53,6 @@ const parseBand = (v: string): Band => ((BANDS as readonly string[]).includes(v)
 const parseMetric = (v: string): Metric => (v === "mean" || (BANDS as readonly string[]).includes(v) ? (v as Metric) : "mean");
 
 export const milestonesUrl = "/ensemble/universal/milestones.json";
-const refName = (spec: string) => modelName(spec, "short");
 
 /** A model's resolution (arcsec) at a noise multiple (null when not measured). */
 function at(scan: readonly ScanPoint[] | undefined, multiple: number): number | null {
@@ -64,7 +68,21 @@ export function sharpnessText(model: number | null, reference: number | null): s
   return `${(Math.abs(d) * 100).toFixed(1)}% ${d > 0 ? "sharper" : "blurrier"}`;
 }
 
-export function MilestonesSection({ references }: { references: readonly MilestoneReference[] }) {
+/** "3.1% sharper on JWST than X" / "the same as X". */
+const against = (model: number | null, reference: number | null, name: string): string => {
+  const text = sharpnessText(model, reference);
+  return text === "same" ? `the same on JWST as ${name}` : `${text} on JWST than ${name}`;
+};
+
+export function MilestonesSection({ references, ids = [], production = null, rankNote = null }: {
+  references: readonly MilestoneReference[];
+  /** The models of the Scores table (their colors). */
+  ids?: readonly string[];
+  /** Today's production model (`member_279`). */
+  production?: string | null;
+  /** Why ∫PSNR differences do not rank the models, or null. */
+  rankNote?: string | null;
+}) {
   const res = useResource<MilestonesPayload>(milestonesUrl, [], { ttl: 60_000 });
   const [memberParam, setMember] = useUrlState("ms", "");
   const [metric, setMetric] = useUrlState<Metric>("msm", "mean", { parse: parseMetric });
@@ -81,6 +99,18 @@ export function MilestonesSection({ references }: { references: readonly Milesto
   const msSpecs = steps.map((r) => r.spec).filter((s) => scans[s]);
   const refSpecs = Object.keys(scans).filter((s) => !s.startsWith("milestone:"));
   const mult = Number(multiple) || 1;
+  // each band's report may have measured against another production
+  const referenceOf = (b: Band) => referenceName(m.resolution[b]?.reference, production);
+  const ref = referenceOf(band);
+  const runColor = modelColor(m.member, ids);
+  // a model of the table keeps its color; any other reference takes one none of them has
+  const others = refSpecs.filter((s) => s !== "production");
+  const colorOfRef = (spec: string): string => {
+    const model = spec === "production" ? ref.model : /member_\d+/.exec(spec)?.[0] ?? null;
+    if (model && ids.includes(model)) return modelColor(model, ids);
+    return categorical(new Set(ids).size + (spec === "production" ? 0 : 1 + others.indexOf(spec)));
+  };
+  const refName = (spec: string) => (spec === "production" ? ref.legend : modelName(spec, "short"));
   const stepColor = (i: number) => viridis(steps.length > 1 ? (i / (steps.length - 1)) * 0.9 : 0.5);
   const xSteps: [number, number] = [steps[0].step / 1.6, steps[steps.length - 1].step * 1.6];
   const stepTicks = logTicks(xSteps).map((t) => ({ ...t, label: stepText(t.v) }));
@@ -100,7 +130,7 @@ export function MilestonesSection({ references }: { references: readonly Milesto
   };
   const curves: Series[] = [
     ...msSpecs.map((s) => curve(s, stepColor(steps.findIndex((r) => r.spec === s)), undefined, `${stepText(Number(s.split("@")[1]))} steps`)),
-    ...refSpecs.map((s, i) => curve(s, categorical(i + 1), [5, 3], refName(s))),
+    ...refSpecs.map((s) => curve(s, colorOfRef(s), [5, 3], refName(s))),
   ];
   const allX = curves.flatMap((s) => s.x);
   const allY = curves.flatMap((s) => s.y.filter((v): v is number => v != null));
@@ -110,7 +140,7 @@ export function MilestonesSection({ references }: { references: readonly Milesto
 
   // resolution at one brightness vs steps
   const atStep = steps.map((r) => at(scans[r.spec], mult));
-  const refAt = refSpecs.map((s, i) => ({ spec: s, v: at(scans[s], mult), color: categorical(i + 1) })).filter((r) => r.v != null);
+  const refAt = refSpecs.map((s) => ({ spec: s, v: at(scans[s], mult), color: colorOfRef(s) })).filter((r) => r.v != null);
   const atAll = [...atStep, ...refAt.map((r) => r.v)].filter((v): v is number => v != null);
   const atDom: [number, number] = atAll.length ? [Math.min(...atAll) * 0.97, Math.max(...atAll) * 1.03] : [0, 2];
   const prodAt = at(scans.production, mult);
@@ -131,9 +161,10 @@ export function MilestonesSection({ references }: { references: readonly Milesto
     { id: "mean", header: "∫PSNR", cell: (r: MilestoneRow) => (r.mean == null ? "—" : r.mean.toFixed(2)), align: "right" as const },
     ...BANDS.map((b, i) => ({ id: `psnr-${b}`, header: BAND_SHORT[b], align: "right" as const,
       cell: (r: MilestoneRow) => (r.integrated?.[i] == null ? "—" : (r.integrated[i] as number).toFixed(2)) })),
-    { id: "vs", header: "vs production", align: "right" as const,
+    { id: "vs", header: <span title={rankNote ?? undefined}>vs production{rankNote ? " †" : ""}</span>, align: "right" as const,
       cell: (r: MilestoneRow) => (r.mean == null || prod?.mean == null ? "—" : `${r.mean - prod.mean >= 0 ? "+" : "−"}${Math.abs(r.mean - prod.mean).toFixed(2)} dB`) },
-    ...BANDS.map((b) => ({ id: `res-${b}`, header: `${BAND_SHORT[b]} at ${multiple}σ`, align: "right" as const,
+    ...BANDS.map((b) => ({ id: `res-${b}`, align: "right" as const,
+      header: <span title={referenceOf(b).title}>{BAND_SHORT[b]} at {multiple}σ, vs {referenceOf(b).column}</span>,
       cell: (r: MilestoneRow) => {
         const own = at(m.resolution[b]?.models[r.spec], mult);
         return own == null ? "—" : `${own.toFixed(3)}″ · ${sharpnessText(own, at(m.resolution[b]?.models.production, mult))}`;
@@ -146,8 +177,8 @@ export function MilestonesSection({ references }: { references: readonly Milesto
       <SummaryLine>
         <Num>{modelName(m.member)}</Num> at <Num>{stepText(last.step)}</Num> steps ({last.hours?.toFixed(1)} h):
         ∫PSNR <Num>{last.mean?.toFixed(2)}</Num> dB
-        {prod?.mean != null && last.mean != null && <> ({last.mean - prod.mean >= 0 ? "+" : "−"}{Math.abs(last.mean - prod.mean).toFixed(2)} dB vs production)</>}
-        {prodAt != null && atStep[atStep.length - 1] != null && <>; {BAND_SHORT[band]} at {multiple}σ: {sharpnessText(atStep[atStep.length - 1], prodAt)} than production on JWST</>}.
+        {!rankNote && prod?.mean != null && last.mean != null && <> ({last.mean - prod.mean >= 0 ? "+" : "−"}{Math.abs(last.mean - prod.mean).toFixed(2)} dB vs production)</>}
+        {prodAt != null && atStep[atStep.length - 1] != null && <>; {BAND_SHORT[band]} at {multiple}σ: {against(atStep[atStep.length - 1], prodAt, ref.long)}</>}.
       </SummaryLine>
       <Toolbar label="Milestones view">
         {members.length > 1 && (
@@ -173,7 +204,7 @@ export function MilestonesSection({ references }: { references: readonly Milesto
         <figure className="mdl-chart">
           <h3 className="mdl-chart__title">Synthetic ∫PSNR ({metric === "mean" ? "mean of the bands" : BAND_SHORT[metric as Band]}) vs training steps</h3>
           <Plot xScale="log" xDomain={xSteps} xTicks={stepTicks} yDomain={psnrDom} guides={psnrGuides}
-            series={[{ x: steps.map((r) => r.step), y: psnr, color: categorical(0), width: 2.2, dots: true, name: modelName(m.member, "short") }]}
+            series={[{ x: steps.map((r) => r.step), y: psnr, color: runColor, width: 2.2, dots: true, name: modelName(m.member, "short") }]}
             xLabel="training steps" yLabel="∫PSNR [dB]" aspect={0.6} exportName={`milestones-psnr-${metric}`}
             xFormat={(v) => stepText(v)} aria-label="Milestone integrated PSNR vs training steps" />
         </figure>
@@ -188,7 +219,7 @@ export function MilestonesSection({ references }: { references: readonly Milesto
           <h3 className="mdl-chart__title">{BAND_SHORT[band]} resolution at {multiple}σ{sbAt != null ? ` (${sbAt.toFixed(1)} mag/″²)` : ""} vs training steps</h3>
           <Plot xScale="log" xDomain={xSteps} xTicks={stepTicks} yDomain={atDom}
             guides={refAt.map((r) => ({ axis: "y" as const, v: r.v as number, dash: [4, 3], color: r.color, label: refName(r.spec) }))}
-            series={[{ x: steps.map((r) => r.step), y: atStep, color: categorical(0), width: 2.2, dots: true, name: modelName(m.member, "short") }]}
+            series={[{ x: steps.map((r) => r.step), y: atStep, color: runColor, width: 2.2, dots: true, name: modelName(m.member, "short") }]}
             xLabel="training steps" yLabel="resolution [″] (lower = sharper)" aspect={0.6} xFormat={(v) => stepText(v)}
             exportName={`milestones-resolution-${band}-${multiple}`} aria-label={`Resolution at ${multiple} sigma vs training steps, ${BAND_SHORT[band]}`} />
         </figure>
@@ -204,7 +235,9 @@ export function MilestonesSection({ references }: { references: readonly Milesto
         Each <Term id="milestone">milestone</Term> is the run's state kept at that step, scored like any model: ∫PSNR on the
         {" "}synthetic test fields (dashed: the references named), and measured against JWST/NIRCam on the NEXUS field — the
         period where the Fourier ring correlation with JWST falls to ½, at each surface brightness (a multiple of Euclid's noise
-        per SR pixel); lower is sharper. “sharper/blurrier” compares with production at that brightness.
+        per SR pixel); lower is sharper. “sharper/blurrier” compares, at that brightness, with {ref.long}
+        {ref.model && ref.model === production ? "" : production ? `; production is now ${modelName(production)}, not measured here` : ""}.
+        {rankNote && ` † ${rankNote}`}
         {last.scored_at ? ` Newest score ${formatDate(last.scored_at)}.` : ""}
       </Caption>
     </section>

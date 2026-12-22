@@ -205,7 +205,7 @@ describe("scores", () => {
     expect(link.getAttribute("href")).toBe("/sky/compare?new=1&models=production,milestone:member_270%40100000");
     fireEvent.pointerDown(within(row).getByRole("button", { name: "270 @ 100k actions" }), { button: 0 });
     expect(await screen.findByRole("menuitem", { name: "Pull the model from FASRC to score it…" })).toBeTruthy();
-    expect(screen.getByRole("menuitem", { name: "Copy the scoring command" })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Copy the command: pull, score, measure on JWST" })).toBeTruthy();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
@@ -281,7 +281,8 @@ describe("scores", () => {
     const agg = (h: number, r: number) => ({ n_tiles: 2, per_band: { VIS: { hole_pct: h }, Y_E: { hole_pct: h - 1 }, J_E: { hole_pct: h }, H_E: { hole_pct: h } },
       summary: { hole_pct_mean: h, hole_pct_max: h, median_R: r } });
     routes["GET /api/experiments"] = () => ({ body: { experiments: [
-      { id: "e5", created: "2026-10-21T09:00:00Z", label: "poster", summary: { production: agg(5, 1.01), "universal:member_211": agg(8, 0.99) } },
+      { id: "e5", created: "2026-10-21T09:00:00Z", label: "poster", resolved: { production: { model_id: "member_210", current_production: true } },
+        summary: { production: agg(5, 1.01), "universal:member_211": agg(8, 0.99) } },
     ] } });
     routes["GET /api/experiments/e5"] = () => ({ body: { id: "e5", fingerprints: { production: "u210", "universal:member_211": "u211" } } });
     routes["GET /api/models"] = () => ({ body: { models: [{ spec: "production", fingerprint: "u210" },
@@ -293,6 +294,44 @@ describe("scores", () => {
     expect(within(r210).getByText("1.01")).toBeTruthy();
     const r211 = within(table).getByText("211").closest("tr") as HTMLElement;
     expect(within(r211).getByRole("link", { name: "VIS 8" })).toBeTruthy();
+  });
+
+  it("credits an older production's run to the model that made it, and says not measured for today's", async () => {
+    routes[URL_] = () => ({ body: universalProduction() });
+    const agg = { n_tiles: 2, per_band: { H_E: { hole_pct: 26 } }, summary: { median_R: 1.01 } };
+    routes["GET /api/experiments"] = () => ({ body: { experiments: [
+      { id: "e7", created: "2026-10-21T09:00:00Z", label: "nexus", summary: { production: agg },
+        resolved: { production: { model_id: "member_211", current_production: false } } },
+    ] } });
+    routes["GET /api/experiments/e7"] = () => ({ body: { id: "e7", fingerprints: { production: "u211" } } });
+    routes["GET /api/models"] = () => ({ body: { models: [{ spec: "universal:member_211", fingerprint: "u211" },
+      { spec: "universal:member_210", fingerprint: "u210" }] } });
+    show(<Universal />, "/models/universal");
+    const table = await grid("Models and unscored milestones");
+    const r211 = within(table).getByText("211").closest("tr") as HTMLElement;
+    const r210 = within(table).getByText("210").closest("tr") as HTMLElement;
+    await waitFor(() => expect(within(r211).getByRole("link", { name: "H 26" })).toBeTruthy());
+    const todo = within(r210).getByRole("link", { name: "not measured" });
+    expect(todo.getAttribute("href")).toBe("/sky/compare?new=1&models=production&like=e7");
+    expect(r210.textContent).not.toMatch(/earlier fit/);
+  });
+
+  it("says the Compare runs could not be read, and reads them again on Retry", async () => {
+    routes["GET /api/experiments"] = () => ({ status: 500, body: { ok: false, error: "boom" } });
+    show(<Universal />, "/models/universal");
+    const note = await screen.findByText(/Could not load the Compare runs/, undefined, { timeout: 3000 });
+    expect(screen.queryByText("not measured")).toBeNull();
+    routes["GET /api/experiments"] = () => ({ body: { experiments: [] } });
+    fireEvent.click(within(note.closest(".ui-callout") as HTMLElement).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(/Could not load the Compare runs/)).toBeNull());
+  });
+
+  it("marks the difference from production when the scores do not rank the models", async () => {
+    routes[URL_] = () => ({ body: universalPayload({ test_fields: { generated_at: "2026-10-21T00:00:00Z", predates: ["galaxy model"] } }) });
+    show(<Universal />, "/models/universal");
+    const table = await grid("Models and unscored milestones");
+    expect(within(table).getByText("vs prod. †")).toBeTruthy();
+    expect(screen.getByText(/† Differences here do not rank the models: the test fields are older than the galaxy model\./)).toBeTruthy();
   });
 
   it("makes a registered model with a checkpoint production only after a confirm, then re-reads what names production", async () => {
@@ -459,7 +498,7 @@ describe("train", () => {
     const group = await screen.findByRole("group", { name: "Models to continue" });
     expect((await within(group).findByRole("checkbox", { name: "Continue EuclidPOLISH 258" }) as HTMLInputElement).checked).toBe(true);
     expect(within(group).getByRole("checkbox", { name: "Continue EuclidPOLISH 211" })).toBeTruthy();
-    expect(within(group).getByText("620k / 1000k · depth 16 · learned knee")).toBeTruthy();
+    expect(within(group).getByText("620k / 1M · depth 16 · learned knee")).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("spinbutton", { name: "Up to step" }) as HTMLInputElement).value).toBe("1000000"));
     // the one that stopped short of its target
     fireEvent.click(screen.getByRole("button", { name: "all" }));
@@ -601,7 +640,7 @@ describe("model inspector", () => {
     expect(screen.queryByText("archived")).toBeNull();
     const facts = await screen.findByRole("table", { name: "Against production" });
     expect(within(facts).getByText("∫PSNR VIS")).toBeTruthy();
-    expect(within(facts).getByText("Real holes")).toBeTruthy();
+    expect(within(facts).getByText("Real holes %")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Archive" })).toBeNull();
     fireEvent.pointerDown(screen.getByRole("button", { name: "EuclidPOLISH 211 actions" }), { button: 0 });
     fireEvent.click(await screen.findByRole("menuitem", { name: "Archive…" }));

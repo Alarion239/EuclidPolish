@@ -35,7 +35,7 @@ import { JOB, pullUniversal, scoreUniversal, useOnJobEnd } from "../jobs";
 import { MilestonesSection, type MilestoneReference } from "../MilestonesSection";
 import { universalNote } from "../notes";
 import { useRealFacts } from "../realFacts";
-import { caveats, scoreRows } from "../scores";
+import { SCORE_COMMAND_DOES, caveats, rankNote, scoreRows } from "../scores";
 import { FasrcCallout, FasrcTable } from "../scoresView/Fasrc";
 import { Lead, PredatesWarning } from "../scoresView/Lead";
 import { ScoresPlot } from "../scoresView/ScoresPlot";
@@ -87,7 +87,10 @@ export default function Universal() {
   const prodName = data?.production_model ?? null;
   const prodSpec = prodName ? `universal:${prodName}` : null;
   const prodValue = metricValue(data ? productionReference(data) : null, metric, bands);
-  const pickOf = useRealFacts(useMemo(() => byMean.map((r) => r.spec), [byMean]), prodSpec);
+  const real = useRealFacts(useMemo(() => byMean.map((r) => r.spec), [byMean]));
+  const ranks = why ? rankNote(why) : null;
+  // the difference from production is as good as production's own score
+  const differences = [ranks, data?.production?.stale ? "Production's score is stale." : null].filter(Boolean).join(" ") || null;
 
   const score = () => void scoreUniversal(scoreNames, nFields);
   const rescore = () => void scoreUniversal([], nFields, true);
@@ -178,19 +181,26 @@ export default function Universal() {
             )}
             <section className="mdl-stack mdl-stack--tight" aria-label="Models">
               <ScoresTable rows={tableRows} bands={bands} ids={ids} prodName={prodName} nFields={nFields} offline={offline}
-                pickOf={pickOf} selected={selected} onSelected={setSelected} all={ml === "all"} onAll={(all) => setMl(all ? "all" : "final")}
+                pickOf={real.pickOf} lastRun={real.lastRun} rankNote={differences} selected={selected} onSelected={setSelected} all={ml === "all"} onAll={(all) => setMl(all ? "all" : "final")}
                 nMilestones={data.unscored?.length ?? 0} />
               <Caption>
                 ∫PSNR in dB, averaged over log <Term id="knee">knee</Term> on the test fields; the best current value of a column is
                 bold. A{" "}
-                <Term id="milestone">milestone</Term> is scored with its run by scripts/process_milestones.py (its row copies the
-                command). * marks a stale score. Real holes (worst band) and R̃ come from the newest Sky › Compare run of the current
+                <Term id="milestone">milestone</Term> is scored with its run by scripts/process_milestones.py; its row copies a
+                command that {SCORE_COMMAND_DOES}. * marks a stale score. Real holes (worst band) and R̃ come from the newest Sky › Compare run of the current
                 checkpoint.
+                {differences && <> † {differences}</>}
               </Caption>
+              {real.failed && (
+                <Callout tone="warn" dense action={<Button size="sm" onClick={real.reload}>Retry</Button>}>
+                  Could not load the Compare runs: the real-holes and R̃ columns are empty because of that, not because nothing was
+                  measured.
+                </Callout>
+              )}
             </section>
             <ScoresPlot rows={byMetric} ids={ids} prodName={prodName} prodValue={prodValue} x={x} onX={setX}
               metric={metric} onMetric={setMetric} />
-            <MilestonesSection references={milestoneRefs(data, ids)} />
+            <MilestonesSection references={milestoneRefs(data, ids)} ids={ids} production={prodName} rankNote={differences} />
             <FasrcTable rows={data.fasrc} offline={offline} offlineTip={offlineTip} busy={pullJob.busy} />
           </div>
         )}

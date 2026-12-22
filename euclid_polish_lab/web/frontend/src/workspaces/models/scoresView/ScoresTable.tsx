@@ -3,19 +3,20 @@
    production, the noise the model was trained on, and the action that scores
    it. Rows can be ticked for Sky › Compare. */
 import { useMemo, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { modelColor } from "../../../charts/Plot";
-import { formatDate } from "../../../format";
 import { Badge, DataTable, IconButton, Menu, Segmented, Tooltip, toast, type DataColumn } from "../../../ui";
 import { modelName, stepText } from "../../shared/modelName";
 import { BAND_SHORT } from "../api";
 import { openMember } from "../common";
 import { pullUniversal, scoreUniversal, setProduction } from "../jobs";
-import { compareRunPath, db, dbDelta } from "../model";
-import { bestPerBand, scoreCommand, type ScoreRow } from "../scores";
+import { db, dbDelta } from "../model";
+import { SCORE_COMMAND_DOES, bestPerBand, scoreCommand, type ScoreRow } from "../scores";
 import {
-  STATUS_TEXT, compareHref, hardwareText, hoursText, kneeWords, learnedKneesText, stepImplText, type RealPick,
+  STATUS_TEXT, compareHref, hardwareText, hoursText, kneeWords, learnedKneesText, stepImplText,
 } from "../universal";
+import type { RealPick } from "../realPicks";
+import { RealHoles } from "./RealHoles";
 
 export type ScoresTableProps = {
   rows: readonly ScoreRow[];
@@ -25,6 +26,10 @@ export type ScoresTableProps = {
   nFields: number;
   offline: boolean;
   pickOf: (spec: string) => RealPick | undefined;
+  /** The newest Sky › Compare run (a comparison can take its tiles). */
+  lastRun: string | null;
+  /** Why the differences from production do not rank the models, or null. */
+  rankNote: string | null;
   selected: readonly string[];
   onSelected: (keys: string[]) => void;
   /** Every unscored milestone, or each model's last one. */
@@ -37,31 +42,10 @@ const STALE_DELTA = "A stale score (an earlier checkpoint or other test fields):
 
 export function copyScoreCommand(name: string) {
   const command = scoreCommand(name);
-  const tell = () => toast.info("Run this from the project folder", { description: command });
+  const description = `It ${SCORE_COMMAND_DOES}: ${command}`;
+  const tell = () => toast.info("Run this from the project folder", { description });
   if (!navigator.clipboard) tell();
-  else void navigator.clipboard.writeText(command).then(() => toast.success("Scoring command copied", { description: command }), tell);
-}
-
-function RealHoles({ pick }: { pick: RealPick | undefined }) {
-  if (!pick || pick.state === "none") return <span className="mdl-faint">—</span>;
-  if (pick.state === "loading") return <span className="mdl-faint">checking…</span>;
-  if (pick.state === "earlier") {
-    return (
-      <Tooltip content={`The newest Sky › Compare run of this model${pick.created ? ` (${formatDate(pick.created)})` : ""} scored an earlier checkpoint. Compare it on real sky again.`}>
-        <span tabIndex={0} className="mdl-faint">earlier fit</span>
-      </Tooltip>
-    );
-  }
-  const b = pick.bench;
-  const w = b.worst;
-  const per = b.bands.map((x) => `${x.short} ${x.pct == null ? "—" : x.pct.toFixed(1)}`).join(" · ");
-  return (
-    <Tooltip content={`Holes per band: ${per || "—"} % · from the Sky › Compare run ${pick.label ? `“${pick.label}”` : pick.expId} on ${pick.tileSet}${pick.created ? ` (${formatDate(pick.created)})` : ""}`}>
-      <Link className="mdl-tnum" to={compareRunPath(pick.expId)}>
-        {w?.pct != null ? `${w.short} ${w.pct.toFixed(0)}` : b.holeMean != null ? b.holeMean.toFixed(0) : "—"}
-      </Link>
-    </Tooltip>
-  );
+  else void navigator.clipboard.writeText(command).then(() => toast.success("Command copied: run it from the project folder", { description }), tell);
 }
 
 function statusCell(r: ScoreRow): ReactNode {
@@ -110,7 +94,7 @@ function RowMenu({ r, p }: { r: ScoreRow; p: ScoresTableProps }) {
     ...(!m && r.final && !known ? [{ label: "Pull the model from FASRC to score it…", disabled: p.offline,
       onSelect: () => void pullUniversal([r.name]) }] : []),
     ...(!m && r.final && known ? [{ label: "Score the model…", onSelect: () => void scoreUniversal([r.name], p.nFields) }] : []),
-    ...(!m ? [{ label: "Copy the scoring command", onSelect: () => copyScoreCommand(r.name) }] : []),
+    ...(!m ? [{ label: "Copy the command: pull, score, measure on JWST", onSelect: () => copyScoreCommand(r.name) }] : []),
     ...(m && m.class === "universal" && m.name !== p.prodName ? [{ type: "separator" as const },
       { label: "Make production…", disabled: !m.fingerprint,
         onSelect: () => void setProduction({ spec: m.spec, label: modelName(m.name) },
@@ -145,8 +129,9 @@ function columnsOf(p: ScoresTableProps, best: Map<number, number>): DataColumn<S
       id: `b_${b}`, header: BAND_SHORT[b] ?? b, headerText: `∫PSNR, ${BAND_SHORT[b] ?? b} [dB]`, numeric: true, width: 58,
       accessor: (r) => rounded(r.bands[i] ?? null), cell: (r) => value(r.bands[i] ?? null, i, r),
     })),
-    { id: "vsProduction", header: "vs prod.",
-      headerText: `∫PSNR minus ${p.prodName ? `production's (${modelName(p.prodName)})` : "production's"} (dB)`, numeric: true, width: 72,
+    { id: "vsProduction", header: p.rankNote ? "vs prod. †" : "vs prod.",
+      headerText: `∫PSNR minus ${p.prodName ? `production's (${modelName(p.prodName)})` : "production's"} (dB)${p.rankNote ? `. ${p.rankNote}` : ""}`,
+      numeric: true, width: p.rankNote ? 84 : 72,
       accessor: (r) => r.vsProduction,
       cell: (r) => (r.stale && r.vsProduction != null
         ? <Tooltip content={STALE_DELTA}><span tabIndex={0} className="mdl-faint">{dbDelta(r.vsProduction)}*</span></Tooltip>
@@ -159,7 +144,9 @@ function columnsOf(p: ScoresTableProps, best: Map<number, number>): DataColumn<S
     { id: "status", header: "Status", accessor: (r) => (r.model ? STATUS_TEXT[r.model.status] : STATUS_TEXT.unscored), width: 86, cell: statusCell },
     { id: "holes", header: "Real holes %", headerText: "real-data holes in the worst band (%), newest Sky › Compare run of this model",
       numeric: true, width: 112, priority: 4, accessor: (r) => current(r)?.worst?.pct ?? current(r)?.holeMean ?? null,
-      cell: (r) => <RealHoles pick={pick(r)} /> },
+      cell: (r) => (r.model
+        ? <RealHoles pick={pick(r)} spec={r.spec} productionSpec={p.prodName ? `universal:${p.prodName}` : null} lastRun={p.lastRun} />
+        : <span className="mdl-faint">—</span>) },
     { id: "medianR", header: "R̃", headerText: "median SR/LR peak flux ratio on real sky", numeric: true, width: 60, priority: 5,
       accessor: (r) => current(r)?.medianR ?? null, cell: (r) => current(r)?.medianR?.toFixed(2) ?? "—" },
     { id: "depth", header: "Depth", numeric: true, hidden: true, width: 70, accessor: (r) => r.model?.depth ?? null },

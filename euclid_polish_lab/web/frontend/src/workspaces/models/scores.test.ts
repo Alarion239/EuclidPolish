@@ -1,6 +1,6 @@
 /* Models › Scores' table rows and caveats (scores.ts). */
 import { describe, expect, it } from "vitest";
-import { bestPerBand, caveats, noiseVersion, scoreCommand, scoreRows } from "./scores";
+import { bestPerBand, caveats, noiseVersion, rankNote, scoreCommand, scoreRows } from "./scores";
 import { payload, score, urow } from "./testing/universalFixture";
 import { shapeRows } from "./universal";
 
@@ -52,7 +52,16 @@ describe("table rows", () => {
 });
 
 describe("scoring a milestone", () => {
-  it("is a command: no console job does it", () => {
-    expect(scoreCommand("member_270")).toBe("python scripts/process_milestones.py --member member_270");
+  it("is a command that starts no poster comparison: no console job does it", () => {
+    expect(scoreCommand("member_270")).toBe("python scripts/process_milestones.py --member member_270 --no-poster");
+  });
+});
+
+describe("why scores do not rank", () => {
+  it("says it when nothing records when the test fields were made", () => {
+    const why = caveats(payload({ test_fields: { generated_at: null, predates: [] } }));
+    expect(why.blocked).toBe(true);
+    expect(rankNote(why)).toBe("Differences here do not rank the models: nothing says when the test fields were made, so they may be older than the priors.");
+    expect(rankNote(caveats(payload({ test_fields: { generated_at: "2026-10-21T00:00:00Z", predates: [] } })))).toBeNull();
   });
 });

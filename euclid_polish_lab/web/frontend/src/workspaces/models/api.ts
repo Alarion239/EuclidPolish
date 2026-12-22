@@ -144,6 +144,8 @@ export type UniversalPayload = {
 export type ExperimentSummary = {
   id: string; label?: string; created?: string; status?: string; tiles?: string[]; models?: string[];
   summary?: Record<string, Record<string, unknown>>;
+  /** Which model each spec stood for when it ran (`model_id` null: no file says). */
+  resolved?: Record<string, { model_id: string | null; current_production: boolean | null }>;
 };
 
 /* ── training-jobs.json ────────────────────────────────────────────────── */

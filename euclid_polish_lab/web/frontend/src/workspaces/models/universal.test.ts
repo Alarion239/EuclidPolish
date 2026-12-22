@@ -5,9 +5,9 @@
  * real-field facts from the newest run that scored THIS model, the Sky ›
  * Compare deep link and the summary. */
 import { describe, expect, it } from "vitest";
-import type { ExperimentSummary, UniversalFasrcRow } from "./api";
+import type { UniversalFasrcRow } from "./api";
 import { payload, score, universalProduction, urow } from "./testing/universalFixture";
-import { compareHref, isComparable, isMig, parseMetric, parseXAxis, productionLabel, productionReference, depthOrder, fasrcKind, fasrcSplit, hoursText, kneeWords, learnedKneesText, lengthLines, logDomain, metricValue, nearestPoint, numbersText, pointLabel, preferCurrent, realPicks, scoredFields, shapeRows, stepImplText, stepsShort, timePoints, toScore, universalStatus, universalSummary } from "./universal";
+import { compareHref, isComparable, isMig, parseMetric, parseXAxis, productionLabel, productionReference, depthOrder, fasrcKind, fasrcSplit, hoursText, kneeWords, learnedKneesText, lengthLines, logDomain, metricValue, nearestPoint, numbersText, pointLabel, scoredFields, shapeRows, stepImplText, stepsShort, timePoints, toScore, universalStatus, universalSummary } from "./universal";
 
 describe("values", () => {
   it("reads the band mean or one band", () => {
@@ -53,7 +53,7 @@ describe("plots", () => {
   it("draws the scored, timed models and names the rest", () => {
     const t = timePoints(rows);
     expect(t.points.map((p) => p.num)).toEqual(["211", "210", "208", "215"]);
-    expect(t.points[0]).toMatchObject({ x: 12.7, y: 61.6, key: "depth:16", mig: false, stale: false, label: "EuclidPOLISH 211 · depth 16 · 1.0M steps · 12.7 h" });
+    expect(t.points[0]).toMatchObject({ x: 12.7, y: 61.6, key: "depth:16", mig: false, stale: false, label: "EuclidPOLISH 211 · depth 16 · 1M steps · 12.7 h" });
     // the stale score: at the hours it was scored, named so
     expect(t.points[3]).toMatchObject({ x: 1.2, stale: true, label: "EuclidPOLISH 215 · depth 16 · 120k steps · 1.20 h · MIG slice (stale score)" });
     expect(t.unscored).toEqual(["212"]);
@@ -128,45 +128,7 @@ describe("FASRC rows", () => {
   });
 });
 
-describe("real fields", () => {
-  const agg = (vis: number, y: number, j: number, h: number, r: number) => ({
-    n_tiles: 2, per_band: { VIS: { hole_pct: vis }, Y_E: { hole_pct: y }, J_E: { hole_pct: j }, H_E: { hole_pct: h } },
-    summary: { hole_pct_mean: (vis + y + j + h) / 4, hole_pct_max: Math.max(vis, y, j, h), median_R: r },
-  });
-  const EXPS: ExperimentSummary[] = [
-    { id: "e3", created: "2026-10-13T09:00:00Z", label: "poster", summary: { production: agg(17, 18, 22, 20, 1.1), "universal:member_211": agg(3, 4, 5, 6, 1.02) } },
-    { id: "e2", created: "2026-10-12T09:00:00Z", label: "nexus", summary: { "universal:member_211": agg(9, 9, 9, 9, 0.9), "universal:member_210": agg(7, 8, 9, 10, 0.95) } },
-    { id: "e1", created: "2026-10-11T09:00:00Z", summary: { "universal:member_210": agg(1, 1, 1, 1, 1) } },
-  ];
-  const CATALOG = { models: [{ spec: "universal:member_211", fingerprint: "u211" }, { spec: "universal:member_210", fingerprint: "u210" }] };
-
-  it("waits for the newest run's record, and keeps asking for every record it walked", () => {
-    const { picks, ids } = realPicks(["universal:member_211", "universal:member_210", "universal:member_999"], EXPS, new Map(), CATALOG);
-    expect(picks.get("universal:member_211")).toEqual({ state: "loading" });
-    expect(picks.get("universal:member_999")).toEqual({ state: "none" });
-    expect(ids).toEqual(["e3", "e2"]);
-  });
-
-  it("takes the newest run that scored THIS model; an earlier fit is only named", () => {
-    const details = new Map<string, { id: string; fingerprints: Record<string, string> }>([
-      ["e3", { id: "e3", fingerprints: { production: "p", "universal:member_211": "old" } }],
-      ["e2", { id: "e2", fingerprints: { "universal:member_211": "u211", "universal:member_210": "older" } }],
-      ["e1", { id: "e1", fingerprints: { "universal:member_210": "oldest" } }],
-    ]);
-    const { picks, ids } = realPicks(["universal:member_211", "universal:member_210"], EXPS, details, CATALOG);
-    const p211 = picks.get("universal:member_211");
-    expect(p211?.state).toBe("current");
-    if (p211?.state === "current") {
-      expect(p211.expId).toBe("e2");
-      expect(p211.bench.worst).toMatchObject({ short: "VIS", pct: 9 });
-      expect(p211.bench.medianR).toBe(0.9);
-    }
-    expect(picks.get("universal:member_210")).toMatchObject({ state: "earlier", expId: "e2" });
-    expect(ids).toEqual(["e3", "e2", "e1"]);
-    // no catalog yet: nothing is current
-    expect(realPicks(["universal:member_211"], EXPS, details, null).picks.get("universal:member_211")).toEqual({ state: "loading" });
-  });
-
+describe("Sky › Compare links", () => {
   it("links Sky › Compare's new comparison with production and the specs", () => {
     expect(compareHref(["universal:member_211"])).toBe("/sky/compare?new=1&models=production,universal:member_211");
     expect(compareHref(["universal:member_211", "universal:member_212", "production"]))
@@ -188,27 +150,18 @@ describe("a universal model as production", () => {
     expect([t.best?.name, t.production?.name, t.gain]).toEqual(["member_211", "member_211", 0]);
   });
 
-  it("never compares production with itself on real fields, and reads its real facts from either spec", () => {
+  it("never compares production with itself on real fields", () => {
     expect(compareHref(["universal:member_211", "universal:member_210"], "universal:member_210"))
       .toBe("/sky/compare?new=1&models=production,universal:member_211");
     expect(compareHref(["universal:member_210"], "universal:member_210")).toBe("/sky/compare?new=1&models=production");
-    const bench = { holeMean: 4, holeMax: 6, medianR: 1, rLt08: 0, nTiles: 1, bands: [], worst: null };
-    const current = (expId: string, created: string) => ({ state: "current" as const, expId, created, tileSet: "1 real tile", bench });
-    const earlier = { state: "earlier" as const, expId: "e0" };
-    // a run of `production` (which runs this model) when its own spec has none current
-    expect(preferCurrent(earlier, current("e2", "2026-10-21"))).toMatchObject({ expId: "e2" });
-    expect(preferCurrent({ state: "none" }, { state: "loading" })).toEqual({ state: "loading" });
-    expect(preferCurrent(current("e1", "2026-10-20"), earlier)).toMatchObject({ expId: "e1" });
-    // both current: the newer run
-    expect(preferCurrent(current("e1", "2026-10-20"), current("e2", "2026-10-21"))).toMatchObject({ expId: "e2" });
-    expect(preferCurrent(current("e3", "2026-10-22"), current("e2", "2026-10-21"))).toMatchObject({ expId: "e3" });
-    expect(preferCurrent(undefined, undefined)).toBeUndefined();
   });
 });
 
 describe("formatting", () => {
   it("reads steps, hours, knees and the training step", () => {
-    expect([950, 1500, 29_000, 977_000, 1_000_000, 2_000_000].map(stepsShort)).toEqual(["950", "1.5k", "29k", "977k", "1.0M", "2.0M"]);
+    expect([950, 1500, 29_000, 977_000, 1_000_000, 2_000_000].map(stepsShort)).toEqual(["950", "1.5k", "29k", "977k", "1M", "2M"]);
+    // the same count the Scores table writes: never rounded into another one
+    expect([15_000_000, 977_664].map(stepsShort)).toEqual(["15M", "977.664k"]);
     expect(stepsShort(null)).toBe("—");
     expect([0.29, 2.583, 12.73].map(hoursText)).toEqual(["0.29 h", "2.58 h", "12.7 h"]);
     expect(hoursText(null)).toBe("—");

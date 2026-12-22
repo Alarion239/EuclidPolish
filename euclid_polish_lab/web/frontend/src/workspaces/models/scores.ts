@@ -19,11 +19,15 @@ export type Caveats = {
   noises: string[];
   /** The day the test fields were made, or null. */
   date: string | null;
+  /** True when nothing says when the test fields were made. */
+  undated: boolean;
   /** True when the scores must not rank the models against each other. */
   blocked: boolean;
 };
 
 export function caveats(data: Pick<UniversalPayload, "test_fields" | "models">): Caveats {
+  const undated = !!data.test_fields && data.test_fields.generated_at == null
+    && data.models.some((m) => m.score?.mean != null);
   const predates = data.test_fields?.predates ?? [];
   const seen = new Set<string>();
   for (const m of data.models) {
@@ -32,13 +36,30 @@ export function caveats(data: Pick<UniversalPayload, "test_fields" | "models">):
   }
   const noises = seen.size > 1 ? [...seen].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : [];
   return {
-    predates, noises, date: data.test_fields?.generated_at?.slice(0, 10) ?? null,
-    blocked: predates.length > 0 || noises.length > 0,
+    predates, noises, undated, date: data.test_fields?.generated_at?.slice(0, 10) ?? null,
+    blocked: predates.length > 0 || noises.length > 0 || undated,
   };
 }
 
 /** "the galaxy model and the stellar prior". */
 export const andList = (items: readonly string[]) => items.map((p) => `the ${p}`).join(items.length > 2 ? ", " : " and ");
+
+/** Why the scores cannot rank the models, in words (null when they can). */
+export function reasonsText(why: Caveats, fields = "the test fields"): string | null {
+  const reasons = [
+    why.predates.length ? `${fields} are older than ${andList(why.predates)}` : null,
+    why.noises.length ? `the models were trained on different noise (${why.noises.join(", ")})` : null,
+    why.undated ? "nothing says when the test fields were made, so they may be older than the priors" : null,
+  ].filter(Boolean);
+  return reasons.length ? reasons.join(", and ") : null;
+}
+
+/** The line that stands beside every difference of two scores that do not
+ *  rank the models (null when they do). */
+export function rankNote(why: Caveats): string | null {
+  const reasons = reasonsText(why);
+  return reasons ? `Differences here do not rank the models: ${reasons}.` : null;
+}
 
 /** One row of the Scores table: a model, or a milestone without a score. */
 export type ScoreRow = {
@@ -78,5 +99,9 @@ export function bestPerBand(rows: readonly ScoreRow[]): Map<number, number> {
   return best;
 }
 
-/** The command that scores a run's milestones (no job of the console does). */
-export const scoreCommand = (name: string) => `python scripts/process_milestones.py --member ${name}`;
+/** The command that pulls, scores and measures a run's milestones (no job of
+ *  the console does); `--no-poster` keeps it from also starting the poster
+ *  comparison. */
+export const scoreCommand = (name: string) => `python scripts/process_milestones.py --member ${name} --no-poster`;
+/** What that command does, said wherever it is offered. */
+export const SCORE_COMMAND_DOES = "pulls the run's milestones from FASRC, scores them and measures their JWST resolution";
