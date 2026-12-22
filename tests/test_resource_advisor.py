@@ -793,3 +793,38 @@ def test_the_advice_says_how_alike_the_runs_it_timed_are():
     rec = _recommend("ensemble_train", _ens(5, params=_ENS), other, n_gpus="1")
     assert rec["basis"]["time_level"] == "step"
     assert _recommend("ensemble_train", _ens(5), _ENS, n_gpus="1")["basis"]["time_level"] == "similar"
+
+
+def test_an_out_of_memory_run_of_the_same_plan_is_a_floor_even_outside_the_basis():
+    old = _ens(1, state="OUT_OF_MEMORY", memory="32G", elapsed=100, day=1, jobid="900")
+    rows = old + _ens(25, day=2, elapsed=7000, rss_mb=23_000)
+    rec = _recommend("ensemble_train", rows, _ENS, n_cpus="16", n_gpus="1", memory="48G")
+    assert "900" not in rec["basis"]["jobids"]
+    assert rec["resources"]["memory"] == "40G"
+    assert "job 900 ran out at 32G" in _change(rec, "memory")["reason"]
+
+
+def test_the_cloned_job_that_ran_out_of_memory_is_a_floor_whatever_its_plan():
+    other = {**_ENS, "batch_size": "8"}
+    rows = _ens(1, params=other, state="OUT_OF_MEMORY", memory="32G", elapsed=100, jobid="901")
+    rows += _ens(6, day=2, elapsed=7000, rss_mb=23_000)
+    rec = ra.recommend("ensemble_train", rows, params=_ENS, cloned_job="901", needs_gpu=True,
+                       current={"n_cpus": "16", "n_gpus": "1", "memory": "48G", "time_limit": "2:00:00"})
+    assert rec["resources"]["memory"] == "40G"
+    assert "job 901 ran out at 32G" in _change(rec, "memory")["reason"]
+
+
+def test_time_advice_stays_within_the_limit_of_the_partition():
+    rows = _ens(6, elapsed=65_000, time_limit="24:00:00")
+    rec = ra.recommend("ensemble_train", rows, params=_ENS, partition="gpu_test", max_time_s=12 * 3600,
+                       needs_gpu=True, current={"n_cpus": "16", "n_gpus": "1", "time_limit": "2:00:00"})
+    assert rec["resources"]["time_limit"] == "12:00:00"
+    assert any("billed partition" in w and "continuation" in w for w in rec["warnings"])
+
+
+def test_no_time_advice_for_a_continue_run_of_unknown_length():
+    target = {**_ENS, "mode": "continue", "continue_basis": "target", "target_steps": "1000000"}
+    rows = _ens(6, params=target, elapsed=6000)
+    rec = _recommend("ensemble_train", rows, target, n_cpus="16", n_gpus="1", time_limit="5:00:00")
+    assert rec["resources"]["time_limit"] == "5:00:00" and _change(rec, "time_limit") is None
+    assert any("number of steps" in n for n in rec["notes"])

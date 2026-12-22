@@ -337,3 +337,11 @@ def test_the_partition_of_the_plan_is_read_from_anywhere_in_the_body(client):
     for body in bodies:
         assert client.post(url, json=body).get_json()["basis"]["partition"] == "gpu_test"
     assert client.post(url, data={"partition": "gpu_test"}).get_json()["basis"]["partition"] == "gpu_test"
+
+
+def test_recommend_takes_the_cloned_job_and_the_limit_of_the_test_partition(client, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(resource_routes.advisor, "recommend", lambda *args, **kwargs: seen.update(kwargs) or {})
+    client.post("/api/fasrc/resources/ensemble_train/recommend", json={
+        "params": {**_ENS, "cloned_job": "52727140"}, "resources": {}, "partition": "gpu_test"})
+    assert seen["cloned_job"] == "52727140" and seen["max_time_s"] == 12 * 3600

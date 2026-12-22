@@ -166,6 +166,8 @@ def recommend(
     fixed_gpus: int | None = None,
     defaults: Mapping[str, Any] | None = None,
     partition: str | None = None,
+    cloned_job: str | None = None,
+    max_time_s: float | None = None,
 ) -> dict[str, Any]:
     """Resources for the next run of ``step_id`` with task ``params``.
 
@@ -189,6 +191,10 @@ def recommend(
         The partition of the planned run. The time then comes from the runs on it when there are
         :data:`MIN_PARTITION_RUNS`; otherwise the confidence is one step lower and ``measured_on`` names the
         partitions the time was measured on. Memory and CPUs use the runs of every partition.
+    cloned_job : str, optional
+        The job the planned run repeats. If it ran out of memory, its request is a floor for the memory.
+    max_time_s : float, optional
+        The longest time the partition allows.
 
     Returns
     -------
@@ -231,12 +237,19 @@ def recommend(
 
     timed, measured_on, where = _time_runs(plan, step_runs, basis, cpus, partition)
     bound = _lower_bound(plan, step_runs)
-    time_advice, rate, time_runs = _recommend_time(
-        timed.runs, plan, cpus, where, on_partition=bool(where) and measured_on is None, bound=bound)
+    if plan.units is None and plan.profile.time_needs_units:
+        time_advice, rate, time_runs = None, None, 0
+        notes.append("The number of steps to train is not known, so there is no time advice.")
+    else:
+        cap = None if max_time_s is None else (max_time_s, partition)
+        time_advice, rate, time_runs = _recommend_time(
+            timed.runs, plan, cpus, where, on_partition=bool(where) and measured_on is None, bound=bound,
+            cap=cap)
     advice = {
         "n_cpus": cpu_advice,
         "n_gpus": None if fixed_gpus is None else _Advice(str(int(fixed_gpus)), "fixed for this step"),
-        "memory": _recommend_memory(basis.runs, plan.profile, cpus),
+        "memory": _recommend_memory(basis.runs, plan.profile, cpus,
+                                    _memory_floors(plan, step_runs, cloned_job)),
         "time_limit": time_advice,
     }
     for name, item in advice.items():
@@ -276,6 +289,14 @@ def _lower_bound(plan: _Plan, runs: Sequence[RunUsage]) -> RunUsage | None:
     stopped = [r for r in runs if r.state == TIMEOUT and r.elapsed_s and r.key == plan.key
                and r.units and r.units <= plan.units]
     return max(stopped, key=lambda r: r.elapsed_s or 0.0, default=None)
+
+
+def _memory_floors(plan: _Plan, runs: Sequence[RunUsage], cloned_job: str | None) -> list[RunUsage]:
+    """The runs that ran out of memory and that the planned run repeats: those of its plan (same settings, at
+    most its work) and the job it is cloned from. Each is a floor, however old it is."""
+    return [r for r in runs if r.state == OUT_OF_MEMORY and (
+        r.jobid == cloned_job
+        or (r.key == plan.key and not (plan.units and r.units and r.units > plan.units)))]
 
 
 def _time_runs(
@@ -424,16 +445,18 @@ def _more_cpus_for_a_starved_gpu(
 # -- memory ----------------------------------------------------------------------------------------------
 
 def _recommend_memory(
-    runs: Sequence[RunUsage], profile: StepProfile, cpus: int | None
+    runs: Sequence[RunUsage], profile: StepProfile, cpus: int | None, floors: Sequence[RunUsage] = ()
 ) -> _Advice | None:
-    """The p90 of the peaks x 1.2, and at least 1.25x the request of every out-of-memory run.
+    """The p90 of the peaks x 1.2, and at least 1.25x the request of every out-of-memory run of ``runs``
+    and ``floors``; the latter are named in the reason.
 
     Both are per CPU when the step's memory scales with its CPUs. ``None`` without evidence.
     """
     per_cpu = profile.memory_scales_with_cpus and cpus is not None
     peaks = [(r, r.peak_mem_mb) for r in runs
              if r.state in FULL_RUN_STATES and r.peak_mem_mb is not None and (r.cpus or not per_cpu)]
-    killed = [(r, r.req_memory_mb) for r in runs
+    named = {r.jobid for r in floors}
+    killed = [(r, r.req_memory_mb) for r in [*floors, *(r for r in runs if r.jobid not in named)]
               if r.state == OUT_OF_MEMORY and r.req_memory_mb is not None and (r.cpus or not per_cpu)]
 
     def at_planned_cpus(run: RunUsage, mb: float) -> float:
@@ -457,6 +480,8 @@ def _recommend_memory(
         worst, request = max(killed, key=itemgetter(1))
         reasons.append(f"{plural(len(killed), 'OOM')} at up to {gigabytes(request)}"
                        + (f" ({worst.cpus} CPUs)" if per_cpu else ""))
+        reasons += [f"job {r.jobid} ran out at {format_memory(round_memory_gb(mb))}"
+                    for r, mb in killed if r.jobid in named]
     if not candidates:
         return None
     return _Advice(format_memory(round_memory_gb(max(candidates))), "; ".join(reasons))
@@ -545,7 +570,7 @@ def _estimate_from_elapsed(runs: Sequence[_TimedRun], plan: _Plan) -> _TimeEstim
 
 def _recommend_time(
     runs: Sequence[RunUsage], plan: _Plan, cpus: int | None, where: str = "", *, on_partition: bool = False,
-    bound: RunUsage | None = None,
+    bound: RunUsage | None = None, cap: tuple[float, str | None] | None = None,
 ) -> tuple[_Advice | None, float | None, int]:
     """The time limit, the seconds per unit of work (``None`` for what the runs cannot tell) and how many
     runs they came from."""
@@ -582,8 +607,13 @@ def _recommend_time(
         reason += f"; job {bound.jobid} of this plan hit its limit"
         warnings.append(f"Job {bound.jobid} of this plan ran {human_duration(stopped)} and hit its time "
                         "limit: bumped to 1.5× that.")
-    if seconds > TIME_CAP_S:
+    limit = round_time_s(seconds)
+    if cap is not None and cap[0] < min(limit, TIME_CAP_S):
+        limit = cap[0]
+        warnings.append(f"Capped at {format_time(limit)}, the {cap[1]} limit: the plan needs the billed "
+                        "partition or a later continuation.")
+    elif seconds > TIME_CAP_S:
         warnings.append(f"Capped at {format_time(TIME_CAP_S)} (the partition limit); "
                         "the run may need more.")
-    advice = _Advice(format_time(round_time_s(seconds)), reason, estimate.notes, tuple(warnings))
+    advice = _Advice(format_time(limit), reason, estimate.notes, tuple(warnings))
     return advice, estimate.rate, len(estimate.needed_s)

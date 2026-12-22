@@ -25,7 +25,8 @@ class StepProfile:
     workers share the work, so a run measured at more CPUs than planned is
     stretched by the ratio (never shrunk: fewer CPUs is slower, more is not
     reliably faster). ``gpu``: a GPU step (historical steps no longer in the
-    registry fall back to this).
+    registry fall back to this). ``time_needs_units``: without the amount of work
+    there is no time advice, because whole runs of past lengths say nothing.
     """
 
     units: Callable[[Mapping[str, Any]], float | None] | None = None
@@ -34,6 +35,7 @@ class StepProfile:
     memory_scales_with_cpus: bool = False
     time_scales_with_cpus: bool = False
     gpu: bool = False
+    time_needs_units: bool = False
 
     @property
     def has_units(self) -> bool:
@@ -182,7 +184,7 @@ PROFILES: dict[str, StepProfile] = {
         # and validate+test takes ~2x longer at 10 CPUs than at 32.
         memory_scales_with_cpus=True, time_scales_with_cpus=True),
     "ensemble_train": StepProfile(
-        units=_ensemble_units, units_label="steps", key=_ensemble_key, gpu=True),
+        units=_ensemble_units, units_label="steps", key=_ensemble_key, gpu=True, time_needs_units=True),
     "train": StepProfile(units=_steps_units, units_label="steps", gpu=True),
     "lensfinder_train": StepProfile(units=_steps_units, units_label="steps", gpu=True),
     "lens_isolation_train": StepProfile(units=_steps_units, units_label="steps", gpu=True),

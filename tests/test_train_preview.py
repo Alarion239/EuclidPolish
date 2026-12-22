@@ -13,9 +13,12 @@ from euclid_polish.config import Config
 from euclid_polish.training.settings import GROUP_OF, setting_type
 from euclid_polish_lab.eval.stored_models import locations
 from euclid_polish_lab.observability.job_log import JobLog, JobRecord
+from euclid_polish_lab.training import members
+from euclid_polish_lab.training.members import continued_run_settings
 from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers import population_calibration, training_jobs
 from euclid_polish_lab.web.steps.training_settings import recipe_forms
+from scripts import train_ensemble
 
 
 @pytest.fixture
@@ -175,3 +178,56 @@ def test_a_continued_model_without_a_job_is_read_from_its_own_record(env):
     # recorded 0.5, System > Config says 0.2, and the training script changes it
     assert rows(out)["saturation_mask_prob"] == ("0.5", "0.2")
     assert "loss" not in rows(out) and "isotropy_penalty" not in rows(out)
+
+
+def _continue_as_the_script(out, monkeypatch):
+    """The specs that ``scripts/train_ensemble.py`` builds from the previewed command."""
+    monkeypatch.setattr(members, "checkpoint_exists", lambda folder: True)
+    monkeypatch.setattr(members, "checkpoint_step", lambda folder: 900_000)
+    args = train_ensemble.parse_args(out["command"][2:])
+    return train_ensemble.build_specs(args, locations.ensemble_dir()), args
+
+
+def test_a_continued_model_with_a_job_and_a_record_is_resolved_as_the_script_does(env, monkeypatch):
+    _origin_only(env, "member_09")
+    path = Path(locations.ensemble_dir()) / "member_09" / "origin.json"
+    origin = json.loads(path.read_text())
+    del origin["blank_pixels"]
+    path.write_text(json.dumps(origin))
+    record("40", ["member_09"], steps="1000000", member_spec=recipe_body("EuclidPOLISH")["member_spec"],
+           blank_pixels="dr1_light2", plateau_lr_enabled="1")
+    out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000",
+                                               "forward_onthefly": "1"})
+    [spec], args = _continue_as_the_script(out, monkeypatch)
+    own = continued_run_settings(Path(locations.ensemble_dir()) / "member_09",
+                                 train_ensemble._schedule(args, train_ensemble.named_settings(out["command"][2:])))
+    values = out["models"][0]["values"]
+    assert spec.blank_pixels == "off" and values["blank_pixels"] == "off"
+    assert own["plateau_lr_enabled"] is False and values["plateau_lr_enabled"] == "0"
+    assert float(values["saturation_mask_prob"]) == spec.saturation_mask_prob
+    assert float(values["isotropy_penalty"]) == spec.isotropy_penalty
+    assert "blank_pixels" not in rows(out) and "plateau_lr_enabled" not in rows(out)
+
+
+def test_a_setting_the_compared_job_did_not_record_is_not_taken_for_todays_default(env):
+    body = recipe_body("EuclidPOLISH")
+    params = {key: value for key, value in body.items() if key not in ("mode", "blank_pixels", "lr_peak")}
+    record("41", ["member_01"], **params)
+    out = training_jobs.train_command_preview(body | {"compare_to": "41"})
+    assert rows(out)["blank_pixels"] == ("off", "dr1_light2")
+
+
+def test_a_past_value_that_nothing_tells_is_shown_as_not_recorded(env):
+    body = recipe_body("EuclidPOLISH")
+    params = {key: value for key, value in body.items() if key not in ("mode", "crops_per_field")}
+    record("41", ["member_01"], **params)
+    out = training_jobs.train_command_preview(body | {"compare_to": "41"})
+    assert rows(out)["crops_per_field"] == (None, "8")
+
+
+def test_a_continued_model_says_the_step_its_checkpoint_is_at(env, monkeypatch):
+    _origin_only(env, "member_09")
+    monkeypatch.setattr(training_jobs, "checkpoint_exists", lambda folder: True)
+    monkeypatch.setattr(training_jobs, "checkpoint_step", lambda folder: 380_000)
+    out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000"})
+    assert out["models"][0]["from_step"] == 380_000

@@ -9,7 +9,9 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from euclid_polish.io import tolerant
+from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
+from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.training.recipe import recorded_settings, run_wide_settings
 from euclid_polish.training.settings import FACTS, GROUP_OF, Recorded, setting_default, setting_type
 from euclid_polish_lab import ensemble_registry
@@ -419,6 +421,9 @@ def train_command_preview(form: dict) -> dict:
     jobs = training_jobs(summaries=False)
     resolver = _Resolver(jobs)
     models = resolver.models(prepared, names)
+    if str(prepared.get("mode") or "add") == "continue":
+        for model in models:
+            model["from_step"] = _resume_step(model["name"])
     return {"ok": True, "mode": str(prepared.get("mode") or "add"),
             "member_names": names, "count": len(names),
             "array": ({"tasks": array[0], "max_parallel": array[1]} if array else None),
@@ -433,6 +438,27 @@ def train_command_preview(form: dict) -> dict:
             "unread": _unread_flags(prepared, command),
             "test_limits": ({"max_seconds": GPU_TEST_MAX_TIME_S, "cpus_per_gpu": GPU_TEST_MAX_CPUS_PER_GPU}
                             if step.test_partition == GPU_TEST_PARTITION else None)}
+
+
+def _resume_step(name: str) -> int | None:
+    """The step a continued model resumes from, as the training script reads it from its checkpoint; None
+    without one on this machine."""
+    folder = os.path.join(locations.ensemble_dir(), _member(name))
+    return checkpoint_step(folder) if checkpoint_exists(folder) else None
+
+
+def _before_value(name: str, old: Mapping[str, Any]) -> str | None:
+    """What an earlier model had for a setting: what was recorded, else what a missing record means; None
+    where nothing tells. Today's default is never taken for it."""
+    if name in old["recorded"]:
+        return old["values"][name]
+    facts = FACTS[name]
+    if facts.absent is not None:
+        return _value_text(name, facts.absent)
+    # A blank of such a setting means the same in every run.
+    if setting_default(name) is None and facts.stands_for is not None:
+        return write_setting(facts.stands_for)
+    return None
 
 
 def _flag(name: str) -> str:
@@ -466,8 +492,8 @@ def _unread_flags(params: Mapping[str, Any], command: Sequence[str]) -> list[str
 
 
 class _Resolver:
-    """The settings each model of a job trains with, from the form or the job log (and, for a model that the
-    log does not have, its local ``origin.json``)."""
+    """The settings each model of a job trains with, from the form or the job log; a continued model is read
+    from its local ``origin.json`` first, as the training script does."""
 
     def __init__(self, jobs: Sequence[dict]) -> None:
         self.jobs = list(jobs)
@@ -490,16 +516,19 @@ class _Resolver:
             return {}
 
     def _continued(self, params: Mapping[str, Any], name: str, index: int) -> dict[str, Any]:
-        """A continued model that the job log has no creating run of, as the training script resolves it from
-        its ``origin.json``: what it keeps wins, the run gives the rest."""
+        """A continued model as the training script resolves it from its ``origin.json``: what it keeps wins,
+        the run gives the rest, and a setting of the whole run that the run leaves out is the model's own.
+        Empty without the file."""
         recorded = self._recorded(name)
         if not recorded:
             return {}
         given = {key: value for key, value in task_values(params, index).items()
                  if key in FACTS and GROUP_OF[key] != "network" and not is_blank(value)}
         run_wide = {key: value for key, value in recorded.items() if FACTS[key].recorded is Recorded.RUN_WIDE}
+        entries = _spec_entries(params)
+        override = entries[index] if index < len(entries) else {}
         kept = {key: value for key, value in recorded.items() if GROUP_OF[key] == "network"
-                or (FACTS[key].kept and keeps_recorded(key, recorded, {}))}
+                or (FACTS[key].kept and keeps_recorded(key, recorded, override))}
         return run_wide | given | kept
 
     def _raw(self, params: Mapping[str, Any], name: str, index: int) -> tuple[dict[str, Any], bool]:
@@ -512,11 +541,10 @@ class _Resolver:
                       if GROUP_OF.get(key) != "network"}
             network = self._network(str(params.get("fork_from") or "").strip().rstrip("/").rsplit("/", 1)[-1])
             return values | network, bool(network)
-        values = self.log._values(params, name, index)
-        if values:
-            return {**self._network(name), **values}, True
         if values := self._continued(params, name, index):
-            return values, True
+            return {**self._network(name), **values}, True
+        if values := self.log._values(params, name, index):
+            return {**self._network(name), **values}, True
         run = {key: value for key, value in task_values(params, index).items()
                if key in FACTS and not FACTS[key].kept and not is_blank(value)}
         return run | self._network(name), False
@@ -542,21 +570,24 @@ class _Resolver:
 
     def _before(self, params: Mapping[str, Any], models: Sequence[dict], against: str
                 ) -> tuple[str, str | None, list[dict[str, str | None] | None]]:
-        """``(what each model is compared with, the job, its values)``; a value of None is not recorded."""
+        """``(what each model is compared with, the job, its values)``; a value of None is not known."""
         job = next((j for j in self.jobs if against and j["jobid"] == against and j["mode"]), None)
         mode = str(params.get("mode") or "add")
         if job:
             earlier = self.models(job["params"], job["member_names"] or [""])
             picked = [earlier[i] if i < len(earlier) else earlier[0] for i in range(len(models))]
             return "job", job["jobid"], [
-                {key: value if key in old["recorded"] else None for key, value in old["values"].items()}
-                if old["known"] else None for old in picked]
+                {key: _before_value(key, old) for key in model["values"]} if old["known"] else None
+                for model, old in zip(models, picked, strict=True)]
         if mode == "continue":
             found = []
             for model in models:
-                made = self.log.creators.get(_member(model["name"])) or self._recorded(model["name"])
-                own = {**made, "mode": "add", "member_spec": ""} if made else None
-                found.append(self._model(own, model["name"], 0)["values"] if own else None)
+                made = self._recorded(model["name"]) or self.log.creators.get(_member(model["name"]))
+                if not made:
+                    found.append(None)
+                    continue
+                old = self._model({**made, "mode": "add", "member_spec": ""}, model["name"], 0)
+                found.append({key: _before_value(key, old) for key in model["values"]})
             return "own", None, found
         found = []
         for model in models:
@@ -579,11 +610,10 @@ class _Resolver:
                 continue
             for key, after in model["values"].items():
                 old = before.get(key)
-                if key in skipped or key not in before and basis != "job" or old == after:
+                if key in skipped or key not in before or old == after:
                     continue
-                # A job that did not record a setting ran with what was its default: only another value says
-                # something.
-                if old is None and after == _value_text(key, None):
+                # A setting is recorded while it is on, so an unrecorded one that is off now says nothing.
+                if old is None and after in ("", "0", "off"):
                     continue
                 row = rows.setdefault((key, old, after), {
                     "setting": key, "before": old, "after": after, "config": key in CONFIG_SETTINGS,

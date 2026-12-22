@@ -30,12 +30,13 @@ from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers.training_jobs import Summaries
 from euclid_polish_lab.web.steps.base import FASRCPipelineStep
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEP_REGISTRY
+from euclid_polish_lab.web.steps.resources import GPU_TEST_MAX_TIME_S, GPU_TEST_PARTITION
 from euclid_polish_lab.web.steps.task_params import TaskParamError
 
 #: ``GET /api/fasrc/resources/<step_id>`` lists at most this many runs.
 _MAX_RUNS = 200
 #: Form keys that are neither task params nor recommendable resources.
-_META_KEYS = frozenset({"partition", "confirm", "label", "preset", "step_id"})
+_META_KEYS = frozenset({"partition", "confirm", "label", "preset", "step_id", "cloned_job"})
 
 # The ledger is re-read per request, but its ~3 MB of rows are parsed only
 # when the CSV changes: cached on (path, mtime_ns, size).
@@ -95,8 +96,9 @@ def _planned_params(step_id: str, params: dict[str, Any]) -> dict[str, Any]:
 def _recommendation(step_id: str, runs: Sequence[RunUsage], params: dict[str, Any],
                     current: dict[str, Any], *,
                     defaults: dict[str, Any] | None = None,
-                    partition: str | None = None) -> dict[str, Any]:
+                    partition: str | None = None, cloned_job: str | None = None) -> dict[str, Any]:
     step = _step(step_id)
+    test = step is not None and step.test_partition == GPU_TEST_PARTITION and partition == GPU_TEST_PARTITION
     if defaults is None and step is not None:
         defaults = step.defaults.to_dict()
     return {"ok": True, **advisor.recommend(
@@ -104,7 +106,8 @@ def _recommendation(step_id: str, runs: Sequence[RunUsage], params: dict[str, An
         needs_gpu=step.needs_gpu if step is not None else None,
         fixed_cpus=step.fixed_cpus if step is not None else None,
         fixed_gpus=step.fixed_gpus if step is not None else None,
-        defaults=defaults, partition=partition)}
+        defaults=defaults, partition=partition, cloned_job=cloned_job,
+        max_time_s=GPU_TEST_MAX_TIME_S if test else None)}
 
 
 def _step_runs_or_404(step_id: str) -> list[RunUsage]:
@@ -116,8 +119,8 @@ def _step_runs_or_404(step_id: str) -> list[RunUsage]:
     return runs
 
 
-def _recommend_body() -> tuple[dict[str, Any], dict[str, Any], str | None]:
-    """``(params, resources, partition)`` from a JSON ``{params, resources}`` body, or a
+def _recommend_body() -> tuple[dict[str, Any], dict[str, Any], str | None, str | None]:
+    """``(params, resources, partition, cloned_job)`` from a JSON ``{params, resources}`` body, or a
     flat form / JSON dict (the resource keys split out, the rest params)."""
     if request.is_json:
         body = request.get_json(silent=True)
@@ -138,7 +141,7 @@ def _recommend_body() -> tuple[dict[str, Any], dict[str, Any], str | None]:
     params = {k: v for k, v in flat.items()
               if k not in advisor.RESOURCE_FIELDS and k not in _META_KEYS}
     partition = str(flat.get("partition") or request.args.get("partition") or "").strip()
-    return params, resources, partition or None
+    return params, resources, partition or None, str(flat.get("cloned_job") or "").strip() or None
 
 
 def register(app):
@@ -190,6 +193,6 @@ def register(app):
         completed as the submit would (schema defaults, /config). Read-only (a
         POST only for the payload size)."""
         runs = _step_runs_or_404(step_id)
-        params, resources, partition = _recommend_body()
+        params, resources, partition, cloned_job = _recommend_body()
         return jsonify(_recommendation(step_id, runs, _planned_params(step_id, params), resources,
-                                       partition=partition))
+                                       partition=partition, cloned_job=cloned_job))
