@@ -25,8 +25,8 @@ few rows beyond it pass the VIS S/N floor, and they are redder than the rest.
 
 ``one_gaussian`` (versions 1 and 2) is analytic one-component extreme
 deconvolution (Bovy, Hogg & Roweis 2011). It loses compact groups away from the
-median: of the galaxies with VIS-H > 2.5 at VIS 24-25.6, 3.8% of the rows, it keeps
-one in six. Per draw, the neighborhood's intrinsic variance is
+median: 4.0% of the Q1 rows at VIS 24-25.6 have VIS-H > 2.5, but 0.7% of its draws,
+with the noise added back (``measured_colors``: 4.2%). Per draw, the neighborhood's intrinsic variance is
 its observed spread minus its reported noise variance (floored at zero) and
 the drawn row's true ratio is sampled from its Gaussian posterior around the
 neighborhood location. Marginalized over rows this reproduces the intrinsic

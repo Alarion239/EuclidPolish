@@ -395,8 +395,8 @@ def fit_conditional_color_sfr_payload(
 
     ``noise_removal`` says how the sampler removes the measurement noise from the colors.
     ``one_gaussian`` pulls every galaxy toward the median color of its neighborhood and loses
-    those far from it: at VIS 24-25.6, 3.8% of the Q1 rows have VIS-H > 2.5 and 0.6% of its draws, noise
-    added back. ``measured_colors`` reweights the measured colors and gives 3.9%. It also gives a galaxy
+    those far from it: at VIS 24-25.6, 4.0% of the Q1 rows have VIS-H > 2.5, but 0.7% of its draws, noise
+    added back. ``measured_colors`` reweights the measured colors and gives 4.2%. It also gives a galaxy
     fainter than ``faint_limit_mag``, beyond which the rows are no fair sample
     (:func:`~euclid_polish_lab.population.color_sfr_rows.representative_magnitude`), the colors at that
     magnitude; ``one_gaussian`` takes them from the few deepest rows.

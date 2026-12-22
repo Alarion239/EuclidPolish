@@ -200,7 +200,12 @@ them would truncation-bias the faint colors). Color-training rows do
 require VIS 2FWHM S/N ≥ 5: the VIS flux sits in the ratio denominator, so
 below its own noise the measured ratios blow up non-Gaussianly and carry no
 color information; fainter generated magnitudes terminal-pool at the
-deepest rows above the floor. Measurement noise is removed by analytic
+deepest rows above the floor.
+
+The measurement noise is removed in one of two ways. The payload names it, and
+`noise_removal` of `fit_conditional_color_sfr_payload` chooses it.
+
+**`one_gaussian`** (the default, version 2 of the payload) is analytic
 one-component extreme deconvolution (Bovy, Hogg & Roweis 2011) within each
 drawn neighborhood, on robust statistics (weighted-median location, 16–84
 half-width observed spread, and a junk-tail-trimmed mean of the reported
@@ -208,7 +213,24 @@ noise variances — a few percent of MER rows report errors hundreds of times
 the typical σ): the intrinsic variance is observed minus noise, and the
 drawn row's true ratio is sampled from its Gaussian posterior. Bright rows
 come back essentially raw; noise-dominated faint neighborhoods collapse
-toward the local color relation, which is all the data identify there.
+toward the local color relation. Colors far from the median are taken for
+noise: at VIS 24 to 25.6 it loses five of six galaxies with VIS−H > 2.5.
+
+**`measured_colors`** (version 3) assumes no shape for the true colors. They
+are the measured colors of the neighborhood's own rows, with new weights: the
+nonparametric maximum-likelihood estimate (Laird 1978), found at fit time by
+expectation maximization in every leaf under each row's own noise (independent
+NISP errors and the VIS error that the three ratios share). The fit stores one
+factor per row, its mean over the trees. A draw picks a row \(i\) as above and
+then its true color from the row's posterior, the measured color of row \(j\)
+with probability \(p_j \propto w_j\,L_{ij}\), where \(w_j\) is the new weight and
+\(L_{ij}\) the density of what row \(i\) measured if color \(j\) were true. Rows with a
+zero or negative ratio are no candidates, but their measurements count. The
+star formation is that of row \(i\); if PHZ gives none, that of a neighbor whose
+color row \(i\)'s measurement allows. Galaxies fainter than the magnitude where
+half of the catalog reaches the S/N floor (VIS 25.5) get the colors at that
+magnitude, because the few rows beyond it are redder than the galaxies there.
+[Why, with numbers](decisions/population.md).
 
 Rendering anchors the VIS 2FWHM aperture flux with one shared scalar as
 before, then multiplies the three NISP planes by scalars that realize the
@@ -243,6 +265,6 @@ scatter, and the entire conditional color+SFR joint (resampled catalog
 rows) are data-derived. The fixed VIS joins 16.4, 19.0, and 20.9, finite
 14--29 magnitude range, policy of holding the count density flat at the
 observed peak, radius bounds, homogeneous positions, Poisson scene counts,
-the Gaussian measurement model behind the color deconvolution, and the
+the Gaussian measurement model behind the noise removal of the colors, and the
 SFR-rank kernel for TNG donor assignment are imposed choices. No COSMOS or
 TNG distribution is fitted.

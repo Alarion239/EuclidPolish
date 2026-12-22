@@ -7,6 +7,7 @@ their dates, runs and commits. Code comments state only the reason that holds no
 |---|---|
 | [config.md](config.md) | The constants in `euclid_polish/config.py` |
 | [forward_model.md](forward_model.md) | The simulated observation: noise, bright stars, blank pixels |
+| [population.md](population.md) | The fitted galaxy population: the noise removal of the colors |
 | [network_and_trainer.md](network_and_trainer.md) | The network, the losses, the penalties and the trainer |
 | [training.md](training.md) | Recipes, `origin.json`, continued and diverged networks |
 | [models.md](models.md) | The production networks and their scores |
