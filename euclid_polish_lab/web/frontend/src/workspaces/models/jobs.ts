@@ -46,7 +46,7 @@ export function scoreUniversal(names: readonly string[], nFields: number, force 
     data: { ...(names.length ? { members: names.join(",") } : {}), force: force ? "1" : "0" },
     question: {
       title: `${verb} ${what} on the ${nFields} test fields?`,
-      message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the Leaderboard's metric. It writes only the scores. Minutes per model.`,
+      message: `Loads ${names.length ? numbers(names) : "each model"} (TensorFlow) and scores its PSNR at every knee against the blurred HR truth: the ∫PSNR of the Scores table. It writes only the scores. Minutes per model.`,
       confirmLabel: verb,
     },
   });
@@ -112,9 +112,9 @@ export function startPixelTypes(fields: Record<string, string>, estimate: string
     key: JOB.kneePixelTypes, url: kneeUrl.pixelAnalyse(), label: "Pixel types",
     data: fields,
     question: {
-      title: "Analyse the pixel types?",
+      title: "Analyze the pixel types?",
       message: `${estimate.charAt(0).toUpperCase()}${estimate.slice(1)}. Reads the run's samples and stored fields and draws the figures on this machine (no model is loaded); it rewrites this run's pixel-types folder and changes nothing else.`,
-      confirmLabel: "Analyse",
+      confirmLabel: "Analyze",
     },
   });
 }

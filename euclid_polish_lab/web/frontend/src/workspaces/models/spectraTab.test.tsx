@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JOBS_FEED_TIMING, useJobsStore, type Job } from "../../api/jobs";
 import { queryClient } from "../../api/query";
 import { resetConfirm } from "../../ui";
+import { payload as universalPayload } from "./testing/universalFixture";
 import Spectra from "./tabs/Spectra";
 import { REASON, payload, record, row, SPECS } from "./testing/spectraFixture";
 
@@ -97,7 +98,8 @@ describe("spectra tab", () => {
     const transfer = await figure("Transfer by period, VIS");
     expect(seriesCount(transfer)).toBe(4);
     expect(transfer.querySelector(".sr-only")?.textContent).toContain("; y: transfer √(P_out / P_truth), VIS");
-    expect(legendLabels()).toEqual(["truth", "218", "227", "233", "238"]);
+    // the legend over Transfer names only what Transfer draws; the truth's entry stands with Radial power
+    expect(legendLabels()).toEqual(["218", "227", "233", "238", "truth"]);
     expect(screen.getByRole("button", { name: "Models shown 218, 227, 233, 238" })).toBeTruthy();
     expect(screen.getByText("2 models have no spectra for the current test records: 230, 235.")).toBeTruthy();
     expect(screen.getByText(`No spectra for 239: ${REASON}.`)).toBeTruthy();
@@ -114,6 +116,33 @@ describe("spectra tab", () => {
     const kept = [...summary().matchAll(/keeps (\d+)%/g)].map((m) => Number(m[1]));
     expect(kept).toHaveLength(4);
     expect(kept).toEqual([...kept].sort((x, y) => y - x));
+  });
+
+  it("puts the reason the differences do not rank the models beside Power's and Coherence's sentences", async () => {
+    routes["GET /ensemble/universal.json"] = () => ({ body: universalPayload({
+      test_fields: { generated_at: "2026-10-21T00:00:00Z", predates: ["stellar prior"] } }) });
+    show();
+    await figure("Transfer by period, VIS");
+    const note = "Differences here do not rank the models: the test fields are older than the stellar prior.";
+    expect(await screen.findByText(note)).toBeTruthy();
+    fireEvent.click(radio("Section", "Coherence"));
+    await figure("Coherence by period, VIS");
+    expect(screen.getByText(note)).toBeTruthy();
+  });
+
+  it("says when it cannot check whether the test fields are current", async () => {
+    show();
+    await figure("Transfer by period, VIS");
+    expect(await screen.findByText("Whether these test fields are older than a prior could not be checked.", undefined,
+      { timeout: 3000 })).toBeTruthy();
+  });
+
+  it("badges production in the axis / diagonal table as in the legend", async () => {
+    routes["GET /api/models"] = () => ({ body: { models: [], production: { kind: "universal", spec: "universal:member_238",
+      name: "member_238", label: "x" } } });
+    show("/models/spectra?s=direction");
+    const grid = await screen.findByRole("grid", { name: "Axis over diagonal error power, VIS" });
+    await waitFor(() => expect(grid.querySelector("tbody tr td")?.textContent).toBe("238production"));
   });
 
   it("follows the URL's section, band and models, a stale model drawn when picked", async () => {
@@ -136,7 +165,7 @@ describe("spectra tab", () => {
     fireEvent.click(await screen.findByText("235 (stale)"));
     await waitFor(() => expect(param("m")).toBe("member_218,member_227,member_233,member_238,member_235"));
     await waitFor(() => expect(seriesCount(screen.getByRole("figure", { name: "Radial power by period, VIS" }))).toBe(6));
-    expect(legendLabels()).toEqual(["truth", "218", "227", "233", "235 (stale)", "238"]);
+    expect(legendLabels()).toEqual(["218", "227", "233", "235 (stale)", "238", "truth"]);
   });
 
   it("Direction: the grid verdict, one model's map on demand, the angular profiles by period band and the table", async () => {

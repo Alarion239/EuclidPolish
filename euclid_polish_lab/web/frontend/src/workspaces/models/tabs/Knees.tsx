@@ -80,14 +80,14 @@ const ABLATION_HINT = "The ablation removes a knee in every input band at once";
 const SPLIT_LABEL: Record<ShareKind, string> = { gradient: "Gradient (receptive field)", local: "Gradient (local 3×3)", ablation: "Ablation" };
 const SPLIT_TITLE: Record<ShareKind, string> = {
   gradient: "The chain-rule split summed over the receptive field (mostly the surrounding sky): what the prediction depends on overall",
-  local: "The chain-rule split summed over the 3×3 LR pixels under the sample: how the pixel's own neighbourhood is read",
+  local: "The chain-rule split summed over the 3×3 LR pixels under the sample: how the pixel's own neighborhood is read",
   ablation: "Each knee's share of the output change when its input channels are replaced by their window mean (the class bars)",
 };
 /** What each gradient split sums over, for the captions. */
 const SCOPE_TEXT = {
   gradient: "Summed over the whole receptive field, mostly the surrounding sky, it says what the prediction depends on overall; the "
-    + "local 3×3 split says how the pixel's own neighbourhood is read.",
-  local: "Summed only over the 3×3 LR pixels under the sample, it says how the pixel's own neighbourhood is read; the receptive-field "
+    + "local 3×3 split says how the pixel's own neighborhood is read.",
+  local: "Summed only over the 3×3 LR pixels under the sample, it says how the pixel's own neighborhood is read; the receptive-field "
     + "split says what the prediction depends on overall (mostly the surrounding sky).",
 };
 const POLL = 4000;

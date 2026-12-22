@@ -105,7 +105,7 @@ export function FieldExplorer({ runId, models, band, set, kind = "gradient", col
       </div>
       <Caption>
         {field.kind === "synthetic" ? "A synthetic test field" : "A real tile"}, {layer === "sr" ? "the model's SR" : "the LR input"} in{" "}
-        {BAND_LABEL[band]} (asinh-scaled). Each dot is a sampled output pixel in its dominant knee's colour (the largest
+        {BAND_LABEL[band]} (asinh-scaled). Each dot is a sampled output pixel in its dominant knee's color (the largest
         {local ? " local 3×3" : " receptive-field"} gradient share, σ-weighted over all input bands).
       </Caption>
     </div>

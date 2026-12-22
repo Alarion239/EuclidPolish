@@ -47,6 +47,16 @@
 .kn-stack__seg + .kn-stack__seg { box-shadow: inset 1px 0 0 var(--surface-1); }
 .kn-stack--none { align-items: center; padding: 0 6px; font-size: var(--fs-2xs); color: var(--text-faint); background: transparent; }
 
+/* a phone: each class's name (and each model's) takes its own line, so the
+   bar has the full width and the counts stay on screen */
+@container (max-width: 600px) {
+  .kn-class, .kn-classes__head, .kn-classes:has(.kn-class[data-many]) .kn-classes__head { grid-template-columns: minmax(0, 1fr) 3.25rem 3.25rem; }
+  .kn-classes__head > span:empty { display: none; }
+  .kn-class__name, .kn-class__bars { grid-column: 1 / -1; }
+  .kn-barrow, .kn-barrow[data-many] { grid-template-columns: minmax(0, 1fr) 3.25rem 3.25rem; }
+  .kn-barrow__who { grid-column: 1 / -1; }
+}
+
 /* the cross-band heat tables */
 .kn-crossgrid { display: flex; flex-wrap: wrap; gap: var(--s4); }
 .kn-crossfig { margin: 0; min-width: 0; }

@@ -391,7 +391,7 @@ export function CompareLook({ view, band }: { view: CompareView; band: KneeBand 
 }
 
 export function PairsGrid({ pairs, kind }: { pairs: PairsView; kind: FieldSet }) {
-  const [a, b] = pairs.models;
+  const [a, b] = pairs.models.map(modelShort);
   const refName = kind === "synthetic" ? "truth" : "LR 3×3";
   const label: Record<string, string> = { lower: `${b} lower`, same: "about the same", higher: `${b} higher` };
   if (!pairs.rows.length) return <EmptyState compact icon="activity" title="No paired groups">Too few shared pixels per decade.</EmptyState>;

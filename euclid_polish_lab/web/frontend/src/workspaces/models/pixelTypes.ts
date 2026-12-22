@@ -28,7 +28,7 @@ export const PIXEL_FIGURES: readonly FigureSpec<PixelFigure>[] = [
     title: "The knee each pixel is read through against its brightness, with the chain-rule baseline",
     file: (kind) => `knee_map_${kind}.png`,
     caption: "Each pixel's effective knee (Σ share × log knee, its own band's local 3×3 split) against its brightness, both in "
-      + "the band's noise σ; grey is how common such pixels are. The dotted line is the chain-rule baseline: the knee a network "
+      + "the band's noise σ; gray is how common such pixels are. The dotted line is the chain-rule baseline: the knee a network "
       + "with the same gradient on every knee would get from the same LR pixels. The gap above it is what the network chose." },
   { key: "groups", label: "Pixel groups", perBand: true, basis: true,
     title: "Pixels as bright as each other, read through a lower, the usual or a higher knee",
@@ -132,10 +132,17 @@ export const comparisonSpecs = (c: PixelComparison): [string, string] => {
   return [specs[0] ?? "", specs[1] ?? ""];
 };
 
+/** A run's tag or series folder as words: "training length", "milestones of 257". */
+export function tagText(tag: string): string {
+  const name = tag.replace(/^overview_/, "");
+  const series = /^member_(\d+)_milestones$/.exec(name);
+  return series ? `milestones of ${series[1]}` : name.replace(/member_(\d+)/g, "$1").replace(/_/g, " ");
+}
+
 /** "#238 vs #237 · 25 Oct 08:26 · floor". */
 export function comparisonLabel(c: PixelComparison, when: string): string {
   const [a, b] = comparisonSpecs(c);
-  return [`${modelShort(b)} vs ${modelShort(a)}`, when, c.tag || null].filter(Boolean).join(" · ");
+  return [`${modelShort(b)} vs ${modelShort(a)}`, when, c.tag ? tagText(c.tag) : null].filter(Boolean).join(" · ");
 }
 
 /* ── starting jobs ─────────────────────────────────────────────────────── */

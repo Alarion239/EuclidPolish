@@ -31,7 +31,7 @@ export function RealHoles({ pick, spec, productionSpec, lastRun }: {
   if (pick.state === "none") {
     return (
       <Tooltip content={`No Sky › Compare run is known to have scored ${name}. Compare it${lastRun ? " on the last run's tiles" : " on real tiles"}.`}>
-        <Link className="mdl-faint" to={measureHref(spec, productionSpec, lastRun)}>not measured</Link>
+        <Link to={measureHref(spec, productionSpec, lastRun)}>not measured</Link>
       </Tooltip>
     );
   }
@@ -41,7 +41,7 @@ export function RealHoles({ pick, spec, productionSpec, lastRun }: {
       : `A Sky › Compare run${onDay(pick.created)} scored ${name}, but which checkpoint cannot be told: ${UNKNOWN[pick.why]}.`;
     return (
       <Tooltip content={why}>
-        <Link className="mdl-faint" to={measureHref(spec, productionSpec, pick.expId)}>
+        <Link to={measureHref(spec, productionSpec, pick.expId)}>
           {pick.state === "earlier" ? "earlier fit" : "unknown"}
         </Link>
       </Tooltip>

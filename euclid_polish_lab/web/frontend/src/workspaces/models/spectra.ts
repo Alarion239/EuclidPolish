@@ -299,7 +299,7 @@ export function periodCurve(p: Pick<SpectraPayload, "period_px">, row: readonly 
 
 export const hasValues = (c: Curve) => c.y.some((v) => v != null);
 
-/** A curve's value at a period, between its two neighbours in log period
+/** A curve's value at a period, between its two neighbors in log period
  *  (null outside the curve or in a gap). */
 export function valueAt(c: Curve, period: number): number | null {
   for (let i = 0; i < c.x.length; i++) {

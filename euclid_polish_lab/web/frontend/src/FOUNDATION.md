@@ -1795,10 +1795,14 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   description line (Compare on real sky with the ticked rows, Log to notebook, Run); a sentence
   that does not rank models when the test fields are older than a prior (`test_fields.predates`,
   with a warning linking Synthetic › Records) or the scored models were trained on different
-  noise; callouts with confirmed jobs; ONE table of the models and the unscored milestones (each
+  noise, or nothing says when the fields were made. Then "vs prod. †" carries the reason under the table, the milestones
+  sentence drops the dB difference and Spectra says the same in one line (`scores.ts rankNote`). A figure measured
+  against production names the model that was production then (`milestoneReference.ts`: "238" when production has moved, "the
+  production of <date>" when no file says which). Real holes and R̃ count for production only when a `production` run
+  stood for that model (`realPicks.ts`), else "not measured" links to Compare on the last run's tiles. Callouts with confirmed jobs; ONE table of the models and the unscored milestones (each
   run's last, `?ml=all` every one) with per-band ∫PSNR, Δ vs production (stale `*`), noise,
   steps, status and a row menu (score, pull, copy the milestone scoring command, make
-  production); the plot by training time or length; the long runs' milestones (the longest run
+  production; the command is run with `--no-poster`); the plot by training time or length; the long runs' milestones (the longest run
   first); the models on FASRC. No console job scores a milestone
   (`scripts/process_milestones.py`). Opening it reads caches only.
 - **Knees** (`?view=` the attribution | the pixel types): which input knees a model reads, for

@@ -222,8 +222,10 @@ export function electronText(v: number | null | undefined): string {
   return `${formatNumber(v, { sig: 2 })} e⁻`;
 }
 
-/** "222", "257 @ 200k" (`modelName`, short); an unknown spec stays. */
-export const modelShort = (spec: string): string => modelName(spec, "short");
+/** "222", "257 @ 200k" (`modelName`, short), also for the key a figure's data
+ *  gives a milestone ("member_257@200000"); an unknown spec stays. */
+export const modelShort = (spec: string): string =>
+  modelName(/^member_\d+@\d+$/.test(spec) ? `milestone:${spec}` : spec, "short");
 
 export const sharePct = (v: number | null | undefined, digits = 0) =>
   v == null || !Number.isFinite(v) ? "—" : `${(v * 100).toFixed(digits)}%`;

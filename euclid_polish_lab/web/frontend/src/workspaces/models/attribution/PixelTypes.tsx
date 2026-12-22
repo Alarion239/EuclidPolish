@@ -31,7 +31,7 @@ import {
 } from "../kneesApi";
 import { BAND_LABEL, FIELD_SETS, KNEE_BANDS, modelShort, parseBand, parseSet, runText, type FieldSet, type KneeBand } from "../knees";
 import {
-  analyseEstimate, analysisLabel, bandFacts, COMPARE_FIGURES, compareFigure, comparisonLabel, comparisonSpecs, modelRefs,
+  analyseEstimate, analysisLabel, bandFacts, COMPARE_FIGURES, compareFigure, comparisonLabel, comparisonSpecs, modelRefs, tagText,
   normalisePixelReports, pairCheck, parseBasis, parseCompareFigure, parsePixelFigure, PIXEL_FIGURES, pixelFigure,
   type CompareFigure, type GroupBasis, type PixelFigure,
 } from "../pixelTypes";
@@ -175,7 +175,7 @@ function AnalysisSection({ analyses, finished, busy }: {
         </>
       ) : (
         <EmptyState icon="activity" title="No pixel-types analysis yet">
-          Analyse a finished run below: each sampled pixel's own-band knee profile becomes an effective knee, grouped by
+          Analyze a finished run below: each sampled pixel's own-band knee profile becomes an effective knee, grouped by
           brightness, by what surrounds it and into knee types, each with its median stamps. A run with mixed sampling (the run
           panel's Sampling) gives true prevalences and pairs its pixels with any other run of the same seed.
         </EmptyState>
@@ -191,23 +191,23 @@ function AnalyseRow({ finished, analyses, busy }: {
   const [picked, setPicked] = useState("");
   const run = finished.find((r) => r.id === picked) ?? finished[0] ?? null;
   if (!run) {
-    return <p className="mdl-note">No finished knee-attribution run to analyse yet: start one in the run panel above.</p>;
+    return <p className="mdl-note">No finished knee-attribution run to analyze yet: start one in the run panel above.</p>;
   }
   const done = run.models.filter((spec) => analyses.some((x) => x.run_id === run.id && x.model === spec)).length;
   const estimate = analyseEstimate(run.models.length);
   const go = () => { void startPixelTypes({ run_id: run.id }, estimate); };
   return (
     <div className="kn-pt__start">
-      <Field label="Analyse a run">
+      <Field label="Analyze a run">
         <Select size="sm" aria-label="Run to analyse" value={run.id} onChange={setPicked}
           options={finished.map((r) => ({ value: r.id, label: runText(r, when(r.created, r.id)),
             hint: r.sampling && r.sampling !== "class" ? `${r.sampling} sampling` : "per-class sampling" }))} />
       </Field>
       <Button icon="activity" loading={busy} disabled={busy} onClick={go}>
-        {done ? "Re-analyse…" : "Analyse…"}
+        {done ? "Re-analyze…" : "Analyze…"}
       </Button>
       <span className="mdl-note">
-        {estimate}{done ? ` · ${done} of ${run.models.length} already analysed` : ""}
+        {estimate}{done ? ` · ${done} of ${run.models.length} already analyzed` : ""}
         {run.sampling === "class" || !run.sampling ? " · per-class sampling: prevalences come from the weights, few pixels pair" : ""}
       </span>
     </div>
@@ -267,7 +267,7 @@ function CompareSection({ comparisons, runs, busy }: {
             })} />
           <SummaryLine>
             B = <Num>{modelShort(specB)}</Num> against A = <Num>{modelShort(specA)}</Num>
-            {c.tag ? <> ({c.tag})</> : null}, {kind} fields.
+            {c.tag ? <> ({tagText(c.tag)})</> : null}, {kind} fields.
           </SummaryLine>
           {native ? (
             <NativeFrame loading={viewRes.loading || pairsRes.loading} error={viewRes.error?.message ?? pairsRes.error?.message}
@@ -385,7 +385,7 @@ function SeriesSection({ overviews }: { overviews: readonly PixelComparison[] })
       <Toolbar label="Model series view">
         <ToolbarGroup label="Series">
           <Select size="sm" aria-label="Model series" value={o.folder} onChange={(v) => setFolder(v === overviews[0]?.folder ? "" : v)}
-            options={overviews.map((x) => ({ value: x.folder, label: `${x.tag || x.folder} · ${Object.values(x.models).map(modelShort).join(", ")}` }))} />
+            options={overviews.map((x) => ({ value: x.folder, label: `${tagText(x.tag || x.folder)} · ${Object.values(x.models).map(modelShort).join(", ")}` }))} />
         </ToolbarGroup>
         <ToolbarGroup label="Fields">
           <Segmented<FieldSet> size="sm" aria-label="Series fields" value={kind} onChange={setKind}
@@ -403,7 +403,7 @@ function SeriesSection({ overviews }: { overviews: readonly PixelComparison[] })
           {view && <CompareCurves view={view} band={band} />}
         </NativeFrame>
       ) : has(png) ? (
-        <figure className="kn-pt__figure" aria-label={`Model series ${o.tag}, ${kind}`}>
+        <figure className="kn-pt__figure" aria-label={`Model series ${tagText(o.tag || o.folder)}, ${kind}`}>
           <PngFigure srcFor={() => kneeUrl.pixelFile(o.folder, png, o.created)} alt="Knee curves of the series" minHeight={240} />
         </figure>
       ) : <EmptyState compact icon="activity" title="Not drawn">This series has no {kind} curves.</EmptyState>}

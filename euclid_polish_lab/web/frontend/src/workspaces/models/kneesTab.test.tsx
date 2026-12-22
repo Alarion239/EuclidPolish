@@ -487,12 +487,12 @@ describe("knees tab › pixel types", () => {
     expect(gets(`/api/knee-attribution/${RUN_ID}`)).toHaveLength(0);    // no run record in this view
   });
 
-  it("Analyse… asks with the estimate and POSTs the run", async () => {
+  it("Analyze… asks with the estimate and POSTs the run", async () => {
     show("/models/knees?view=pixel-types");
-    fireEvent.click(await screen.findByRole("button", { name: "Re-analyse…" }));      // 222 of the run is analyzed
-    const dlg = await screen.findByRole("alertdialog", { name: "Analyse the pixel types?" });
+    fireEvent.click(await screen.findByRole("button", { name: "Re-analyze…" }));      // 222 of the run is analyzed
+    const dlg = await screen.findByRole("alertdialog", { name: "Analyze the pixel types?" });
     expect(dlg.textContent).toContain("Local job: 2 models, ~4 min.");
-    await answer("Analyse the pixel types?", "Analyse");
+    await answer("Analyze the pixel types?", "Analyze");
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]).toMatchObject({ url: "/api/knee-attribution/pixel-types/analyse", form: { run_id: RUN_ID } });
   });
@@ -522,7 +522,7 @@ describe("knees tab › pixel types", () => {
     show("/models/knees?view=pixel-types");
     expect(await screen.findByText("No pixel-types analysis yet")).toBeTruthy();
     expect(screen.getByText("No comparison yet")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Analyse…" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Analyze…" })).toBeTruthy();
     expect(posts()).toHaveLength(0);
   });
 

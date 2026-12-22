@@ -42,6 +42,7 @@ import { BANDS, useModelCatalog, useUniversal, type Band } from "../api";
 import { LoadState } from "../common";
 import { JOB, UNIVERSAL_SCORE_LABEL, computeSpectra, useOnJobEnd } from "../jobs";
 import { db } from "../model";
+import { caveats, rankNote } from "../scores";
 import {
   ANGLE_DOMAIN, ANGLE_TICKS, DEFAULT_PB, GRID_RATIO, HR_NYQUIST_PX, LR_NYQUIST_PX, MAP_COLOR_TICKS, MAP_LOG2_RANGE, MAX_SHOWN,
   PERIOD_DOMAIN, PERIOD_TICKS, SECTIONS, angularCurve, angularKeys, bandText, byNumberOf, cellText, coherenceDomain, coherencePeriod,
@@ -71,6 +72,9 @@ const labelsText = (labels: readonly string[], max = 6) =>
 
 type LineStyle = { color: string; alpha?: number };
 type SectionProps = {
+  /** Why the order in a sentence does not rank the models, or null. */
+  note: string | null;
+  production: string | null;
   data: SpectraPayload; models: readonly SpectraModel[]; band: Band; nFields: number;
   styleOf: (m: Pick<SpectraModel, "name" | "status">) => LineStyle; labelOf: (m: SpectraModel) => string;
 };
@@ -137,7 +141,6 @@ function PowerSection(p: SectionProps) {
   const transfer = drawn.map((m) => line(m, "transfer"));
   const powerDomain = logDomain(power.flatMap((s) => s.y), [1e-4, 1e2], 1.5);
   const transferDomain = ratioDomain(transfer.flatMap((s) => s.y));
-  const items: LegendItem[] = [...(withTruth ? [{ label: "truth", color: C.cross, key: TRUTH }] : []), ...modelItems(p, drawn)];
   const axes = {
     xScale: "log" as const, yScale: "log" as const, xDomain: PERIOD_DOMAIN, xTicks: PERIOD_TICKS, xLabel: PERIOD_LABEL,
     aspect: 0.42, syncKey: "spectra-period", xFormat: (v: number) => periodText(v, data.pixel_scale_arcsec),
@@ -145,7 +148,8 @@ function PowerSection(p: SectionProps) {
   return (
     <div className="mdl-stack">
       <TransferVerdict curves={drawn.map((m) => ({ m, c: curveOf(m, "transfer") }))} band={band} />
-      <Legend items={items} {...lg.legendProps} />
+      {p.note && <p className="mdl-note">{p.note}</p>}
+      <Legend items={modelItems(p, drawn)} {...lg.legendProps} />
       <section className="mdl-stack mdl-stack--tight" aria-labelledby="sp-transfer-title">
         <h2 id="sp-transfer-title" className="mdl-h2">Transfer</h2>
         <Plot {...lg.plotProps} {...axes} yDomain={transferDomain} yTicks={logTicks(transferDomain)}
@@ -157,12 +161,13 @@ function PowerSection(p: SectionProps) {
         </Caption>
       </section>
       <Details summary="Radial power">
+        {withTruth && <Legend items={[{ label: "truth", color: C.cross, key: TRUTH }]} {...lg.legendProps} />}
         <Plot {...lg.plotProps} {...axes} yDomain={powerDomain} yTicks={logTicks(powerDomain, { maxTicks: 8 })}
           yLabel={`power of asinh(x / ${knee(data.radial.stretch_knee_e)} e⁻), ${b}`} series={power} guides={nyquistGuides()}
           yFormat={(v) => formatNumber(v, { sig: 3 })} exportName={`spectra-power-${band}`} aria-label={`Radial power by period, ${b}`} />
         <Caption>
           Each output's power at each period, ring-averaged over {data.radial.window_px}-px round-Hann windows of the {nFields} test
-          fields (white noise of variance σ² would lie flat at σ²){withTruth ? ", against the truth's (the thick grey line)" : ""}. Above
+          fields (white noise of variance σ² would lie flat at σ²){withTruth ? ", against the truth's (the thick gray line)" : ""}. Above
           the truth a model adds structure, below it smooths.
         </Caption>
       </Details>
@@ -211,6 +216,7 @@ function CoherenceSection(p: SectionProps) {
           : the finer that period, the further the output follows the truth.
         </SummaryLine>
       )}
+      {p.note && <p className="mdl-note">{p.note}</p>}
       <Legend items={modelItems(p, drawn)} {...lg.legendProps} />
       <section className="mdl-stack mdl-stack--tight" aria-labelledby="sp-coherence-title">
         <h2 id="sp-coherence-title" className="mdl-h2">Coherence with the truth</h2>
@@ -219,7 +225,7 @@ function CoherenceSection(p: SectionProps) {
           aspect={0.42} syncKey="spectra-period" xFormat={(v) => periodText(v, data.pixel_scale_arcsec)} yFormat={(v) => v.toFixed(3)}
           exportName={`spectra-coherence-${band}`} aria-label={`Coherence by period, ${b}`} />
         <Caption>
-          The normalised cross-spectrum of output and truth, Re⟨S T*⟩ / √(⟨|S|²⟩⟨|T|²⟩), over the {nFields} test fields: 1 means the
+          The normalized cross-spectrum of output and truth, Re⟨S T*⟩ / √(⟨|S|²⟩⟨|T|²⟩), over the {nFields} test fields: 1 means the
           output follows the truth at that period, 0 that it is unrelated (below 0, opposed). It falls toward the fine periods, where
           the input holds less; the dotted line is ½.
         </Caption>
@@ -297,7 +303,7 @@ function ErrorMap({ data, choices, band, labelOf }: {
       <Caption>
         The error (output − truth in asinh(x / {knee(data.direction.stretch_knee_e)} e⁻)) as a 2-D power spectrum, each frequency over
         its ring's mean{layer?.nWindows ? ` (${formatNumber(layer.nWindows, { grouping: true })} windows)` : ""}: white is no preferred
-        direction, red more error than the ring's average, blue less (log colour, ½ to 2). A cross on the kx = 0 and ky = 0 axes is the
+        direction, red more error than the ring's average, blue less (log color, ½ to 2). A cross on the kx = 0 and ky = 0 axes is the
         pixel-axis grid.{ringText ? ` The dashed rings mark periods of ${ringText} px (period = ${layer?.size ?? data.direction.window_px} px / |k|).` : ""}
       </Caption>
     </div>
@@ -341,6 +347,7 @@ function DirectionSection(p: SectionProps & { pb: string }) {
       cell: (r) => (
         <span className="mdl-member">
           <span className="mdl-swatch" style={shownNames.has(r.name) ? { ["--sw" as string]: styleOf(r).color } : undefined} />{r.label}
+          {r.name === p.production && <Badge tone="info" size="sm">production</Badge>}
           {r.status === "stale" && <Badge tone="warn" size="sm">stale</Badge>}
         </span>
       ) },
@@ -357,7 +364,7 @@ function DirectionSection(p: SectionProps & { pb: string }) {
       accessor: (r) => { const v = r.cells[k]?.ratio; return v == null ? null : Number(v.toFixed(3)); },
       cell: (r) => <RatioCell c={r.cells[k]} />,
     })),
-  ], [allKeys, models, styleOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  ], [allKeys, models, styleOf, p.production]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="mdl-stack">
@@ -390,7 +397,7 @@ function DirectionSection(p: SectionProps & { pb: string }) {
         <Caption>
           The error power along the pixel axes over that along the diagonals in each period band ({b}, every model with spectra):
           about 1 is round, {GRID_RATIO} or more (bold) a pixel-axis grid. Isotropy: the weight of the isotropy rule in training (— trained
-          without it). A coloured swatch marks a model in the figures; a row opens the model.
+          without it). A colored swatch marks a model in the figures; a row opens the model.
         </Caption>
       </section>
     </div>
@@ -438,6 +445,9 @@ export default function Spectra() {
   const styleOf = (m: Pick<SpectraModel, "name" | "status">): LineStyle =>
     ({ color: modelColor(m.name, allNames), alpha: m.status === "stale" ? 0.55 : undefined });
   const labelOf = (m: SpectraModel) => legendName(m, production);
+  const universal = useUniversal();
+  const rankLine = universal.data ? rankNote(caveats(universal.data))
+    : universal.error ? "Whether these test fields are older than a prior could not be checked." : null;
   const missing = data?.missing ?? [];
   const recordsLocal = data?.records_local ?? true;
   const nFields = fieldsOf(data) ?? DEFAULT_FIELDS;
@@ -463,7 +473,7 @@ export default function Spectra() {
       </Tooltip>
     );
   const sectionOf = (d: SpectraPayload) => {
-    const props: SectionProps = { data: d, models: drawn, band, nFields, styleOf, labelOf };
+    const props: SectionProps = { data: d, models: drawn, band, nFields, styleOf, labelOf, note: rankLine, production };
     if (section === "power") return <PowerSection {...props} />;
     if (section === "coherence") return <CoherenceSection {...props} />;
     return <DirectionSection {...props} pb={pb} />;

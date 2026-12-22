@@ -3,7 +3,8 @@
  * and whether two of them pair their pixels, and an analysis' band facts. */
 import { describe, expect, it } from "vitest";
 import type { KneeRunSummary } from "./kneesApi";
-import { analyseEstimate, analysisLabel, bandFacts, comparisonLabel, comparisonSpecs, modelRefs, normalisePixelReports, pairCheck } from "./pixelTypes";
+import { analyseEstimate, analysisLabel, bandFacts, comparisonLabel, comparisonSpecs, modelRefs, tagText, normalisePixelReports, pairCheck } from "./pixelTypes";
+import { modelShort } from "./knees";
 
 const RUN = "20261025-070221-7a9c27";
 
@@ -60,5 +61,18 @@ describe("pixel types model", () => {
     expect(bandFacts(summary, "synthetic", "VIS")).toEqual({ n: 36921, sigma: 20.31, blank: 0, types: 3 });
     expect(bandFacts(summary, "real", "VIS")).toBeNull();
     expect(bandFacts(null, "synthetic", "H_E")).toBeNull();
+  });
+});
+
+describe("names on the figures", () => {
+  it("names a figure's series key and words a run's tag, never the folder name", () => {
+    expect(modelShort("member_257@200000")).toBe("257 @ 200k");
+    expect(modelShort("member_257")).toBe("257");
+    expect(tagText("training_length")).toBe("training length");
+    expect(tagText("member_257_milestones")).toBe("milestones of 257");
+    expect(tagText("overview_isotropy_vs_length")).toBe("isotropy vs length");
+    expect(comparisonLabel({ folder: "c", models: { "member_257@200000": "milestone:member_257@200000",
+      "member_257@8000000": "milestone:member_257@8000000" }, runs: {}, created: "x", tag: "training_length", kinds: [], files: [] },
+    "28 Oct")).toBe("257 @ 8M vs 257 @ 200k · 28 Oct · training length");
   });
 });

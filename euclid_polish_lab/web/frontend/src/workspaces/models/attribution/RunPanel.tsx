@@ -101,7 +101,7 @@ function RunBody({ draft, setDraft, busy, onStarted }: {
           <div className="kn-pick" role="group" aria-label="Models to run">
             {models.map((m) => <ModelRow key={m.spec} m={m} on={picked.includes(m.spec)} onChange={(on) => toggleModel(m.spec, on)} />)}
           </div>
-        ) : <p className="mdl-note">No multi-knee model in the catalogue (a network trained at several knees).</p>}
+        ) : <p className="mdl-note">No multi-knee model in the catalog (a network trained at several knees).</p>}
         {check.errors.models && models.length > 0 && <p className="mdl-note mdl-warn" role="alert">{check.errors.models}</p>}
       </fieldset>
       <div className="kn-run__sampling">
