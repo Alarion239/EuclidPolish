@@ -33,7 +33,7 @@ import { URLS, type ExperimentRecord, type ExperimentsPayload } from "../results
 import { MetricDefinitions } from "../results/common";
 import { useModels } from "../results/ModelPicker";
 import { defaultExperimentId, experimentMarkdown, newestRun, recordSpecs, type MetricKey } from "../results/model";
-import { currentProductionName } from "../results/names";
+import { currentProductionName, rerunSpecs } from "../results/names";
 import { LogToNotebookButton } from "../../shared/LogToNotebook";
 import "../compare/compare.css";
 import "../results/register";
@@ -86,6 +86,8 @@ export default function Compare() {
   const offered = like ? likeRecord.data : likeRun.data;
   const likeOffer: LikeRun | null = offered?.tiles?.length ? { tiles: offered.tiles, newest: offered.id === newest?.id } : null;
   const changeTiles = (next: string[]) => { setLike(""); setTiles(next); };
+  const likeSource = like ? likeRecord : likeRun;
+  const likeFailed = likeSource.error && !tiles.length ? { message: likeSource.error.message, retry: likeSource.reload } : null;
 
   const reveal = (id: string | null) => {
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -127,9 +129,10 @@ export default function Compare() {
 
   const r = record.data;
   const tilesOf = r?.tiles ?? [];
+  const again = r ? rerunSpecs(r, recordSpecs(r)) : [];
   const more: MenuItem[] = r ? [
-    { label: "Re-run this comparison…", disabled: r.status === "running" || !recordSpecs(r).length,
-      onSelect: () => { void runModels(tilesOf, recordSpecs(r), { label: r.label ? `${r.label} (re-run)` : undefined }); } },
+    { label: again.length ? "Re-run this comparison…" : "Re-run: no model of this run can run again", disabled: r.status === "running" || !again.length,
+      onSelect: () => { void runModels(tilesOf, again, { label: r.label ? `${r.label} (re-run)` : undefined }); } },
     { label: "Select its tiles in Targets", onSelect: () => { useSelection.getState().select("tile", tilesOf); navigate("/sky/targets"); } },
     ...(scope !== "pooled" ? [{ label: "Open the tile card", onSelect: () => openInspector({ kind: "tile", id: scope }) }] : []),
     { type: "separator" },
@@ -145,7 +148,7 @@ export default function Compare() {
       sub={formTiles.length ? `${formTiles.length} tile${formTiles.length === 1 ? "" : "s"}, ${models.length} model${models.length === 1 ? "" : "s"}` : undefined}
       right={history.length ? <IconButton icon="close" size="sm" label="Close the new comparison" onClick={closeNew} /> : undefined}>
       <NewComparison tiles={formTiles} setTiles={changeTiles} models={models} setModels={setModels} like={likeOffer}
-        onStarted={onStarted} />
+        likeFailed={likeFailed} onStarted={onStarted} />
     </Section>
   );
   return (

@@ -148,7 +148,7 @@ describe("Sky › Compare", () => {
     const q = new URLSearchParams((screen.getByTestId("loc").textContent ?? "").split("?")[1]);
     expect(q.get("from")).toBe("Sky › Compare");
     expect(q.get("entry")).toContain("**Real-data experiment `20260926-101010-abcdef`** — core check");
-    expect(q.get("entry")).toContain("| `production` | 5.5");
+    expect(q.get("entry")).toContain("| production | 5.5");
     expect(posts).toHaveLength(0);
   });
 });
@@ -161,7 +161,7 @@ describe("Sky › Compare › New comparison", () => {
     const list = await screen.findByLabelText("Comparison tiles");
     expect(within(list).getByText("nexus/f200w-0001")).toBeTruthy();
     expect(within(list).getByText("poster/p1")).toBeTruthy();
-    await screen.findByRole("checkbox", { name: /^Production/ });
+    await screen.findByRole("checkbox", { name: /^EuclidPOLISH 279 production/ });
     expect(screen.getByText(/2 outputs \(1 model on 2 tiles\)\. At most 2 inferences on this machine/)).toBeTruthy();
     // tiles handed over: the form is the point, no comparison opens by itself
     expect(screen.queryByTestId("viewer")).toBeNull();
@@ -193,8 +193,8 @@ describe("Sky › Compare › New comparison", () => {
     show(<Compare />, "/sky/compare?new=1&models=production%2Cuniversal%3Amember_211");
     const picked = await screen.findByRole("checkbox", { name: /EuclidPOLISH 211/ });
     expect((picked as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /^Production/ }) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByRole("checkbox", { name: /^EuclidPOLISH 279(?! at)/ }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole("checkbox", { name: /^EuclidPOLISH 279 production/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("checkbox", { name: /^EuclidPOLISH 279 same network/ }) as HTMLInputElement).checked).toBe(false);
     expect(screen.getByRole("group", { name: /^Models/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Poster galaxy 1" }));
     fireEvent.click(await screen.findByRole("button", { name: "Run 2 models on 1 tile…" }));
@@ -262,7 +262,70 @@ describe("Sky › Compare, a run of an earlier production", () => {
     expect(await screen.findByText("SRs of this run are no longer cached")).toBeTruthy();
     expect(screen.queryByTestId("viewer")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Re-run on this tile…" }));
-    await answer(/Run 3 models on 1 tile/, "Cancel");
+    // the earlier production is 257, already listed: today's production does not run
+    await answer(/Run 2 models on 1 tile/, "Cancel");
     expect(posts).toEqual([]);
+  });
+});
+
+const META = "GET /viewer/meta/real?source=nexus&models=production%2Cuniversal%3Amember_211%2Cuniversal%3Amember_257";
+const SLOW = { timeout: 5000 };                       // a 500 is retried twice first
+
+describe("Sky › Compare, what could not be loaded", () => {
+  it("says the tiles of the run it was to copy did not load", async () => {
+    const other = { ...RECORD, id: "gone" };
+    routes["GET /api/experiments"] = () => ({ body: { experiments: [other] } });
+    routes["GET /api/experiments/gone"] = () => ({ status: 404, body: { ok: false, error: "unknown experiment" } });
+    show(<Compare />, "/sky/compare?new=1&like=gone");
+    expect(await screen.findByText("Could not load the tiles of that run: unknown experiment")).toBeTruthy();
+  });
+
+  it("never says a target set is empty when its list failed to load; Retry loads it", async () => {
+    let up = false;
+    const fail = { status: 500, body: { ok: false, error: "disk gone" } };
+    const eval0 = routes["GET /api/real/eval"], poster0 = routes["GET /api/real/poster"];
+    routes["GET /api/real/eval"] = (f) => (up ? eval0(f) : fail);
+    routes["GET /api/real/poster"] = (f) => (up ? poster0(f) : fail);
+    show(<Compare />, "/sky/compare?new=1");
+    const why = await screen.findByRole("list", { name: "Unavailable target sets" });
+    await waitFor(() => expect(why.textContent).toContain("Poster galaxy: could not load the list (disk gone)."), SLOW);
+    await waitFor(() => expect(why.textContent).toContain("Lens candidates: could not load the list (disk gone)."), SLOW);
+    expect(why.textContent).toContain("Q1 galaxies: could not load the list (disk gone).");
+    expect(why.textContent).not.toMatch(/no poster target file|none has a reconstruction/);
+    up = true;
+    for (const b of within(why).getAllByRole("button", { name: /^Retry/ })) fireEvent.click(b);
+    expect(await screen.findByRole("button", { name: "Poster galaxy 1" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Lens candidates 2" })).toBeTruthy();
+  }, 20_000);
+
+  it("shows the images' load error with Retry where the viewer would be", async () => {
+    let up = false;
+    routes[META] = () => (up ? { body: { objects: [] } } : { status: 500, body: { ok: false, error: "no viewer" } });
+    show(<Compare />, "/sky/compare");
+    expect(await screen.findByText("Could not load the images", {}, SLOW)).toBeTruthy();
+    expect(screen.getByText("no viewer")).toBeTruthy();
+    expect(screen.queryByTestId("viewer")).toBeNull();
+    up = true;
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByTestId("viewer")).toBeTruthy();
+  });
+
+  it("names the models whose SR is not cached and which have no checkpoint here, and re-runs what it says", async () => {
+    const rec = { ...RECORD, resolved: { production: { model_id: "member_257", current_production: false } } };
+    routes["GET /api/experiments"] = () => ({ body: { experiments: [rec] } });
+    routes[`GET /api/experiments/${RECORD.id}`] = () => ({ body: rec });
+    routes[META] = () => ({ body: { objects: [{ id: "f200w-0001", tiers: ["lr", "jwst", "m:universal:member_257"] }] } });
+    routes["POST /api/experiments"] = () => ({ body: { ok: true, job_id: "j9", experiment_id: "x", skipped: {} } });
+    show(<Compare />, "/sky/compare");
+    await screen.findByTestId("viewer");
+    const line = await screen.findByLabelText("Models without a cached SR");
+    // production then was 257, which this machine's catalog does not have
+    await waitFor(() => expect(line.textContent).toContain(
+      "Not cached on nexus/f200w-0001: EuclidPOLISH 257 (production then), no checkpoint here; EuclidPOLISH 211."));
+    fireEvent.click(within(line).getByRole("button", { name: "Re-run on this tile…" }));
+    // never today's production in place of the earlier one
+    const dlg = await answer(/Run 2 models on 1 tile/, "Run");
+    expect(dlg.textContent).toContain("EuclidPOLISH 257, EuclidPOLISH 211 on nexus/f200w-0001.");
+    await waitFor(() => expect(posts[0]?.form).toMatchObject({ models: "universal:member_257,universal:member_211" }));
   });
 });

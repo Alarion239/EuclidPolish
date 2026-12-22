@@ -106,7 +106,8 @@ export function headline(record: Pick<ExperimentSummary, "summary" | "resolved">
   const production = scored.find((h) => h.spec === "production");
   const others = scored.filter((h) => h !== production);
   const top = fewest(others);
-  if (!production) return top ? [{ ...top, best: true }] : [];
+  // "the fewest" and "best of" need more than one to choose from
+  if (!production) return top ? [others.length > 1 ? { ...top, best: true } : top] : [];
   if (!top) return [production];
   return [production, others.length > 1 ? { ...top, of: others.length } : top];
 }
@@ -156,7 +157,7 @@ export function compareSentence(record: ExperimentRecord, scope: string): Senten
   out.push(t(` of the bright pixels of its worst band (${subject.band})`));
   if (against) {
     out.push(t(", against "), { text: pct(against.holes), num: true }, t(" for "), ...longName(against), t(` (${against.band})`));
-    out.push(t(`, the best of ${others.length} other model${others.length === 1 ? "" : "s"}`));
+    if (others.length > 1) out.push(t(`, the best of ${others.length} other models`));
   }
   out.push(t("."));
   return out;

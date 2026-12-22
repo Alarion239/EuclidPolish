@@ -136,12 +136,25 @@ describe("model picker", () => {
     const seen: string[][] = [];
     show(<ModelPicker value={[]} onChange={(v) => seen.push(v)} />);
     const group = await screen.findByRole("group", { name: "Production" });
-    expect(within(group).getByText("EuclidPOLISH 279 · depth 16 · 900k steps · learned knee · 11.2 h")).toBeTruthy();
+    const row = within(group).getByRole("checkbox", { name: /^EuclidPOLISH 279 production/ });
+    expect(row.closest("label")?.querySelector(".res-models__name")?.textContent).toBe("EuclidPOLISH 279");
+    expect(within(group).getByText("depth 16 · 900k steps · learned knee · 11.2 h")).toBeTruthy();
     // production runs universal:member_279 already
     fireEvent.click(screen.getByRole("button", { name: "Production + all models" }));
     expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
     fireEvent.click(screen.getByRole("button", { name: "Add all models" }));
     expect(seen.at(-1)).toEqual(["universal:member_279", "universal:member_211"]);
+  });
+
+  it("does not let the network production runs be ticked twice", async () => {
+    const seen: string[][] = [];
+    show(<ModelPicker value={["production"]} onChange={(v) => seen.push(v)} />);
+    const models = await screen.findByRole("group", { name: /^Models/ });
+    const same = within(models).getByRole("checkbox", { name: /^EuclidPOLISH 279/ }) as HTMLInputElement;
+    expect(same.disabled).toBe(true);
+    expect(same.closest("label")?.textContent).toContain("same network as production, ticked above");
+    fireEvent.click(screen.getByRole("button", { name: "Add all models" }));
+    expect(seen.at(-1)).toEqual(["production", "universal:member_211"]);
   });
 
   it("offers no universal quick picks without universal models", async () => {
@@ -150,7 +163,7 @@ describe("model picker", () => {
       { spec: "milestone:member_279@200000", kind: "milestone", label: "Milestone 279 @ 0.2M", available: true },
     ] } });
     show(<ModelPicker value={[]} onChange={() => undefined} />);
-    await screen.findByRole("checkbox", { name: /^Production/ });
+    await screen.findByRole("checkbox", { name: /production/ });
     expect(screen.queryByRole("button", { name: "Production + all models" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add all models" })).toBeNull();
     expect(screen.queryByRole("group", { name: /^Models/ })).toBeNull();

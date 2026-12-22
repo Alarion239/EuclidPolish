@@ -29,7 +29,9 @@ import {
 import { Term } from "../../../ui/Term";
 import { computeMetrics, deleteOutputs, refreshResults, runModels } from "../results/actions";
 import { experimentsHref, URLS, type EvalRuns, type SourcesPayload, type TileList } from "../results/api";
+import { useModels } from "../results/ModelPicker";
 import { metricsPlan, specWords } from "../results/model";
+import { currentProductionName } from "../results/names";
 import "../results/register";
 import "../results/results.css";
 import { runProductionPlan } from "../targets/actions";
@@ -51,7 +53,10 @@ const STATE_WORD: Record<string, string> = { all: "All", current: "Current", sta
 function PickingFor({ models, selected, onBack, onCancel }: {
   models: readonly string[]; selected: number; onBack: () => void; onCancel: () => void;
 }) {
-  const names = models.map(specWords).join(", ") || "no model yet";
+  const catalogue = useModels();
+  const production = currentProductionName(catalogue.data?.models);
+  const words = models.map((s) => (s !== "production" ? specWords(s) : production ? `${production} (production)` : "the production model"));
+  const names = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0] ?? "no model yet";
   return (
     <Callout tone="info" dense className="sky-callout" action={(
       <span className="res-chips">
@@ -159,6 +164,8 @@ export default function Targets() {
   const readySets = active.filter((id) => resourceOf(id).data != null);
   const waitingSets = active.filter((id) => resourceOf(id).data == null && !resourceOf(id).error);
   const allReady = !waitingSets.length;
+  // counts over the sets in view are only true when every one of them loaded
+  const complete = readySets.length === active.length;
   const readyKey = readySets.join(",");
   const sentences = useMemo(
     () => readySets.map((s) => setSentence(s, graded.filter((r) => r.set === s))),
@@ -285,7 +292,7 @@ export default function Targets() {
             trigger={<Button size="sm" variant="ghost" iconRight="chevronDown">More</Button>} />
         </ToolbarGroup>
         <Segmented size="sm" value={state} onChange={setState} aria-label="Production SR state"
-          options={STATES.map((s) => ({ value: s, label: allReady ? <>{STATE_WORD[s]} <span className="tg-count">{formatCount(counts[s])}</span></> : STATE_WORD[s] }))} />
+          options={STATES.map((s) => ({ value: s, label: complete ? <>{STATE_WORD[s]} <span className="tg-count">{formatCount(counts[s])}</span></> : STATE_WORD[s] }))} />
       </Toolbar>
       {picking && (
         <PickingFor models={pickModels} selected={selected.length}
@@ -300,9 +307,12 @@ export default function Targets() {
       )}
 
       {loading ? <Skeleton lines={6} /> : empty ? (
-        <EmptyState icon="globe" title="No targets in these sets yet">
-          {active.map((s) => SET_BY_ID[s].empty).join(" ")}
-        </EmptyState>
+        // a set that did not load is not an empty one: the callout above names it
+        readySets.length ? (
+          <EmptyState icon="globe" title={complete ? "No targets in these sets yet" : "No targets in the sets that loaded"}>
+            {readySets.map((s) => SET_BY_ID[s].empty).join(" ")}
+          </EmptyState>
+        ) : null
       ) : (
         <>
           <div className="tg-sentences">

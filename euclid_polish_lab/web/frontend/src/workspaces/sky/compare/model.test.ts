@@ -94,6 +94,15 @@ describe("production against universal models", () => {
       "On 1 tile, production leaves holes in 20.0 % of the bright pixels of its worst band (J), against 6.3 % for EuclidPOLISH 211 (Y), the best of 4 other models.");
   });
 
+  it("has no 'best of' and no 'the fewest' when there is one other model or none", () => {
+    const only = (...specs: string[]) => ({
+      ...UNI, models: specs, results: {}, summary: Object.fromEntries(specs.map((s) => [s, UNI.summary![s]])),
+    });
+    expect(sentenceWords(compareSentence(only("production", "universal:member_206"), "pooled")!)).not.toMatch(/best of|other model/);
+    expect(headlineText(only("universal:member_206"))).toBe("206 13.0 % (H)");
+    expect(headlineText(only("universal:member_206", "universal:member_209"))).toBe("209 9.5 % (VIS), the fewest");
+  });
+
   it("says which production a run scored: the earlier one by its model, the current one as production", () => {
     const at = (current: boolean | null) => ({
       ...UNI, resolved: { production: { model_id: "member_257", current_production: current } },

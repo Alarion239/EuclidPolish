@@ -5,7 +5,8 @@
  * of the shared selection (Sky › Targets, the atlas), every lens candidate or
  * Q1 galaxy — or paste refs; a chip that offers nothing says why in words. The
  * model picker beside; Run states the cost and asks first
- * (results/actions.ts runModels). Opening it starts nothing: the set lists
+ * (results/actions.ts runModels). A list that failed to load is said to have
+ * failed, with Retry, never to be empty. Opening it starts nothing: the set lists
  * load only while it is open. */
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -13,7 +14,7 @@ import { useJob } from "../../../api/jobs";
 import { useResource } from "../../../api/query";
 import { formatCount } from "../../../format";
 import { useSelected, useSelection } from "../../../state/selection";
-import { Button, Chip, Input, JobProgress, Tooltip } from "../../../ui";
+import { Button, Callout, Chip, Input, JobProgress, Tooltip } from "../../../ui";
 import { runModels } from "../results/actions";
 import { URLS, type TileList } from "../results/api";
 import { ModelPicker, useModels } from "../results/ModelPicker";
@@ -46,12 +47,13 @@ function TargetSets({ tiles, setTiles, like }: { tiles: string[]; setTiles: (t: 
   }), [selection, evals.data, posters.data]);
   const sets = useMemo(() => SETS.map((s) => ({ ...s, refs: setRefs(s.id, from) })), [from]);
   const others = selection.filter((r) => !r.startsWith("nexus/") && !tiles.includes(r));
-  const loading = (id: CompareSetId) => (id === "poster" ? posters.loading : id === "lenses" || id === "galaxies" ? evals.loading : false);
+  // the NEXUS set is the selection: it has no list to load
+  const listOf = (id: CompareSetId) => (id === "poster" ? posters : id === "nexus" ? null : evals);
   const has = (refs: readonly string[]) => refs.length > 0 && refs.every((r) => tiles.includes(r));
   const toggle = (refs: readonly string[]) => {
     setTiles(has(refs) ? tiles.filter((t) => !refs.includes(t)) : [...tiles, ...refs.filter((r) => !tiles.includes(r))]);
   };
-  const empty = sets.filter((s) => !s.refs.length && !loading(s.id));
+  const unavailable = sets.filter((s) => !s.refs.length);
   return (
     <>
       <div className="cmp-sets" role="group" aria-label="Target sets">
@@ -76,9 +78,19 @@ function TargetSets({ tiles, setTiles, like }: { tiles: string[]; setTiles: (t: 
           </Chip>
         )}
       </div>
-      {!!empty.length && (
+      {!!unavailable.length && (
         <ul className="res-new__why res-note" aria-label="Unavailable target sets">
-          {empty.map((s) => <li key={s.id}>{s.label}: {s.none}</li>)}
+          {unavailable.map((s) => {
+            const list = listOf(s.id);
+            return (
+              <li key={s.id}>
+                {s.label}: {list?.error ? (
+                  <>could not load the list ({list.error.message}).{" "}
+                    <Button size="sm" variant="ghost" aria-label={`Retry the ${s.label} list`} onClick={list.reload}>Retry</Button></>
+                ) : list?.loading ? "loading the list…" : s.none}
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
@@ -100,9 +112,11 @@ function TileChips({ tiles, setTiles }: { tiles: string[]; setTiles: (t: string[
   );
 }
 
-export function NewComparison({ tiles, setTiles, models, setModels, like, onStarted }: {
+export function NewComparison({ tiles, setTiles, models, setModels, like, likeFailed, onStarted }: {
   tiles: string[]; setTiles: (t: string[]) => void; models: string[]; setModels: (m: string[]) => void;
   like: LikeRun | null; onStarted: (id: string | null) => void;
+  /** The run the form takes its tiles from did not load. */
+  likeFailed?: { message: string; retry: () => void } | null;
 }) {
   const catalogue = useModels();
   const job = useJob("sky:experiment");
@@ -129,6 +143,11 @@ export function NewComparison({ tiles, setTiles, models, setModels, like, onStar
   return (
     <div className="res-new cmp-new">
       <div className="res-new__tiles">
+        {likeFailed && (
+          <Callout tone="bad" dense className="sky-callout" action={<Button size="sm" onClick={likeFailed.retry}>Retry</Button>}>
+            Could not load the tiles of that run: {likeFailed.message}
+          </Callout>
+        )}
         <TargetSets tiles={tiles} setTiles={setTiles} like={like} />
         <Input size="sm" value={paste} onChange={setPaste} onEnter={addPasted} icon="search"
           placeholder="Paste refs: nexus/f200w-0040 poster/… (Enter)" aria-label="Add tiles by ref" />

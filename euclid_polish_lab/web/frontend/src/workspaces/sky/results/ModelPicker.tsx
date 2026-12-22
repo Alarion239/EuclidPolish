@@ -4,25 +4,24 @@
  * milestones of the long runs are folded away, one row per run with a box per
  * kept step (the last first), and a filter. Quick picks for the common
  * comparisons ("Production + all models" leaves out the model production
- * already runs). Specs are the tooltips; names are `modelName`'s. */
+ * already runs). Specs are the tooltips; names are `modelName`'s, and
+ * production is a badge beside the name. The row of the model production runs
+ * says so, and the two cannot both be ticked. */
 import { useMemo, useState } from "react";
 import { useResource } from "../../../api/query";
 import { Badge, Button, Callout, Checkbox, Input, Skeleton, Tooltip } from "../../../ui";
 import { modelOfSpec, stepText } from "../../shared/modelName";
 import { URLS, type ModelSpecRow, type ModelsPayload } from "./api";
 import { groupModels, productionUniversalSpec, universalDetailText } from "./model";
-import { catalogName, currentProductionName, plainModelWords } from "./names";
+import { catalogName, plainModelWords } from "./names";
 import "./results.css";
 
 export function useModels() {
   return useResource<ModelsPayload>(URLS.models, [], { ttl: 60_000 });
 }
 
-/** The line under a model's name; production first says which model it is. */
-function detail(m: ModelSpecRow): string {
-  const text = universalDetailText(m);
-  return m.kind === "production" ? [currentProductionName([m]), text].filter(Boolean).join(" · ") : text;
-}
+/** The line under a model's name. */
+const detail = (m: ModelSpecRow): string => universalDetailText(m);
 
 const reasonText = (m: ModelSpecRow) => plainModelWords(m.reason ?? "");
 
@@ -34,18 +33,24 @@ const matches = (m: ModelSpecRow, needle: string) =>
 
 type Toggle = (spec: string, on: boolean) => void;
 
-function ModelRow({ m, checked, onToggle, compact }: {
-  m: ModelSpecRow; checked: boolean; onToggle: Toggle; compact: boolean;
+/** The other row that runs the same network: whether it is ticked, and what to say. */
+type Twin = { ticked: boolean; note: string };
+
+function ModelRow({ m, checked, onToggle, compact, twin }: {
+  m: ModelSpecRow; checked: boolean; onToggle: Toggle; compact: boolean; twin: Twin | null;
 }) {
   const production = m.kind === "production";
+  const name = catalogName(m);
   const why = m.available ? detail(m) : reasonText(m);
+  const locked = !!twin?.ticked && !checked;
   return (
     <Tooltip content={[m.spec, why && (m.available ? why : `unavailable: ${why}`)].filter(Boolean).join(" — ")}>
       <span className="res-models__item" data-unavailable={!m.available || undefined}>
-        <Checkbox checked={checked} disabled={!m.available} onChange={(on) => onToggle(m.spec, on)}>
-          <span className="res-models__name">{production ? "Production" : catalogName(m)}</span>
-          {production && <Badge size="sm" tone="info">current</Badge>}
-          {(!compact || !m.available) && <span className="res-models__detail muted">{why}</span>}
+        <Checkbox checked={checked} disabled={!m.available || locked} onChange={(on) => onToggle(m.spec, on)}>
+          <span className="res-models__name">{name}</span>
+          {production && name !== "production" && <>{" "}<Badge size="sm" tone="info">production</Badge></>}
+          {twin?.note && <>{" "}<span className="res-models__twin muted">{twin.note}</span></>}
+          {(!compact || !m.available) && why && <>{" "}<span className="res-models__detail muted">{why}</span></>}
         </Checkbox>
       </span>
     </Tooltip>
@@ -133,6 +138,20 @@ export function ModelPicker({ value, onChange, compact = false }: {
   // the spec production runs: `production` covers it
   const runsAlready = productionUniversalSpec(offered);
   const needle = q.trim().toLowerCase();
+  const ownRow = offered.find((m) => m.kind === "production");
+  const twinOf = (m: ModelSpecRow): Twin | null => {
+    if (!ownRow || !runsAlready) return null;
+    if (m.spec === runsAlready) {
+      const ticked = selected.has(ownRow.spec);
+      return { ticked, note: ticked && !selected.has(m.spec) ? "same network as production, ticked above" : "same network as production" };
+    }
+    if (m.spec === ownRow.spec && selected.has(runsAlready) && !selected.has(m.spec)) {
+      return { ticked: true, note: `same network as ${catalogName(m)}, ticked below` };
+    }
+    return null;
+  };
+  // "Add all" never adds the network the ticked production already runs
+  const withoutTwin = ownRow && selected.has(ownRow.spec) ? runnable.filter((s) => s !== runsAlready) : runnable;
   return (
     <div className="res-models" data-compact={compact || undefined}>
       <div className="res-models__quick" role="group" aria-label="Quick picks">
@@ -144,7 +163,7 @@ export function ModelPicker({ value, onChange, compact = false }: {
           </Button>
         )}
         {trained && (
-          <Button size="sm" variant="subtle" disabled={!runnable.length} onClick={() => set([...selected, ...runnable])}>
+          <Button size="sm" variant="subtle" disabled={!runnable.length} onClick={() => set([...selected, ...withoutTwin])}>
             Add all models
           </Button>
         )}
@@ -163,7 +182,7 @@ export function ModelPicker({ value, onChange, compact = false }: {
             )}
             <div className="res-models__list">
               {filtered.map((m) => (
-                <ModelRow key={m.spec} m={m} checked={selected.has(m.spec)} onToggle={toggle} compact={compact} />
+                <ModelRow key={m.spec} m={m} checked={selected.has(m.spec)} onToggle={toggle} compact={compact} twin={twinOf(m)} />
               ))}
               {!filtered.length && <span className="muted">No model matches.</span>}
             </div>

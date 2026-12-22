@@ -195,11 +195,20 @@ describe("Sky › Targets", () => {
 describe("Sky › Targets, picking tiles for a comparison", () => {
   it("says who the tiles are for and returns them with those models", async () => {
     show(<Targets />, "/sky/targets?for=compare&models=production%2Cuniversal%3Amember_257");
-    expect(await screen.findByText(/Picking tiles for a comparison of production, EuclidPOLISH 257/)).toBeTruthy();
+    expect(await screen.findByText(/Picking tiles for a comparison of EuclidPOLISH 279 \(production\) and EuclidPOLISH 257:/)).toBeTruthy();
     act(() => useSelection.getState().select("tile", ["nexus/f200w-0001"]));
     fireEvent.click(await screen.findByRole("button", { name: "Back to the comparison with 1 tile" }));
     expect(screen.getByTestId("loc").textContent)
       .toBe("/sky/compare?tiles=nexus%2Ff200w-0001&models=production%2Cuniversal%3Amember_257");
+  });
+});
+
+describe("Sky › Targets, lists that did not load", () => {
+  it("never says a failed set has no targets", async () => {
+    routes["GET /api/real/nexus"] = () => ({ status: 400, body: { ok: false, error: "disk gone" } });
+    show(<Targets />, "/sky/targets?set=nexus");
+    expect(await screen.findByText("Some targets did not load")).toBeTruthy();
+    expect(screen.queryByText("No targets in these sets yet")).toBeNull();
   });
 });
 

@@ -278,9 +278,19 @@ describe("experiment metrics", () => {
     expect(md).toContain("**Real-data experiment `20260926-101010-abcdef`** — poster core (done)");
     expect(md).toContain("- tiles (2): `poster/p1`, `nexus/f200w-0040`");
     expect(md).toContain("`gate:26m` (member 171 archived)");
-    expect(md).toContain("| `production` | 5.2 / 6.1 / — / — | 12.5 | 0.930 | 0.998 |");
+    expect(md).toContain("| spatial gate (production at the run) | 5.2 / 6.1 / — / — | 12.5 | 0.930 | 0.998 |");
     expect(md).toContain("Errors (1)");
     expect(md.startsWith("#")).toBe(false);          // the store adds the heading
+  });
+
+  it("names the models in the note, production by the model the run used", () => {
+    const md = experimentMarkdown({
+      ...RECORD, resolved: { production: { model_id: "member_257", current_production: false } },
+    });
+    expect(md).toContain("EuclidPOLISH 257 (production then) (`production`)");
+    expect(md).toContain("EuclidPOLISH 192 (`member:member_192`)");
+    expect(md).toContain("| EuclidPOLISH 257 (production then) | 5.2 / 6.1");
+    expect(md).not.toContain("| `production`");
   });
 });
 

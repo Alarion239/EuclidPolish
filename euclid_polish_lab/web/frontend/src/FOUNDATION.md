@@ -1857,14 +1857,18 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   models, today's production first (`results/model.ts defaultExperimentId`; `?exp=` wins). The
   answer comes first (`Comparison.tsx`: sentence, a note when production has moved on, pivot,
   viewer). `results/names.ts` names a run's models from its `resolved` map: production is the model
-  it ran, badged "production" or "production then". The viewer shows only SRs still cached, else
-  says so and offers to re-run (`CompareViewer.tsx`). The metric definitions live once in the info
+  it ran, badged "production" or "production then" (the notebook note too), and running a run again
+  runs that model, never today's `production` in its place (`rerunSpecs`). The viewer shows only SRs
+  still cached and names the others under it, with why a model cannot run here
+  (`CompareViewer.tsx`). A list or image load that failed says so with Retry; it is never shown as
+  an empty set or a missing section (Targets and the New-comparison target sets too). The metric definitions live once in the info
   popover (`?defs=1`, Targets links there; holes and R open with the glossary's words). New
   comparison (`?new=1`, at the top) is filled so one confirmed click remains: `?like=<expId>` takes
   that run's tiles, a bare `?new=1` the newest run's; a target set that cannot be chosen says why.
   The model picker (`results/ModelPicker.tsx`) lists production, the models and the milestones
   (folded, one row per run), each with `results/model.ts universalDetailText` (depth · steps ·
-  knee · training hours); quick picks "Production + all models" and "Add all models". Universal
+  knee · training hours); production's row is the model's name with a "production" badge, and the
+  model's own row says it is the same network (the two cannot both be ticked); quick picks "Production + all models" and "Add all models". Universal
   specs rank right after production
   (`specRank` 1), so the viewer opens on production plus the first three universal models; they
   share one viridis ramp (`compare/model.ts specColors`); the history headline adds the best of

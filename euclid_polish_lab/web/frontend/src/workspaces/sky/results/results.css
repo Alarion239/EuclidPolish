@@ -82,6 +82,7 @@
 .res-models__item .ui-check { width: 100%; min-width: 0; }
 .res-models__item .ui-check > span { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
 .res-models__name { font-size: var(--fs-sm); white-space: nowrap; }
+.res-models__twin { font-size: var(--fs-xs); }
 .res-models__item .ui-badge { flex: none; }
 .res-models__detail { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .res-models__item[data-unavailable] .res-models__detail { color: var(--warn); }

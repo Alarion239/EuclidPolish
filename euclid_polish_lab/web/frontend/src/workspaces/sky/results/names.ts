@@ -2,7 +2,7 @@
  * network, plain words for the older specs, and, for a comparison, the name
  * its record gives each spec. A record's `production` is the model it ran:
  * "production then" once production has moved on. Pure. */
-import { modelName, type ModelNameStyle } from "../../shared/modelName";
+import { modelName, modelOfSpec, type ModelNameStyle } from "../../shared/modelName";
 import type { ExperimentRecord, ExperimentSummary, ModelSpecRow } from "./api";
 
 /** A spec in words; `production` stays "production" (nothing says which
@@ -50,6 +50,19 @@ export function runModelName(record: RunRecord | null | undefined, spec: string,
   if (!named) return withBadge("production", null);
   const current = resolved?.current_production;
   return withBadge(named, current === true ? "production" : current === false ? "production then" : "production at the run");
+}
+
+/** The specs that run a record's models again. An earlier production is run by
+ *  its model, never by today's `production`; one that names no single model
+ *  cannot be run again (null, left out). */
+export function rerunSpec(record: RunRecord, spec: string): string | null {
+  const resolved = record.resolved?.[spec];
+  if (spec !== "production" || resolved?.current_production !== false) return spec;
+  return resolved.model_id && modelOfSpec(resolved.model_id) ? `universal:${resolved.model_id}` : null;
+}
+
+export function rerunSpecs(record: RunRecord, specs: readonly string[]): string[] {
+  return [...new Set(specs.map((s) => rerunSpec(record, s)).filter((s): s is string => !!s))];
 }
 
 /** The model that is production now, from the model catalog; null without one. */

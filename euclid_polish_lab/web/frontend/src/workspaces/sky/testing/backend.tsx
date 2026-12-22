@@ -146,7 +146,9 @@ export function installBackend(): { routes: Routes; posts: Post[] } {
     const method = init.method ?? "GET";
     const form = formOf(init.body);
     if (method === "POST") posts.push({ url, form });
-    const r = routes[`${method} ${url}`]?.(form) ?? { status: 404, body: { ok: false, error: `no route ${method} ${url}` } };
+    // the comparison viewer's tiers: none listed unless a test says otherwise (= nothing known)
+    const fallback = url.startsWith("/viewer/meta/real") ? { body: { objects: [] } } : undefined;
+    const r = routes[`${method} ${url}`]?.(form) ?? fallback ?? { status: 404, body: { ok: false, error: `no route ${method} ${url}` } };
     return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
   }));
   queryClient.clear();

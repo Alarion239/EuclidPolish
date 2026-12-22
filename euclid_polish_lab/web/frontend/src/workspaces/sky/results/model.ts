@@ -9,7 +9,7 @@ import {
   BANDS, SOURCES, type BandMetrics, type ExperimentRecord, type ExperimentSummary, type Metrics, type ModelDetails, type ModelSpecRow, type TileRow,
   type UniversalDetails,
 } from "./api";
-import { cardName, specName } from "./names";
+import { cardName, runModelName, specName } from "./names";
 
 /* ── small value helpers ───────────────────────────────────────────────── */
 
@@ -64,12 +64,6 @@ export const isUniversalSpec = (spec: string): boolean => spec.startsWith(UNIVER
 
 /** A long run's milestone checkpoint (`milestone:member_257@2000000`). */
 export const isMilestoneSpec = (spec: string): boolean => spec.startsWith(MILESTONE_PREFIX);
-
-/** `milestone:member_257@2000000` → { member: "257", step: 2000000 } (null otherwise). */
-export function milestoneParts(spec: string): { member: string; step: number } | null {
-  const m = /^milestone:(?:member_)?(\d+)@(\d+)$/.exec(spec);
-  return m ? { member: m[1], step: Number(m[2]) } : null;
-}
 
 /** Sort key: production, universal models (right after production, so
  *  Compare's first viewer tiers reach them), milestones, then the specs that
@@ -567,9 +561,11 @@ export function experimentMarkdown(record: ExperimentRecord): string {
   lines.push("");
   const tileList = tiles.length <= 6 ? tiles.map((t) => `\`${t}\``).join(", ") : `${tiles.slice(0, 5).map((t) => `\`${t}\``).join(", ")} … (+${tiles.length - 5})`;
   lines.push(`- tiles (${tiles.length}): ${tileList || "—"}`);
-  lines.push(`- models: ${specs.map((s) => `\`${s}\``).join(", ") || "—"}`);
+  // the name the run's record gives each model; the raw spec follows it
+  const name = (s: string) => runModelName(record, s).text;
+  lines.push(`- models: ${specs.map((s) => `${name(s)} (\`${s}\`)`).join(", ") || "—"}`);
   const skipped = Object.entries(record.skipped ?? {});
-  if (skipped.length) lines.push(`- skipped: ${skipped.map(([s, why]) => `\`${s}\` (${why})`).join("; ")}`);
+  if (skipped.length) lines.push(`- skipped: ${skipped.map(([s, why]) => `${name(s)}, \`${s}\` (${why})`).join("; ")}`);
   lines.push("");
   lines.push("Pooled over tiles — hole % per band (VIS/Y/J/H), % R<0.8, median R, flux SR/LR (VIS):");
   lines.push("");
@@ -579,7 +575,7 @@ export function experimentMarkdown(record: ExperimentRecord): string {
     const m = record.summary?.[spec];
     const pb = m?.per_band ?? {};
     const holes = BANDS.map((b) => cell(pb[b]?.hole_pct, 1)).join(" / ");
-    lines.push(`| \`${spec}\` | ${holes} | ${cell(m?.summary?.pct_R_lt_0p8, 1)} | ${cell(m?.summary?.median_R, 3)} | ${cell(pb.VIS?.flux_ratio, 3)} |`);
+    lines.push(`| ${name(spec)} | ${holes} | ${cell(m?.summary?.pct_R_lt_0p8, 1)} | ${cell(m?.summary?.median_R, 3)} | ${cell(pb.VIS?.flux_ratio, 3)} |`);
   }
   const errors = Object.entries(record.errors ?? {});
   if (errors.length) {
