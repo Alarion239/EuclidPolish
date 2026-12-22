@@ -18,6 +18,9 @@ from typing import NamedTuple, Protocol
 
 import numpy as np
 
+#: Name of the wings of kernels that keep their pedestal.
+AS_MEASURED = "as_measured"
+
 #: Radii in arcsec between which the level and the halo are fitted. Inside, the core and its rings do not
 #: follow the halo law; beyond, the taper of :meth:`euclid_polish.psf.PSF.background_cleaned` starts on a 51
 #: arcsec stamp.
@@ -100,4 +103,4 @@ def flat_level(data: np.ndarray, pixel_scale: float, law: HaloLaw, *, usable_arc
     return FlatLevel(level=float(level), halo_scale=float(scale / unit))
 
 
-__all__ = ["LEVEL_FIT_ARCSEC", "FlatLevel", "HaloLaw", "flat_level", "radius_map"]
+__all__ = ["AS_MEASURED", "LEVEL_FIT_ARCSEC", "FlatLevel", "HaloLaw", "flat_level", "radius_map"]

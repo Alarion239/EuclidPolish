@@ -139,7 +139,8 @@ def test_files_and_pools_remember_that_a_kernel_is_signed(folder, tmp_path):
         kernels.psfs[0].save(str(out), "one.fits")
         assert PSFSet.from_fits(str(out / "set.fits")).signed is signed
         assert PSF.from_fits(str(out / "one.fits")).signed is signed
-        build_rotation_pool({"VIS": kernels}, psf_dir=str(out), rotations=2, seed=1, workers=1)
+        build_rotation_pool({"VIS": kernels}, psf_dir=str(out), rotations=2, seed=1, workers=1, wings=wings,
+                            overwrite=True)
         pool = load_band_rotpool(VIS, psf_dir=str(out), target_pixel_scale=SCALE)
         assert all(psf.signed is signed for psf in pool.psfs)
         assert bool(min(psf.data.min() for psf in pool.psfs[1:3]) < 0) is signed
