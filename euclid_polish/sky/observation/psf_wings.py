@@ -3,7 +3,8 @@
 ``as_measured`` leaves the kernels as they are in the files, with the flat pedestal of the star cutouts.
 ``halo_matched`` subtracts that pedestal (:mod:`euclid_polish.psf.wings`) with the halo shape measured on
 bright DR1 stars. On the 44 training kernels per band, the light beyond 5.5 arcsec goes from 5.6 / 8.8 / 8.7 /
-9.3% (VIS / Y / J / H) to 1.1 / 2.0 / 2.1 / 2.2%; the measured halo and spikes hold 1.3 / 2.3 / 2.6 / 2.9%.
+9.3% (VIS / Y / J / H) to 1.1 / 2.1 / 2.2 /
+2.3%; the measured halo and spikes, with the same taper, hold 1.3 / 2.2 / 2.5 / 2.8%.
 """
 
 from __future__ import annotations
