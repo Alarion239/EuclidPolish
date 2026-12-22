@@ -32,7 +32,7 @@ import sys
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -113,7 +113,7 @@ def _crop_kernel(psf: PSF, pad: int) -> PSF:
         return psf
     c = k.shape[0] // 2
     lo, hi = c - pad, c + pad + 1
-    return PSF(data=k[lo:hi, lo:hi].copy(), pixel_scale=psf.pixel_scale)
+    return replace(psf, data=k[lo:hi, lo:hi].copy(), fwhm_arcsec=None, stamp=None)
 
 
 @dataclass(frozen=True)

@@ -83,7 +83,7 @@ def _preview_warp_settings() -> tuple[float, float]:
     return float(settings.psf_warp_alpha_max), float(settings.psf_warp_sigma)
 
 
-def _warped(psf: np.ndarray, pixel_scale: float, raw_seed: str) -> tuple[np.ndarray, str]:
+def _warped(psf: PSF, raw_seed: str) -> tuple[np.ndarray, str]:
     """``(a training warp of the PSF, its label)``. The seed sets the strength and the displacements, so every
     band of a preview gets the same warp, as in training."""
     try:
@@ -98,7 +98,7 @@ def _warped(psf: np.ndarray, pixel_scale: float, raw_seed: str) -> tuple[np.ndar
     rng = np.random.default_rng(seed)
     alpha = float(rng.uniform(0.0, alpha_max))
     warp_seed = int(rng.integers(0, _UINT32_MAX, dtype=np.uint32))
-    warped = PSF(data=psf, pixel_scale=pixel_scale).elastic_warp(alpha, sigma, seed=warp_seed)
+    warped = psf.elastic_warp(alpha, sigma, seed=warp_seed)
     # The label travels in an HTTP header, which is Latin-1: no Greek letters.
     return warped.data, f" · warped alpha={alpha:.1f}, sigma={sigma:g} px"
 
@@ -117,7 +117,9 @@ def _cube(index: int, tier: str, params: Params) -> Served:
     if "NSTARS" in header:
         label += f" · {int(fits_values.number(header, 'NSTARS')):,} stars"
     if params.get("psf_warp") == "1":
-        data, warp_label = _warped(data, pixel_scale, params.get("psf_warp_seed", "0"))
+        # A kernel with corrected wings keeps its negative pixels, as in training.
+        psf = PSF(data=data, pixel_scale=pixel_scale, signed=bool(header.get("SIGNED", False)))
+        data, warp_label = _warped(psf, params.get("psf_warp_seed", "0"))
         label += warp_label
     return as_hwc(data), {
         "label": label,
