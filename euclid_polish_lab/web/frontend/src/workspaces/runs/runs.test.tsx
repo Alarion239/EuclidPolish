@@ -407,7 +407,8 @@ describe("Runs › History", () => {
     const grid = await screen.findByRole("grid", { name: "Run history" });
     const clone = await within(grid).findByRole("link", { name: "Clone run 9" });
     expect(clone.textContent).toBe("Clone");
-    expect(clone.getAttribute("href")).toBe("/runs/steps?step=ensemble_train&clone=9");
+    expect(clone.getAttribute("href")).toBe("/models/train?from=9");
+    expect(within(grid).getByRole("link", { name: "Clone run 7" }).getAttribute("href")).toBe("/runs/steps?step=euclid_query&clone=7");
     const query = within(grid).getByText("UNKNOWN").closest("tr") as HTMLElement;
     const train = within(grid).getByText("Train models 7–8").closest("tr") as HTMLElement;
     expect(train.textContent).toContain("78%");
@@ -489,6 +490,23 @@ describe("cluster jobs that cannot be seen", () => {
   });
 });
 
+describe("Runs › Live when the FASRC status cannot be read", () => {
+  it("says cluster jobs are unknown instead of loading forever", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ status: 400, body: { ok: false, error: "boom" } });
+    show(<Live />, "/runs/live");
+    expect(await screen.findByText("No local jobs; cluster jobs unknown")).toBeTruthy();
+    expect(screen.getByText("Could not read the FASRC status")).toBeTruthy();
+    expect(screen.queryByText("Nothing is running")).toBeNull();
+  });
+
+  it("does not say no local job runs when the job list fails", async () => {
+    routes["GET /api/jobs"] = () => ({ status: 400, body: { ok: false, error: "boom" } });
+    show(<Live />, "/runs/live");
+    expect(await screen.findByText("Local jobs could not be read")).toBeTruthy();
+    expect(screen.queryByText("Nothing is running")).toBeNull();
+  });
+});
+
 describe("Runs › History · what happened", () => {
   const OOM = { jobid: "30", step_id: "ensemble_train", state: "OUT_OF_MEMORY", state_display: "OUT_OF_MEMORY",
     submitted_at: "2026-09-02T00:00:00Z", ended_at: "2026-09-02T12:00:00Z", summary: "EuclidPOLISH 258 · 200k steps",
@@ -517,8 +535,57 @@ describe("Runs › History · what happened", () => {
   it("puts the reason first in the card, keeps the error lines offline and offers a repeat with more memory", async () => {
     show(<History />, "/runs/history?run=30");
     expect(await screen.findByText("Out of memory: used 32 of 32 GB after 12 h 27 m")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Repeat with 48G" }).getAttribute("href")).toBe("/models/train?from=30&memory=48G");
+    expect(screen.getByRole("link", { name: "Repeat with 48G" }).getAttribute("href")).toBe("/models/train?from=30&mem=48G");
+    expect(screen.getByRole("link", { name: "Clone" }).getAttribute("href")).toBe("/models/train?from=30");
     expect(await screen.findByText(/Killed: out of memory/)).toBeTruthy();
+  });
+
+  it("shows the server's resolved summary of a training run, never the run-wide params", async () => {
+    routes["GET /api/fasrc/history"] = () => ({ body: { ...LEDGER, rows: [{ ...OOM,
+      params: { member_names: "member_258", mode: "add", loss: "l1", steps: "2000000", extra_steps: "50000", icnr: "0",
+        member_spec: '[{"loss":"l2","icnr":true}]' } }] } });
+    show(<History />, "/runs/history?run=30");
+    const card = await screen.findByRole("complementary", { name: "Selected run" });
+    expect(await within(card).findByText("EuclidPOLISH 258 · 200k steps")).toBeTruthy();
+    expect(card.textContent).not.toContain("loss=l1");
+    expect(card.textContent).not.toContain("extra_steps");
+  });
+
+  it("sorts by when the runs ended, and shows it", async () => {
+    const at = (jobid: string, submitted: string, ended: string) => ({ ...OOM, jobid, summary: `run ${jobid}`,
+      submitted_at: submitted, ended_at: ended });
+    routes["GET /api/fasrc/history"] = () => ({ body: { ...LEDGER, rows: [
+      at("2", "2026-09-05T00:00:00Z", "2026-09-05T01:00:00Z"), at("1", "2026-09-01T00:00:00Z", "2026-09-09T00:00:00Z")] } });
+    routes["GET /api/jobs"] = () => ({ body: [] });
+    show(<History />, "/runs/history");
+    const grid = await screen.findByRole("grid", { name: "Run history" });
+    await within(grid).findByText("run 1");
+    expect(within(grid).getAllByText(/^run \d$/).map((e) => e.textContent)).toEqual(["run 1", "run 2"]);
+    expect(within(grid).getByRole("columnheader", { name: /Ended/ }).getAttribute("aria-sort")).toBe("descending");
+  });
+
+  it("brings a run named in the address into view once the table has its height", async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const base = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (/\/api\/fasrc\/history\?(?!.*\bq=)/.test(String(input))) await held;
+      return base(input, init);
+    }));
+    const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function top(this: Element) {
+      // the card sits below the fold only once the table above it has its rows
+      return { top: document.querySelector("[role=grid] td") ? 1071 : 100, left: 0, right: 0, bottom: 0, width: 800, height: 200, x: 0, y: 0 } as DOMRect;
+    });
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    show(<History />, "/runs/history?run=30");
+    expect(await screen.findByText("Out of memory: used 32 of 32 GB after 12 h 27 m")).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    scrolled.mockClear();
+    await act(async () => { release(); });
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+    rect.mockRestore();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   it("imports the runs of a shell only after a confirmation that says what is read", async () => {

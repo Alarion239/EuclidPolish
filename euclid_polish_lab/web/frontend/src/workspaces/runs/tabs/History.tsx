@@ -17,7 +17,6 @@ import { Link } from "react-router-dom";
 import { WorkspaceActions } from "../../../app/workspace";
 import { useJob, useJobsFeed } from "../../../api/jobs";
 import { invalidate, useResource } from "../../../api/query";
-import { pagePath } from "../../../app/nav";
 import { usePageActions } from "../../../app/palette";
 import { useFasrcStatus } from "../../../app/status";
 import { formatBytes, formatCount, formatDateTime, formatDuration, formatRelative } from "../../../format";
@@ -34,7 +33,7 @@ import {
 import { TrackedJobs } from "../../notebook/TrackedJobs";
 import { ConnectionBar } from "../Connection";
 import { hasRunLogs } from "../fasrcLogs";
-import { SINCE, endedText, logAge, missingRuns, parseSince, sinceItems, type Since } from "../historyModel";
+import { SINCE, cloneHref, endedText, logAge, missingRuns, parseSince, sinceItems, type Since } from "../historyModel";
 import { MissingRunsCallout, useImportRuns } from "../ImportRuns";
 import { LocalJobCard } from "../LocalJob";
 import { LogViewer, runTarget } from "../LogViewer";
@@ -53,9 +52,14 @@ const parseSource = (raw: string): Source | undefined => ((SOURCES as string[]).
 
 const LOCAL_DONE: Record<string, string> = { DONE: "COMPLETED" };
 
+/** The Params cell: a training run's resolved summary (its run-wide params say
+ *  what a model may override), any other step's params. */
+const paramsText = (row: HistoryRow | undefined): string =>
+  !row ? "" : row.step_id === "ensemble_train" ? row.summary ?? "" : paramsSummary(rowParams(row));
+
 /** The run logs on FASRC (console and CLI submissions), page by page. */
-function LogFiles({ fasrcConnected, onOpen, active }: {
-  fasrcConnected: boolean; onOpen: (run: RunRow) => void; active: string | null;
+function LogFiles({ fasrcConnected, offlineTitle, onOpen, active }: {
+  fasrcConnected: boolean; offlineTitle: string; onOpen: (run: RunRow) => void; active: string | null;
 }) {
   const [page, setPage] = useUrlState("rp", 0);
   const runs = useResource<RunsResp>(fasrcConnected ? runsUrl(page) : null, [page, fasrcConnected], { ttl: 30_000 });
@@ -71,7 +75,7 @@ function LogFiles({ fasrcConnected, onOpen, active }: {
       cell: (r) => <span className="runs-dim runs-small" title={formatDateTime(r.mtime)}>{formatRelative(r.mtime)}</span> },
   ], []);
   if (!fasrcConnected) {
-    return <Callout tone="warn" title="FASRC offline" action={<ConnectionBar />}>The run logs live on FASRC; connect to browse them.</Callout>;
+    return <Callout tone="warn" title={offlineTitle} action={<ConnectionBar />}>The run logs live on FASRC; connect to browse them.</Callout>;
   }
   const d = runs.data;
   return (
@@ -110,6 +114,7 @@ export default function History() {
 
   const fasrc = useFasrcStatus();
   const fasrcConnected = !!fasrc.data?.ssh_connected;
+  const offlineTitle = fasrc.data ? "FASRC offline" : fasrc.error ? "Could not read the FASRC status" : "Checking the FASRC connection";
   const feed = useJobsFeed({ slurm: false });
   const steps = useStepsStatus();
   const res = useResource<HistoryResp>(historyUrl({ step, state }), [step, state], { ttl: 20_000 });
@@ -218,15 +223,25 @@ export default function History() {
   const openRun = (item: HistoryItem, withLogs: boolean) => { setRun(item.key); setLogs(withLogs); };
   // A narrow page stacks the run's card under the table: bring it into view.
   const sideRef = useRef<HTMLElement>(null);
-  // The card of a run named in the URL mounts when its row arrives.
-  useEffect(() => { if (run) requestAnimationFrame(() => revealBelowFold(sideRef.current)); }, [run, logs, slurmRow?.jobid, localId]);
+  // The card of a run named in the URL mounts when its row arrives, but stands
+  // below the fold only once the table above it has its rows: reveal it once
+  // per run (and log view), when both are on the page.
+  const revealed = useRef("");
+  const ready = !!run && (run.startsWith("log:") ? !!fileRun : (!!slurmRow || !!localId) && (!!d || !!res.error));
+  useEffect(() => {
+    const key = `${run}|${logs}`;
+    if (!run) { revealed.current = ""; return; }
+    if (!ready || revealed.current === key) return;
+    revealed.current = key;
+    requestAnimationFrame(() => revealBelowFold(sideRef.current));
+  }, [run, logs, ready]);
   const columns = useMemo<DataColumn<HistoryItem>[]>(() => [
     /* The Run cell names the run and its id; when it ended stands beside it,
        so Step, Submitted and Params are hidden (the column menu shows them). */
-    { id: "label", header: "Run", width: 260, accessor: (i) => `${i.label} ${i.id} ${i.step}`,
+    { id: "label", header: "Run", width: 320, accessor: (i) => `${i.label} ${i.id} ${i.step}`,
       cell: (i) => (
         <span className="runs-cell2">
-          <span title={i.label}>{i.label}</span>
+          <span className="runs-name" title={i.label}>{i.label}</span>
           <span className="runs-dim runs-small mono">
             {i.row?.source === "cluster" && <><CliBadge />{" "}</>}
             {[i.source === "local" ? "this laptop" : `#${i.id}`, i.step].filter(Boolean).join(" · ")}
@@ -252,15 +267,14 @@ export default function History() {
     ...(showGpu ? [{ id: "gpu", header: "GPU", numeric: true, width: 110, priority: 2,
       accessor: (i: HistoryItem) => (i.row && gpuStep(i.row) ? gpuUsage(i.row).mean : null),
       cell: (i: HistoryItem) => { if (!i.row || !gpuStep(i.row)) return ""; const g = gpuUsage(i.row); return <span className="mono runs-small">{pct(g.mean)} · mem {pct(g.memPct)}</span>; } }] : []),
-    { id: "params", header: "Params", width: 200, priority: 1, hidden: true, accessor: (i) => (i.row ? paramsSummary(rowParams(i.row)) : ""),
-      cell: (i) => { const t = i.row ? paramsSummary(rowParams(i.row)) : ""; return <span className="mono runs-small runs-ellipsis" title={t}>{t || "—"}</span>; } },
+    { id: "params", header: "Params", width: 200, priority: 1, hidden: true, accessor: (i) => paramsText(i.row),
+      cell: (i) => { const t = paramsText(i.row); return <span className="mono runs-small runs-ellipsis" title={t}>{t || "—"}</span>; } },
     { id: "actions", header: "", sortable: false, filterable: false, csv: false, hideable: false, width: 136,
       cell: (i) => (
         <span className="runs-row-actions">
           {i.source === "slurm" && i.step && i.row?.settings_recorded !== false && (
             <Button asChild size="sm" variant="ghost">
-              <Link aria-label={`Clone run ${i.id}`}
-                to={`${pagePath("runs", { tab: "steps" })}?${new URLSearchParams({ step: i.step, clone: i.id }).toString()}`}>Clone</Link>
+              <Link aria-label={`Clone run ${i.id}`} to={cloneHref(i.step, i.id)}>Clone</Link>
             </Button>
           )}
           <Button size="sm" variant="ghost" aria-label={`Logs of ${i.label}`} onClick={() => openRun(i, true)}>Logs</Button>
@@ -280,7 +294,7 @@ export default function History() {
     <LocalJobCard key={localId} id={localId} stored={feed.jobs.find((j) => j.job_id === localId)} />
   ) : slurmRow ? (
     <RunCard key={slurmRow.jobid} row={slurmRow} logs={logs} onLogs={setLogs} gpuStep={gpuStep(slurmRow)}
-      fasrcConnected={fasrcConnected} />
+      fasrcConnected={fasrcConnected} offlineTitle={offlineTitle} />
   ) : run && !run.startsWith("log:") && (lookup.loading || res.loading) ? <Skeleton lines={5} />
     : run && !run.startsWith("log:") ? <Callout tone="warn" title={`Run ${run} is not in the job ledger`} onDismiss={() => setRun("")}>
       Look for it under the log files on FASRC.
@@ -333,6 +347,9 @@ export default function History() {
           {!!d.unknown_end && state !== "unresolved" && <> <Button size="sm" variant="ghost" onClick={() => setState("unresolved")}>Show them</Button></>}
         </p>
       )}
+      {res.staleError && d && source !== "files" && (
+        <Callout tone="warn" dense title="Could not read the job log again">These rows are from the last answer: {res.staleError.message}</Callout>
+      )}
       {res.error && !d && source !== "files" && <Callout tone="bad" title="Could not read the run history">{res.error.message}</Callout>}
       {campaign && campIds.error && <Callout tone="warn" title="Could not read the campaign's jobs">{campIds.error.message}</Callout>}
       {campaignGap && source !== "files" && (
@@ -349,12 +366,13 @@ export default function History() {
       <div className="runs-split">
         <div className="runs-split__main">
           {source === "files" ? (
-            <LogFiles fasrcConnected={fasrcConnected} active={run.startsWith("log:") ? run.slice(4) : null}
+            <LogFiles fasrcConnected={fasrcConnected} offlineTitle={offlineTitle} active={run.startsWith("log:") ? run.slice(4) : null}
               onOpen={(r) => setRun(`log:${r.name}`)} />
           ) : (
             <DataTable rows={rows} columns={columns} rowKey={(i) => i.key} aria-label="Run history"
               loading={res.loading && !d} urlKey="h" exportName="run-history" height={640} activeKey={run || null}
               countText={null /* the Source chips carry the counts */}
+              defaultSort={[{ id: "ended", desc: true }]}
               onRowClick={(i) => openRun(i, logs)}
               empty={<EmptyState compact icon="table" title={step || state || campaign || model || since ? "No run matches the filters" : "No runs recorded yet"} />}
               filterPlaceholder="Filter: text, state:FAILED, step:euclid_query…" />

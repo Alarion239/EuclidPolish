@@ -12,6 +12,8 @@
 .runs-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; max-width: 100%; vertical-align: bottom; }
 .runs-cell2 { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .runs-cell2 > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a run's name may take two lines: its end tells runs apart */
+.runs-cell2 > .runs-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .runs-section-title { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 
 /* two panes: list | the selected job; one column below ~900 px of page width

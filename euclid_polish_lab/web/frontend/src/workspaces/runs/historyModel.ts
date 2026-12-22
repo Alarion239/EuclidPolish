@@ -2,6 +2,7 @@
  * runs: which ones ended, how old the job log is, what failed, what to repeat
  * with, and whether the log has caught up with the newest model. Pure;
  * historyModel.test.ts. */
+import { pagePath } from "../../app/nav";
 import { formatCount, formatDateTime, formatRelative } from "../../format";
 import {
   isLiveState, memoryMegabytes, modelNumbers, rowParams, type HistoryItem, type HistoryRow,
@@ -91,8 +92,21 @@ export function repeatWith(row: HistoryRow, state: string): Repeat | null {
   return null;
 }
 
+/** Models › Train reads a linked resource as `mem` or `time`. */
+const TRAIN_KEY: Record<Repeat["resource"], string> = { memory: "mem", time_limit: "time" };
+
 export const repeatPath = (jobid: string, r: Repeat): string =>
-  `/models/train?${new URLSearchParams({ from: jobid, [r.resource]: r.value }).toString()}`;
+  `${trainCloneHref(jobid)}&${new URLSearchParams({ [TRAIN_KEY[r.resource]]: r.value }).toString()}`;
+
+/* ── clone ─────────────────────────────────────────────────────────────── */
+
+/** Models › Train on the settings of a training job. */
+export const trainCloneHref = (jobid: string): string => `/models/train?${new URLSearchParams({ from: jobid }).toString()}`;
+
+/** Where a run's Clone goes: training is set up on Models › Train, every
+ *  other step on Runs › Steps. */
+export const cloneHref = (step: string, jobid: string): string => (step === "ensemble_train" ? trainCloneHref(jobid)
+  : `${pagePath("runs", { tab: "steps" })}?${new URLSearchParams({ step, clone: jobid }).toString()}`);
 
 /* ── is the newest model on record? ────────────────────────────────────── */
 

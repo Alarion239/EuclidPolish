@@ -96,7 +96,7 @@ function Overview({ s }: { s: StepSummary }) {
       <div className="runs-res__facts">
         <FactsList title="Median use" facts={[
           { label: "CPU efficiency", value: pctText(s.cpu_efficiency), hint: "Cores busy ÷ cores allocated over the run (sacct)" },
-          s.needs_gpu && { label: "GPU utilisation", value: utilText(s.gpu_util), hint: "Mean GPU utilisation (Jobstats)" },
+          s.needs_gpu && { label: "GPU utilization", value: utilText(s.gpu_util), hint: "Mean GPU utilization (Jobstats)" },
           { label: "Memory used", value: pctText(s.mem_ratio), unit: "of requested",
             hint: "Peak memory (sacct MaxRSS or Jobstats' node memory, the larger) ÷ requested" },
           s.peak_mem_p90_mb != null && { label: "Peak memory, p90", value: formatMemory(s.peak_mem_p90_mb) },

@@ -5,7 +5,6 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useResource } from "../../api/query";
-import { pagePath } from "../../app/nav";
 import Plot from "../../charts/Plot";
 import { categorical } from "../../colors";
 import { formatDateTime, formatDuration, formatNumber } from "../../format";
@@ -14,7 +13,7 @@ import { modelName } from "../shared/modelName";
 import { TRAINING_CURVES_URL, type LogPage, type TrainingCurvesResp } from "./api";
 import { ConnectionBar } from "./Connection";
 import { buildLogPageUrl, logTargetFromRow } from "./fasrcLogs";
-import { didNotComplete, isFailedState, repeatPath, repeatWith } from "./historyModel";
+import { cloneHref, didNotComplete, isFailedState, repeatPath, repeatWith } from "./historyModel";
 import { LogViewer } from "./LogViewer";
 import {
   accountingNotes, cpuUsage, exitCodeText, formatMemory, gpuUsage, hasGpu, jobLabel, jobStateTone, memoryUsage,
@@ -88,14 +87,18 @@ function Failure({ row, state }: { row: HistoryRow; state: string }) {
 
 /** The selected SLURM run: why it stopped, resource use once it ended, its
  *  log, its wall time. */
-export function RunCard({ row, logs, onLogs, gpuStep, fasrcConnected }: {
+export function RunCard({ row, logs, onLogs, gpuStep, fasrcConnected, offlineTitle }: {
   row: HistoryRow; logs: boolean; onLogs: (on: boolean) => void; gpuStep: boolean; fasrcConnected: boolean;
+  /** Why there is no connection: offline, unknown or still being checked. */
+  offlineTitle: string;
 }) {
   const cpu = cpuUsage(row);
   const mem = memoryUsage(row);
   const gpu = gpuUsage(row);
   const notes = accountingNotes(row);
-  const params = paramsSummary(rowParams(row), 8);
+  // A training run's params are run-wide values a model may override: its
+  // title (the server's resolved summary) says what it trained.
+  const params = row.step_id === "ensemble_train" ? "" : paramsSummary(rowParams(row), 8);
   const state = String(row.state_display || row.state || row.db_state || "PENDING").toUpperCase();
   return (
     <Card>
@@ -117,13 +120,13 @@ export function RunCard({ row, logs, onLogs, gpuStep, fasrcConnected }: {
           <div className="runs-row">
             {row.step_id && row.settings_recorded !== false && (
               <Button asChild size="sm" icon="copy">
-                <Link to={`${pagePath("runs", { tab: "steps" })}?${new URLSearchParams({ step: String(row.step_id), clone: row.jobid }).toString()}`}>Clone</Link>
+                <Link to={cloneHref(String(row.step_id), row.jobid)}>Clone</Link>
               </Button>
             )}
             <Button size="sm" variant={logs ? "primary" : "default"} onClick={() => onLogs(!logs)}>{logs ? "Hide logs" : "Logs"}</Button>
           </div>
           {logs && (!fasrcConnected
-            ? <Callout tone="warn" title="FASRC offline" action={<ConnectionBar />}>The full logs are read from FASRC over SSH.</Callout>
+            ? <Callout tone="warn" title={offlineTitle} action={<ConnectionBar />}>The full logs are read from FASRC over SSH.</Callout>
             : <LogViewer key={row.jobid} target={logTargetFromRow(row)} />)}
           {!(logs && fasrcConnected) && <SavedLog row={row} />}
           {row.step_id === "ensemble_train" && <WallTime row={row} failed={didNotComplete(state)} />}

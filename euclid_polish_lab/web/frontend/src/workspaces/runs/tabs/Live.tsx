@@ -80,10 +80,12 @@ function useLiveItems() {
   return { feed, fasrc, slurmAnswered, squeue, all };
 }
 
-/** What an empty list means: offline, nothing is known about cluster jobs. */
-function emptyTitle(scope: Scope, offline: boolean): string {
-  if (scope === "local") return "No local job is running";
-  if (offline) return scope === "slurm" ? "Cluster jobs unknown" : "No local jobs; cluster jobs unknown";
+/** What an empty list means: a list that could not be read says nothing about
+ *  its jobs (`unknown`: the cluster's; `localFailed`: this laptop's). */
+function emptyTitle(scope: Scope, unknown: boolean, localFailed: boolean): string {
+  if (scope === "local") return localFailed ? "Local jobs could not be read" : "No local job is running";
+  if (localFailed && scope === "all") return unknown ? "Jobs unknown" : "Local jobs could not be read";
+  if (unknown) return scope === "slurm" ? "Cluster jobs unknown" : "No local jobs; cluster jobs unknown";
   return scope === "slurm" ? "No SLURM job is running or queued" : "Nothing is running";
 }
 
@@ -139,10 +141,13 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
 
   const slurmScope = scope !== "local";
   const statusKnown = !!fasrc.data;
+  const statusFailed = !statusKnown && !!fasrc.error;
   const offline = statusKnown && (feed.fasrcOffline || !fasrc.data?.ssh_connected);
+  const slurmFailed = !!feed.slurmError && !feed.slurm.length;
+  const localFailed = !!feed.error;
   // Nothing is "empty" (or "offline") until the local feed and, for a SLURM
-  // scope, the FASRC status and the SLURM feed have answered.
-  const slurmReady = !slurmScope || (statusKnown && (offline || slurmAnswered));
+  // scope, the FASRC status and the SLURM feed have answered or failed.
+  const slurmReady = !slurmScope || statusFailed || (statusKnown && (offline || slurmAnswered || slurmFailed));
   const settled = !feed.loading && slurmReady;
   return (
     <>
@@ -151,9 +156,15 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
           SLURM jobs appear here once the SSH session is up. Local jobs and the run history work offline.
         </Callout>
       )}
+      {slurmScope && statusFailed && (
+        <Callout tone="warn" title="Could not read the FASRC status">
+          Cluster jobs are unknown: {fasrc.error?.message}
+        </Callout>
+      )}
+      {scope !== "slurm" && localFailed && <Callout tone="bad" title="Could not read the local jobs">{feed.error?.message}</Callout>}
       {slurmScope && feed.slurmStale && <Callout tone="info">The login node was slow: the SLURM rows may be a poll old.</Callout>}
-      {slurmScope && feed.slurmError && !feed.slurm.length && (
-        <Callout tone="bad" title="Could not read the SLURM queue">{feed.slurmError.message}</Callout>
+      {slurmScope && slurmFailed && (
+        <Callout tone="bad" title="Could not read the SLURM queue">{feed.slurmError?.message}</Callout>
       )}
       {slurmScope && squeue.error && <Callout tone="warn" title="squeue failed: CLI-submitted jobs are not listed">{squeue.error.message}</Callout>}
       <div className="runs-split">
@@ -163,7 +174,7 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
             onRowClick={(i) => setJob(i.source === "local" ? i.key : i.id)}
             loading={!settled && !rows.length}
             empty={settled ? (
-              <EmptyState compact icon="activity" title={emptyTitle(scope, offline)}
+              <EmptyState compact icon="activity" title={emptyTitle(scope, offline || statusFailed || slurmFailed, localFailed)}
                 action={<Button asChild size="sm"><Link to={pagePath("runs", { tab: "steps" })}>Run a FASRC step</Link></Button>}>
                 Finished runs are in the history.
               </EmptyState>

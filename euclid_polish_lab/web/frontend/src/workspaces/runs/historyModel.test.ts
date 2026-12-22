@@ -45,7 +45,9 @@ describe("repeating a run that ran out", () => {
   it("asks for half as much memory again, or a longer limit", () => {
     const oom = repeatWith({ jobid: "7", req_memory: "32G" }, "OUT_OF_MEMORY")!;
     expect(oom.label).toBe("Repeat with 48G");
-    expect(repeatPath("7", oom)).toBe("/models/train?from=7&memory=48G");
+    expect(repeatPath("7", oom)).toBe("/models/train?from=7&mem=48G");
+    expect(repeatPath("7", { resource: "time_limit", value: "10:00:00", label: "" }))
+      .toBe("/models/train?from=7&time=10%3A00%3A00");
     expect(repeatWith({ jobid: "8", req_time_limit: "7:00:00" }, "TIMEOUT")).toMatchObject({ label: "Repeat with 10 h", value: "10:00:00" });
     expect(repeatWith({ jobid: "9", req_memory: "32G" }, "FAILED")).toBeNull();
   });

@@ -18,7 +18,8 @@ import { ConnectionBar } from "../Connection";
 import { historyUrl, type HistoryResp } from "../api";
 import { revealBelowFold, rowParams, stageOfStep, stepHome, stepsByStage } from "../model";
 import { StepCard, useStepsStatus } from "../steps/StepCard";
-import { TrainingHandover, trainCloneHref } from "../steps/TrainingHandover";
+import { trainCloneHref } from "../historyModel";
+import { TrainingHandover } from "../steps/TrainingHandover";
 import "../runs.css";
 
 export default function Steps() {

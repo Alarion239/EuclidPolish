@@ -89,7 +89,7 @@ export const WORKSPACE_META: Record<string, WorkspaceMeta> = {
       history: { label: "History", description: "Every past run, with its logs", keywords: ["logs", "ledger", "failed", "error", "crash"] },
       resources: { label: "Resources", description: "What past runs asked for vs used, and what to ask for next",
         keywords: ["cpu", "memory", "time", "gpu", "efficiency", "sacct"] },
-      steps: { label: "Steps", description: "The FASRC step catalogue by stage", keywords: ["pipeline", "submit"] },
+      steps: { label: "Steps", description: "The FASRC step catalog by stage", keywords: ["pipeline", "submit"] },
     },
   },
   notebook: {

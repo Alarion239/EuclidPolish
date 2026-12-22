@@ -3,11 +3,10 @@
    (here, or a `?clone=` link) opens the Train page on that job. */
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Callout, Card, CardBody, CardHead } from "../../../ui";
+import { trainCloneHref } from "../historyModel";
 import type { HistoryRow } from "../model";
 import { StepHistory } from "./StepCard";
 import type { Step } from "./stepForm";
-
-export const trainCloneHref = (jobid: string): string => `/models/train?from=${encodeURIComponent(jobid)}`;
 
 export function TrainingHandover({ step }: { step: Step }) {
   const navigate = useNavigate();
