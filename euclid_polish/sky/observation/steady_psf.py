@@ -1,10 +1,12 @@
-"""A PSF draw whose warp leaves the sources in place and whose kernels keep their negative pixels.
+"""A PSF draw whose warp leaves the sources in place.
 
 :class:`~euclid_polish.psf.EnsemblePSF` warps a kernel with a random displacement field. The field also moves
 the core, so the observation is shifted against its target, by 6 mas per axis in VIS at a strength of 5 and by
-24 mas at 20. It also clips negative pixels after the roll and after the warp. Measured kernels scatter around
-zero in their wings, so clipping leaves the positive half and raises a halo. :class:`SteadyEnsemblePSF` can
-avoid either.
+24 mas at 20. :class:`SteadyEnsemblePSF` avoids this.
+
+The roll and the warp also clip negative pixels. Measured kernels scatter around zero in their wings, so
+clipping leaves the positive half and raises a halo. Kernels marked :attr:`~euclid_polish.psf.PSF.signed` are
+not clipped, here and in the parent class; the setting ``psf_negative_pixels="keep"`` marks them.
 """
 
 from __future__ import annotations
@@ -26,6 +28,9 @@ from euclid_polish.psf.psf_set import PSFSample, PSFSet
 WARP_CENTERS = ("free", "core")
 #: What the roll and the warp do with negative pixels of a kernel.
 NEGATIVE_PIXELS = ("clip", "keep")
+#: Strongest warp whose core can be kept in place. None of 25000 draws up to it failed, but 6 of 1500 up to 40
+#: did: such a warp folds the core, and no constant puts it back.
+CORE_ALPHA_MAX = 20.0
 
 # The core is weighed by a Gaussian of this sigma in HR pixels, about twice that of the VIS core, which leaves
 # out the wings and their noise. The crop holds the weight out to 8 sigma.
@@ -36,10 +41,14 @@ _CORE_TOLERANCE = 1e-3
 _CORE_STEPS = 20
 
 
-def check_warp_center(center: str) -> None:
-    """Raise ValueError unless ``center`` is one of :data:`WARP_CENTERS`."""
+def check_warp_center(center: str, alpha_max: float) -> None:
+    """Raise ValueError unless ``center`` is in :data:`WARP_CENTERS` and possible for the strongest warp."""
     if center not in WARP_CENTERS:
         raise ValueError(f"psf_warp_center must be one of {', '.join(WARP_CENTERS)}; got {center!r}")
+    if center == "core" and float(alpha_max) > CORE_ALPHA_MAX:
+        raise ValueError(f"psf_warp_center='core' needs a psf_warp_alpha_max of at most {CORE_ALPHA_MAX:g}, "
+                         f"got {float(alpha_max):g}: a few draws in a thousand would fold the core, and the "
+                         "run would stop there")
 
 
 def check_negative_pixels(negative: str) -> None:
@@ -58,7 +67,7 @@ class _SteadySample(PSFSample):
 
 
 class SteadyEnsemblePSF(EnsemblePSF):
-    """An :class:`~euclid_polish.psf.EnsemblePSF` with corrections to its roll and warp.
+    """An :class:`~euclid_polish.psf.EnsemblePSF` whose warp can keep the core in place.
 
     It draws the same members, angles and warps from a generator as its parent.
 
@@ -68,9 +77,8 @@ class SteadyEnsemblePSF(EnsemblePSF):
         The kernels of every band.
     center : {"free", "core"}, optional
         ``"core"`` adds a constant to the displacement field, so that the core of the sharpest band keeps its
-        centroid. All bands get the same constant and keep their registration.
-    negative : {"clip", "keep"}, optional
-        ``"keep"`` leaves the negative pixels that a kernel has or that the spline of the roll makes.
+        centroid. All bands get the same constant and keep their registration. The warp may then have a
+        strength of up to :data:`CORE_ALPHA_MAX`.
     unrotated_prob, warp, instrument
         As for the parent.
     """
@@ -80,20 +88,17 @@ class SteadyEnsemblePSF(EnsemblePSF):
         sets: Mapping[str, PSFSet],
         *,
         center: str = "free",
-        negative: str = "clip",
         unrotated_prob: float = 1.0,
         warp: ElasticWarp | None = None,
         instrument: Instrument = EUCLID,
     ) -> None:
-        check_warp_center(center)
-        check_negative_pixels(negative)
+        check_warp_center(center, 0.0 if warp is None else warp.alpha_max)
         super().__init__(sets, unrotated_prob=unrotated_prob, warp=warp, instrument=instrument)
         self.center = center
-        self.negative = negative
         self._sharpest = min(instrument.bands, key=lambda band: band.psf_fwhm_arcsec).name
 
     def __repr__(self) -> str:
-        return f"Steady{super().__repr__()[:-1]}, center={self.center!r}, negative={self.negative!r})"
+        return f"Steady{super().__repr__()[:-1]}, center={self.center!r})"
 
     def sample(self, rng: np.random.Generator) -> PSFSample:
         """Draw the member, angle and warp of one scene."""
@@ -111,7 +116,7 @@ class SteadyEnsemblePSF(EnsemblePSF):
         height, width = psf.data.shape
         return psf.elastic_warp(
             sample.warp_alpha, sample.warp_sigma, seed=int(sample.warp_seed), order=1,
-            clip_negative=self.negative == "clip", displacement=self._displacement((height, width), sample))
+            displacement=self._displacement((height, width), sample))
 
     def _rolled(self, band: str, sample: PSFSample) -> PSF:
         """The member of ``band`` that ``sample`` names, rolled."""
@@ -120,7 +125,7 @@ class SteadyEnsemblePSF(EnsemblePSF):
             pset = self.sets[band]
             psf = pset.psfs[min(int(sample.index), pset.n - 1)]
             if sample.angle is not None:
-                psf = psf.rotated(float(sample.angle), order=3, clip_negative=self.negative == "clip")
+                psf = psf.rotated(float(sample.angle), order=3)
             memo[band] = psf
         return memo[band]
 
@@ -138,9 +143,9 @@ class SteadyEnsemblePSF(EnsemblePSF):
         return memo[shape]
 
     def fingerprint(self) -> str:
-        """A short hash of every kernel, of the settings of the draw and of the two corrections."""
+        """A short hash of every kernel, of the settings of the draw and of the correction."""
         parent = super().fingerprint()
-        return hashlib.sha256(f"{parent} {self.center} {self.negative}".encode()).hexdigest()[:len(parent)]
+        return hashlib.sha256(f"{parent} {self.center}".encode()).hexdigest()[:len(parent)]
 
 
 def _core(image: np.ndarray, half: int) -> np.ndarray:
@@ -203,6 +208,6 @@ def core_shift(kernel: np.ndarray, dy: np.ndarray, dx: np.ndarray) -> tuple[floa
 def with_kernels(psf: EnsemblePSF, sets: Mapping[str, PSFSet]) -> EnsemblePSF:
     """``psf`` with other kernels and the same draw."""
     if isinstance(psf, SteadyEnsemblePSF):
-        return SteadyEnsemblePSF(sets, center=psf.center, negative=psf.negative, instrument=psf.instrument,
-                                 warp=psf.warp, unrotated_prob=psf.unrotated_prob)
+        return SteadyEnsemblePSF(sets, center=psf.center, instrument=psf.instrument, warp=psf.warp,
+                                 unrotated_prob=psf.unrotated_prob)
     return EnsemblePSF(sets, instrument=psf.instrument, warp=psf.warp, unrotated_prob=psf.unrotated_prob)

@@ -92,18 +92,55 @@ def wing_share(kernel, *, radius=30):
     return float(kernel[np.hypot(y, x) > radius].sum() / kernel.sum())
 
 
+def signed(sets):
+    return {name: kernels.as_signed() for name, kernels in sets.items()}
+
+
 def test_clipping_makes_a_halo_and_keeping_does_not():
     sets = kernels(noise=2e-5)
     settings = {"warp": ElasticWarp(1.0, 5.0), "unrotated_prob": 0.0}
     before = wing_share(sets["H_E"].psfs[0].data)
     clip, keep = (
         model.kernel("H_E", model.sample(np.random.default_rng(6))).data
-        for model in (EnsemblePSF(sets, **settings), SteadyEnsemblePSF(sets, negative="keep", **settings)))
+        for model in (EnsemblePSF(sets, **settings), EnsemblePSF(signed(sets), **settings)))
     assert wing_share(clip) > before + 0.015
     assert abs(wing_share(keep) - before) < 0.005
     assert clip.min() == 0.0
     assert keep.min() < 0.0
     assert keep.sum() == pytest.approx(1.0, abs=1e-5)
+
+
+@pytest.mark.parametrize("center", ["free", "core"])
+def test_a_steady_warp_does_not_bring_the_halo_of_signed_kernels_back(center):
+    """Kernels with corrected wings are signed, and the settings that go with them are the default ones."""
+    sets = signed(kernels(noise=2e-5))
+    config = ObservationSimulatorConfig(
+        psf_warp_center=center, psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_unrotated_prob=0.0)
+    model = ObservationSimulator(psf_sets_by_band=sets, config=config).psf
+    plain = EnsemblePSF(sets, warp=ElasticWarp(1.0, 5.0), unrotated_prob=0.0)
+    for name in EUCLID.band_names:
+        for seed in range(3):
+            ours, theirs = (wing_share(one.kernel(name, one.sample(np.random.default_rng(seed))).data)
+                            for one in (model, plain))
+            assert ours == pytest.approx(theirs, abs=2e-3)
+            assert ours == pytest.approx(wing_share(sets[name].psfs[0].data), abs=5e-3)
+
+
+@pytest.mark.parametrize("center", ["free", "core"])
+def test_the_settings_say_that_signed_kernels_keep_their_negative_pixels(center):
+    config = ObservationSimulatorConfig(psf_warp_center=center)
+    assert ObservationSimulator(psf_sets_by_band=kernels(), config=config).config.psf_negative_pixels == "clip"
+    for given in ({"psf_sets_by_band": signed(kernels())}, {"psf": EnsemblePSF(signed(kernels()))}):
+        assert ObservationSimulator(config=config, **given).config.psf_negative_pixels == "keep"
+    assert config.psf_negative_pixels == "clip"
+
+
+def test_one_signed_band_keeps_the_negative_pixels_of_all():
+    """The settings hold one value for the four bands, so the bands must agree."""
+    sets = {**kernels(noise=2e-5), "VIS": signed(kernels(noise=2e-5))["VIS"]}
+    model = ObservationSimulator(psf_sets_by_band=sets)
+    assert model.config.psf_negative_pixels == "keep"
+    assert all(kernels.signed for kernels in model.psf.sets.values())
 
 
 def test_the_same_draws_and_the_same_kernels_without_corrections():
@@ -142,9 +179,10 @@ def test_the_simulator_uses_the_plain_draw_by_default():
 
 def test_the_settings_reach_the_kernels_and_the_records():
     _, state = observe(simulator())
-    for settings in ({"psf_warp_center": "core"}, {"psf_negative_pixels": "keep"}):
+    for settings, kind in (({"psf_warp_center": "core"}, SteadyEnsemblePSF),
+                           ({"psf_negative_pixels": "keep"}, EnsemblePSF)):
         model = simulator(**settings)
-        assert isinstance(model.psf, SteadyEnsemblePSF)
+        assert type(model.psf) is kind
         assert not np.array_equal(observe(model)[0], observe(simulator())[0])
         assert observe(model)[1] == state
         stored = repr(ConfigSnapshot.from_dataclass(model.config))
@@ -152,14 +190,15 @@ def test_the_settings_reach_the_kernels_and_the_records():
 
 
 def test_a_taper_keeps_the_corrections():
-    model = SteadyEnsemblePSF(kernels(), warp=WARP, center="core", negative="keep")
+    model = SteadyEnsemblePSF(signed(kernels()), warp=WARP, center="core")
     tapered = tapered_at(model, {"H_E": (1.0, 2.0)})
     assert isinstance(tapered, SteadyEnsemblePSF)
-    assert (tapered.center, tapered.negative, tapered.warp) == ("core", "keep", WARP)
+    assert (tapered.center, tapered.warp) == ("core", WARP)
+    assert all(kernels.signed for kernels in tapered.sets.values())
 
 
 def test_the_settings_say_what_a_given_model_does():
-    given = SteadyEnsemblePSF(kernels(), warp=WARP, center="core", negative="keep")
+    given = SteadyEnsemblePSF(signed(kernels()), warp=WARP, center="core")
     config = ObservationSimulator(psf=given).config
     assert (config.psf_warp_center, config.psf_negative_pixels) == ("core", "keep")
     asked = ObservationSimulatorConfig(psf_warp_center="core", psf_negative_pixels="keep")
@@ -171,9 +210,10 @@ def test_the_settings_say_what_a_given_model_does():
 
 def test_the_fingerprint_tells_the_corrections_apart():
     sets = kernels()
-    prints = {SteadyEnsemblePSF(sets, center=center, negative=negative).fingerprint()
-              for center in ("free", "core") for negative in ("clip", "keep")}
-    assert len(prints | {EnsemblePSF(sets).fingerprint()}) == 5
+    models = [kind(given, **options) for given in (sets, signed(sets))
+              for kind, options in ((EnsemblePSF, {}), (SteadyEnsemblePSF, {"center": "free"}),
+                                    (SteadyEnsemblePSF, {"center": "core"}))]
+    assert len({model.fingerprint() for model in models}) == 6
 
 
 def test_wrong_settings_are_refused():
@@ -181,3 +221,13 @@ def test_wrong_settings_are_refused():
         ObservationSimulatorConfig(psf_warp_center="vis")
     with pytest.raises(ValueError, match="psf_negative_pixels must be one of clip, keep"):
         ObservationSimulatorConfig(psf_negative_pixels="zero")
+
+
+def test_a_warp_too_strong_to_center_is_refused_before_the_run():
+    """Above a strength of 20 a few draws in a thousand fold the core, and no constant puts it back."""
+    assert ObservationSimulatorConfig(psf_warp_center="core", psf_warp_alpha_max=20.0)
+    assert ObservationSimulatorConfig(psf_warp_alpha_max=40.0)
+    with pytest.raises(ValueError, match="psf_warp_alpha_max of at most 20.*40"):
+        ObservationSimulatorConfig(psf_warp_center="core", psf_warp_alpha_max=40.0)
+    with pytest.raises(ValueError, match="at most 20"):
+        SteadyEnsemblePSF(kernels(), center="core", warp=ElasticWarp(1.0, 21.0))

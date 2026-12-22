@@ -67,12 +67,15 @@ def _config_of_model(
                 f"{type(psf).__name__} does not have")
         return replace(config, psf_unrotated_prob=1.0, psf_warp_prob=0.0,
                        psf_warp_center="free", psf_negative_pixels="clip")
-    steady = isinstance(psf, SteadyEnsemblePSF)
     warp = psf.warp or ElasticWarp(prob=0.0, alpha_max=0.0)
     return replace(config, psf_unrotated_prob=psf.unrotated_prob, psf_warp_prob=warp.prob,
                    psf_warp_alpha_max=warp.alpha_max, psf_warp_sigma=warp.sigma,
-                   psf_warp_center=psf.center if steady else "free",
-                   psf_negative_pixels=psf.negative if steady else "clip")
+                   psf_warp_center=psf.center if isinstance(psf, SteadyEnsemblePSF) else "free",
+                   psf_negative_pixels="keep" if _any_signed(psf.sets) else "clip")
+
+
+def _any_signed(sets: Mapping[str, PSFSet]) -> bool:
+    return any(kernels.signed for kernels in sets.values())
 
 
 def resolve_psf(
@@ -95,7 +98,9 @@ def resolve_psf(
         A PSF model that the caller gives is used as it is. Kernels become an
         :class:`~euclid_polish.psf.EnsemblePSF` with the roll and warp of ``config``.
     ObservationSimulatorConfig
-        ``config``, or a copy whose ``psf_*`` fields say what the PSF model of the caller does.
+        ``config``, or a copy whose ``psf_*`` fields say what the PSF model of the caller does. Signed kernels
+        make ``psf_negative_pixels`` ``"keep"``, and with ``"keep"`` the kernels of every band become signed:
+        one band alone cannot be clipped, because the settings hold one value for all.
     """
     if psf is None:
         sets: Mapping[str, PSFSet] = _complete_sets(
@@ -107,11 +112,14 @@ def resolve_psf(
         if isinstance(psf, PSFModel) or not isinstance(model, EnsemblePSF):
             return model, _config_of_model(config, model)
         sets = model.sets
+    if config.psf_negative_pixels == "keep" or _any_signed(sets):
+        sets = {name: kernels.as_signed() for name, kernels in sets.items()}
+        config = replace(config, psf_negative_pixels="keep")
     warp = ElasticWarp(float(config.psf_warp_prob), float(config.psf_warp_alpha_max),
                        float(config.psf_warp_sigma))
     unrotated_prob = float(config.psf_unrotated_prob)
-    if (config.psf_warp_center, config.psf_negative_pixels) == ("free", "clip"):
+    if config.psf_warp_center == "free":
         return EnsemblePSF(sets, instrument=instrument, unrotated_prob=unrotated_prob, warp=warp), config
     return SteadyEnsemblePSF(
-        sets, center=config.psf_warp_center, negative=config.psf_negative_pixels, instrument=instrument,
-        unrotated_prob=unrotated_prob, warp=warp), config
+        sets, center=config.psf_warp_center, instrument=instrument, unrotated_prob=unrotated_prob,
+        warp=warp), config
