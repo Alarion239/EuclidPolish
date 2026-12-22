@@ -24,7 +24,7 @@ from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter,
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
-from euclid_polish.training.forward_onthefly import OnTheFlyForward, observation_keywords
+from euclid_polish.training.forward_onthefly import OnTheFlyForward, live_kernels, observation_keywords
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
@@ -559,7 +559,7 @@ def _own_origin(recipe: TrainingRecipe, forked_from: str | None, learned_knee_bo
     origin = recipe.to_origin(op="fork" if forked_from else "add", forked_from=forked_from,
                               learned_knee_bounds=learned_knee_bounds)
     if data is None:
-        return origin
+        return origin | live_kernels(recipe.observation)
     for name in EXAMPLE_SETTINGS:
         if name not in ("forward_onthefly", "target_psf_fwhm_arcsec"):
             origin.pop(name, None)

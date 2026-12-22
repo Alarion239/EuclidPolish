@@ -24,6 +24,7 @@ from euclid_polish.psf.rotpool import build_rotation_pool, rotpool_path
 from euclid_polish.psf.wings import radius_map
 from euclid_polish.sky.generation.gen_provenance import begin_generation_run
 from euclid_polish.sky.generation.scene_stars import MAGNITUDE_COLUMNS, deposit_star_record
+from euclid_polish.sky.generation.stellar_sed import stellar_prior_density_arcmin2
 from euclid_polish.sky.observation.far_field import load_far_field_params
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
@@ -91,7 +92,7 @@ def record_run(records_dir, psf_dir: str, **changes) -> request.RecordRun:
     args = run_pipeline.parse_args([
         "--records-dir", str(records_dir), "--psf-dir", psf_dir, "--ntrain", "1", "--nvalid", "1", "--ntest", "0",
         "--image-size", str(SIDE), "--galaxy-density-arcmin2", "0", "--lens-density-arcmin2", "0",
-        "--star-density-arcmin2", "500", "--star-prior-json", json.dumps(_stellar_prior_payload()),
+        "--star-density-arcmin2", str(stellar_prior_density_arcmin2(_stellar_prior_payload())), "--star-prior-json", json.dumps(_stellar_prior_payload()),
         "--onthefly-train", "--seed", "3", *flags({**SHARED_SWITCHES, **SCENE_SWITCHES, **changes})])
     return run_pipeline._record_run(args)
 
@@ -290,16 +291,18 @@ def test_training_accepts_records_with_the_same_switches_and_names_every_other(t
     serial.generate_scenes(run, run.models.scene_simulator(kernels, None))
     serial.observe_scenes(run)
 
-    args = training_args(tmp_path, psf_dir)
-    train_ensemble._check_observations(args, [member(tmp_path, psf_dir)])
+    def check(specs: list[members.MemberTrainSpec]) -> None:
+        train_ensemble._check_observations(training_args(tmp_path, psf_dir), specs, _stellar_prior_payload())
+
+    check([member(tmp_path, psf_dir)])
     for name in OBSERVATION_CORRECTIONS:
         if name == "psf_negative_pixels":                    # matched wings turn it on
             continue
         changed = {name: observation.ABSENT_SETTINGS[name]}
         with pytest.raises(ValueError, match=f"{name}: '{SHARED_SWITCHES[name]}' in the records, "
                                              f"'{changed[name]}' in training"):
-            train_ensemble._check_observations(args, [member(tmp_path, psf_dir, **changed)])
+            check([member(tmp_path, psf_dir, **changed)])
     with pytest.raises(ValueError, match="nisp_psf_taper"):
-        train_ensemble._check_observations(args, [member(tmp_path, psf_dir, bright_stars="infield=11")])
+        check([member(tmp_path, psf_dir, bright_stars="infield=11")])
     with pytest.raises(ValueError, match="trains with test_sources='shared'"):
-        train_ensemble._check_observations(args, [member(tmp_path, psf_dir, test_sources="shared")])
+        check([member(tmp_path, psf_dir, test_sources="shared")])

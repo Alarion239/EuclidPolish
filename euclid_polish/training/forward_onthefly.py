@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any
 
@@ -30,7 +31,9 @@ from euclid_polish.forward.record_sets.description import INFIELD_SETTINGS
 from euclid_polish.forward.record_sets.observation import describe_observation
 from euclid_polish.image import Image
 from euclid_polish.instrument import EUCLID
+from euclid_polish.io.checksums import json_sha256
 from euclid_polish.io.holdout import EVERY, part_of_split
+from euclid_polish.psf.fingerprint import PSF_KERNELS, kernel_fingerprints
 from euclid_polish.psf.psf_library import (
     PSF_FALLBACK_ENV,
     load_all_band_psf_sets,
@@ -243,6 +246,21 @@ def live_infield_stars(settings: ObservationSettings) -> dict[str, Any]:
     """Return the bright stars that live training adds to the field, as a scene description names them."""
     recipe = bright_star_kwargs(settings.bright_stars)
     return {name: recipe[name] for name in INFIELD_SETTINGS}
+
+
+def live_star_population(star_prior_payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the stars that live training draws, as a scene description names them."""
+    return {"star_density_arcmin2": stellar_prior_density_arcmin2(dict(star_prior_payload)),
+            "star_prior": json_sha256(star_prior_payload)}
+
+
+def live_kernels(settings: ObservationSettings) -> dict[str, Any]:
+    """Return what ``origin.json`` says about the measured kernels of a run that starts now.
+
+    Empty without live observation, and if the pools do not say it or no band has measured kernels.
+    """
+    kernels = kernel_fingerprints(for_training=True) if settings.forward_onthefly else None
+    return {PSF_KERNELS: kernels} if kernels else {}
 
 
 class OnTheFlyForward:

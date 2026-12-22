@@ -15,6 +15,7 @@ from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID, PSNR_PEAK_STRETCHED
 from euclid_polish.model import Model
+from euclid_polish.training.forward_onthefly import live_kernels
 from euclid_polish.training.kinds import check_retired
 from euclid_polish.training.models.output_knee import learned_knee_bounds
 from euclid_polish.training.origin import checkpoint_exists
@@ -228,7 +229,7 @@ def train_members(
         # A fork keeps the bounds of its source's output knee.
         bounds = learned_knee_bounds(getattr(model, "_tf_model", None)) or LEARNED_KNEE_BOUNDS_E
         origin = None if spec.op == "continue" else recipe.to_origin(
-            op=spec.op, forked_from=spec.forked_from, learned_knee_bounds=bounds)
+            op=spec.op, forked_from=spec.forked_from, learned_knee_bounds=bounds) | live_kernels(spec)
         # A continued member resumes from its best checkpoint, the one that evaluation uses. The latest one
         # may come from a stretch without progress.
         step = model.train(lr_path, hr_path, resume_track="psnr" if spec.op == "continue" else "latest",

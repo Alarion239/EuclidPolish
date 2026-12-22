@@ -15,8 +15,10 @@ from os import PathLike
 from typing import Any
 
 from euclid_polish.forward.record_sets.description import (
+    FREE_SCENE_SETTINGS,
     INFIELD_SETTINGS,
     SCENE_CORRECTIONS,
+    STAR_SETTINGS,
     MissingDescriptionError,
     RecordedScenes,
     read_recorded_scenes,
@@ -33,9 +35,14 @@ from euclid_polish.forward.record_sets.observation import (
 from euclid_polish.forward.record_sets.provenance import record_noise_model
 from euclid_polish.io.holdout import SHARED
 from euclid_polish.psf.cluster_positions import held_out_clusters
+from euclid_polish.psf.fingerprint import PSF_KERNELS, kernel_differences, kernel_fingerprints
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
-from euclid_polish.training.forward_onthefly import describe_live_observation, live_infield_stars
+from euclid_polish.training.forward_onthefly import (
+    describe_live_observation,
+    live_infield_stars,
+    live_star_population,
+)
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
@@ -544,16 +551,21 @@ def _recorded_scenes(path: str) -> RecordedScenes:
         return RecordedScenes({}, complete=False)
 
 
-def _scene_mismatches(live: Collection[MemberTrainSpec], scenes_path: str,
-                      validation_path: str) -> tuple[list[str], list[str]]:
+def _scene_mismatches(live: Collection[MemberTrainSpec], scenes_path: str, validation_path: str,
+                      star_prior: Mapping[str, Any] | None) -> tuple[list[str], list[str]]:
     """How the scenes that training visits differ from those of the validation, and what is only likely.
 
-    The bright stars in the field are a scene setting of records, but live training adds its own to scenes
-    without stars. An older file does not say whether it has them, so that difference is only likely.
+    The stars are a scene setting of records, but live training draws its own into scenes without stars. An
+    older file does not say whether it has bright ones in the field, so that difference is only likely.
     """
     training, validation = _recorded_scenes(scenes_path), _recorded_scenes(validation_path)
+    names = None if training.complete and validation.complete else SCENE_CORRECTIONS
     known = [f"scenes: {line}" for line in scene_differences(
-        validation.settings, training.settings, SCENE_CORRECTIONS, where="in clean_train")]
+        validation.settings, training.settings, names, where="in clean_train",
+        ignore=(*FREE_SCENE_SETTINGS, *STAR_SETTINGS, *INFIELD_SETTINGS))]
+    if star_prior is not None and validation.complete:
+        known += [f"stars: {line}" for line in scene_differences(
+            validation.settings, live_star_population(star_prior), STAR_SETTINGS, where="in training")]
     infield = [f"{spec.name}: {line}" for spec in live for line in scene_differences(
         validation.settings, live_infield_stars(spec), INFIELD_SETTINGS, where="in training")]
     return (known + infield, []) if validation.complete else (known, infield)
@@ -579,15 +591,46 @@ def _observation_mismatches(live: Collection[MemberTrainSpec],
     return (rest + corrections, []) if recorded.complete else (corrections, rest)
 
 
+def _kernel_mismatches(recorded: RecordedObservation, psf_dir: str | None) -> list[str]:
+    """How the measured kernels of the training differ from those of the validation. Says it if one side does
+    not name its kernels."""
+    ours = kernel_fingerprints(psf_dir, for_training=True)
+    if recorded.psf_kernels is None:
+        print("  ⚠ dirty_validate does not say with which PSF kernels it was observed, so they were not "
+              "compared with those of the training")
+    elif ours is None:
+        print("  ⚠ the rotation pools of the training do not say from which PSF kernels they were built, so "
+              "they were not compared with those of dirty_validate; build the pools again with "
+              "scripts/pregenerate_psf_rotations.py to have them checked")
+    else:
+        return kernel_differences(recorded.psf_kernels, ours, where="in training")
+    return []
+
+
+def report_changed_kernels(specs: Iterable[MemberTrainSpec], base: str | PathLike[str], *,
+                           psf_dir: str | None = None) -> None:
+    """Print every continued member that now trains on other measured kernels than ``origin.json`` names."""
+    for spec in specs:
+        if spec.op != "continue" or not spec.forward_onthefly:
+            continue
+        before = read_origin(os.path.join(base, spec.name)).get(PSF_KERNELS)
+        now = kernel_fingerprints(psf_dir, for_training=True)
+        if before is not None and now is not None:
+            for line in kernel_differences(before, now, where="now", recorded_in="origin.json"):
+                print(f"{CHANGED_PREFIX}{spec.name}: changing recorded {line}")
+
+
 def require_validation_of_the_live_observation(
         specs: Iterable[MemberTrainSpec], scenes_path: str, validation_path: str, *,
+        star_prior: Mapping[str, Any] | None = None, psf_dir: str | None = None,
         allow_mismatch: bool = False) -> None:
     """Live training has to validate on scenes that were made and observed like its own.
 
-    The settings that only make training images more varied are not compared. Records made before 22 December
-    2026 do not say how they were observed, so their differences are only printed. They have none of the
-    corrections of the scenes and the observation, which are younger, so training with one of these on is
-    known to differ from them.
+    All settings of the scenes and of the observation are compared, and the measured kernels. The side of a
+    field can differ, and the settings that only make training images more varied are left out. Records made
+    before 22 December 2026 do not say how they were observed, so their differences are only printed. They
+    have none of the corrections of the scenes and the observation, which are younger, so training with one of
+    these on is known to differ from them.
 
     Parameters
     ----------
@@ -596,6 +639,10 @@ def require_validation_of_the_live_observation(
         The file of the ``clean_train`` records.
     validation_path : str
         The file of the ``dirty_validate`` records.
+    star_prior : mapping, optional
+        The star population of the training. Without it the stars are not compared, except the bright ones.
+    psf_dir : str, optional
+        The folder of the kernels of the training; the setting ``euclid_psf_dir`` by default.
     allow_mismatch : bool, optional
         Print the differences and train anyway.
 
@@ -608,7 +655,7 @@ def require_validation_of_the_live_observation(
     if not live:
         return
     try:
-        known, likely = _scene_mismatches(live, scenes_path, validation_path)
+        known, likely = _scene_mismatches(live, scenes_path, validation_path, star_prior)
         recorded = _recorded_observation(validation_path)
     except MissingDescriptionError as error:
         _refuse_undescribed(error, allow_mismatch)
@@ -618,6 +665,8 @@ def require_validation_of_the_live_observation(
               "with live training; regenerate the validation split to have it checked")
     more_known, more_likely = _observation_mismatches(live, recorded)
     known, likely = known + more_known, likely + more_likely
+    if recorded is not None:
+        known += _kernel_mismatches(recorded, psf_dir)
     title = "dirty_validate was made or observed differently than the images of live training:"
     if known and not allow_mismatch:
         raise ValueError("\n    ".join((title, *known, *likely)) + "\n  regenerate the split that is "
@@ -650,11 +699,20 @@ def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Itera
                                  f"was generated with {value!r}; the test is only held out if both agree")
 
 
-def require_matching_held_out_clusters(specs: Iterable[MemberTrainSpec], validation_path: str, *,
-                                       psf_dir: str | None = None) -> None:
+def require_matching_held_out_clusters(specs: Iterable[MemberTrainSpec], observed_paths: Iterable[str], *,
+                                       scenes_path: str | None = None, psf_dir: str | None = None) -> None:
     """Training that holds sources out needs kernels that hold out the PSF clusters of the records.
 
-    ``psf_dir`` is the folder of the kernels of the training; the setting ``euclid_psf_dir`` by default.
+    Parameters
+    ----------
+    specs : iterable of MemberTrainSpec
+    observed_paths : iterable of str
+        The files of observed records, of the validation and of the test.
+    scenes_path : str, optional
+        The file of the ``clean_train`` records. Clean scenes show no kernel, so they need not name clusters,
+        but those that they name have to be the same.
+    psf_dir : str, optional
+        The folder of the kernels of the training; the setting ``euclid_psf_dir`` by default.
 
     Raises
     ------
@@ -664,14 +722,17 @@ def require_matching_held_out_clusters(specs: Iterable[MemberTrainSpec], validat
     held_out = [spec for spec in specs if spec.forward_onthefly and spec.test_sources != SHARED]
     if not held_out:
         return
-    recorded = recorded_held_out_clusters(validation_path)
     ours = held_out_clusters(psf_dir, for_training=True)
-    if recorded != ours:
-        raise ValueError(
-            f"{held_out[0].name}: the PSF files of the training keep the clusters at {ours} (RA, DEC) for "
-            f"the test, but {validation_path} was made with "
-            f"{'unrecorded ones' if recorded is None else recorded}; use the PSF files of the records, or "
-            "generate the records again")
+    recorded = {path: recorded_held_out_clusters(path) for path in observed_paths}
+    if scenes_path is not None and (named := recorded_held_out_clusters(scenes_path)) is not None:
+        recorded[scenes_path] = named
+    for path, theirs in recorded.items():
+        if theirs != ours:
+            raise ValueError(
+                f"{held_out[0].name}: the PSF files of the training keep the clusters at {ours} (RA, DEC) "
+                f"for the test, but {path} was made with "
+                f"{'unrecorded ones' if theirs is None else theirs}; use the PSF files of the records, or "
+                "generate the records again")
 
 
 def _refuse_undescribed(error: MissingDescriptionError, allow: bool) -> None:

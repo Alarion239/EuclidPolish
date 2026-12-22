@@ -77,6 +77,7 @@ from euclid_polish_lab.training.members import (  # noqa: E402
     RunOptions,
     continued_run_settings,
     plan_members,
+    report_changed_kernels,
     require_current_validation_noise_model,
     require_matching_held_out_clusters,
     require_matching_record_noise_models,
@@ -725,17 +726,22 @@ def _check_records(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> No
                          f"Generate them first.{hint}")
 
 
-def _check_observations(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
+def _check_observations(args: argparse.Namespace, specs: list[MemberTrainSpec],
+                        star_prior: dict | None) -> None:
     """Raise ``ValueError`` if training and validation would see different observations."""
     validation = tfrecord_path(args.records_dir, "dirty_validate")
     require_current_validation_noise_model(specs, validation)
     require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
     scenes = tfrecord_path(args.records_dir, "clean_train")
     require_validation_of_the_live_observation(
-        specs, scenes, validation, allow_mismatch=args.allow_observation_mismatch)
+        specs, scenes, validation, star_prior=star_prior, psf_dir=args.psf_dir,
+        allow_mismatch=args.allow_observation_mismatch)
+    # A run does not read the test split, but a test is only held out if this training leaves its sources out.
+    test = tfrecord_path(args.records_dir, "dirty_test")
+    observed = (validation, test) if os.path.exists(test) else (validation,)
     require_matching_test_sources(
-        specs, (scenes, validation), allow_undescribed=args.allow_observation_mismatch)
-    require_matching_held_out_clusters(specs, validation, psf_dir=args.psf_dir)
+        specs, (scenes, *observed), allow_undescribed=args.allow_observation_mismatch)
+    require_matching_held_out_clusters(specs, observed, scenes_path=scenes, psf_dir=args.psf_dir)
 
 
 def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict | None:
@@ -774,7 +780,8 @@ def main() -> int:
     try:
         _check_records(args, specs)
         star_prior = _star_prior(args, specs)
-        _check_observations(args, specs)
+        _check_observations(args, specs, star_prior)
+        report_changed_kernels(specs, base, psf_dir=args.psf_dir)
     except ValueError as exc:
         print(f"✗ {exc}")
         return 2

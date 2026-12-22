@@ -137,7 +137,7 @@ def test_a_run_reads_the_rotation_pools_of_the_folder_it_names(tmp_path, monkeyp
     monkeypatch.setattr(train_ensemble, "train_members",
                         lambda *args, **options: read.append(get_settings().path("euclid_psf_dir")))
     for name in ("_check_records", "_check_observations", "_star_prior"):
-        monkeypatch.setattr(train_ensemble, name, lambda args, specs: None)
+        monkeypatch.setattr(train_ensemble, name, lambda *args: None)
     usual = get_settings().path("euclid_psf_dir")
     for more in ([], ["--psf-dir", str(tmp_path)]):
         monkeypatch.setattr("sys.argv", ["train_ensemble.py", "--base-dir", str(tmp_path), *more])

@@ -174,12 +174,12 @@ def test_training_stops_if_its_kernels_hold_out_other_places(tmp_path, monkeypat
     for recorded, fits in ((HELD_OUT_POSITIONS, True), (HELD_OUT_POSITIONS[:2], False), (None, False)):
         monkeypatch.setattr(members, "recorded_held_out_clusters", lambda _path, said=recorded: said)
         if fits:
-            members.require_matching_held_out_clusters([spec], "dirty_validate", psf_dir=str(tmp_path))
+            members.require_matching_held_out_clusters([spec], ["dirty_validate"], psf_dir=str(tmp_path))
         else:
             with pytest.raises(ValueError, match="member_01: the PSF files of the training keep"):
-                members.require_matching_held_out_clusters([spec], "dirty_validate", psf_dir=str(tmp_path))
+                members.require_matching_held_out_clusters([spec], ["dirty_validate"], psf_dir=str(tmp_path))
             sharing = members.MemberTrainSpec(**settings)
-            members.require_matching_held_out_clusters([sharing], "dirty_validate", psf_dir=str(tmp_path))
+            members.require_matching_held_out_clusters([sharing], ["dirty_validate"], psf_dir=str(tmp_path))
 
 
 # -- galaxies -- #

@@ -19,6 +19,8 @@ from euclid_polish.forward.record_sets.description import file_descriptors, reco
 from euclid_polish.io.holdout import SHARED
 from euclid_polish.provenance.defaults import default_store
 from euclid_polish.provenance.records import ConfigSnapshot
+from euclid_polish.psf.cluster_positions import HELD_OUT_CLUSTERS
+from euclid_polish.psf.fingerprint import PSF_KERNELS
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
 
 #: Settings that only make training images more varied. Record sets never have them.
@@ -73,11 +75,15 @@ class RecordedObservation:
     complete : bool
         Whether the file itself says it. False: the settings come from the description of the run in the local
         provenance store, as for the sets made before 22 December 2026.
+    psf_kernels : mapping or None
+        Fingerprints of the measured kernels (:mod:`euclid_polish.psf.fingerprint`); None if the file does not
+        say them.
     """
 
     settings: Mapping[str, Any]
     test_sources: str
     complete: bool
+    psf_kernels: Mapping[str, str] | None = None
 
 
 def describe_observation(config: ObservationSimulatorConfig, *, psf_wings: str) -> dict[str, Any]:
@@ -104,7 +110,7 @@ def recorded_test_sources(path: str | os.PathLike[str]) -> str:
 def recorded_held_out_clusters(path: str | os.PathLike[str]) -> list[list[float]] | None:
     """``[RA, DEC]`` of the PSF clusters that a ``dirty`` or ``hr`` file keeps for the test; None if it does
     not say, see :mod:`euclid_polish.psf.cluster_positions`."""
-    return file_descriptors(path).get("held_out_clusters")
+    return file_descriptors(path).get(HELD_OUT_CLUSTERS)
 
 
 def read_recorded_observation(path: str | os.PathLike[str]) -> RecordedObservation | None:
@@ -121,7 +127,8 @@ def read_recorded_observation(path: str | os.PathLike[str]) -> RecordedObservati
     descriptors = stamped_descriptors(path, stamp)
     test_sources = descriptors.get("test_sources", SHARED)
     if "observation" in descriptors:
-        return RecordedObservation(descriptors["observation"], test_sources, complete=True)
+        return RecordedObservation(descriptors["observation"], test_sources, complete=True,
+                                   psf_kernels=descriptors.get(PSF_KERNELS))
     process = None if stamp.produced_by is None else default_store().get_or_none(stamp.produced_by)
     config = getattr(getattr(process, "config", None), "fields", None) or {}
     settings = config.get("observation", config)

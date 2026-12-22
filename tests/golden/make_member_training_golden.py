@@ -34,7 +34,7 @@ from scripts import train_ensemble
 from tests.golden.old_defaults import with_old_flags
 
 #: The record files of the runs are empty. This is what they would say about themselves.
-RECORDED_AS_TRAINED = RecordedObservation({}, "shared", complete=True)
+RECORDED_AS_TRAINED = RecordedObservation({}, "shared", complete=True, psf_kernels={})
 REFERENCE = Path(__file__).with_name("member_training.json")
 STEP = 2000
 
@@ -200,9 +200,12 @@ def run_case(argv: list[str]) -> dict[str, Any]:
               mock.patch.object(members, "_record_noise_model", lambda path: Config.NOISE_MODEL),
               mock.patch.object(members, "_recorded_observation", lambda path: RECORDED_AS_TRAINED),
               mock.patch.object(members, "_recorded_scenes", lambda path: RecordedScenes({}, complete=True)),
+              mock.patch.object(members, "live_star_population", lambda star_prior: {}),
               mock.patch.object(members, "scene_differences", lambda *args, **options: []),
               mock.patch.object(members, "observation_differences", lambda recorded, ours, **_options: []),
               mock.patch.object(members, "_test_sources", lambda path: "shared"),
+              mock.patch.object(members, "kernel_fingerprints", lambda *args, **options: {}),
+              mock.patch.object(ensemble, "live_kernels", lambda settings: {}),
               mock.patch.object(ensemble, "Model", RecordingModel),
               mock.patch.dict("os.environ", {"TMPDIR": str(scratch)}),
               mock.patch("sys.argv", ["train_ensemble.py", *full]),

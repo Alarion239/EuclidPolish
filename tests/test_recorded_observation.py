@@ -49,11 +49,17 @@ from euclid_polish_lab.training.members import (
 LIVE = ObservationSettings(forward_onthefly=True)
 
 
+@pytest.fixture(autouse=True)
+def no_kernels(monkeypatch):
+    """The kernels have tests of their own; here no folder of this machine is read."""
+    monkeypatch.setattr(members, "kernel_fingerprints", lambda *_args, **_options: {})
+
+
 def _described(config: ObservationSimulatorConfig) -> dict[str, Any]:
     return describe_observation(config, psf_wings="as_measured")
 
 
-AS_TRAINED = RecordedObservation(_described(observation_config("training")), "shared", complete=True)
+AS_TRAINED = RecordedObservation(_described(observation_config("training")), "shared", complete=True, psf_kernels={})
 SCENES = RecordedScenes(describe_scenes(SkySimulatorConfig(image_size=96), None), complete=True)
 
 
@@ -105,7 +111,7 @@ def test_a_file_says_its_whole_observation_without_the_store(tmp_path, store, mo
     for module in (observation, description):
         monkeypatch.setattr(module, "default_store", lambda: ProvStore(str(tmp_path / "elsewhere")))
     recorded = read_recorded_observation(path)
-    assert recorded == RecordedObservation(_described(config), "held_out", complete=True)
+    assert recorded == RecordedObservation(_described(config), "held_out", complete=True, psf_kernels={})
     assert recorded is not None
     assert recorded.settings["psf_warp_alpha_max"] == 7.0 and recorded.settings["blank_pixels"] == "q1"
     assert recorded.settings.keys() == {*ConfigSnapshot.from_dataclass(config).fields, "psf_wings"}
@@ -196,8 +202,7 @@ def _records(monkeypatch, recorded: RecordedObservation | None,
 
 
 def test_records_that_match_pass_in_silence(monkeypatch, capsys):
-    _records(monkeypatch, RecordedObservation(
-        _described(observation_config("training")), "shared", complete=True))
+    _records(monkeypatch, AS_TRAINED)
     require_validation_of_the_live_observation([_spec()], "clean_train", "dirty_validate")
     assert capsys.readouterr().out == ""
 
@@ -314,7 +319,8 @@ def test_every_correction_has_to_be_in_both(monkeypatch, capsys, name):
             require_validation_of_the_live_observation([_spec(), spec], "clean_train", "dirty_validate")
         require_validation_of_the_live_observation([spec], "clean_train", "dirty_validate", allow_mismatch=True)
         assert line in capsys.readouterr().out
-    _records(monkeypatch, RecordedObservation(describe_live_observation(spec), "shared", complete=True))
+    _records(monkeypatch, RecordedObservation(
+        describe_live_observation(spec), "shared", complete=True, psf_kernels={}))
     require_validation_of_the_live_observation([spec], "clean_train", "dirty_validate")
     assert capsys.readouterr().out == ""
     with pytest.raises(ValueError, match=f"{name}: '{CORRECTED[name]}' in the records"):

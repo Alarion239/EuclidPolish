@@ -8,6 +8,7 @@ description under another id; it is then found by the kind and the split that it
 from __future__ import annotations
 
 import json
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
@@ -35,6 +36,13 @@ ABSENT_SCENE_SETTINGS: Mapping[str, Any] = {
 SCENE_CORRECTIONS = ("vis_aperture", "tng.halflight_radius")
 #: Settings of the bright stars in the field of a record set. Live training has the same two.
 INFIELD_SETTINGS = ("infield_bright_stars", "infield_bright_mag_min")
+#: Settings of the other stars of a scene. Live training draws its own, by the star prior of its run.
+STAR_SETTINGS = ("star_density_arcmin2", "star_prior")
+#: Settings that two sets of scenes of the same sky can have different: the side of a field.
+FREE_SCENE_SETTINGS = ("image_size",)
+
+#: The console writes the star density into a command with six digits, which is no other density.
+_DENSITY_RTOL = 1e-5
 
 
 class MissingDescriptionError(ValueError):
@@ -152,7 +160,8 @@ def read_recorded_scenes(path: str | os.PathLike[str]) -> RecordedScenes:
 
 
 def scene_differences(recorded: Mapping[str, Any], ours: Mapping[str, Any],
-                      names: tuple[str, ...] | None = None, *, where: str = "in this run") -> list[str]:
+                      names: tuple[str, ...] | None = None, *, ignore: tuple[str, ...] = (),
+                      where: str = "in this run") -> list[str]:
     """One line per scene setting in which records differ from ``ours``.
 
     Parameters
@@ -162,14 +171,24 @@ def scene_differences(recorded: Mapping[str, Any], ours: Mapping[str, Any],
         :data:`ABSENT_SCENE_SETTINGS`, else it is reported as not recorded.
     names : tuple of str, optional
         The settings to compare; all by default.
+    ignore : tuple of str, optional
+        Settings that are not compared.
     where : str, optional
         Where ``ours`` holds, for the text.
     """
     theirs, ours = ({**ABSENT_SCENE_SETTINGS, **settings} for settings in (recorded, ours))
-    off = not theirs["infield_bright_stars"] and not ours["infield_bright_stars"]
     return [f"{name}: {_text(theirs, name)} in the records, {_text(ours, name)} {where}"
             for name in names or tuple(dict.fromkeys((*ours, *theirs)))
-            if _text(theirs, name) != _text(ours, name) and not (name == "infield_bright_mag_min" and off)]
+            if name not in ignore and not _agree(name, theirs, ours)]
+
+
+def _agree(name: str, theirs: Mapping[str, Any], ours: Mapping[str, Any]) -> bool:
+    if name == "infield_bright_mag_min" and not (
+            theirs["infield_bright_stars"] or ours["infield_bright_stars"]):
+        return True
+    if name == "star_density_arcmin2" and name in theirs and name in ours:
+        return math.isclose(theirs[name], ours[name], rel_tol=_DENSITY_RTOL)
+    return _text(theirs, name) == _text(ours, name)
 
 
 def _text(settings: Mapping[str, Any], name: str) -> str:
@@ -177,7 +196,7 @@ def _text(settings: Mapping[str, Any], name: str) -> str:
 
 
 __all__ = [
-    "ABSENT_SCENE_SETTINGS", "INFIELD_SETTINGS", "SCENE_CORRECTIONS", "MissingDescriptionError",
-    "RecordedScenes", "describe_scenes", "file_descriptors", "find_sidecar", "read_recorded_scenes",
-    "record_stamp", "scene_differences", "stamped_descriptors",
+    "ABSENT_SCENE_SETTINGS", "FREE_SCENE_SETTINGS", "INFIELD_SETTINGS", "SCENE_CORRECTIONS", "STAR_SETTINGS",
+    "MissingDescriptionError", "RecordedScenes", "describe_scenes", "file_descriptors", "find_sidecar",
+    "read_recorded_scenes", "record_stamp", "scene_differences", "stamped_descriptors",
 ]
