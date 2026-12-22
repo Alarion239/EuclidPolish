@@ -96,6 +96,12 @@ def recorded_test_sources(path: str | os.PathLike[str]) -> str:
     return file_descriptors(path).get("test_sources", SHARED)
 
 
+def recorded_held_out_clusters(path: str | os.PathLike[str]) -> list[list[float]] | None:
+    """``[RA, DEC]`` of the PSF clusters that a ``dirty`` or ``hr`` file keeps for the test; None if it does
+    not say, see :mod:`euclid_polish.psf.cluster_positions`."""
+    return file_descriptors(path).get("held_out_clusters")
+
+
 def read_recorded_observation(path: str | os.PathLike[str]) -> RecordedObservation | None:
     """What a ``dirty`` or ``hr`` record file says about its observation; None if nothing is known.
 
@@ -151,4 +157,4 @@ def observation_differences(recorded: Mapping[str, Any], live: ObservationSimula
 
 __all__ = ["ABSENT_SETTINGS", "OBSERVATION_CORRECTIONS", "TRAINING_ONLY", "RecordedObservation",
            "describe_observation", "observation_differences", "read_recorded_observation",
-           "recorded_test_sources"]
+           "recorded_held_out_clusters", "recorded_test_sources"]

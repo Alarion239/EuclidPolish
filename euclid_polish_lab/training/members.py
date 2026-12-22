@@ -26,10 +26,12 @@ from euclid_polish.forward.record_sets.observation import (
     RecordedObservation,
     observation_differences,
     read_recorded_observation,
+    recorded_held_out_clusters,
     recorded_test_sources,
 )
 from euclid_polish.forward.record_sets.provenance import record_noise_model
 from euclid_polish.io.holdout import SHARED
+from euclid_polish.psf.cluster_positions import held_out_clusters
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL
 from euclid_polish.training.forward_onthefly import live_infield_stars, live_observation
@@ -624,6 +626,27 @@ def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Itera
             if value != spec.test_sources:
                 raise ValueError(f"{spec.name} trains with test_sources={spec.test_sources!r}, but {path} "
                                  f"was generated with {value!r}; the test is only held out if both agree")
+
+
+def require_matching_held_out_clusters(specs: Iterable[MemberTrainSpec], validation_path: str) -> None:
+    """Training that holds sources out needs kernels that hold out the PSF clusters of the records.
+
+    Raises
+    ------
+    ValueError
+        If the records or the kernels of the training do not say where these clusters lie, or if they differ.
+    """
+    held_out = [spec for spec in specs if spec.forward_onthefly and spec.test_sources != SHARED]
+    if not held_out:
+        return
+    recorded = recorded_held_out_clusters(validation_path)
+    ours = held_out_clusters(for_training=True)
+    if recorded != ours:
+        raise ValueError(
+            f"{held_out[0].name}: the PSF files of the training keep the clusters at {ours} (RA, DEC) for "
+            f"the test, but {validation_path} was made with "
+            f"{'unrecorded ones' if recorded is None else recorded}; use the PSF files of the records, or "
+            "generate the records again")
 
 
 def _refuse_undescribed(error: MissingDescriptionError, allow: bool) -> None:

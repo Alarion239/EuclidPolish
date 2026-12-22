@@ -54,6 +54,7 @@ def small_workers(tmp_path, monkeypatch):
     monkeypatch.setattr(ModelSetup, "psf_sets", lambda self: {})
     monkeypatch.setattr(ModelSetup, "observation_simulators",
                         lambda self, sets: dict.fromkeys((EVERY, TRAINING, TEST), observation))
+    monkeypatch.setattr(request, "held_out_clusters", lambda _folder: [[60.0, -47.0]])
     store = ProvStore(str(tmp_path / "prov"))
     monkeypatch.setattr(request, "make_generation_context",
                         lambda cfg, seed=None: begin_generation_run(store, cfg, seed=seed))

@@ -14,6 +14,7 @@ from euclid_polish.forward.record_sets.description import describe_scenes
 from euclid_polish.forward.record_sets.files import KINDS, RECORD_KINDS, SPLITS, remove_files, remove_parts
 from euclid_polish.forward.record_sets.observation import describe_observation
 from euclid_polish.io.holdout import EVERY, SHARED, TEST, TRAINING, check_test_sources, part_of_split
+from euclid_polish.psf.cluster_positions import held_out_clusters
 from euclid_polish.psf.psf_library import load_all_band_psf_sets, psf_kinds
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.generation.gen_provenance import GenerationContext, make_generation_context
@@ -173,6 +174,8 @@ class RecordRun:
                 context.descriptors["scenes"] = describe_scenes(self.models.scenes, self.models.population)
             if observes:
                 context.descriptors["observation"] = describe_observation(self.models.observation)
+                if self.models.test_sources != SHARED:
+                    context.descriptors["held_out_clusters"] = held_out_clusters(self.models.psf_dir)
         return context
 
     def log_targets(self) -> None:

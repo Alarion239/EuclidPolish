@@ -196,6 +196,8 @@ an example are defined in `euclid_polish/image/tfio.py`.
 - `--test-sources held_out` keeps a tenth of the TNG galaxies and of the PSF clusters for the test split; the
   other splits never show them. The side of a galaxy follows from its subhalo id, that of a cluster from its
   position in the PSF file (`euclid_polish/io/holdout.py`). Make all splits and train with the same value.
+  The records say where on the sky the held-out clusters lie. Live training stops if the rotation pools it reads
+  hold out other places, or say no places: build older pools again with `scripts/pregenerate_psf_rotations.py`.
 - `--vis-aperture star_growth` and `--tng-halflight-radius from_center` correct the brightness and the size of
   the galaxies. Both are off by default, see [the decisions](decisions/forward_model.md#brightness-of-a-galaxy).
 

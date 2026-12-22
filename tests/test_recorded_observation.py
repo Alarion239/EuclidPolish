@@ -58,6 +58,7 @@ def store(tmp_path, monkeypatch) -> ProvStore:
     store = ProvStore(str(tmp_path / "prov"))
     for module in (observation, description):
         monkeypatch.setattr(module, "default_store", lambda: store)
+    monkeypatch.setattr(request, "held_out_clusters", lambda _folder: [[60.0, -47.0]])
     monkeypatch.setattr(request, "make_generation_context",
                         lambda cfg, seed=None: begin_generation_run(store, cfg, seed=seed))
     return store

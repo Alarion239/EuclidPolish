@@ -113,6 +113,13 @@ for the test. The held-out galaxies have the masses, rates and sizes of the othe
 p-values of 0.94, 0.20 and 0.23. They reach 180 instead of 299 native pixels, so the largest test galaxies come
 from few donors: 20 can show a radius of 5 arcsec.
 
+The held-out clusters lie among the others, 1.20, 1.00 and 0.74 degrees from the nearest one that training uses
+(the median distance of neighbors is 0.96 degrees). Their VIS kernels differ from that neighbor by 0.16, 0.16 and
+0.35 (sum of absolute differences, at unit sum) and from the median cluster by 0.24, 0.20 and 0.22. The test
+therefore shows whether a network needs the exact kernels it was trained with, not how it does where the PSF is of
+another kind. Choosing the clusters by a hash of their position instead of their number in the file would give
+closer neighbors (0.68, 0.61 and 0.68 degrees), so the number stays, and the records hold the positions to compare.
+
 ## Two sets of defaults
 
 `forward.RECIPES`, `ObservationSimulatorConfig`

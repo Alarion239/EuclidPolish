@@ -76,6 +76,7 @@ from euclid_polish_lab.training.members import (  # noqa: E402
     continued_run_settings,
     plan_members,
     require_current_validation_noise_model,
+    require_matching_held_out_clusters,
     require_matching_record_noise_models,
     require_matching_test_sources,
     require_validation_of_the_live_observation,
@@ -702,6 +703,7 @@ def _check_observations(args: argparse.Namespace, specs: list[MemberTrainSpec]) 
         specs, scenes, validation, allow_mismatch=args.allow_observation_mismatch)
     require_matching_test_sources(
         specs, (scenes, validation), allow_undescribed=args.allow_observation_mismatch)
+    require_matching_held_out_clusters(specs, validation)
 
 
 def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict | None:

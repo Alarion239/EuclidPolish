@@ -11,9 +11,10 @@ UNROTATED kernels). This module precomputes the rotations once:
     pointing), rotate, and stream the results to one multi-extension FITS
     per band (``euclid_psf_rotpool_<BAND>.fits`` next to the source ePSFs).
     Each HDU carries ``SRCIDX`` (source cluster), ``ROLLDEG`` (0 for the
-    included unrotated copy) and the source's ``NSTARS`` (so the star-count
-    scene-draw weighting survives — a cluster's rotations inherit its
-    weight).
+    included unrotated copy), the source's position on the sky, which says
+    which clusters :mod:`euclid_polish.io.holdout` keeps for the test, and
+    its ``NSTARS`` (so the star-count scene-draw weighting survives — a
+    cluster's rotations inherit its weight).
   * :func:`load_band_rotpool` / :func:`load_all_band_rotpools` — load a pool
     as a plain :class:`PSFSet`, optionally BAGGING it: ``subset_clusters``
     picks a seeded random subset of source clusters (with all their
@@ -79,7 +80,8 @@ def _rotate_one(args) -> tuple[int, float, np.ndarray]:
 
 
 def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
-                   n_stars: int | None, name: str) -> fits.Header:
+                   n_stars: int | None, position: tuple[float, float] | None,
+                   name: str) -> fits.Header:
     hdr = fits.Header()
     hdr["EXTNAME"] = name
     hdr["PXSCALE"] = (float(pixel_scale), "Pixel scale (arcsec/pixel)")
@@ -88,6 +90,9 @@ def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
     if n_stars is not None:
         hdr["NSTARS"] = (int(n_stars),
                          "Stars the SOURCE ePSF was built from")
+    if position is not None:
+        hdr["RA"] = (float(position[0]), "Source cluster centroid RA (deg)")
+        hdr["DEC"] = (float(position[1]), "Source cluster centroid Dec (deg)")
     return hdr
 
 
@@ -145,6 +150,7 @@ def build_band_rotation_pool(
             n_stars = (pset.n_stars[i]
                        if pset.n_stars is not None and i < len(pset.n_stars)
                        else None)
+            position = None if pset.centroids is None else pset.centroids[i]
             unit = psf.with_unit_sum()
             jobs = [(i, angle, unit.data, pset.pixel_scale)
                     for angle in angle_table[min(i, len(angle_table) - 1)]]
@@ -161,7 +167,7 @@ def build_band_rotation_pool(
                         data=_crop(data),
                         header=_kernel_header(
                             pixel_scale=pset.pixel_scale, src_idx=i,
-                            angle=angle, n_stars=n_stars,
+                            angle=angle, n_stars=n_stars, position=position,
                             name=f"P{i:03d}R{k:03d}")))
             done += len(batch)
             if on_progress is not None:

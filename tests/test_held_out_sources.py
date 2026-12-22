@@ -12,7 +12,9 @@ import pytest
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets import parallel, request, serial
 from euclid_polish.forward.record_sets.files import sources_path
+from euclid_polish.forward.record_sets.observation import recorded_held_out_clusters
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest
+from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io.holdout import (
     EVERY,
     HELD_OUT,
@@ -26,7 +28,9 @@ from euclid_polish.io.holdout import (
     part_of_split,
 )
 from euclid_polish.provenance.store import ProvStore
+from euclid_polish.psf.cluster_positions import held_out_clusters
 from euclid_polish.psf.core import PSF
+from euclid_polish.psf.psf_library import psf_path_for_band
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.psf.rotpool import build_rotation_pool, load_all_band_rotpools
 from euclid_polish.sky.generation.gen_provenance import begin_generation_run
@@ -36,12 +40,15 @@ from euclid_polish.sky.observation.observation_simulator import ObservationSimul
 from euclid_polish.tng import TNGAtlas
 from euclid_polish.training import forward_onthefly
 from euclid_polish.training.forward_onthefly import member_psf_sets
+from euclid_polish_lab.training import members
 from tests._record_sets import InlinePool
 from tests.test_euclid_galaxy_prior import active_payload
 from tests.test_sky_simulator_donor_balance import make_simulator, write_fake_atlas
 
 N_CLUSTERS = 44
 HELD_OUT_CLUSTERS = [15, 22, 40]
+POSITIONS = [(60.0 + index, -47.0 + 0.5 * index) for index in range(N_CLUSTERS)]
+HELD_OUT_POSITIONS = [list(POSITIONS[index]) for index in HELD_OUT_CLUSTERS]
 
 
 def _psf_set(band_number: int) -> PSFSet:
@@ -51,11 +58,17 @@ def _psf_set(band_number: int) -> PSFSet:
         kernel = np.full((5, 5), 0.01, np.float32)
         kernel[2, 2] = 1.0 + index + 0.1 * band_number
         kernels.append(PSF(data=kernel, pixel_scale=Config.DEFAULT_PIXEL_SCALE))
-    return PSFSet.from_psfs(kernels, n_stars=list(range(1, N_CLUSTERS + 1)))
+    return PSFSet.from_psfs(kernels, n_stars=list(range(1, N_CLUSTERS + 1)), centroids=POSITIONS)
 
 
 def _psf_sets() -> dict[str, PSFSet]:
     return {band.name: _psf_set(number) for number, band in enumerate(Config.BANDS)}
+
+
+def _write_psf_files(folder: Path, sets: dict[str, PSFSet]) -> None:
+    for band in Config.BANDS:
+        path = Path(psf_path_for_band(band, folder))
+        sets[band.name].save(str(path.parent), path.name)
 
 
 def _weights_in_file(psf_set: PSFSet) -> set[int]:
@@ -127,6 +140,46 @@ def test_training_without_pools_leaves_the_held_out_clusters_out(tmp_path, monke
     monkeypatch.setattr(forward_onthefly, "psf_fallback_allowed", lambda: True)
     sets, _ = member_psf_sets(seed=1, psf_subset=0, psf_dir=str(tmp_path), test_sources=HELD_OUT)
     assert not _weights_in_file(sets["VIS"]) & set(HELD_OUT_CLUSTERS)
+
+
+# -- the places of the held-out clusters -- #
+
+@pytest.mark.parametrize("pooled", [True, False])
+def test_psf_files_say_where_the_held_out_clusters_lie(tmp_path, pooled):
+    _write_psf_files(tmp_path, _psf_sets())
+    if pooled:
+        build_rotation_pool(_psf_sets(), psf_dir=str(tmp_path), rotations=1, seed=3, workers=1)
+    assert held_out_clusters(tmp_path) == held_out_clusters(tmp_path, for_training=True) == HELD_OUT_POSITIONS
+
+
+def test_files_without_positions_cannot_hold_clusters_out(tmp_path):
+    unplaced = {name: PSFSet.from_psfs(kernels.psfs) for name, kernels in _psf_sets().items()}
+    build_rotation_pool(unplaced, psf_dir=str(tmp_path), rotations=1, seed=3, workers=1)
+    with pytest.raises(ValueError, match="does not say where its PSF clusters lie.*pregenerate_psf_rotations"):
+        held_out_clusters(tmp_path, for_training=True)
+
+
+def test_bands_that_hold_out_other_places_are_an_error(tmp_path):
+    sets = _psf_sets()
+    sets["H_E"] = PSFSet.from_psfs(sets["H_E"].psfs, centroids=POSITIONS[::-1])
+    _write_psf_files(tmp_path, sets)
+    with pytest.raises(ValueError, match="the same clusters in every band"):
+        held_out_clusters(tmp_path)
+
+
+def test_training_stops_if_its_kernels_hold_out_other_places(tmp_path, monkeypatch):
+    _write_psf_files(tmp_path, _psf_sets())
+    monkeypatch.setattr(members, "held_out_clusters", lambda **options: held_out_clusters(tmp_path, **options))
+    settings = {"name": "member_01", "seed": 1, "target_steps": 10, "forward_onthefly": True}
+    spec = members.MemberTrainSpec(**settings, test_sources=HELD_OUT)
+    for recorded, fits in ((HELD_OUT_POSITIONS, True), (HELD_OUT_POSITIONS[:2], False), (None, False)):
+        monkeypatch.setattr(members, "recorded_held_out_clusters", lambda _path, said=recorded: said)
+        if fits:
+            members.require_matching_held_out_clusters([spec], "dirty_validate")
+        else:
+            with pytest.raises(ValueError, match="member_01: the PSF files of the training keep"):
+                members.require_matching_held_out_clusters([spec], "dirty_validate")
+            members.require_matching_held_out_clusters([members.MemberTrainSpec(**settings)], "dirty_validate")
 
 
 # -- galaxies -- #
@@ -212,6 +265,7 @@ def test_a_record_set_keeps_the_held_out_sources_for_the_test(tmp_path, atlas, m
     store = ProvStore(str(tmp_path / "prov"))
     monkeypatch.setattr(request, "make_generation_context",
                         lambda cfg, seed=None: begin_generation_run(store, cfg, seed=seed))
+    _write_psf_files(tmp_path, _psf_sets())
     run = _run(tmp_path, atlas, HELD_OUT)
     if workers:
         monkeypatch.setattr(parallel, "ProcessPoolExecutor", InlinePool)
@@ -227,6 +281,7 @@ def test_a_record_set_keeps_the_held_out_sources_for_the_test(tmp_path, atlas, m
         assert split == "test" or not used[split] & set(HELD_OUT_CLUSTERS)
     said = [json.loads(path.read_text())["descriptors"]["test_sources"] for path in tmp_path.glob("*artifact.json")]
     assert len(said) == 9 and set(said) == {HELD_OUT}
+    assert recorded_held_out_clusters(tfrecord_path(str(tmp_path), "dirty_test")) == HELD_OUT_POSITIONS
     if not workers:
         with pytest.raises(ValueError, match="test_sources='held_out'.*'shared'"):
             serial.observe_scenes(RecordRun(
