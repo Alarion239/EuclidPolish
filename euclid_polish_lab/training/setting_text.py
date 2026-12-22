@@ -16,7 +16,14 @@ from typing import Any
 
 from euclid_polish.training.kinds import check_retired, loss_for, without_retired
 from euclid_polish.training.recipe import TrainingRecipe
-from euclid_polish.training.settings import FACTS, NetworkSettings, check_setting, setting_type
+from euclid_polish.training.settings import (
+    FACTS,
+    OFF,
+    NetworkSettings,
+    Recorded,
+    check_setting,
+    setting_type,
+)
 
 #: The settings that a ``--member-spec`` entry may hold; the others are set for the whole run.
 MEMBER_SPEC_KEYS = tuple(name for name, facts in FACTS.items() if facts.per_member)
@@ -28,6 +35,9 @@ _ZERO_IS_UNSET = ("asinh_knee", "psf_subset", "crops_per_field", "real_equivaria
 # The value of a setting that is empty on the command line or null in the JSON: its default, but no blank
 # pixels.
 _UNSET = {**TrainingRecipe().settings(), "blank_pixels": "off"}
+
+
+_NETWORK = tuple(item.name for item in fields(NetworkSettings))
 
 
 def _number(name: str, value: Any) -> Any:
@@ -172,3 +182,19 @@ def member_settings(flags: Mapping[str, Any], entry: Mapping[str, Any]) -> dict[
     settings["output_knee"] = network.output_knee
     settings["loss"] = settings["loss"] or loss_for(network.kind, None)
     return settings
+
+
+def keeps_recorded(setting: str, recorded: Mapping[str, Any], override: Mapping[str, Any]) -> bool:
+    """Whether a continued member keeps a setting. One that was off gives way to the flags of the run, unless
+    its absence from ``origin.json`` already says that it was off."""
+    if setting not in recorded or setting in override:
+        return False
+    facts = FACTS[setting]
+    if facts.absent is not None and facts.absent in OFF:
+        return True
+    if facts.recorded is Recorded.ALWAYS:
+        return recorded[setting] is not False
+    switch = facts.switch
+    # A continued member keeps its network, so an entry for a network setting switches nothing.
+    return recorded.get(switch) not in OFF and (switch not in override or switch in _NETWORK
+                                                or read_setting(switch, override[switch]) not in OFF)

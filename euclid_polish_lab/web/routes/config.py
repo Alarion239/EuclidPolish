@@ -18,6 +18,7 @@ from typing import Any
 
 from flask import jsonify, request
 
+from euclid_polish.training.settings import FACTS, Recorded
 from euclid_polish_lab.web import job_config
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEP_REGISTRY
 
@@ -89,7 +90,9 @@ def register(app):
         return jsonify({"ok": True, "config": values, "version": _remember(values),
                         "defaults": job_config.defaults(), "types": job_config.field_types(),
                         "used_by": used_by, "steps": _step_labels(used_by),
-                        "limits": job_config.limits()})
+                        "limits": job_config.limits(),
+                        "kept_by_continued": [name for name in values if name in FACTS and (
+                            FACTS[name].kept or FACTS[name].recorded is Recorded.RUN_WIDE)]})
 
     @app.route("/api/config/save", methods=["POST"])
     def api_config_save():

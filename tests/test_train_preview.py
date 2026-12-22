@@ -4,11 +4,14 @@ recipes, and each model's resolved settings beside the recipe or a past job. Loc
 from __future__ import annotations
 
 import json
+import shutil
+from pathlib import Path
 
 import pytest
 
 from euclid_polish.config import Config
 from euclid_polish.training.settings import GROUP_OF, setting_type
+from euclid_polish_lab.eval.stored_models import locations
 from euclid_polish_lab.observability.job_log import JobLog, JobRecord
 from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers import population_calibration, training_jobs
@@ -150,3 +153,25 @@ def test_a_continued_model_without_a_record_is_unknown(env):
     out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000"})
     assert out["models"][0]["known"] is False
     assert out["comparison"]["unknown"] == [0]
+
+
+def _origin_only(env, name):
+    """A model of this machine that the job log has no creating run of, with its own record."""
+    fixture = Path(__file__).parent / "fixtures" / "old_runs" / "members" / "member_279" / "origin.json"
+    folder = Path(locations.ensemble_dir()) / name
+    folder.mkdir(parents=True)
+    shutil.copy(fixture, folder / "origin.json")
+
+
+def test_a_continued_model_without_a_job_is_read_from_its_own_record(env):
+    _origin_only(env, "member_09")
+    out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000"})
+    [model] = out["models"]
+    assert model["known"] and model["network"] == "EuclidPOLISH"
+    values = model["values"]
+    assert values["loss"] == "l2" and values["loss_floor"] == "1" and values["isotropy_penalty"] == "0.5"
+    assert values["real_equivariance"] == "0.3" and values["num_res_blocks"] == "16"
+    assert out["comparison"]["against"] == "own" and out["comparison"]["unknown"] == []
+    # recorded 0.5, System > Config says 0.2, and the training script changes it
+    assert rows(out)["saturation_mask_prob"] == ("0.5", "0.2")
+    assert "loss" not in rows(out) and "isotropy_penalty" not in rows(out)

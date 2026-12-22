@@ -22,7 +22,6 @@ from euclid_polish.training.origin import checkpoint_exists, read_origin
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings, run_wide_settings
 from euclid_polish.training.settings import (
     FACTS,
-    OFF,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
@@ -33,6 +32,7 @@ from euclid_polish.training.settings import (
 )
 from euclid_polish_lab.training.setting_text import (
     check_knee_loss,
+    keeps_recorded,
     member_settings,
     read_setting,
 )
@@ -304,22 +304,6 @@ def _recorded(name: str, origin: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError(f"{name}: recorded {exc}") from exc
 
 
-def _is_kept(setting: str, recorded: Mapping[str, Any], override: Mapping[str, Any]) -> bool:
-    """Whether a continued member keeps a setting. One that was off gives way to the flags of the run, unless
-    its absence from ``origin.json`` already says that it was off."""
-    if setting not in recorded or setting in override:
-        return False
-    facts = FACTS[setting]
-    if facts.absent is not None and facts.absent in OFF:
-        return True
-    if facts.recorded is Recorded.ALWAYS:
-        return recorded[setting] is not False
-    switch = facts.switch
-    # A continued member keeps its network, so an entry for a network setting switches nothing.
-    return recorded.get(switch) not in OFF and (switch not in override or switch in NETWORK_SETTINGS
-                                                or read_setting(switch, override[switch]) not in OFF)
-
-
 def continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[str, Any],
                       override: Mapping[str, Any]) -> dict[str, Any]:
     """Return the settings of a continued member that come from its ``origin.json``, and not from the flags.
@@ -328,7 +312,7 @@ def continue_identity(name: str, member_dir: str | PathLike[str], run: Mapping[s
     member's ``--member-spec`` entry: what it names changes on purpose, except the target.
     """
     recorded = _recorded(name, read_origin(member_dir))
-    kept = {setting: recorded[setting] for setting in _KEPT if _is_kept(setting, recorded, override)}
+    kept = {setting: recorded[setting] for setting in _KEPT if keeps_recorded(setting, recorded, override)}
     for setting, value in kept.items():
         if run.get(setting) != value:
             print(f"  ↺ {name}: keeping recorded {FACTS[setting].keyword}={value!r} "

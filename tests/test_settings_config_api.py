@@ -135,3 +135,9 @@ def test_a_failed_login_keeps_the_previous_state(client, fake_archive):
 def test_login_requires_both_fields(client, fake_archive):
     r = client.post("/auth/login", data={"username": "abelo"})
     assert r.status_code == 400
+
+
+def test_the_editor_is_told_which_settings_a_continued_model_keeps_its_own_of(client, cfg_path):
+    kept = set(client.get("/api/config").get_json()["kept_by_continued"])
+    assert {"lr_peak", "plateau_lr_enabled"} <= kept
+    assert not {"psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob"} & kept

@@ -10,11 +10,17 @@ from typing import Any
 
 from euclid_polish.io import tolerant
 from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
-from euclid_polish.training.settings import FACTS, GROUP_OF, setting_default, setting_type
+from euclid_polish.training.recipe import recorded_settings, run_wide_settings
+from euclid_polish.training.settings import FACTS, GROUP_OF, Recorded, setting_default, setting_type
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.eval.stored_models import locations, model_details
 from euclid_polish_lab.observability.job_log import SETTINGS_UNKNOWN, settings_unknown
-from euclid_polish_lab.training.setting_text import check_retired_text, read_setting, write_setting
+from euclid_polish_lab.training.setting_text import (
+    check_retired_text,
+    keeps_recorded,
+    read_setting,
+    write_setting,
+)
 from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers import run_summary
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEP_REGISTRY
@@ -460,8 +466,8 @@ def _unread_flags(params: Mapping[str, Any], command: Sequence[str]) -> list[str
 
 
 class _Resolver:
-    """The settings each model of a job trains with, from the form or the job log (and, for the network of a
-    model that the log does not have, its local ``origin.json``)."""
+    """The settings each model of a job trains with, from the form or the job log (and, for a model that the
+    log does not have, its local ``origin.json``)."""
 
     def __init__(self, jobs: Sequence[dict]) -> None:
         self.jobs = list(jobs)
@@ -471,6 +477,30 @@ class _Resolver:
     def _network(self, name: str) -> dict[str, Any]:
         found = _source_inherited(_member(name), self.own, locations.ensemble_dir(), frozenset())
         return {key: value for key, value in (found or {}).items() if value is not None}
+
+    def _recorded(self, name: str) -> dict[str, Any]:
+        """What the model's own ``origin.json`` records, name to value: its settings and those of its run.
+        Empty without the file, or for a model that no version can train any more."""
+        origin, _problem = model_details.listed_origin(os.path.join(locations.ensemble_dir(), _member(name)))
+        if not origin:
+            return {}
+        try:
+            return recorded_settings(origin) | run_wide_settings(origin)
+        except ValueError:
+            return {}
+
+    def _continued(self, params: Mapping[str, Any], name: str, index: int) -> dict[str, Any]:
+        """A continued model that the job log has no creating run of, as the training script resolves it from
+        its ``origin.json``: what it keeps wins, the run gives the rest."""
+        recorded = self._recorded(name)
+        if not recorded:
+            return {}
+        given = {key: value for key, value in task_values(params, index).items()
+                 if key in FACTS and GROUP_OF[key] != "network" and not is_blank(value)}
+        run_wide = {key: value for key, value in recorded.items() if FACTS[key].recorded is Recorded.RUN_WIDE}
+        kept = {key: value for key, value in recorded.items() if GROUP_OF[key] == "network"
+                or (FACTS[key].kept and keeps_recorded(key, recorded, {}))}
+        return run_wide | given | kept
 
     def _raw(self, params: Mapping[str, Any], name: str, index: int) -> tuple[dict[str, Any], bool]:
         """``(settings as recorded or given, whether the model's own are known)``."""
@@ -485,6 +515,8 @@ class _Resolver:
         values = self.log._values(params, name, index)
         if values:
             return {**self._network(name), **values}, True
+        if values := self._continued(params, name, index):
+            return values, True
         run = {key: value for key, value in task_values(params, index).items()
                if key in FACTS and not FACTS[key].kept and not is_blank(value)}
         return run | self._network(name), False
@@ -522,8 +554,8 @@ class _Resolver:
         if mode == "continue":
             found = []
             for model in models:
-                made = self.log.creators.get(_member(model["name"]))
-                own = made and {**made, "mode": "add", "member_spec": ""}
+                made = self.log.creators.get(_member(model["name"])) or self._recorded(model["name"])
+                own = {**made, "mode": "add", "member_spec": ""} if made else None
                 found.append(self._model(own, model["name"], 0)["values"] if own else None)
             return "own", None, found
         found = []

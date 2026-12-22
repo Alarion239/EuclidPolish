@@ -649,7 +649,8 @@ def test_recommendation_shape():
     assert set(rec["resources"]) == {"n_cpus", "n_gpus", "memory", "time_limit"}
     assert all(isinstance(v, str) for v in rec["resources"].values())
     assert set(rec["basis"]) == {"level", "level_label", "n_runs", "jobids", "units",
-                                 "units_label", "rate_s_per_unit", "partition", "time_runs"}
+                                 "units_label", "rate_s_per_unit", "partition", "time_runs",
+                                 "time_level", "lower_bound"}
     for change in rec["changes"]:
         assert set(change) == {"field", "current", "recommended", "reason"}
         assert change["reason"]
@@ -774,3 +775,21 @@ def test_a_rate_from_fewer_than_three_runs_is_less_sure():
             *[_gpu_run(100_000, 0.03, day=3 + i) for i in range(5)]]
     out = _advise(rows, "gpu")
     assert (out["basis"]["time_runs"], out["confidence"]) == (2, "medium")
+
+
+def test_a_timeout_on_the_same_plan_weighs_against_a_shorter_limit_on_any_partition():
+    plan = {**_ENS, "steps": "250000"}
+    rows = (_ens(3, params=_ENS, elapsed=1800, partition="gpu_test")
+            + _ens(1, params=plan, state="TIMEOUT", elapsed=25200, time_limit="7:00:00", jobid="9001"))
+    rec = ra.recommend("ensemble_train", rows, params=plan, partition="gpu_test",
+                            current={"n_cpus": "16", "n_gpus": "1", "memory": "32G", "time_limit": "12:00:00"})
+    assert rec["basis"]["lower_bound"] == {"jobid": "9001", "seconds": 25200}
+    assert ra.parse_time_s(rec["resources"]["time_limit"]) > 25200
+    assert any("9001" in w for w in rec["warnings"])
+
+
+def test_the_advice_says_how_alike_the_runs_it_timed_are():
+    other = {**_ENS, "batch_size": "16"}
+    rec = _recommend("ensemble_train", _ens(5, params=_ENS), other, n_gpus="1")
+    assert rec["basis"]["time_level"] == "step"
+    assert _recommend("ensemble_train", _ens(5), _ENS, n_gpus="1")["basis"]["time_level"] == "similar"

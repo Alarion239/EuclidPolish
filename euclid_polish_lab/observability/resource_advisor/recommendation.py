@@ -230,8 +230,9 @@ def recommend(
                      f"using {basis.level_label}.")
 
     timed, measured_on, where = _time_runs(plan, step_runs, basis, cpus, partition)
+    bound = _lower_bound(plan, step_runs)
     time_advice, rate, time_runs = _recommend_time(
-        timed.runs, plan, cpus, where, on_partition=bool(where) and measured_on is None)
+        timed.runs, plan, cpus, where, on_partition=bool(where) and measured_on is None, bound=bound)
     advice = {
         "n_cpus": cpu_advice,
         "n_gpus": None if fixed_gpus is None else _Advice(str(int(fixed_gpus)), "fixed for this step"),
@@ -245,6 +246,9 @@ def recommend(
             warnings.extend(item.warnings)
     result["basis"]["rate_s_per_unit"] = rounded(rate, 6)
     result["basis"]["time_runs"] = time_runs
+    result["basis"]["time_level"] = timed.level if time_runs else None
+    result["basis"]["lower_bound"] = (
+        None if bound is None else {"jobid": bound.jobid, "seconds": whole_if_exact(bound.elapsed_s)})
     result["measured_on"] = measured_on
     confidence = _confidence(plan, timed, rate)
     if measured_on:
@@ -262,6 +266,16 @@ def recommend(
 def _timed(runs: Sequence[RunUsage]) -> list[RunUsage]:
     """The runs that say how long one takes."""
     return [r for r in runs if r.state in FULL_RUN_STATES and r.elapsed_s]
+
+
+def _lower_bound(plan: _Plan, runs: Sequence[RunUsage]) -> RunUsage | None:
+    """The longest run of the planned plan (same settings, at most its work) that hit its time limit, on any
+    partition: the planned run needs longer than it ran."""
+    if plan.units is None:
+        return None
+    stopped = [r for r in runs if r.state == TIMEOUT and r.elapsed_s and r.key == plan.key
+               and r.units and r.units <= plan.units]
+    return max(stopped, key=lambda r: r.elapsed_s or 0.0, default=None)
 
 
 def _time_runs(
@@ -298,6 +312,8 @@ def _describe_basis(plan: _Plan, basis: Basis, partition: str | None) -> dict[st
         "rate_s_per_unit": None,
         "partition": partition,
         "time_runs": 0,
+        "time_level": None,
+        "lower_bound": None,
     }
 
 
@@ -528,7 +544,8 @@ def _estimate_from_elapsed(runs: Sequence[_TimedRun], plan: _Plan) -> _TimeEstim
 
 
 def _recommend_time(
-    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None, where: str = "", *, on_partition: bool = False
+    runs: Sequence[RunUsage], plan: _Plan, cpus: int | None, where: str = "", *, on_partition: bool = False,
+    bound: RunUsage | None = None,
 ) -> tuple[_Advice | None, float | None, int]:
     """The time limit, the seconds per unit of work (``None`` for what the runs cannot tell) and how many
     runs they came from."""
@@ -559,6 +576,12 @@ def _recommend_time(
             warnings.append(
                 f"A past run timed out after the equivalent of {human_duration(longest)}: "
                 "bumped to 1.5× that.")
+    if bound is not None and (bound.elapsed_s or 0.0) >= round_time_s(seconds):
+        stopped = bound.elapsed_s or 0.0
+        seconds = stopped * TIMEOUT_BUMP_FACTOR
+        reason += f"; job {bound.jobid} of this plan hit its limit"
+        warnings.append(f"Job {bound.jobid} of this plan ran {human_duration(stopped)} and hit its time "
+                        "limit: bumped to 1.5× that.")
     if seconds > TIME_CAP_S:
         warnings.append(f"Capped at {format_time(TIME_CAP_S)} (the partition limit); "
                         "the run may need more.")
