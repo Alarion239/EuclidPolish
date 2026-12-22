@@ -68,7 +68,7 @@ real stars in NISP. Those errors belong to the kernels, and `"center"` does not 
 
 ## Roll and warp of the kernels
 
-`psf_warp_center`, `psf_negative_pixels`; `steady_psf.SteadyEnsemblePSF`
+`psf_warp_center`, `psf_negative_pixels`; `steady_psf.SteadyEnsemblePSF`, `PSF.signed`
 
 Measured on 2026-12-21 with 8 kernels per band. The shift is that of the core under a Gaussian weight of 0.15",
 over 40 draws; the light is the mean over 24 rolled kernels at a warp strength of up to 5.
@@ -88,17 +88,18 @@ constant that keeps the VIS core moves them all alike.
 
 `defect_rates`, `defect_rates.MEASURED_DEFECTS`
 
-Spikes per million sky pixels away from blank pixels, in DR1 mosaics by number of exposures, against simulated
-sky with the default rates. Measured on 2026-12-21.
+Spikes per million sky pixels in DR1 mosaics by number of exposures, against simulated sky with the default
+rates. Measured on 2026-12-21. NISP counts only spikes away from blank pixels, VIS counts all.
 
 | Exposures | VIS real / simulated | Y | J | H |
 |---|---|---|---|---|
-| 1 or 2 | 1.95 / 32.7 | 13.3 / 15.0 | 6.75 / 14.3 | 4.36 / 15.2 |
-| 3 or 4 | 0.62 / 41.1 | 4.82 / 16.4 | 4.16 / 15.2 | 2.97 / 13.8 |
+| 1 or 2 | 5.53 / 32.7 | 13.3 / 15.0 | 6.75 / 14.3 | 4.36 / 15.2 |
+| 3 or 4 | 1.64 / 41.1 | 4.82 / 16.4 | 4.16 / 15.2 | 2.97 / 13.8 |
 | 5 or more | 0 / 47.9 | 0 / 16.4 | 0 / 17.5 | 0.08 / 16.0 |
 
-Next to blank pixels real mosaics have more spikes, which these counts leave out. With them VIS has 1.6 per
-million at 3 or 4 exposures. None of 81543 bright VIS pixels at 3 or 4 exposures is dead, against 3 in ten
+Next to blank pixels real mosaics have more spikes. In NISP the model of blank pixels adds light there. In VIS it
+only blanks the cores of bright stars, so the rate has to hold these spikes too; away from blank pixels VIS has
+1.95 and 0.62 per million. The simulated ones lie anywhere, not beside blank pixels. None of 81543 bright VIS pixels at 3 or 4 exposures is dead, against 3 in ten
 thousand simulated. Q1 has 1.8 VIS spikes and 4 dead of 97061 bright pixels.
 
 ## Depth of a field and pointing seams

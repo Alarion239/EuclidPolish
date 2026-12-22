@@ -130,14 +130,19 @@ warp is uniform between 0 and `psf_warp_alpha_max`. Only the observation is warp
 
 The warp also moves the sources against the target. `psf_warp_center="core"` adds one constant to the
 displacement field, the same in all bands, so that the VIS core stays in place. Negative pixels of a kernel are
-clipped after the roll and after the warp; `psf_negative_pixels="keep"` leaves them.
+clipped after the roll and after the warp; `psf_negative_pixels="keep"` leaves them. Kernels with corrected
+wings always keep them, and the recorded setting then says `"keep"`. The core can be kept in place up to
+`psf_warp_alpha_max=20`; a stronger warp can fold it.
 
 ### LR pixels
 
 The measured PSFs come from stars in the mosaics, so they already contain the 0.1" pixel. Summing 2x2 pixels of
 0.05" (`lr_pixels="sum"`, the default) applies it a second time. `"center"` reads the convolved scene at the
-center of every LR pixel instead, with a cubic spline, and multiplies by 4. A kernel that says it has no pixel
-in it (`oversampling=1`, as `PSF.gaussian` makes) is summed either way, and the simulator logs which bands are.
+center of every LR pixel instead, with a cubic spline, and multiplies by 4. A kernel without the pixel
+(`contains_pixel=False`, as `PSF.gaussian` makes) is summed either way, and the simulator logs which bands are. A
+kernel that does not say (`contains_pixel=None`) is refused. The present kernels have cores that are too narrow,
+and the sum hides it: with `"center"` VIS stars come out 2.4% too narrow and NISP stars lose another 1%, so the
+setting belongs together with rebuilt kernels.
 
 ### Noise
 
@@ -199,7 +204,7 @@ was made with it off.
 |---|---|---|---|
 | `lr_pixels` | `"sum"` | `"center"` | VIS stars 7 to 9% too wide |
 | `source_noise` | `"photon"` | `"smooth_light"`, `"mer_rms"` | Noise on bright pixels too small |
-| `defect_rates` | `"nominal"` | `"measured"` | VIS spikes 66 times too common, dead VIS pixels |
+| `defect_rates` | `"nominal"` | `"measured"` | VIS spikes 25 times too common, dead VIS pixels |
 | `psf_warp_center` | `"free"` | `"core"` | Sources moved by the warp |
 | `psf_negative_pixels` | `"clip"` | `"keep"` | 2% of the VIS light moved into a halo |
 

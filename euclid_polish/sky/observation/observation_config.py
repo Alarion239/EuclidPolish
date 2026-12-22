@@ -48,7 +48,7 @@ class ObservationSimulatorConfig:
         Rates of the detector artifacts. None means the calibrated ones.
     defect_rates : {"nominal", "measured"}
         ``"nominal"`` takes the rates of ``artifact_config``. ``"measured"`` takes those of DR1 mosaics with
-        as many exposures. At 3 or 4 exposures the nominal VIS sky has 66 times too many spikes and the NISP
+        as many exposures. At 3 or 4 exposures the nominal VIS sky has 25 times too many spikes and the NISP
         sky 3 to 5 times, and real VIS mosaics show no dead pixels. See
         :mod:`~euclid_polish.sky.observation.defect_rates`.
     noise_model : str
@@ -58,8 +58,10 @@ class ObservationSimulatorConfig:
         How the convolved scene becomes LR pixels. ``"sum"`` adds the HR pixels, which applies the 0.1 arcsec
         pixel twice, because the measured PSFs already contain it: simulated VIS stars are 7 to 9% too wide
         and 11% too low. ``"center"`` reads the scene at the centers of the LR pixels, which leaves 0.3% and
-        0.7%.
-        A kernel that does not contain the pixel, such as a Gaussian, is summed either way, see
+        0.7% for an ideal kernel. The kernels in use have cores that are too narrow, which the sum hides: with
+        ``"center"`` simulated VIS stars are 2.4% too narrow, and NISP stars, too narrow already, lose another
+        1%. Use it with kernels that were built again. A kernel that does not contain the pixel, such as a
+        Gaussian, is summed either way, and one that does not say so is refused, see
         :func:`~euclid_polish.sky.observation.optics.contains_lr_pixel`.
     source_noise : {"photon", "mer_rms", "smooth_light"}
         Noise that the light of sources adds. ``"photon"`` takes the variance equal to the electrons, which is
@@ -84,11 +86,13 @@ class ObservationSimulatorConfig:
     psf_warp_center : {"free", "core"}
         ``"free"`` lets the deformation move the sources against the target, by 6 mas per axis in VIS at a
         strength of 5 and 24 mas at 20. ``"core"`` keeps the VIS core in place, and moves all bands together.
+        It needs a ``psf_warp_alpha_max`` of at most 20.
     psf_negative_pixels : {"clip", "keep"}
         ``"clip"`` sets the negative pixels of a kernel to 0 after its roll and after its warp. That moves
-        2% of the VIS light from within 3 arcsec to beyond 10. ``"keep"`` leaves them. Kernels of a rotation
-        pool were clipped when the pool was made. See
-        :class:`~euclid_polish.sky.observation.steady_psf.SteadyEnsemblePSF`.
+        2% of the VIS light from within 3 arcsec to beyond 10. ``"keep"`` marks the kernels as
+        :attr:`~euclid_polish.psf.PSF.signed`, so nothing clips them. Kernels that are signed already, as
+        those with corrected wings are, turn ``"clip"`` into ``"keep"`` in the settings of the simulator. A
+        rotation pool must be built with ``--keep-negative-pixels``.
     saturation_mask_prob : float
         Probability that a source just above the well turns into a rectangular blackout. 1 blacks out
         every one.
@@ -201,7 +205,7 @@ class ObservationSimulatorConfig:
         check_lr_pixels(self.lr_pixels)
         check_source_noise(self.source_noise)
         check_defect_rates(self.defect_rates)
-        check_warp_center(self.psf_warp_center)
+        check_warp_center(self.psf_warp_center, self.psf_warp_alpha_max)
         check_negative_pixels(self.psf_negative_pixels)
         if float(self.psf_warp_alpha_max) < 0.0:
             raise ValueError("psf_warp_alpha_max must be >= 0")
