@@ -27,6 +27,7 @@ from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
+from euclid_polish.training.losses import scored_knees
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.penalties import Penalties
@@ -456,14 +457,16 @@ def loss_floor_e(fraction: float, scale: int = 2, bands: Sequence[Band] = EUCLID
     return tuple(float(fraction) * band.mer_rms_e * pixel_scatter_factor(band) / scale ** 2 for band in bands)
 
 
-def print_loss(settings: TrainSettings, *, bands: Sequence[Band], scale: int) -> None:
-    """Print the floor of the loss and the knees it scores, if they are set."""
-    if settings.scored_knees:
-        print("  loss scores the knees (e⁻): " + ", ".join(f"{knee:g}" for knee in settings.scored_knees))
+def print_loss(settings: TrainSettings, *, bands: Sequence[Band], scale: int, knees: Sequence[float]) -> None:
+    """Print the floor of the loss, if there is one, and the knees it scores, if it leaves some out."""
     if settings.loss_floor:
         floor = loss_floor_e(settings.loss_floor, scale, bands)
         print("  loss floor (e⁻/HR px): "
               + ", ".join(f"{band.name} {f:.3g}" for band, f in zip(bands, floor, strict=True)))
+        if settings.scored_knees:
+            print("  loss scores the knees (e⁻): " + "; ".join(
+                f"{band.name} " + ", ".join(f"{knee:g}" for knee in scored)
+                for band, scored in zip(bands, scored_knees(knees, floor), strict=True)))
 
 
 def print_step(settings: TrainSettings) -> None:

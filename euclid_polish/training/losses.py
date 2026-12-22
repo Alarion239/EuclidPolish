@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 import tensorflow as tf
 
 from euclid_polish.training.augmentation import asinh_stretch_multi_knee, channel_count
-from euclid_polish.training.kinds import EUCLID_POLISH, POLISH, loss_for
+from euclid_polish.training.kinds import EUCLID_POLISH, ONE_BELOW_FLOOR, POLISH, loss_for
 
 LossFunction = Callable[[tf.Tensor, tf.Tensor], tf.Tensor]
 
@@ -102,15 +102,33 @@ def knee_stretched_loss(loss: LossFunction, knees: Sequence[float]) -> LossFunct
     return _loss
 
 
-def _at_knees(loss: LossFunction, knees: Sequence[float], scored: Sequence[float],
-              n_bands: int) -> LossFunction:
-    """Return ``loss`` of the channels of the ``scored`` knees only, out of two images at all ``knees``."""
-    unknown = sorted(set(scored) - set(knees))
-    if unknown:
-        raise ValueError(f"scored_knees {unknown} are not among the input knees {list(knees)}")
-    if set(scored) == set(knees):
-        return loss
-    channels = [j * n_bands + c for j, q in enumerate(knees) if q in scored for c in range(n_bands)]
+def scored_knees(knees: Sequence[float], floor_e: Sequence[float]) -> tuple[tuple[float, ...], ...]:
+    """Return, for every band, the knees whose error images differ under :func:`knee_floored_loss`.
+
+    Below the floor the stretch is linear, so every knee there has the same error image but for a factor. Of
+    those knees the largest stays, next to every knee above the floor.
+
+    Parameters
+    ----------
+    knees : sequence of float
+        Electrons.
+    floor_e : sequence of float
+        Electrons per HR pixel, one value per band.
+
+    Returns
+    -------
+    tuple of tuple of float
+        One tuple per band.
+    """
+    lowest = [max((knee for knee in knees if knee < floor), default=0.0) for floor in floor_e]
+    return tuple(tuple(knee for knee in knees if knee >= low) for low in lowest)
+
+
+def _at_scored_knees(loss: LossFunction, knees: Sequence[float], floor_e: Sequence[float]) -> LossFunction:
+    """Return ``loss`` of the channels of :func:`scored_knees` only, out of two images at all ``knees``."""
+    per_band = scored_knees(knees, floor_e)
+    channels = [j * len(per_band) + band for j, knee in enumerate(knees)
+                for band, scored in enumerate(per_band) if knee in scored]
 
     def _loss(sr, hr):
         return loss(tf.gather(sr, channels, axis=-1), tf.gather(hr, channels, axis=-1))
@@ -119,7 +137,7 @@ def _at_knees(loss: LossFunction, knees: Sequence[float], scored: Sequence[float
 
 def reconstruction_loss(name: str = "l1", *, n_bands: int, knees: Sequence[float] | None = None,
                         floor_e: Sequence[float] | None = None,
-                        scored_knees: Sequence[float] | None = None) -> LossFunction:
+                        scored: str | None = None) -> LossFunction:
     """Build the loss of a network, which compares its output with the target as the network is stretched.
 
     Parameters
@@ -133,8 +151,10 @@ def reconstruction_loss(name: str = "l1", *, n_bands: int, knees: Sequence[float
     floor_e : sequence of float, optional
         Electrons per HR pixel, one value per band: the floor inside the stretch of EuclidPOLISH
         (:func:`knee_floored_loss`).
-    scored_knees : sequence of float, optional
-        Electrons. The knees among ``knees`` at which EuclidPOLISH is scored. None: all.
+    scored : {"one_below_floor"}, optional
+        Score EuclidPOLISH, in every band, at one of the knees below ``floor_e`` and at every knee above it
+        (:func:`scored_knees`). None: at all ``knees``. The loss is the geometric mean over the scored
+        channels, so fewer of them also give a smaller gradient.
 
     Returns
     -------
@@ -144,15 +164,20 @@ def reconstruction_loss(name: str = "l1", *, n_bands: int, knees: Sequence[float
     Raises
     ------
     ValueError
-        If the network has no such loss, or if a knee of ``scored_knees`` is not one of ``knees``.
+        If the network has no such loss, or if ``scored`` is another word or comes without ``floor_e``.
     """
     name = loss_for(EUCLID_POLISH if knees else POLISH, name)
+    if scored not in (None, ONE_BELOW_FLOOR):
+        raise ValueError(f"scored_knees must be {ONE_BELOW_FLOOR!r} or None, got {scored!r}")
     if not knees:
-        if floor_e or scored_knees:
+        if floor_e or scored:
             raise ValueError("floor_e and scored_knees need the knees of a network that outputs electrons")
         return _LOSSES[name]
-    balanced = (_at_knees(channel_balanced_loss, knees, scored_knees, n_bands) if scored_knees
-                else channel_balanced_loss)
     if floor_e:
+        balanced = channel_balanced_loss
+        if scored:
+            balanced = _at_scored_knees(balanced, knees, floor_e)
         return knee_floored_loss(balanced, knees, floor_e, n_bands)
-    return knee_stretched_loss(balanced, knees)
+    if scored:
+        raise ValueError(f"scored_knees={scored!r} needs floor_e, the noise floor of the loss (loss_floor)")
+    return knee_stretched_loss(channel_balanced_loss, knees)

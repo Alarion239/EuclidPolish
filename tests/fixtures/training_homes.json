@@ -320,7 +320,7 @@
      "dict": [
       [
        "type",
-       "list"
+       "str"
       ],
       [
        "optional",
@@ -340,7 +340,9 @@
       ],
       [
        "choices",
-       null
+       [
+        "one_below_floor"
+       ]
       ]
      ]
     }

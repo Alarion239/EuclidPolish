@@ -31,7 +31,7 @@ from euclid_polish.forward.recipes import TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.training import smooth_light, target_blur
-from euclid_polish.training.kinds import LOSSES, POLISH, loss_for, network_kind
+from euclid_polish.training.kinds import LOSSES, ONE_BELOW_FLOOR, POLISH, loss_for, network_kind
 from euclid_polish.training.setting_checks import (
     NON_NEGATIVE,
     POSITIVE,
@@ -302,19 +302,27 @@ class LossSettings(Settings):
     loss_floor : float or None
         Floor inside the stretch of the loss, as a fraction of each band's noise per pixel. Detail below it
         earns nothing. ``None`` or 0: no floor. For EuclidPOLISH only.
-    scored_knees : tuple of float or None
-        Electrons. The input knees at which the loss compares output and target. The network still reads every
-        knee of ``asinh_knees``, and validation still scores every one. ``None``: all of them. With
-        ``loss_floor`` 1 the knees 0.001, 0.01 and 0.1 e- give almost the same error image (correlation above
-        0.99999999 in VIS, above 0.9999 in NISP, whose floor is nearer to 0.1 e-), so the eight knees of the
-        lab's recipe count light below the noise three times; naming 0.1, 1, 10, 100, 1000 and 10000 counts it
-        once. For EuclidPOLISH only.
+    scored_knees : {"one_below_floor"} or None
+        Knees at which the loss compares output and target. The network still reads every knee of
+        ``asinh_knees``, and validation still scores every one. ``None``: all of them. ``"one_below_floor"``:
+        in every band, every knee above the floor of ``loss_floor`` and the largest one below it. All knees
+        below the floor have the same error image but for a factor. With ``loss_floor`` 1 and the knees 0.001,
+        0.01, ..., 10000 e- there are four of them in VIS (floor 5.1 e- per HR pixel) and three in NISP (floor
+        about 0.5), so the loss counts light below the noise four and three times; this setting counts it
+        once.
+
+        The loss is a geometric mean, so scoring fewer knees also lowers its gradient: to 0.25
+        times in VIS and 0.30 times in NISP where a pixel holds 0.3 sigma of the noise, and to 0.6 times at
+        30 sigma (a trained network on 8 test fields). The penalties on direction and rotation
+        (``isotropy_penalty``, ``real_equivariance``) then weigh more against the loss, by about 3 times
+        over a whole field. Their weights are not changed to make up for it. For EuclidPOLISH only.
     """
 
     loss: str | None = _setting(None, _loss_name, choices=LOSSES[POLISH], keyword="loss_norm",
                                 origin_key="loss_norm", recorded=Recorded.ALWAYS)
     loss_floor: float | None = _setting(None, Optional(NON_NEGATIVE))
-    scored_knees: tuple[float, ...] | None = _setting(None, Optional(distinct_knees))
+    scored_knees: str | None = _setting(None, Optional(one_of((ONE_BELOW_FLOOR,))),
+                                        choices=(ONE_BELOW_FLOOR,))
 
     def _check_together(self) -> None:
         if self.loss_floor == 0:

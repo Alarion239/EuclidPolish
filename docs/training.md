@@ -100,7 +100,7 @@ object decides these things, and says so when you change one.
 | `icnr` | network | `False` | Start the upsampling layer without a checkerboard |
 | `loss` | loss | `None` (`l1`; EuclidPOLISH `l2`) | `"l1"` or `"l2"`, on stretched images. EuclidPOLISH has only `"l2"`, the geometric mean over bands and knees |
 | `loss_floor` | loss | `None` | Ignore detail below this fraction of the pixel noise |
-| `scored_knees` | loss | `None` | Input knees that the loss scores; unset, all of them |
+| `scored_knees` | loss | `None` | `"one_below_floor"`: in each band the loss scores one of the knees below the noise floor, and all above it. Unset: all knees |
 | `isotropy_penalty` | penalties | `0.0` | Weight of the penalty on errors that prefer a direction, such as a pixel grid |
 | `isotropy_knee` | penalties | `None` (0.01 e⁻) | Knee at which that error is measured |
 | `isotropy_scales` | penalties | `None` (2 to 42 px) | Entries of window, shortest period, longest period, weight; HR pixels |
@@ -152,7 +152,10 @@ object decides these things, and says so when you change one.
 | `device_prefetch` | execution | `True` | Copy the next batch to the GPU ahead of time |
 
 Some settings need others: `loss_floor` and the penalties need EuclidPOLISH. A recipe that does not fit
-together raises an error that says what is missing. The windows of `isotropy_scales`, up to 128 pixels by
+together raises an error that says what is missing. `scored_knees` needs a `loss_floor`. It also makes the
+gradient of the loss about 3 times smaller (0.25 times in VIS and 0.30 times in NISP at 0.3 sigma of the noise,
+0.6 times at 30 sigma), so the same weights of `isotropy_penalty` and `real_equivariance` count for more. A run
+with it and one without it differ in both. The windows of `isotropy_scales`, up to 128 pixels by
 default, must also fit the training crops.
 
 Other kinds of networks, losses and settings are listed in

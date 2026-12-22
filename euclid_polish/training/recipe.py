@@ -178,9 +178,8 @@ class TrainingRecipe:
         for name in ("loss_floor", "scored_knees", "isotropy_penalty", "real_equivariance"):
             need(kind == EUCLID_POLISH or not self._value(name),
                   f"{name}={self._value(name)!r} needs a learned output knee (learn_output_knee)")
-        knees = self.network.asinh_knees or ()
-        unknown = [knee for knee in self.loss.scored_knees or () if knee not in knees]
-        need(not unknown, f"scored_knees {unknown} are not among the input knees asinh_knees {list(knees)}")
+        need(self.loss.loss_floor or not self.loss.scored_knees,
+             f"scored_knees={self.loss.scored_knees!r} needs a noise floor of the loss (loss_floor)")
 
     def _check_live(self) -> None:
         for name in ("galaxy_blur_prob", "galaxy_flux_scale_prob", "smooth_light_prob"):

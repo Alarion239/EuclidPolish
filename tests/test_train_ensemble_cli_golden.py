@@ -17,7 +17,7 @@ OTHER_FLAGS = {
     "output_knee": ("_StoreAction", None, None),
     "learn_output_knee": ("_StoreTrueAction", False, None),
     "loss_floor": ("_StoreAction", None, None),
-    "scored_knees": ("_StoreAction", None, None),
+    "scored_knees": ("_StoreAction", None, ["one_below_floor"]),
     "isotropy_penalty": ("_StoreAction", 0.0, None),
     "real_equivariance": ("_StoreAction", 0.0, None),
     "member_spec": ("_StoreAction", "", None),

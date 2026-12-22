@@ -134,7 +134,7 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
         if self.loss_floor:
             yield f"loss_floor={self.loss_floor:g}σ"
         if self.scored_knees:
-            yield f"scored_knees={_joined(self.scored_knees)}e"
+            yield f"scored_knees={self.scored_knees}"
         yield f"output_knee={self.output_knee:g}e (learned)"
 
     def _data_words(self) -> Iterable[str]:
