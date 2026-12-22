@@ -1832,12 +1832,21 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   the raw command folded, and the submit. The confirmation shows the same facts
   (`trainSummary.ts` pure, `trainReview.tsx`, `trainWhere.tsx`). Page actions (Repeat last batch,
   Clone a past job, Reset to recipe) are `WorkspaceActions`.
+- A new model's number is a forecast ("next free number, probably 280") while FASRC is offline or
+  unknown, the job log is older than 2 days, or the newest model has no run on record (which the
+  History page's missing-runs callout then says here too). No duration is shown before the length is
+  stated. An estimate says which runs its rate comes from ("rough" when their settings differ), and
+  a run of the same plan that hit its time limit makes it "More than N h".
 - The partition is the step's free `test_partition` until the billed one is chosen; a time nobody
   typed is cut to its 12 h there. CPUs / memory / time come from the newest COMPLETED job of the
-  same kind (`trainModel.ts defaultResources`, else the step's defaults); `?cpus=`, `?mem=`,
-  `?time=` override them from a link. Under them the `ResourceAdvice` for the built params and
+  same kind (`trainModel.ts defaultResources`, else the step's defaults), or from the cloned job;
+  `?cpus=`, `?memory=`, `?time_limit=` (or `?mem=`, `?time=`) override them from a link, and each
+  field says which of these set it. A linked time over 12 h takes the billed partition and says so.
+  Under them the `ResourceAdvice` for the built params and
   partition, per model = per array task. A continued finished model restarts the cosine: the page
-  says so and offers a fork; only models that stopped short get their target filled in.
+  says so and offers a fork (`?mode=fork&member=`); only models that stopped short get their target
+  filled in. The advisor is told the picked models' network from the model list, and is not asked
+  while the run is incomplete or their networks differ.
 - The preview is `POST /ensemble/train/preview` from a debounced effect, also on open: a
   read-only exemption from "no effect POSTs" (it builds the names, the command, each model's
   settings and the differences locally; nothing reaches FASRC or starts a job). `?from=<jobid>`
@@ -1889,13 +1898,16 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   that are no longer offered still open with the names they were saved with. It is the only
   producer of the real-holes numbers Universal and Home read.
 - **Tier labels come from the backend in plain words** (API.md "Labels"): the chip is the part
-  before " · " — "LR VIS · HDU 1", "SR 279", "JWST (native)". The pixel readout names each tier
+  before " · " — "LR VIS · HDU 1", "SR 279", "JWST (native)". The `jwst` tier's frame, chip and crop name
+  the filter being drawn ("JWST F200W"); production outputs of more than one model, or of no recorded one,
+  are "Production SR (…)", never one model's name. The pixel readout names each tier
   once (`viewer/barModel.ts readoutTierNames`: two tiers that would both read "Universal" keep
   "EuclidPOLISH 279" whole, and a milestone's chip is "257 @ 4M", the tier's `short_label`).
 - **Freezing a crop** docks one named crop per tier under the frames (`viewer/Lens.tsx FrozenStrip`: Save crop,
   Export, Unfreeze); floating popups are for hovering only. A save that cannot happen, or that the server
   refuses, is said at once (readout status and toast, `viewer/SaveToasts.tsx`); a saved crop's toast opens
-  Figures › Sheet. One crop holds up to eight tiers, several models among them.
+  Figures › Sheet (one row per model when the crop holds several). Each refusal is a toast of its own and a new
+  frozen crop takes it away. One crop holds up to eight tiers, several models among them.
 
 ### 11.11 Figures: page notes
 
@@ -1908,6 +1920,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   counts (the paper's `build_figures.py` asks for them). The NEXUS model defaults to production;
   Render stays disabled, naming the tiles, while it has not run on some ("Run in Sky ›
   Compare"). Every page names a model by `figures/names.ts` (the model behind `production`, never the role).
+  Plates drawn with `production` use the stored production outputs: only current ones count as today's model,
+  and the others are named by the model their label records, with a link to Sky › Targets.
 - **Sheet**: the saved-crop pool (table or gallery, `?pool=`), the rows —
   recipes product × band, VIS · Y_E · J_E · H_E (one band in gray), VIS + H_E (VIS azure, H_E amber)
   or native — and the live A4 preview with its legend. A cell a column lacks does not blank the
@@ -1915,7 +1929,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   (`api.ts gridUrl(…, missing)`) and the server draws a gray "Not available" cell in place;
   `gridStatus` refuses only when no cell is available. The limits are named only once reached. A crop with
   several models adds one row product per model, "SR · EuclidPOLISH 279" (`sr@<spec>:<mode>`); "SR" is the
-  crop's first SR. Downloads sit on the description line; an empty pool links to where a first crop is made.
+  crop's first SR, titled with its model when every column shares it, else "mixed models". "Common" lists each
+  SR once and, past 16 rows, drops bands before products and says which. Downloads sit on the description
+  line; an empty pool links to where a first crop is made (a list that did not load claims no emptiness).
 - **Studies** (`?study=<id>`; `studies/`): saved comparisons of models (API.md "Model studies"). The list
   (an incomplete study says so; confirmed delete) and one study: what was frozen (summary line, facts, the
   sidecar note, provenance in Details), the selection (models, group by, color by, named selections
@@ -1977,7 +1993,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   `?clone=`), each linking the tab whose drawer embeds it. Training is not set up here:
   `ensemble_train` shows a handover to Models › Train with its past runs
   (`steps/TrainingHandover.tsx`), and its `?clone=` opens `/models/train?from=`. Below 900 px a
-  chosen step folds the catalog into a select.
+  chosen step folds the catalog into a select. A clone lists what its run recorded that the form
+  has no field for, and is not called a clone when nothing was taken over (`stepForm.ts
+  cloneLoss`).
 
 ### 11.14 Notebook: page notes
 
@@ -2002,8 +2020,8 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   the tab that judges it (`model.ts groupHome`), which links back with "N settings changed · Edit"
   (§11.6); `?group=&changed=1` opens on one group's changed settings. Unsaved edits show in a
   bottom bar (old → new, Discard, Save) and leaving the page asks first (`configLeaveGuard.tsx`);
-  the training groups say they reach new and forked models only; the plateau guard's settings fold
-  while it is off. Star density is read-only (set by
+  each training group says whether continued models keep their own values, from the
+  `kept_by_continued` of `GET /api/config`; the plateau guard's settings fold while it is off. Star density is read-only (set by
   the active stellar prior).
 - **Lineage**: a lookup — search a product, see its lineage in the side card; verdicts are the
   Loop's (`/api/system/loop`); the table says "showing 1,000 of N" when the server caps it. Models are named by `modelName`,
