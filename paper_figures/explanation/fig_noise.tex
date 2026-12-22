@@ -1,0 +1,28 @@
+% How the noise is built, in VIS and in H, against real empty sky. 18 cm wide.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\L{0.55}\def\P{2.40}\def\G{0.61}\def\D{2.75}
+\foreach \r/\b/\t in {0/vis/{\bfseries VIS},1/h/{\bfseries NISP {\itshape H}$_{\bf E}$}}{%
+  \foreach \k in {2,1}{\filldraw[fill=white,draw=exTerm!70,line width=0.6pt] ({\L+0.08*\k},{-\r*\D+0.08*\k}) rectangle ++(\P,-\P);}
+  \exslot{e\b}{\L}{-\r*\D}{\P}{\P}{noise_\b_exposure}{exTerm}{noise of one exposure, on detector pixels}
+  \exslot{s\b}{\L+\P+\G}{-\r*\D}{\P}{\P}{noise_\b_shifted}{exEuc}{the same exposure, shifted, on $0.1''$ pixels}
+  \exslot{u\b}{\L+2*\P+2*\G}{-\r*\D}{\P}{\P}{noise_\b_median}{exEuc}{median of all exposures}
+  \exslot{l\b}{\L+3*\P+3*\G}{-\r*\D}{\P}{\P}{noise_\b_level}{exEuc}{noise level: sky and source light}
+  \exslot{f\b}{\L+4*\P+4*\G}{-\r*\D}{\P}{\P}{noise_\b_simulated}{exEuc}{simulated noise}
+  \exslot{x\b}{\L+5*\P+5*\G}{-\r*\D}{\P}{\P}{noise_\b_real}{exEuc}{real empty Euclid sky, same scale}
+  \node[extitle,rotate=90] at (0.18,{-\r*\D-\P/2}) {\t};
+  \draw[mdflow] ($(e\b.east)+(0.16,0)$) -- (s\b.west);
+  \draw[mdflow] (s\b.east) -- (u\b.west);
+  \node[exop] at ($(u\b.east)!0.5!(l\b.west)$) {$\times$};
+  \node[exop] at ($(l\b.east)!0.5!(f\b.west)$) {$=$};}
+\foreach \n/\t in {evis/{independent noise\\ in each exposure},svis/{shifted, on\\ mosaic pixels},uvis/{median of\\ all exposures, $n$},lvis/{noise\\ level, $\sigma$},fvis/{simulated\\ noise, $\sigma n$},xvis/{real empty\\ Euclid sky}}
+  {\node[extitle,anchor=south] at ($(\n.north)+(0,0.24)$) {\t};}
+\draw[black!45,dashed,line width=0.6pt] ($(fvis.north east)!0.5!(xvis.north west)+(0,0.95)$) -- ($(fh.south east)!0.5!(xh.south west)$);
+\end{tikzpicture}
+\caption{Building the noise as the Euclid pipeline does.
+Every exposure has independent noise on its own detector pixels: $0.1''$ in VIS and $0.3''$ in NISP.
+Two to six exposures are shifted by a random fraction of a pixel, moved to the $0.1''$ pixels of the mosaic, combined by their median and scaled to unit variance over large areas.
+This leaves neighboring pixels correlated, strongly in NISP. The sky level comes from Euclid's own noise maps, and we add the photon noise of the sources to it.}
+\label{fig:noise}
+\end{figure*}

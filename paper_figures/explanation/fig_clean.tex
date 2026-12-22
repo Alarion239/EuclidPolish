@@ -1,0 +1,43 @@
+% Clean images: one galaxy, then one sky. 18 cm wide.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\P{2.16}\def\G{1.80}
+\node[expart] at (0,1.18) {a\quad One galaxy};
+\exslot{mag}{0}{0}{\P}{\P}{clean_magnitude}{exTerm}{number of Euclid galaxies against VIS magnitude, with our fit, its extension beyond VIS 25, and one draw}
+\exslot{size}{\P+\G}{0}{\P}{\P}{clean_size}{exTerm}{galaxy radius against magnitude, with our fit and the draw}
+\exslot{col}{2*\P+2*\G}{0}{\P}{\P}{clean_colors}{exTerm}{color against star formation of similar Euclid galaxies, with the draw}
+\exslot{tng}{3*\P+3*\G}{0}{\P}{\P}{clean_tng}{exSky}{the chosen TNG50 galaxy, as simulated}
+\exslot{gal}{4*\P+4*\G}{0}{\P}{\P}{clean_galaxy}{exSky}{the same galaxy with the drawn brightness, size and colors}
+\foreach \n/\t in {mag/{draw a\\ brightness},size/{draw a\\ size},col/{draw colors and\\ star formation},tng/{simulated galaxy\\ (TNG50)},gal/{galaxy in\\ our sky}}
+  {\node[extitle,anchor=south] at ($(\n.north)+(0,0.05)$) {\t};}
+\foreach \a/\b in {mag/size,size/col,col/tng,tng/gal} {\draw[mdflow] (\a.east) -- (\b.west);}
+\foreach \a/\b/\t in {mag/size/{at this\\ brightness},size/col/{similar\\ brightness\\ and size},col/tng/{similar rank\\ in star\\ formation},tng/gal/{shrink,\\ recolor}}
+  {\node[exsmall,above=2pt] at ($(\a.east)!0.5!(\b.west)$) {\t};}
+\draw[line width=0.6pt,black!60] ($(mag.south west)+(0,-0.13)$) -- ++(0,-0.12) -| ($(col.south east)+(0,-0.13)$);
+\node[exsmall,anchor=north] at ($(size.south)+(0,-0.29)$) {follow real Euclid galaxies};
+\begin{scope}[yshift=-4.78cm]
+\def\R{2.50}\def\H{1.375}\def\Y{-3.42}
+\node[expart] at (0,1.32) {b\quad One sky};
+\foreach \i/\n/\f/\d/\c in {0/tb/clean_blur/{Gaussian, up to $0.4''$ wide}/exTerm,1/tl/clean_smooth_light/{smooth light of one large galaxy}/exSky,2/ts/clean_stars/{the added stars, enlarged}/exSky,3/tg/clean_target_psf/{Gaussian, $0.066''$ wide}/exTerm}
+  {\exslot{\n}{\R+\H/2+\i*(\R+\H)-\R/2}{0}{\R}{\R}{\f}{\c}{\d}}
+\foreach \i/\n/\f/\d in {0/g0/clean_field_galaxies/{all galaxies of one field},1/g1/clean_field_softer/{the same, softer},2/g2/clean_field_smooth/{with smooth light},3/g3/clean_field_clean/{with stars: the clean image},4/g4/clean_field_target/{target}}
+  {\exslot{\n}{\i*(\R+\H)}{\Y}{\R}{\R}{\f}{exSky}{\d}}
+\foreach \a/\b/\t/\n/\s in {g0/g1/tb/o1/$\ast$,g1/g2/tl/o2/$+$,g2/g3/ts/o3/$+$,g3/g4/tg/o4/$\ast$}{%
+  \node[exop] (\n) at ($(\a.east)!0.5!(\b.west)$) {\s};
+  \draw[mdline] (\a.east) -- (\n);
+  \draw[mdflow] (\n) -- (\b.west);
+  \draw[mdflow] (\t.south) -- (\n);}
+\foreach \n/\t in {tb/{slight blur\\ (half of the views)},tl/{smooth light\\ (one view in five)},ts/{stars\\ (every view)},tg/{narrow blur\\ (every view)}}
+  {\node[extitle,anchor=south] at ($(\n.north)+(0,0.03)$) {\t};}
+\foreach \n/\t in {g0/{all galaxies},g1/{softer galaxies},g2/{with smooth light},g4/target}
+  {\node[exbelow] at ($(\n.south)+(0,-0.38)$) {\t};}
+\node[exbelow,anchor=base east] at ($(g3.south)+(-0.12,-0.38)$) {clean image};
+\draw[mdflow] (g3.south) -- ++(0,-0.62) node[exsmall,below=0pt] {to the simulated Euclid image (Figure~\ref{fig:dirty})};
+\end{scope}
+\end{tikzpicture}
+\caption{Making a clean image.
+(a) Brightness and size are drawn from fits to the Euclid Q1 catalog. Fainter than VIS $\approx25$ we extend the counts at a constant level. A real Q1 galaxy of similar brightness and size supplies the star-formation rate and the colors, after we remove the measurement noise from the colors. The shape comes from a galaxy of the TNG50 simulation with a similar rank in star-formation rate, scaled to the drawn values.
+(b) The clean image splits into two paths: a narrow blur gives the target, and Figure~\ref{fig:dirty} gives the simulated Euclid image. The slight blur softens clumps that real galaxies do not show. The smooth light teaches the network to keep the wide, faint light of nearby galaxies. Both stay in the target. In one view in twenty, not shown, the galaxies are also made 10 to 100 times brighter.}
+\label{fig:clean}
+\end{figure*}

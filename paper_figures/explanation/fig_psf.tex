@@ -1,0 +1,24 @@
+% Measuring the PSF. 18 cm wide.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\P{3.42}\def\G{1.44}
+\exslot{map}{0}{0}{\P}{\P}{psf_star_map}{exTerm}{positions of the stars in the North field, colored by region}
+\exslot{cut}{\P+\G}{0}{\P}{\P}{psf_star_cutouts}{exEuc}{nine stars of one region, logarithmic}
+\def\Q{1.67}
+\foreach \i/\j/\b/\t in {0/0/vis/VIS,1/0/y/{$Y_{\rm E}$},0/1/j/{$J_{\rm E}$},1/1/h/{$H_{\rm E}$}}{%
+  \exslot{k\b}{2*\P+2*\G+\i*(\Q+0.08)}{-\j*(\Q+0.08)}{\Q}{\Q}{psf_\b}{exSky}{PSF}
+  \extagat{k\b}{\t}}
+\foreach \k in {2,1}{\filldraw[fill=white,draw=exSky!70,line width=0.6pt] ({3*\P+3*\G+0.08*\k},{0.08*\k}) rectangle ++(\P-0.16,-\P+0.16);}
+\exslot{var}{3*\P+3*\G}{0}{\P-0.16}{\P-0.16}{psf_variant}{exSky}{the VIS PSF, rotated and slightly distorted}
+\foreach \n/\t in {map/{stars, by position},cut/{stars of one region},var/{PSFs used in training}}
+  {\node[extitle,anchor=south] at ($(\n.north)+(0,0.22)$) {\t};}
+\node[extitle,anchor=south] at ($(kvis.north)!0.5!(ky.north)+(0,0.22)$) {one PSF per band};
+\draw[mdflow] (map.east) -- (cut.west) node[exsmall,midway,above=1pt] {cut out};
+\draw[mdflow] (cut.east) -- ({2*\P+2*\G},{-\P/2}) node[exsmall,midway,above=1pt] {combine};
+\draw[mdflow] ({3*\P+2*\G},{-\P/2}) -- ({3*\P+3*\G},{-\P/2}) node[exsmall,midway,above=1pt] {rotate,\\ distort};
+\end{tikzpicture}
+\caption{Measuring the Euclid PSF. We group stars from the Q1 mosaics by position into 44 regions; the map shows the North field, with 24 of them. The roughly 400 stars of a region (nine are shown) are combined into one PSF per band, on $0.05''$ pixels.
+For every simulated field we draw one region, one of thirteen prepared rotations, and a new slight distortion. The last panel shows VIS.}
+\label{fig:psfs}
+\end{figure*}

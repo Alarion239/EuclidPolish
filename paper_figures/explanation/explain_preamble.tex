@@ -1,0 +1,42 @@
+% Explanation figures: \input{explain_preamble} after \input{architecture_preamble}.
+% Every picture is a slot. A slot shows images/explain/<name>.png if that file exists and a labeled
+% placeholder if it does not, so a final picture is added by saving it under the name of its slot.
+\providecommand{\exdir}{images/explain}
+\definecolor{exSky}{HTML}{2E9E73}    % 0.05'' grid, as mdHR in the architecture figure
+\definecolor{exEuc}{HTML}{5F7D95}    % 0.10'' grid, as mdLR, a little darker
+\definecolor{exTerm}{HTML}{5A5A5A}   % kernels, masks, plots: no sky image
+\tikzset{
+  exframe/.style={line width=0.9pt,inner sep=0pt,outer sep=0pt},
+  extitle/.style={font=\fontsize{9}{10.5}\selectfont,align=center,inner sep=1pt,text depth=0.22em},
+  % titles below a panel share one baseline
+  exbelow/.style={extitle,anchor=base},
+  exsmall/.style={font=\fontsize{8}{9.4}\selectfont,align=center,inner sep=1pt,text=black!85},
+  expart/.style={font=\fontsize{10}{11.5}\selectfont\bfseries,anchor=north west,inner sep=0pt},
+  extag/.style={font=\fontsize{8.5}{9.5}\selectfont,fill=white,fill opacity=0.86,text opacity=1,
+    rounded corners=1pt,inner xsep=2.2pt,inner ysep=1.8pt},
+  exop/.style={circle,draw=mdLine,line width=0.75pt,fill=white,minimum size=13pt,inner sep=0pt,
+    font=\fontsize{9.5}{10}\selectfont},
+  exnet/.style={rounded corners=3pt,draw=mdRes!75!black,fill=mdRes!30,line width=0.7pt,align=center,
+    font=\fontsize{9}{10.5}\selectfont,inner sep=3.5pt},
+}
+% Each build also lists every slot in \jobname.slots: file|width cm|height cm|found or empty|content.
+\newwrite\exlist
+\AtBeginDocument{\immediate\openout\exlist=\jobname.slots}
+% \exslot{node}{x}{y}{width}{height}{file}{color}{what goes here}: top left corner at (x,y), in cm
+\newcommand{\exslot}[8]{%
+  \pgfmathsetmacro{\exw}{#4}\pgfmathsetmacro{\exh}{#5}%
+  \node[exframe,anchor=north west,minimum width=\exw cm,minimum height=\exh cm] (#1) at ({#2},{#3}) {};
+  \IfFileExists{\exdir/#6.png}{%
+    \immediate\write\exlist{#6|\exw|\exh|found|\detokenize{#8}}%
+    \node[inner sep=0pt] at (#1.center) {\includegraphics[width=\exw cm,height=\exh cm]{\exdir/#6.png}};
+  }{%
+    \immediate\write\exlist{#6|\exw|\exh|empty|\detokenize{#8}}%
+    \pgfmathsetmacro{\extw}{\exw-0.2}%
+    \fill[#7!11] (#1.south west) rectangle (#1.north east);
+    \node[inner sep=0pt,align=center,text=black!68] at (#1.center)
+      {\parbox{\extw cm}{\centering\fontsize{6.5}{7.6}\selectfont #8\par}};
+  }%
+  \draw[#7,line width=0.9pt] (#1.south west) rectangle (#1.north east);
+}
+% \extagat{node}{symbol}: symbol of a panel, in its upper left corner
+\newcommand{\extagat}[2]{\node[extag,anchor=north west] at ($(#1.north west)+(0.07,-0.07)$) {#2};}

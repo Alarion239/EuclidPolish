@@ -1,0 +1,44 @@
+% Overview: how the network is trained, and how it is used. 18 cm wide.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\P{2.85}\def\G{2.20}
+\node[expart] at (0,1.55) {a\quad Training};
+\exslot{clean}{0}{0}{\P}{\P}{overview_clean}{exSky}{clean image}
+\exslot{sim}{\P+\G}{0}{\P}{\P}{overview_simulated}{exEuc}{the same sky as Euclid would record it}
+\exslot{out}{2*\P+2*\G}{0}{\P}{\P}{overview_reconstruction}{exSky}{reconstruction by the network}
+\exslot{tgt}{3*\P+3*\G}{0}{\P}{\P}{overview_target}{exSky}{target: the clean image, slightly blurred}
+\foreach \n/\t in {clean/{clean image},sim/{simulated Euclid image},out/reconstruction,tgt/target}
+  {\node[exbelow] at ($(\n.south)+(0,-0.38)$) {\t};}
+\draw[mdflow] (clean.east) -- (sim.west);
+\node[exsmall,above=2pt] at ($(clean.east)!0.5!(sim.west)$) {blur\\ larger pixels\\ noise\\ artifacts};
+\node[exnet] (n1) at ($(sim.east)!0.5!(out.west)$) {network};
+\draw[mdflow] (sim.east) -- (n1.west);
+\draw[mdflow] (n1.east) -- (out.west);
+\draw[mdflow,<->] (out.east) -- (tgt.west) node[exsmall,midway,above=1pt] {compare} coordinate[midway] (cmp);
+\draw[mdflow,rounded corners=5pt] (cmp) -- ++(0,-2.28) -| (n1.south);
+\node[exsmall,fill=white,inner xsep=4pt] at ($(cmp)!0.5!(n1.center)+(0,-2.28)$) {improve the network};
+\draw[mdflow,rounded corners=5pt] (clean.north) -- ++(0,0.58) -| (tgt.north);
+\node[exsmall,fill=white,inner xsep=4pt] at ($(clean.north)!0.5!(tgt.north)+(0,0.58)$) {narrow Gaussian blur};
+\begin{scope}[yshift=-5.05cm]
+\node[expart] at (0,0.02) {b\quad Use on the sky};
+\exslot{real}{\P+\G}{0}{\P}{\P}{overview_real_euclid}{exEuc}{real Euclid image of a field that JWST also saw}
+\exslot{pol}{2*\P+2*\G}{0}{\P}{\P}{overview_real_reconstruction}{exSky}{reconstruction of the same field}
+\exslot{jw}{3*\P+3*\G}{0}{\P}{\P}{overview_jwst}{exTerm}{JWST image of the same field}
+\foreach \n/\t in {real/{real Euclid image},pol/reconstruction,jw/{JWST image}}
+  {\node[exbelow] at ($(\n.south)+(0,-0.38)$) {\t};}
+\node[exnet] (n2) at ($(real.east)!0.5!(pol.west)$) {same\\ network};
+\draw[mdflow] (real.east) -- (n2.west);
+\draw[mdflow] (n2.east) -- (pol.west);
+\draw[mdflow,<->,dashed] (pol.east) -- (jw.west) node[exsmall,midway,above=1pt] {test only};
+\node[exsmall,anchor=north west,align=left,text width=3.9cm] at (0,-0.75) {The real sky has no known true image. JWST tests the result and is never used in training.};
+\end{scope}
+\end{tikzpicture}
+\caption{Overview of the method.
+(a) We simulate a clean image of the sky, turn it into a Euclid image, and train the network to undo that step.
+The target is the clean image blurred by a Gaussian of $0.066''$ FWHM, about the width of the JWST PSF at $2\,\mu$m, in all bands.
+Real Euclid images also enter the training, through a term that needs no true image (Figure~\ref{fig:training}c).
+(b) The trained network is applied to real Euclid images.
+Green frames mark images with $0.05''$ pixels, blue frames images with the $0.1''$ pixels of the Euclid mosaics, and gray frames everything else.}
+\label{fig:overview}
+\end{figure*}

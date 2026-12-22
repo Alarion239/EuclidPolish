@@ -1,0 +1,21 @@
+% Artifacts: alone, in the simulated image, and in a real image. 18 cm wide.
+% Column 3 (persistence) belongs here only if the final network is trained with nisp_artefacts = real.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\L{0.60}\def\W{4.17}\def\H{2.95}\def\G{0.24}\def\D{3.12}
+\foreach \i/\n/\t in {0/spikes/{diffraction spikes},1/pixels/{bad pixels, cosmic rays},2/persistence/{persistence, one band},3/blank/{blank pixels}}{%
+  \exslot{a\n}{\L+\i*(\W+\G)}{0}{\W}{\H}{artifact_\n_alone}{exEuc}{\t: alone}
+  \exslot{b\n}{\L+\i*(\W+\G)}{-\D}{\W}{\H}{artifact_\n_simulated}{exEuc}{\t: simulated Euclid image}
+  \exslot{c\n}{\L+\i*(\W+\G)}{-2*\D}{\W}{\H}{artifact_\n_real}{exEuc}{\t: real Euclid image, same scale}
+  \node[extitle,anchor=south,font=\fontsize{9}{10.5}\selectfont\bfseries] at ($(a\n.north)+(0,0.05)$) {\t};}
+\foreach \r/\t in {0/{artifact alone},1/{simulated Euclid},2/{real Euclid}}
+  {\node[extitle,rotate=90] at (0.22,{-\r*\D-\H/2}) {\t};}
+\foreach \n/\t in {spikes/{A straight, fading line from\\ a bright star outside the field},pixels/{Defects that survive the\\ stacking, and faint streaks},persistence/{Afterglow of earlier exposures,\\ cut out of real NISP images},blank/{No valid exposure, or the\\ core of a bright star}}
+  {\node[exsmall,anchor=north] at ($(c\n.south)+(0,-0.07)$) {\t};}
+\end{tikzpicture}
+\caption{Artifacts in the training images: each kind alone, in a simulated Euclid image, and in a real Euclid image on the same scale.
+The line below each column says what the artifact is.
+Dead and blank pixels replace the light of the sky; the other artifacts add to it.}
+\label{fig:artifacts}
+\end{figure*}

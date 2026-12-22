@@ -1,0 +1,25 @@
+% Clean to dirty: one field below, what each step applies above and between. 18 cm wide.
+% Pictures: VIS only, inverted gray scale (bright is dark), a crowded and enlarged part of a field.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\P{2.32}\def\G{0.816}\def\Y{-3.27}
+\foreach \i/\n/\f/\d/\c in {0/tk/dirty_psf/{Euclid PSF, logarithmic}/exTerm,1/tr/dirty_rebin/{$2\times2$ pixels become one}/exTerm,2/tn/dirty_noise/{noise alone}/exEuc,3/ta/dirty_artifacts/{artifacts alone}/exEuc,4/tm/dirty_blank/{white: valid, black: blank}/exEuc}
+  {\exslot{\n}{\P+\G/2+\i*(\P+\G)-\P/2}{0}{\P}{\P}{\f}{\c}{\d}}
+\foreach \i/\n/\f/\d/\c in {0/r0/dirty_clean/{clean image}/exSky,1/r1/dirty_blurred/{after the blur}/exSky,2/r2/dirty_rebinned/{on Euclid pixels}/exEuc,3/r3/dirty_noisy/{with noise}/exEuc,4/r4/dirty_with_artifacts/{with artifacts}/exEuc,5/r5/dirty_final/{simulated Euclid image}/exEuc}
+  {\exslot{\n}{\i*(\P+\G)}{\Y}{\P}{\P}{\f}{\c}{\d}}
+\foreach \a/\b/\t/\n/\s in {r0/r1/tk/o1/$\ast$,r1/r2/tr/o2/$\Sigma$,r2/r3/tn/o3/$+$,r3/r4/ta/o4/$+$,r4/r5/tm/o5/$\times$}{%
+  \node[exop] (\n) at ($(\a.east)!0.5!(\b.west)$) {\s};
+  \draw[mdline] (\a.east) -- (\n);
+  \draw[mdflow] (\n) -- (\b.west);
+  \draw[mdflow] (\t.south) -- (\n);}
+\foreach \n/\t in {tk/{blur with the\\ Euclid PSF},tr/{sum $2\times2$\\ pixels},tn/{add\\ noise},ta/{add\\ artifacts},tm/{blank some\\ pixels}}
+  {\node[extitle,anchor=south] at ($(\n.north)+(0,0.03)$) {\t};}
+\foreach \n/\t in {r0/{clean image},r1/blurred,r2/{on Euclid pixels},r3/{with noise},r4/{with artifacts},r5/{simulated Euclid}}
+  {\node[exbelow] at ($(\n.south)+(0,-0.38)$) {\t};}
+\end{tikzpicture}
+\caption{From a clean image to a simulated Euclid image, shown in VIS with bright pixels dark.
+The lower row is one field after each step, on one brightness scale. The upper row shows what each step applies, each on its own scale: the measured Euclid PSF, the sum onto $0.1''$ pixels, noise, artifacts, and the pixels that no valid exposure covers, which include the saturated cores of bright stars.
+In short, $I_{\rm dirty}=M\,(S+\sigma n+A)$. Here $S$ is the image on Euclid pixels, $A$ are the artifacts, and $M$ is 0 for blank pixels and 1 elsewhere. The unit noise $n$ (Figure~\ref{fig:noise}) is scaled by $\sigma=s\,(\sigma_{\rm sky}^2+S)^{1/2}$, which combines the sky, the light of the sources and small changes of depth $s$ across the field.}
+\label{fig:dirty}
+\end{figure*}

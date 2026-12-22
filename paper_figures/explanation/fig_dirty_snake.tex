@@ -1,0 +1,37 @@
+% Alternative to fig_dirty_feedin.tex: six large panels in a snake, a small picture on every arrow. 18 cm wide.
+% The paper needs one of the two. If this one is used, give it the label fig:dirty.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\P{4.50}\def\G{2.25}\def\T{1.60}\def\V{2.60}
+\exslot{r0}{0}{0}{\P}{\P}{dirty_clean}{exSky}{clean image}
+\exslot{r1}{\P+\G}{0}{\P}{\P}{dirty_blurred}{exSky}{after the blur}
+\exslot{r2}{2*\P+2*\G}{0}{\P}{\P}{dirty_rebinned}{exEuc}{on Euclid pixels}
+\exslot{r3}{2*\P+2*\G}{-\P-\V}{\P}{\P}{dirty_noisy}{exEuc}{with noise}
+\exslot{r4}{\P+\G}{-\P-\V}{\P}{\P}{dirty_with_artifacts}{exEuc}{with artifacts}
+\exslot{r5}{0}{-\P-\V}{\P}{\P}{dirty_final}{exEuc}{simulated Euclid image}
+\foreach \a/\b/\sa/\sb/\n/\f/\d/\c/\t in {%
+  r0/r1/east/west/tk/dirty_psf/{Euclid PSF, logarithmic}/exTerm/{blur with the\\ Euclid PSF},
+  r1/r2/east/west/tr/dirty_rebin/{$2\times2$ pixels become one}/exTerm/{sum $2\times2$\\ pixels},
+  r3/r4/west/east/ta/dirty_artifacts/{artifacts alone}/exEuc/{add\\ artifacts},
+  r4/r5/west/east/tm/dirty_blank/{white: valid, black: blank}/exEuc/{blank some\\ pixels}}{%
+  \coordinate (m) at ($(\a.\sa)!0.5!(\b.\sb)$);
+  \path let \p1=(m) in \pgfextra{\xdef\mx{\x1}\xdef\my{\y1}};
+  \pgfmathsetmacro{\mxc}{\mx/28.45274}\pgfmathsetmacro{\myc}{\my/28.45274}
+  \draw[mdflow] ($(\a.\sa)+(0,-0.40)$) -- ($(\b.\sb)+(0,-0.40)$);
+  \exslot{\n}{\mxc-\T/2}{\myc-0.40+0.16+\T}{\T}{\T}{\f}{\c}{\d}
+  \node[extitle,anchor=north] at ($(m)+(0,-0.50)$) {\t};}
+\draw[mdflow] ($(r2.south)+(0,-0.50)$) -- ($(r3.north)+(0,0.50)$);
+\exslot{tn}{2.5*\P+2*\G-0.2-\T}{-\P-\V/2+\T/2}{\T}{\T}{dirty_noise}{exEuc}{noise alone}
+\node[extitle,anchor=west,align=left] at ({2.5*\P+2*\G+0.12},{-\P-\V/2}) {add noise};
+\foreach \n/\t in {r0/{1\enspace clean image $I_{\rm clean}$},r1/{2\enspace blurred},r2/{3\enspace on Euclid pixels, $S$}}
+  {\node[exbelow] at ($(\n.south)+(0,-0.38)$) {\t};}
+\foreach \n/\t in {r3/{4\enspace with noise},r4/{5\enspace with artifacts},r5/{6\enspace simulated Euclid image $I_{\rm dirty}$}}
+  {\node[exbelow] at ($(\n.north)+(0,0.16)$) {\t};}
+\end{tikzpicture}
+\caption{From a clean image to a simulated Euclid image, for one field, shown in VIS with bright pixels dark.
+Every arrow shows what the step applies: the measured Euclid PSF, the sum onto $0.1''$ pixels, noise, artifacts, and the pixels that no valid exposure covers. These include the saturated cores of bright stars.
+In short, $I_{\rm dirty}=M\,(S+\sigma n+A)$. Here $A$ are the artifacts, $M$ is 0 for blank pixels and 1 elsewhere, and $n$ is unit noise (Figure~\ref{fig:noise}). Its level $\sigma=s\,(\sigma_{\rm sky}^2+S)^{1/2}$ combines the sky, the light of the sources and small changes of depth $s$ across the field.
+The large images share one brightness scale; the small pictures have their own.}
+\label{fig:dirty_snake}
+\end{figure*}

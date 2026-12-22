@@ -1,0 +1,47 @@
+% What the training rewards: three terms. 18 cm wide.
+\begin{figure*}
+\centering
+\begin{tikzpicture}
+\def\L{2.52}\def\P{3.60}\def\G{0.36}\def\H{2.30}
+\node[expart] at (0,1.02) {a\quad Match the target, faint and bright};
+\foreach \i/\f/\k in {0/1em3/{$10^{-3}$ (faint light)},1/1/$1$,2/1e2/$10^{2}$,3/1e4/{$10^{4}$ (bright cores)}}{%
+  \exslot{o\i}{\L+\i*(\P+\G)}{0}{\P}{\H}{training_reconstruction_k\f}{exSky}{reconstruction}
+  \exslot{t\i}{\L+\i*(\P+\G)}{-\H-0.42}{\P}{\H}{training_target_k\f}{exSky}{target}
+  \node[exbelow] at ($(o\i.north)+(0,0.14)$) {\k};
+  \draw[mdline,<->,>={Stealth[length=3pt,width=2.6pt]}] (o\i.south) -- (t\i.north);}
+\node[exsmall,anchor=base east] at ({\L-0.1},0.14) {brightness scale $k$};
+\node[extitle,anchor=east] at ({\L-0.15},{-\H/2}) {reconstruction};
+\node[extitle,anchor=east] at ({\L-0.15},{-1.5*\H-0.42}) {target};
+\begin{scope}[yshift=-6.35cm]
+\def\Q{2.05}
+\node[expart] at (0,0.98) {b\quad Leave no pixel pattern};
+\exslot{err}{0}{0}{\Q}{\Q}{training_error}{exSky}{reconstruction minus target}
+\exslot{pg}{\Q+1.45}{0}{\Q}{\Q}{training_spectrum_grid}{exTerm}{average spectrum with bright spots on the axes}
+\exslot{pr}{2*\Q+1.45+0.2}{0}{\Q}{\Q}{training_spectrum_round}{exTerm}{average spectrum, round}
+\draw[mdflow] (err.east) -- (pg.west) node[exsmall,midway,above=1pt] {Fourier\\ transform};
+\node[exbelow] at ($(err.north)+(0,0.14)$) {error};
+\node[extitle,anchor=north] at ($(pg.south)+(0,-0.05)$) {grid pattern:\\ penalized};
+\node[extitle,anchor=north] at ($(pr.south)+(0,-0.05)$) {no direction\\ preferred: fine};
+\def\X{9.25}\def\E{1.80}\def\N{4.45}
+\node[expart] at (\X-0.42,0.98) {c\quad Same answer for a rotated image};
+\exslot{ra}{\X}{0}{\E}{\E}{training_real}{exEuc}{real Euclid image}
+\exslot{rb}{\X}{-2.0}{\E}{\E}{training_real_rotated}{exEuc}{the same, rotated by a quarter turn}
+\exslot{pa}{\X+\N}{0}{\E}{\E}{training_real_reconstruction}{exSky}{reconstruction}
+\exslot{pb}{\X+\N}{-2.0}{\E}{\E}{training_rotated_reconstruction}{exSky}{reconstruction of the rotated image, rotated back}
+\node[exbelow] at ($(ra.north)+(0,0.14)$) {real Euclid image};
+\node[exbelow] at ($(pa.north)+(0,0.14)$) {reconstruction};
+\node[extitle,rotate=90] at ($(rb.west)+(-0.22,0)$) {rotated};
+\node[exnet] (na) at ($(ra.east)!0.36!(pa.west)$) {network};
+\node[exnet] (nb) at ($(rb.east)!0.36!(pb.west)$) {network};
+\draw[mdflow] (ra.east) -- (na.west);\draw[mdflow] (na.east) -- (pa.west);
+\draw[mdflow] (rb.east) -- (nb.west);\draw[mdflow] (nb.east) -- (pb.west) node[exsmall,midway,above=1pt] {rotate\\ back};
+\draw[mdflow,<->,rounded corners=4pt] (pa.east) -- ++(0.42,0) |- (pb.east);
+\node[exsmall,anchor=west,align=left] at ($(pa.east)!0.5!(pb.east)+(0.50,0)$) {should\\ agree};
+\end{scope}
+\end{tikzpicture}
+\caption{What the training rewards.
+(a) Reconstruction and target are compared as $\mathrm{arcsinh}[(x+f)/k]$, where $f$ is the noise of one pixel. We use eight scales $k$ from $10^{-3}$ to $10^{4}$ electrons, four of which are shown, so that faint light and bright cores both count.
+(b) Averaged over many images, the error should have no preferred direction. This suppresses grids aligned with the pixels.
+(c) When a real Euclid image is rotated by a quarter turn or mirrored, the reconstruction should turn with it. We turn it back and compare, on a stretched brightness scale. This needs no true image.}
+\label{fig:training}
+\end{figure*}
