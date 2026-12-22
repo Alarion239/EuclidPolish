@@ -129,7 +129,8 @@ def test_galaxies_beyond_the_fair_sample_get_the_colors_at_its_limit(tmp_path):
     assert red_share(payload["faint_limit_mag"]) < 0.03
 
 
-def test_the_default_fit_and_its_random_draws_do_not_change(tmp_path):
+def test_one_gaussian_is_the_default(tmp_path):
+    """Its draws are held by ``tests/test_color_sfr_draws_golden.py``."""
     rows = synthetic_rows(noise_sigma_ratio=0.1)
     catalog, meta = write_fixture_catalog(tmp_path, rows)
     settings = {"radius_law": fixture_radius_law(), "tree_count": 4, "min_leaf_weight": 10.0}
