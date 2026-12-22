@@ -30,3 +30,4 @@
 .ui-select.trn-clone { max-width: 260px; }
 .ui-picker[aria-label="Clone a past job"] .ui-picker__label { white-space: normal; overflow: visible; }
 .trn-page .mdl-pick > .ui-badge { align-self: flex-start; }
+.trn-page .ui-callout + .mdl-form { margin-top: var(--s3); }
