@@ -362,7 +362,7 @@ class _FakeForward:
         self.config = k.get("config")
         _FakeForward.instances.append(self)
 
-    def process(self, hr, rng=None, *, star_hr_4ch=None):
+    def process(self, hr, rng=None, *, star_hr_4ch=None, star_positions="nearest_pixel"):
         self.star_planes.append(star_hr_4ch)
         data = hr.data + (star_hr_4ch if star_hr_4ch is not None else 0.0)
         lr = data.reshape(data.shape[0] // 2, 2, data.shape[1] // 2, 2, 4).sum(axis=(1, 3))
