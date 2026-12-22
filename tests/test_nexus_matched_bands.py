@@ -139,7 +139,7 @@ def test_real_tiles_and_the_viewer_serve_the_filters_in_band_order(field):
 
     cube, info = viewer_data.get_cube("real", 0, "jwst", {"source": "nexus"})
     assert cube.shape == (133, 133, 4) and info["bands"] == [*MATCHED, "F200W"]
-    assert info["transfer_group"] == "jwst" and info["label"].startswith("NEXUS F090W·F115W·F150W·F200W")
+    assert info["transfer_group"] == "jwst" and info["label"].startswith("JWST F090W·F115W·F150W·F200W")
     np.testing.assert_allclose(cube[..., 3], 0.5)                                 # the field's own F200W
     meta = viewer_data.get_meta("real", {"source": "nexus"})
     bands = meta["color"]["bands"]

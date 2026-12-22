@@ -30,6 +30,8 @@ NEW_ROUTES = ("GET /ensemble/train/recipes.json", "POST /api/fasrc/history/impor
 #: Keys that the history answers have gained, on the answer and on each of its rows.
 NEW_HISTORY_KEYS = ("log_updated_at", "unknown_end")
 NEW_ROW_KEYS = ("summary", "failure", "source", "saved_logs", "settings_recorded")
+#: What each step says on top of the recorded one.
+NEW_STEP_KEY = "test_cpus_per_gpu"
 #: A route that the gate no longer refuses: offline it serves the kept end of a failed run's error log.
 NOW_UNGATED = "GET /api/fasrc/runs/log"
 #: What a form of the training step holds for a switch that nobody touched.
@@ -54,6 +56,9 @@ def _without_training_fields(answers: dict[str, Any]) -> dict[str, Any]:
         for request, answer in group.items():
             if "/api/fasrc/steps/status" in request:
                 for step in answer["json"]["steps"]:
+                    # The CPU limit per GPU belongs to a step that has the free test partition, and to no other.
+                    limit = step.pop(NEW_STEP_KEY, None)
+                    assert limit is None or (step["test_partition"] == "gpu_test" and limit > 0)
                     if step["step_id"] == "ensemble_train":
                         del step["task_params"]
     return answers
