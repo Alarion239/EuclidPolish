@@ -9,6 +9,8 @@ import { invalidate } from "../../api/query";
 import { Button, Callout, Dialog, DefList, Switch, toast } from "../../ui";
 import { TRACKING_STATE_URL, type Commit, type RestoreResp } from "./api";
 import { commitText } from "./model";
+import { fasrcState } from "../../app/fasrcConnection";
+import { useFasrcStatus } from "../../app/status";
 
 export type TimeTravelTarget = {
   campaign: string;          // "current" or an archived campaign's dir
@@ -25,6 +27,8 @@ export function TimeTravelDialog({ target, onClose, fasrcConnected }: {
   const [remote, setRemote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<RestoreResp | null>(null);
+  const status = useFasrcStatus();
+  const fasrc = fasrcState(status.data, status.loading).state;
   const open = target != null;
   const zip = !!target?.model?.endsWith(".zip");
 
@@ -68,7 +72,7 @@ export function TimeTravelDialog({ target, onClose, fasrcConnected }: {
           {!target.commit && <Callout tone="bad">No git commit was recorded: the exact code cannot be restored.</Callout>}
           {zip && <Callout tone="info">A retired-model zip restores the code only; no checkpoint is seeded.</Callout>}
           <Switch checked={remote} onChange={setRemote} disabled={!fasrcConnected || busy}>
-            Also prepare a FASRC sandbox{fasrcConnected ? "" : " (FASRC offline)"}
+            Also prepare a FASRC sandbox{fasrcConnected ? "" : ` (FASRC ${fasrc === "unknown" ? "state unknown" : fasrc === "on" ? "connected" : "offline"})`}
           </Switch>
           {result && !result.ok && <Callout tone="bad" title="Time travel failed"><span className="nb-pre">{result.error}</span></Callout>}
           {result?.ok && (

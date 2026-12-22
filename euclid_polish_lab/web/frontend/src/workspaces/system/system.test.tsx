@@ -155,6 +155,29 @@ describe("System › Connections", () => {
   });
 });
 
+describe("System with an unreadable FASRC state", () => {
+  beforeEach(() => { routes["GET /api/fasrc/status"] = () => ({ status: 500, body: { ok: false, error: "status broke" } }); });
+
+  it("says unknown on Connections, not 'not checked' or offline", async () => {
+    show(<Connections />);
+    await waitFor(() => expect(document.body.textContent).toMatch(/FASRC state unknown ·/), { timeout: 4000 });
+    expect(screen.queryByText("Offline")).toBeNull();
+    expect(screen.getByText("State unknown")).toBeTruthy();
+  });
+
+  it("says unknown on Storage instead of loading for ever", async () => {
+    show(<Storage />);
+    expect(await screen.findByText("FASRC state unknown", {}, { timeout: 4000 })).toBeTruthy();
+  });
+
+  it("says unknown on Code instead of reading or claiming it is not connected", async () => {
+    show(<Code />);
+    await waitFor(() => expect(document.body.textContent).toContain("the FASRC state is unknown."), { timeout: 4000 });
+    expect(screen.queryByText("Connect to FASRC to read its checkout.")).toBeNull();
+    expect(screen.getByText("FASRC state unknown: its checkout was not read.")).toBeTruthy();
+  });
+});
+
 describe("System › Appearance", () => {
   it("edits theme, accent, density and rail, and says in one line how images are shown", async () => {
     show(<Appearance />);

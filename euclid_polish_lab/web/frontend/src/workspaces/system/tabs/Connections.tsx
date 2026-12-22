@@ -13,6 +13,7 @@ import { Link } from "react-router-dom";
 import { ApiError, apiPost, isFasrcOffline } from "../../../api/client";
 import { invalidate, useResource } from "../../../api/query";
 import { usePageActions } from "../../../app/palette";
+import { fasrcState } from "../../../app/fasrcConnection";
 import { FASRC_STATUS_URL, useFasrcStatus } from "../../../app/status";
 import { useUrlState } from "../../../hooks/useUrlState";
 import { formatDateTime, formatRelative } from "../../../format";
@@ -155,7 +156,8 @@ function FasrcCard() {
   return (
     <Card>
       <CardHead title="FASRC" sub="SSH ControlMaster to the login node"
-        right={status.loading && !s ? <Badge>…</Badge> : !connected ? <Badge tone="bad" dot>Offline</Badge> : undefined} />
+        right={status.loading && !s ? <Badge>…</Badge> : !s ? <Badge dot>State unknown</Badge>
+          : !connected ? <Badge tone="bad" dot>Offline</Badge> : undefined} />
       <CardBody>
         <div className="sys-stack">
           {s && (
@@ -349,7 +351,8 @@ function Summary() {
   const fasrc = useFasrcStatus();
   const archive = useResource<AuthStatus>("/auth/status", [], { ttl: 30_000 });
   const tng = useResource<RemoteSecretStatus>("/tng-auth/status", [], { ttl: 60_000 });
-  const cluster = !fasrc.data ? "not checked yet" : fasrc.data.ssh_connected ? "connected" : "offline";
+  const link = fasrcState(fasrc.data, fasrc.loading);
+  const cluster = link.state === "unknown" ? (fasrc.loading ? "not checked yet" : "state unknown") : link.word;
   const session = !archive.data ? "not checked yet" : archive.data.authenticated ? "logged in" : "logged out";
   const token = !tng.data ? "not checked yet" : !tng.data.connected ? "unknown while offline" : tng.data.present ? "set" : "not set";
   return (

@@ -47,26 +47,29 @@ export const basename = (path: string): string => path.replace(/\/+$/, "").split
 
 /* ── Code: one question ──────────────────────────────────────────────────── */
 
-type FasrcSide = { head?: string | null; relation?: string; ahead?: number | null; behind?: number | null } | null | "loading";
+type FasrcSide = { head?: string | null; relation?: string; ahead?: number | null; behind?: number | null } | null | "loading" | "unknown";
 
 /** "Laptop, server and FASRC are on 3e8b270." — or which one differs. The
  *  laptop is the checkout's HEAD, the server the commit it booted from, FASRC
- *  its checkout's HEAD (null: not connected; "loading": not read yet). */
+ *  its checkout's HEAD (null: not connected; "loading": not read yet; "unknown": the connection
+ *  could not be read). */
 export function codeSentence({ laptop, server, fasrc }: { laptop: string | null; server: string | null; fasrc: FasrcSide }):
   { text: string; tone: Tone } {
   if (!laptop && !server) return { text: "Reading the commits…", tone: "neutral" };
-  const f = fasrc && fasrc !== "loading" && fasrc.head ? fasrc.head.slice(0, 7) : null;
-  const rel = fasrc && fasrc !== "loading" ? fasrc.relation : undefined;
+  const read = fasrc && typeof fasrc === "object" ? fasrc : null;
+  const f = read?.head ? read.head.slice(0, 7) : null;
+  const rel = read?.relation;
   const fasrcSame = rel === "same" || (!!f && !!laptop && f === laptop.slice(0, 7));
   const serverSame = !!laptop && !!server && laptop === server;
-  if (fasrc === "loading" || !fasrc || !f) {
-    const tail = fasrc === "loading" ? "reading the FASRC checkout…" : "FASRC is not connected.";
+  if (!read || !f) {
+    const tail = fasrc === "loading" ? "reading the FASRC checkout…"
+      : fasrc === "unknown" ? "the FASRC state is unknown." : "FASRC is not connected.";
     if (serverSame) return { text: `Laptop and server are on ${laptop}; ${tail}`, tone: fasrc === "loading" ? "neutral" : "warn" };
     return { text: `This laptop is on ${laptop ?? "—"}, the server started at ${server ?? "—"}; ${tail}`, tone: "warn" };
   }
   if (serverSame && fasrcSame) return { text: `Laptop, server and FASRC are on ${laptop}.`, tone: "good" };
   if (fasrcSame) return { text: `Laptop and FASRC are on ${laptop}; the server started at ${server ?? "—"}.`, tone: "warn" };
-  const how = relationText({ relation: rel ?? "unknown", ahead: fasrc.ahead, behind: fasrc.behind });
+  const how = relationText({ relation: rel ?? "unknown", ahead: read.ahead, behind: read.behind });
   if (serverSame) {
     const words = rel === "remote_behind" || rel === "remote_ahead" ? how.label.replace(/^FASRC /, "") : `on ${f}`;
     const text = words.startsWith("on ") ? `Laptop and server are on ${laptop}; FASRC is ${words}.`

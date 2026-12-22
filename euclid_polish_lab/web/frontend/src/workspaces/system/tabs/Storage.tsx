@@ -297,7 +297,9 @@ export default function Storage() {
       </section>
       <section className="sys-stack" aria-labelledby="storage-fasrc" ref={fasrcRef}>
         <h2 id="storage-fasrc" className="sys-section">FASRC</h2>
-        {fasrc.data ? <FasrcStorage connected={connected} /> : <Skeleton lines={3} />}
+        {fasrc.data ? <FasrcStorage connected={connected} />
+          : fasrc.loading ? <Skeleton lines={3} />
+          : <Callout tone="warn" title="FASRC state unknown">{`The connection status could not be read${fasrc.error ? `: ${fasrc.error.message}` : ""}.`}</Callout>}
       </section>
       <section className="sys-stack" aria-labelledby="storage-maint">
         <h2 id="storage-maint" className="sys-section">Maintenance</h2>

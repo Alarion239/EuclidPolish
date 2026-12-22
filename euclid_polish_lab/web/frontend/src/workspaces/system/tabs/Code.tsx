@@ -311,7 +311,9 @@ function changesText(files: readonly GitFile[]): string {
 }
 
 /** The FASRC checkout against this laptop's HEAD: git pull, Update env. */
-function FasrcCheckout({ git, connected }: { git: ReturnType<typeof useResource<RemoteGit>>; connected: boolean }) {
+function FasrcCheckout({ git, connected, unknown }: {
+  git: ReturnType<typeof useResource<RemoteGit>>; connected: boolean; unknown: boolean;
+}) {
   const env = useJob("fasrc:env-update");
   const [pulling, setPulling] = useState(false);
   const [pullOut, setPullOut] = useState<GitPullResp | null>(null);
@@ -358,7 +360,8 @@ function FasrcCheckout({ git, connected }: { git: ReturnType<typeof useResource<
           </div>
         ) : <ConnectionBar />} />
       <CardBody>
-        {!connected ? <p className="sys-note">Connect to FASRC to read its checkout.</p>
+        {!connected ? <p className="sys-note">{unknown ? "FASRC state unknown: its checkout was not read."
+          : "Connect to FASRC to read its checkout."}</p>
           : git.loading && !d ? <Skeleton lines={3} />
           : git.error && !d ? <Callout tone="bad">{git.error.message}</Callout>
           : d && (
@@ -456,6 +459,7 @@ export default function Code() {
   const version = useVersion();
   const fasrc = useFasrcStatus();
   const connected = !!fasrc.data?.ssh_connected;
+  const unknown = !fasrc.data && !fasrc.loading;
   const git = useResource<RemoteGit>(connected ? FASRC_GIT_URL : null, [connected], { ttl: 60_000 });
   const fasrcRef = useRef<HTMLElement>(null);
   // ?side=fasrc (the old FASRC › Git view) opens on the FASRC checkout once
@@ -467,7 +471,7 @@ export default function Code() {
   const server = version.data?.boot_short ?? null;
   const sentence = codeSentence({
     laptop, server,
-    fasrc: !fasrc.data || (connected && !git.data && !git.error) ? "loading"
+    fasrc: unknown ? "unknown" : !fasrc.data || (connected && !git.data && !git.error) ? "loading"
       : connected && git.data?.ok !== false && git.data ? { head: git.data.head, relation: git.data.relation?.relation, ahead: git.data.relation?.ahead, behind: git.data.relation?.behind }
       : null,
   });
@@ -486,7 +490,7 @@ export default function Code() {
       </section>
       <section className="sys-stack" aria-labelledby="code-fasrc" ref={fasrcRef}>
         <h2 id="code-fasrc" className="sys-section">FASRC</h2>
-        <FasrcCheckout git={git} connected={connected} />
+        <FasrcCheckout git={git} connected={connected} unknown={unknown} />
       </section>
       <ServerDetails />
     </Page>
