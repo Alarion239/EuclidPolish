@@ -45,7 +45,9 @@ def test_training_record_is_found_from_the_folders_of_a_run(tmp_path):
 def test_a_run_on_a_data_object_does_not_claim_that_effects_were_off():
     assert TrainingRecipe().observation.blank_pixels != "off"
     assert TrainingRecipe.from_origin({}).observation.blank_pixels == "off"
-    assert TrainingRecipe.from_origin({"data": {"source": "ArrayPairs"}}) == TrainingRecipe()
+    # A file without the checkpoint metric is of a run from before the full loss.
+    assert (TrainingRecipe.from_origin({"data": {"source": "ArrayPairs"}})
+            == TrainingRecipe().replace(checkpoint_metric="psnr"))
 
 
 @pytest.mark.parametrize("part", ["index", "data"])
