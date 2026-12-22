@@ -105,7 +105,7 @@ changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 | L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `euclid_polish/sky/generation/scene_stars.py` |
 | 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `euclid_polish/psf/model.py`, `euclid_polish/psf/core.py` |
 | 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `euclid_polish/sky/observation/optics.py`, `euclid_polish/psf/fast_ops.py` |
-| 3 | Rebin | Sums 2x2 pixels | | `euclid_polish/image/core.py` |
+| 3 | LR pixels | Sums 2x2 pixels, or reads the center of each LR pixel | `lr_pixels` (`"sum"` or `"center"`) | `euclid_polish/sky/observation/optics.py` |
 | 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `euclid_polish/sky/observation/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` beside it |
 | 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `euclid_polish/sky/observation/noise.py` |
 | 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `euclid_polish/sky/observation/artifacts.py` |
@@ -128,16 +128,26 @@ One draw per scene holds for all bands, because they see the same pointing: a re
 probability proportional to its number of stars, and a smooth random warp, as in POLISH. The strength of the
 warp is uniform between 0 and `psf_warp_alpha_max`. Only the observation is warped, never the target.
 
+### LR pixels
+
+The measured PSFs come from stars in the mosaics, so they already contain the 0.1" pixel. Summing 2x2 pixels of
+0.05" (`lr_pixels="sum"`, the default) applies it a second time. `"center"` reads the convolved scene at the
+center of every LR pixel instead, with a cubic spline, and multiplies by 4. A kernel that says it has no pixel
+in it (`oversampling=1`, as `PSF.gaussian` makes) is summed either way, and the simulator logs which bands are.
+
 ### Noise
 
 `euclid_polish/sky/observation/noise.py` imitates the merged mosaics, not the readout of a detector:
 
 ```
-observed = signal + sqrt(sky_rms² + max(signal, 0)) · depth · U
+observed = signal + sqrt(sky_rms² + slope · max(signal, 0)) · depth · U
 ```
 
 - `sky_rms` is one row per scene of `euclid_polish/sky/observation/mer_noise_levels.json`: the levels of the
   four bands in Euclid's own noise maps, at 294 positions of Q1.
+- `slope` is the variance per electron of source light: 1 with `source_noise="photon"`, the default. The
+  measured slopes `"mer_rms"` and `"smooth_light"` are `SOURCE_NOISE_SLOPES` of `euclid_polish/instrument.py`
+  times `(sky_rms / mer_rms_e)²`.
 - `U` is noise of unit size with the texture of the mosaics. White noise is made for every exposure on the
   detector grid (0.10" in VIS, 0.30" in NISP), shifted by a dither, resampled bilinearly and combined with the
   median, as the Euclid pipeline does. Neighboring NISP pixels are therefore strongly correlated. A scene of

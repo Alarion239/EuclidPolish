@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING
 
 from euclid_polish.instrument import EUCLID, NISP_RESAMPLE_KERNEL
 from euclid_polish.sky.observation.field_variations import DepthVariation
-from euclid_polish.sky.observation.noise import NOISE_MODEL, MosaicNoise, NoiseTextureJitter
+from euclid_polish.sky.observation.noise import (
+    NOISE_MODEL,
+    MosaicNoise,
+    NoiseTextureJitter,
+    check_source_noise,
+)
 from euclid_polish.sky.observation.optics import check_lr_pixels
 from euclid_polish.sky.observation.saturation import (
     SATURATION_MASK_PROB_BRIGHT,
@@ -49,6 +54,12 @@ class ObservationSimulatorConfig:
         0.7%.
         A kernel that does not contain the pixel, such as a Gaussian, is summed either way, see
         :func:`~euclid_polish.sky.observation.optics.contains_lr_pixel`.
+    source_noise : {"photon", "mer_rms", "smooth_light"}
+        Noise that the light of sources adds. ``"photon"`` takes the variance equal to the electrons, which is
+        too little, because the mosaics are medians of resampled exposures. ``"mer_rms"`` takes the slope of
+        Euclid's own RMS maps, 1.94 in VIS and 2.9 to 3.1 in NISP. ``"smooth_light"`` takes the scatter
+        measured in smooth galaxy light, 1.36 in VIS and 1.7 to 1.95 in NISP. See
+        :func:`~euclid_polish.sky.observation.noise.source_variance_slope`.
     draw_mer_noise_levels : bool
         Draw the sky noise of a scene from the levels measured at Q1 positions, one position for all
         bands. Off uses the median level of every band.
@@ -151,6 +162,7 @@ class ObservationSimulatorConfig:
     noise_region_step_min: float = DepthVariation.region_step[0]
     noise_region_step_max: float = DepthVariation.region_step[1]
     lr_pixels: str = "sum"
+    source_noise: str = "photon"
 
     def __post_init__(self) -> None:
         if self.blank_pixels == "off":
@@ -169,6 +181,7 @@ class ObservationSimulatorConfig:
                 f"{self.noise_model!r})"
             )
         check_lr_pixels(self.lr_pixels)
+        check_source_noise(self.source_noise)
         if float(self.psf_warp_alpha_max) < 0.0:
             raise ValueError("psf_warp_alpha_max must be >= 0")
         if float(self.psf_warp_sigma) <= 0.0:
@@ -238,4 +251,5 @@ def mosaic_noise(config: ObservationSimulatorConfig) -> MosaicNoise:
         measured_levels=config.draw_mer_noise_levels,
         variation=depth_variation(config) if config.add_noise_variation else None,
         texture=texture,
+        source_noise=config.source_noise,
     )

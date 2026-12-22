@@ -22,6 +22,50 @@ the diagonal and at lag 2 is 0.80 / 0.66 / 0.48, against 0.80 / 0.67 / 0.50 meas
 against 0.205 measured. The measured Q1 levels give mostly 3 to 6 exposures, the counts in the inventory of
 native frames.
 
+## Noise of source light
+
+`source_noise`, `instrument.SOURCE_NOISE_SLOPES`
+
+Photon noise of a plain sum of the exposures gives a variance of 1 per electron. MER's RMS maps claim more: a
+slope of 1.94 / 3.14 / 2.89 / 2.94 in VIS / Y / J / H over all light in 67 random DR1 Wide windows. The scatter
+of the pixels was compared with that claim on 2026-12-21, in 78 DR1 windows and 47 Q1 pointings:
+
+- A high-pass filter takes the noise of single pixels out of the image. Its variance on source light is divided
+  by its variance on sky pixels of the same window and coverage, so the correlation of the pixels cancels.
+- Structure of the galaxies also passes the filter. Only pixels are kept where the light bends little within the
+  filter, judged in the other bands, and a term for the rest is fitted along with the slope. Ranges are 16 to
+  84% over tiles.
+
+| Smooth light, light 0.2 to 20 times the sky variance | VIS | Y | J | H |
+|---|---|---|---|---|
+| Windows, tiles | 6, 6 | 15, 12 | 12, 10 | 13, 10 |
+| Slope of the scatter | 1.35 (1.1 to 1.5) | 1.8 (1.4 to 2.0) | 1.7 (1.3 to 2.0) | 1.7 (1.4 to 1.8) |
+| Slope of the RMS maps, same pixels | 1.4 | 1.8 | 1.7 | 1.7 |
+| Scatter over the prediction of `"mer_rms"` | 0.70 | 0.62 | 0.61 | 0.58 |
+
+So the excess is real, and the maps are right about it to 15% where they can be tested. Their steeper slope over
+all light comes from compact sources, where structure hides the noise. `"mer_rms"` applies that steeper slope to
+all light and overstates the variance of smooth light by 1.4 to 1.7 times. `"smooth_light"` is the measured
+scatter. The limit on the smoothness moves the VIS ratio from 0.59 to 0.91 and the NISP ones from 0.4 to 0.7.
+Two galaxies hold half of the pixels.
+
+## The pixel in the PSF
+
+`lr_pixels`, `optics.contains_lr_pixel`
+
+A Moffat star of 0.156" with the pixel in it comes out of the 2x2 sum 9.0% too wide and with 89% of its peak;
+read at the pixel centers it is 0.3% too wide with 99.3% of its peak (H: 1.4% and 98%, against 0.01%
+and 99.98%).
+
+| Moffat width, 44 measured kernels at 4 positions | VIS | Y | J | H |
+|---|---|---|---|---|
+| Real stars (326, 236, 224, 229) | 0.170" | 0.470" | 0.474" | 0.488" |
+| `"sum"` over real | 1.067 | 0.924 | 0.947 | 0.939 |
+| `"center"` over real | 0.976 | 0.910 | 0.933 | 0.928 |
+
+The kernels themselves have a ripple from pixel to pixel that the sum hides, and their cores are narrower than
+real stars in NISP. Those errors belong to the kernels, and `"center"` does not repair them.
+
 ## Depth of a field and pointing seams
 
 `ObservationSimulatorConfig.noise_global_scale_*`, `noise_region_*`; `field_variations.DepthVariation`

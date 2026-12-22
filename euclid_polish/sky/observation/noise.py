@@ -17,7 +17,7 @@ from functools import lru_cache
 import numpy as np
 
 from euclid_polish.config import BandConfig
-from euclid_polish.instrument import Instrument
+from euclid_polish.instrument import SOURCE_NOISE_SLOPES, Instrument
 from euclid_polish.sky.observation.artifacts import (
     ArtifactConfig,
     inject_artifacts,
@@ -81,7 +81,8 @@ def apply_band_noise(
 #
 # Level: Euclid's MER RMS maps (a per-scene level drawn from the measured Q1
 # table, else the median ``Band.mer_rms_e``) combined with the photon noise
-# of the sources. The maps quote per-pixel noise as if pixels were
+# of the sources, or with the larger noise that the mosaics show (``source_noise``).
+# The maps quote per-pixel noise as if pixels were
 # independent, which is the noise that adds up over an aperture.
 #
 # Texture: the MER pipeline (CT_SWarp, RESAMPT=BILINEAR, COMBINET=MEDIAN in
@@ -349,6 +350,53 @@ def pixel_scatter_factor(band: BandConfig) -> float:
     return float(np.std(dithered_unit_noise((256, 256), band, np.random.default_rng(0))))
 
 
+#: How the light of sources adds noise, see :func:`source_variance_slope`.
+SOURCE_NOISE = ("photon", *SOURCE_NOISE_SLOPES)
+
+
+def check_source_noise(source_noise: str) -> None:
+    """Raise ValueError unless ``source_noise`` is one of :data:`SOURCE_NOISE`."""
+    if source_noise not in SOURCE_NOISE:
+        raise ValueError(f"source_noise must be one of {', '.join(SOURCE_NOISE)}; got {source_noise!r}")
+
+
+def source_variance_slope(band: BandConfig, sky_rms_e: float, source_noise: str = "photon") -> float:
+    """Variance of a pixel per electron of source light in it.
+
+    MER delivers a median of resampled exposures, which is noisier than their sum, and light and sky lose
+    alike. The slope therefore follows the depth of the scene as the variance of the sky does.
+
+    Parameters
+    ----------
+    band : Band
+        Gives the median sky level ``mer_rms_e``.
+    sky_rms_e : float
+        Sky noise of the scene in electrons per LR pixel.
+    source_noise : {"photon", "mer_rms", "smooth_light"}
+        ``"photon"`` gives 1. The others give the measured slope of the band in
+        :data:`~euclid_polish.instrument.SOURCE_NOISE_SLOPES` times ``(sky_rms_e / mer_rms_e)**2``.
+
+    Returns
+    -------
+    float
+        Electrons squared per electron.
+
+    Raises
+    ------
+    ValueError
+        If ``source_noise`` is unknown, or the band has no measured slope or no ``mer_rms_e``.
+    """
+    check_source_noise(source_noise)
+    if source_noise == "photon":
+        return 1.0
+    slopes = SOURCE_NOISE_SLOPES[source_noise]
+    if band.name not in slopes or not band.mer_rms_e > 0.0:
+        raise ValueError(
+            f"source_noise={source_noise!r} needs a measured slope and mer_rms_e; there are slopes for "
+            f"{', '.join(slopes)}, not for {band.name} with mer_rms_e={band.mer_rms_e!r}")
+    return slopes[band.name] * (float(sky_rms_e) / band.mer_rms_e) ** 2
+
+
 def inject_mosaic_artifacts(
     observed_e: np.ndarray,
     band: BandConfig,
@@ -402,13 +450,14 @@ def apply_archive_noise(
     noise_scale_map: np.ndarray | None = None,
     sky_rms_e: float | None = None,
     noise_texture: NoiseTextureJitter | None = None,
+    source_noise: str = "photon",
 ) -> np.ndarray:
     """Give one band the noise of a delivered mosaic.
 
-    The level of a pixel is ``sqrt(sky_rms_e**2 + signal)``, times ``noise_scale_map``. It multiplies a field
-    of :func:`dithered_unit_noise`, so that sums over an aperture scatter by the level and single pixels by
-    less. The signal itself is not resampled, because the measured PSFs already contain the detector pixel and
-    the interpolation of the mosaic.
+    The level of a pixel is ``sqrt(sky_rms_e**2 + slope * signal)``, times ``noise_scale_map``. It multiplies
+    a field of :func:`dithered_unit_noise`, so that sums over an aperture scatter by the level and single
+    pixels by less. The signal itself is not resampled, because the measured PSFs already contain the detector
+    pixel and the interpolation of the mosaic.
 
     Parameters
     ----------
@@ -429,6 +478,8 @@ def apply_archive_noise(
         :func:`coverage_exposures`. Default ``band.mer_rms_e``.
     noise_texture : NoiseTextureJitter, optional
         Draw the texture with :func:`jittered_unit_noise` instead.
+    source_noise : {"photon", "mer_rms", "smooth_light"}, optional
+        Picks the slope, see :func:`source_variance_slope`. The default is photon noise, a slope of 1.
 
     Returns
     -------
@@ -437,8 +488,8 @@ def apply_archive_noise(
     Raises
     ------
     ValueError
-        If the signal is not 2-D, the band has no noise level, or the map has another shape or values that
-        are not positive.
+        If the signal is not 2-D, the band has no noise level or no slope, or the map has another shape or
+        values that are not positive.
     """
     signal = np.asarray(signal_e, dtype=np.float32)
     if signal.ndim != 2:
@@ -449,6 +500,7 @@ def apply_archive_noise(
             f"{band.name} needs a positive sky noise level "
             f"(sky_rms_e or mer_rms_e), got {sky_rms!r}"
         )
+    slope = source_variance_slope(band, sky_rms, source_noise)
     noise_scale = None
     if noise_scale_map is not None:
         noise_scale = np.asarray(noise_scale_map, dtype=np.float32)
@@ -464,9 +516,7 @@ def apply_archive_noise(
             if noise_texture is not None
             else dithered_unit_noise(signal.shape, band, rng,
                                      n_exposures=coverage_exposures(band, sky_rms_e)))
-    level = np.sqrt(
-        sky_rms * sky_rms + np.clip(signal.astype(np.float64), 0.0, None)
-    )
+    level = np.sqrt(sky_rms * sky_rms + slope * np.clip(signal.astype(np.float64), 0.0, None))
     if noise_scale is not None:
         level = level * noise_scale
     observed = (signal + level * unit).astype(np.float32)
@@ -515,11 +565,17 @@ class MosaicNoise(NoiseModel):
     texture : NoiseTextureJitter or None, optional
         Randomize the number of exposures and the white share. None takes the number of exposures from
         the noise level.
+    source_noise : {"photon", "mer_rms", "smooth_light"}, optional
+        Noise of the source light, see :func:`source_variance_slope`.
     """
 
     measured_levels: bool = True
     variation: DepthVariation | None = field(default_factory=DepthVariation)
     texture: NoiseTextureJitter | None = None
+    source_noise: str = "photon"
+
+    def __post_init__(self) -> None:
+        check_source_noise(self.source_noise)
 
     def draw(
         self, shape: tuple[int, int], instrument: Instrument, rng: np.random.Generator
@@ -542,4 +598,5 @@ class MosaicNoise(NoiseModel):
         """Return one band with mosaic noise."""
         return apply_archive_noise(
             signal_e, band, rng, noise_scale_map=state.scale_maps.get(band.name),
-            sky_rms_e=state.sky_rms_e.get(band.name), noise_texture=self.texture)
+            sky_rms_e=state.sky_rms_e.get(band.name), noise_texture=self.texture,
+            source_noise=self.source_noise)

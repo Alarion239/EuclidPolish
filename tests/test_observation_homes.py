@@ -74,6 +74,7 @@ def digest(image: np.ndarray) -> str:
 #: Records without the field were made that way.
 CORRECTIONS_OFF = {
     "lr_pixels": "sum",
+    "source_noise": "photon",
 }
 
 

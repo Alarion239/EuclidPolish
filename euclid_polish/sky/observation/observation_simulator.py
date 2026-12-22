@@ -360,6 +360,7 @@ class ObservationSimulator:
                 noise_scale_map=draws.noise_state.scale_maps.get(band.name),
                 sky_rms_e=draws.noise_state.sky_rms_e.get(band.name),
                 noise_texture=self._mosaic.texture,
+                source_noise=self._mosaic.source_noise,
             )
         else:
             lr_e = signal_e
