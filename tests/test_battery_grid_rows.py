@@ -34,7 +34,7 @@ def _stats(share: float, border: int, units: int = 40, bands: int = 4) -> dict:
             "pvalid32": np.ones((units, 6, 6), bool)}
 
 
-def _inputs(lr_share: float = 0.02, truth_share: float = 0.019) -> tuple:
+def _inputs(lr_share: float = 0.02, truth_share: float = 0.019) -> tuple[dict, dict, dict, dict, dict]:
     jwst = _stats(0.007, 32, bands=1)
     refs = {"lr_real": _stats(lr_share, 32), "lr_syn": _stats(lr_share, 0),
             "truth_syn": _stats(truth_share, 0), "jwst_real": jwst,
