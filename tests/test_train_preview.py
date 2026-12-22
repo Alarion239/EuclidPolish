@@ -19,6 +19,7 @@ from euclid_polish_lab.web import fasrc_jobs, job_config
 from euclid_polish_lab.web.helpers import population_calibration, training_jobs
 from euclid_polish_lab.web.steps.training_settings import recipe_forms
 from scripts import train_ensemble
+from tests.golden.added import without_added
 
 
 @pytest.fixture
@@ -95,7 +96,7 @@ RECIPE_ARGV = {
 def test_the_command_of_a_recipe_is_unchanged(env, kind):
     out = training_jobs.train_command_preview(recipe_body(kind))
     text, spec = RECIPE_ARGV[kind]
-    assert out["command"] == [spec if word == "@SPEC" else word for word in text.split()]
+    assert without_added(out["command"]) == [spec if word == "@SPEC" else word for word in text.split()]
 
 
 def record(jobid, names, *, mode="add", **params):

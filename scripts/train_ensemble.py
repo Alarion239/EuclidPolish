@@ -37,6 +37,7 @@ import os
 import shutil
 import sys
 from collections.abc import Collection, Sequence
+from contextlib import nullcontext
 from os import PathLike
 from typing import Any, NoReturn
 
@@ -48,6 +49,7 @@ from euclid_polish.config import Config  # noqa: E402
 from euclid_polish.image.tfio import tfrecord_path  # noqa: E402
 from euclid_polish.io.tolerant import comma_list  # noqa: E402
 from euclid_polish.observability import Reporter, ResourceSampler  # noqa: E402
+from euclid_polish.settings import settings_context  # noqa: E402
 from euclid_polish.sky.observation.bright_star_recipe import TRAIN_INFIELD_BRIGHT_MAG_MIN  # noqa: E402
 from euclid_polish.training.kinds import (  # noqa: E402
     LOSSES,
@@ -76,6 +78,7 @@ from euclid_polish_lab.training.members import (  # noqa: E402
     continued_run_settings,
     plan_members,
     require_current_validation_noise_model,
+    require_matching_psf_wings,
     require_matching_record_noise_models,
     required_record_names,
 )
@@ -154,6 +157,10 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
                    help="Ensemble root holding member_NN/ (default: "
                         "<ckpt parent>/ensemble).")
     p.add_argument("--records-dir", default=Config.RECORDS_DIR_V2)
+    p.add_argument("--psf-dir", default=None,
+                   help="Folder of the kernels and rotation pools of live training "
+                        "(default: the folder euclid_psf_dir of the settings). Pools "
+                        "with corrected wings are in a folder of their own.")
     p.add_argument("--mode", choices=["add", "continue", "fork"],
                    default="add")
     p.add_argument("--count", type=int, default=None,
@@ -333,6 +340,32 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "light to DR1). "
                   "'off' keeps the legacy rectangular saturation "
                   "blackout. Member-spec key: blank_pixels.")
+    _setting(p, "--lr-pixels",
+             help="Live training: sum the HR pixels of an LR pixel (default) or "
+                  "read the convolved scene at its center, which does not apply "
+                  "the pixel twice. Member-spec key: lr_pixels.")
+    _setting(p, "--source-noise",
+             help="Live training: noise that the light of sources adds: photon "
+                  "(default), or as in the mosaics, by MER's RMS maps (mer_rms) "
+                  "or by the scatter of smooth_light. Member-spec key: "
+                  "source_noise.")
+    _setting(p, "--defect-rates",
+             help="Live training: cosmic rays, hot and dead pixels at the nominal "
+                  "rates (default) or at those measured on DR1. Member-spec key: "
+                  "defect_rates.")
+    _setting(p, "--psf-warp-center",
+             help="Live training: the PSF warp moves the sources freely (default) "
+                  "or keeps their core in place; core needs a --psf-warp-alpha-max "
+                  "of at most 20. Member-spec key: psf_warp_center.")
+    _setting(p, "--psf-negative-pixels",
+             help="Live training: clip the negative pixels of a kernel (default) or "
+                  "keep them, which needs rotation pools built with "
+                  "--keep-negative-pixels. Member-spec key: psf_negative_pixels.")
+    _setting(p, "--psf-wings",
+             help="Live training: wings of the kernels, as_measured (default) or "
+                  "halo_matched, without their flat pedestal. The rotation pools "
+                  "and the validation records must have the same. Member-spec key: "
+                  "psf_wings.")
     _setting(p, "--bright-stars",
              help="Live training: bright-star recipe "
                   "(euclid_polish.sky.observation.bright_stars): 'off' "
@@ -677,9 +710,10 @@ def _check_records(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> No
 
 
 def _check_noise_models(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
-    """Raise ``ValueError`` if training and validation would see different noise."""
+    """Raise ``ValueError`` if training and validation would see different noise or PSF wings."""
     validation = tfrecord_path(args.records_dir, "dirty_validate")
     require_current_validation_noise_model(specs, validation)
+    require_matching_psf_wings(specs, validation)
     require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
 
 
@@ -741,12 +775,15 @@ def main() -> int:
 
     # Records on the node's own disk do not wait for the shared file system.
     records_dir = stage_records(args.records_dir, required_record_names(specs), on_log=log_staging)
+    psf_folder = settings_context(euclid_psf_dir=args.psf_dir) if args.psf_dir else nullcontext()
     try:
-        train_members(
-            base, tfrecord_path(records_dir, "dirty_train"), tfrecord_path(records_dir, "clean_train"), specs,
-            num_res_blocks=args.num_res_blocks, batch_size=args.batch_size, on_member=progress.on_member,
-            on_diverged=progress.on_diverged, step_callback=progress.on_step, eval_callback=progress.on_eval,
-            warn_callback=progress.on_warning, star_prior_payload=star_prior, **schedule)
+        with psf_folder:
+            train_members(
+                base, tfrecord_path(records_dir, "dirty_train"), tfrecord_path(records_dir, "clean_train"),
+                specs, num_res_blocks=args.num_res_blocks, batch_size=args.batch_size,
+                on_member=progress.on_member, on_diverged=progress.on_diverged,
+                step_callback=progress.on_step, eval_callback=progress.on_eval,
+                warn_callback=progress.on_warning, star_prior_payload=star_prior, **schedule)
     except TrainingDiverged as exc:
         print(f"\n✗ {len(exc.stopped)} of {len(specs)} member(s) did not finish — {exc}. "
               "The checkpoints they had saved are kept.")

@@ -37,6 +37,9 @@ WORDS = {
     "isotropy_penalty": "isotropy", "real_equivariance": "equivariance", "psf_warp_prob": "PSF warp",
     "saturation_mask_prob": "saturation mask", "noise_texture_jitter": "noise jitter",
     "nisp_artefacts": "NISP artifacts", "blank_pixels": "blank pixels", "bright_stars": "bright stars",
+    "lr_pixels": "LR pixels", "source_noise": "source noise", "defect_rates": "defect rates",
+    "psf_warp_center": "PSF warp center", "psf_negative_pixels": "negative PSF pixels",
+    "psf_wings": "PSF wings",
     "target_psf_fwhm_arcsec": "target PSF", "hr_crop_size": "crop",
 }
 #: The groups whose settings say what a run made. The schedule and the execution say how it ran.

@@ -31,7 +31,7 @@ from collections.abc import Mapping
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import PSF
-from euclid_polish.psf.core import PSF_HALF_SUPPORT_FWHM_FACTOR, PSF_MIN_HALF_PIXELS
+from euclid_polish.psf.core import PSF_HALF_SUPPORT_FWHM_FACTOR, PSF_MIN_HALF_PIXELS, file_is_signed
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.psf.wings import HaloLaw
 from euclid_polish.settings import get_settings, variable_of
@@ -287,3 +287,8 @@ def psf_kinds(psf_dir: str | os.PathLike[str] | None = None) -> dict[str, str]:
     provenance, so Synthetic › PSF can say what the last run used)."""
     return {name: ("empirical" if path else "gaussian")
             for name, path in psf_inventory(psf_dir).items()}
+
+
+def any_signed_kernel(psf_dir: str | os.PathLike[str] | None = None) -> bool:
+    """Whether the kernels of a band in ``psf_dir`` are marked :attr:`~euclid_polish.psf.PSF.signed`."""
+    return any(file_is_signed(path) for path in psf_inventory(psf_dir).values() if path)

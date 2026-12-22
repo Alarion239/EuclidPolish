@@ -427,6 +427,22 @@ COSMOS2025_BAND_TO_CATALOG_COLUMN = {
 #: kernel.
 NISP_RESAMPLE_KERNEL = "bilinear"
 
+#: Variance that source light adds to a mosaic pixel, over the electrons of the light, in a stack whose sky
+#: noise is ``Band.mer_rms_e``. Photon noise of a plain sum of the exposures would give 1.
+#:
+#: ``"mer_rms"`` is the slope of MER's own RMS maps against the light, for all light in 67 random DR1 Wide
+#: windows of 23 tiles, with an error of 0.07 in VIS and 0.2 in NISP.
+#:
+#: ``"smooth_light"`` is the scatter of the pixels themselves, over that of sky pixels in the same window,
+#: where galaxies are smooth enough to tell noise from structure (docs/decisions/forward_model.md). The 16 to
+#: 84% ranges over tiles are 1.0 to 1.6, 1.7 to 2.3, 1.5 to 2.0 and 1.5 to 1.9. The RMS maps have slopes of
+#: 1.6, 2.0, 1.8 and 2.0 for the same smooth light, and steeper ones in compact sources, where pixels cannot
+#: test them.
+SOURCE_NOISE_SLOPES = {
+    "mer_rms": {"VIS": 1.94, "Y_E": 3.14, "J_E": 2.89, "H_E": 2.94},
+    "smooth_light": {"VIS": 1.36, "Y_E": 1.95, "J_E": 1.75, "H_E": 1.69},
+}
+
 # Saturation wells. Pixels at or above the well are masked to ~0 with blocky patches, for stars and galaxy
 # nuclei alike. A well is in electrons of the whole LR stack, because the model thresholds the stack:
 #   VIS   bleeding starts at 40-61 kADU per readout, mean 51 kADU (McCracken+ 2025). Each exposure

@@ -105,6 +105,11 @@ def resolve_pixel_scale(pixel_scale: float | None, source: str, *headers: fits.H
     return scale
 
 
+def file_is_signed(path: str | os.PathLike[str]) -> bool:
+    """Whether a FITS file marks its kernel as :attr:`PSF.signed`, without reading the kernel."""
+    return bool(fits.getheader(path).get("SIGNED", False))
+
+
 def _positive(name: str, value: float) -> float:
     number = float(value)
     if not (math.isfinite(number) and number > 0):

@@ -118,6 +118,12 @@ object decides these things, and says so when you change one.
 | `noise_texture_jitter` | observation | `False` | Vary the number of dithered exposures |
 | `nisp_artefacts` | observation | `"off"` | `"real"`: paste and mask real NISP artifacts; `"mask"`: the mask alone |
 | `blank_pixels` | observation | `"dr1_light2"` | Blank the pixels no exposure measured, as in this release; `"off"`: none |
+| `lr_pixels` | observation | `"sum"` | `"center"`: do not apply the LR pixel twice |
+| `source_noise` | observation | `"photon"` | `"mer_rms"`, `"smooth_light"`: the noise of the mosaics on bright pixels |
+| `defect_rates` | observation | `"nominal"` | `"measured"`: cosmic rays, hot and dead pixels as in DR1 |
+| `psf_warp_center` | observation | `"free"` | `"core"`: the warp leaves the sources in place |
+| `psf_negative_pixels` | observation | `"clip"` | `"keep"`: no halo from clipped wing noise. Needs a rotation pool that kept them |
+| `psf_wings` | observation | `"as_measured"` | `"halo_matched"`: PSFs without their flat pedestal. Pool and records must have the same; sets `psf_negative_pixels` to `"keep"` |
 | `bright_stars` | observation | `"off"` | Halos, spikes and trails of bright stars |
 | `crops_per_field` | scene | `8` | Crops from one observed scene |
 | `hr_crop_size` | scene | `256` | Side of a crop, HR pixels |

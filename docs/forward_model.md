@@ -103,9 +103,9 @@ changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 | L2 | Flux scale | Multiplies the galaxies by one factor | `galaxy_flux_scale_prob` | `euclid_polish/training/forward_onthefly.py` |
 | L3 | Smooth light | Adds a piece of one large Sersic galaxy | `smooth_light_prob` | `euclid_polish/training/smooth_light.py` |
 | L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `euclid_polish/sky/generation/scene_stars.py` |
-| 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `euclid_polish/psf/model.py`, `euclid_polish/psf/core.py` |
+| 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `euclid_polish/psf/model.py`, `euclid_polish/psf/core.py`, `euclid_polish/sky/observation/steady_psf.py` |
 | 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `euclid_polish/sky/observation/optics.py`, `euclid_polish/psf/fast_ops.py` |
-| 3 | Rebin | Sums 2x2 pixels | | `euclid_polish/image/core.py` |
+| 3 | LR pixels | Sums 2x2 pixels, or reads the center of each LR pixel | `lr_pixels` (`"sum"` or `"center"`) | `euclid_polish/sky/observation/optics.py` |
 | 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `euclid_polish/sky/observation/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` beside it |
 | 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `euclid_polish/sky/observation/noise.py` |
 | 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `euclid_polish/sky/observation/artifacts.py` |
@@ -128,16 +128,35 @@ One draw per scene holds for all bands, because they see the same pointing: a re
 probability proportional to its number of stars, and a smooth random warp, as in POLISH. The strength of the
 warp is uniform between 0 and `psf_warp_alpha_max`. Only the observation is warped, never the target.
 
+The warp also moves the sources against the target. `psf_warp_center="core"` adds one constant to the
+displacement field, the same in all bands, so that the VIS core stays in place. Negative pixels of a kernel are
+clipped after the roll and after the warp; `psf_negative_pixels="keep"` leaves them. Kernels with corrected
+wings always keep them, and the recorded setting then says `"keep"`. The core can be kept in place up to
+`psf_warp_alpha_max=20`; a stronger warp can fold it.
+
+### LR pixels
+
+The measured PSFs come from stars in the mosaics, so they already contain the 0.1" pixel. Summing 2x2 pixels of
+0.05" (`lr_pixels="sum"`, the default) applies it a second time. `"center"` reads the convolved scene at the
+center of every LR pixel instead, with a cubic spline, and multiplies by 4. A kernel without the pixel
+(`contains_pixel=False`, as `PSF.gaussian` makes) is summed either way, and the simulator logs which bands are. A
+kernel that does not say (`contains_pixel=None`) is refused. The present kernels have cores that are too narrow,
+and the sum hides it: with `"center"` VIS stars come out 2.4% too narrow and NISP stars lose another 1%, so the
+setting belongs together with rebuilt kernels.
+
 ### Noise
 
 `euclid_polish/sky/observation/noise.py` imitates the merged mosaics, not the readout of a detector:
 
 ```
-observed = signal + sqrt(sky_rms² + max(signal, 0)) · depth · U
+observed = signal + sqrt(sky_rms² + slope · max(signal, 0)) · depth · U
 ```
 
 - `sky_rms` is one row per scene of `euclid_polish/sky/observation/mer_noise_levels.json`: the levels of the
   four bands in Euclid's own noise maps, at 294 positions of Q1.
+- `slope` is the variance per electron of source light: 1 with `source_noise="photon"`, the default. The
+  measured slopes `"mer_rms"` and `"smooth_light"` are `SOURCE_NOISE_SLOPES` of `euclid_polish/instrument.py`
+  times `(sky_rms / mer_rms_e)²`.
 - `U` is noise of unit size with the texture of the mosaics. White noise is made for every exposure on the
   detector grid (0.10" in VIS, 0.30" in NISP), shifted by a dither, resampled bilinearly and combined with the
   median, as the Euclid pipeline does. Neighboring NISP pixels are therefore strongly correlated. A scene of
@@ -162,6 +181,9 @@ training refuses records of another model. `Config.NOISE_MODEL` is a copy that n
 
 A NISP charge is divided by the ratio of detector to mosaic pixel area.
 
+`defect_rates="measured"` replaces the rates of cosmic rays, hot and dead pixels by those of DR1 mosaics with as
+many exposures (`euclid_polish/sky/observation/defect_rates.py`).
+
 ### Saturation and blank pixels
 
 Euclid's mosaics show no clipped cores. Pixels that no exposure measured are 0.
@@ -171,6 +193,30 @@ Euclid's mosaics show no clipped cores. Pixels that no exposure measured are 0.
 - **Blackout** (`blank_pixels="off"`) is the older model. A source above full well loses its core with the
   probability `saturation_mask_prob`, which rises to 0.9 at 20 times the well. Stars lose rectangles; a galaxy
   loses only the pixels above five times the well. Without a star plane every source counts as a star.
+
+## Corrections that are off by default
+
+The defaults repeat the training data of existing models. Each of these settings corrects one known error of the
+simulation, adds no random draw, and is stored with records like every setting. A record without the field
+was made with it off.
+
+| Setting | Off | On | What it corrects |
+|---|---|---|---|
+| `lr_pixels` | `"sum"` | `"center"` | VIS stars 7 to 9% too wide |
+| `source_noise` | `"photon"` | `"smooth_light"`, `"mer_rms"` | Noise on bright pixels too small |
+| `defect_rates` | `"nominal"` | `"measured"` | VIS spikes 25 times too common, dead VIS pixels |
+| `psf_warp_center` | `"free"` | `"core"` | Sources moved by the warp |
+| `psf_negative_pixels` | `"clip"` | `"keep"` | 2% of the VIS light moved into a halo |
+
+Records and live training take the same settings: the flags of `scripts/run_pipeline.py` and of
+`scripts/train_ensemble.py` have the same names (`--lr-pixels`, `--source-noise`, ...), and `origin.json` records
+them. `--psf-wings halo_matched` changes the kernels before they are observed and turns
+`psf_negative_pixels="keep"` on. Live training stops if its rotation pool, or the validation records, have
+other wings, and if the pool was clipped although negative pixels stay. Its pools are in a folder of their
+own, named by `--psf-dir`.
+
+`defect_rates="measured"` draws from the same stream, but fewer defects take fewer numbers, so later draws of the
+field change.
 
 ## Order of the random draws
 

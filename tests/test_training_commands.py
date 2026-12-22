@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from tests.golden.added import without_added
 from tests.golden.make_training_commands_golden import FORMS, REFERENCE, command
 
 RECORDED: dict[str, Any] = json.loads(REFERENCE.read_text(encoding="utf-8"))
@@ -32,4 +33,4 @@ def test_every_form_is_recorded():
 
 @pytest.mark.parametrize("name", FORMS)
 def test_the_command_of_a_form_is_the_recorded_one(name: str):
-    assert _options(command(FORMS[name])) == _options(RECORDED[name]["command"])
+    assert _options(without_added(command(FORMS[name]))) == _options(RECORDED[name]["command"])

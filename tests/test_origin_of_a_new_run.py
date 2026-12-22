@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from euclid_polish.training.recipe import TrainingRecipe
+from tests.golden.added import without_added
 
 FILE = Path(__file__).parent / "fixtures" / "new_run" / "origin.json"
 #: The time and the checkout that ``write_origin`` fills in.
@@ -23,7 +24,7 @@ RECIPE = TrainingRecipe.production("data/real/tiles.npy").replace(
 
 
 def test_a_new_run_writes_the_file():
-    written = json.loads(json.dumps(RECIPE.to_origin())) | STAMP
+    written = without_added(json.loads(json.dumps(RECIPE.to_origin()))) | STAMP
     stored = json.loads(FILE.read_text(encoding="utf-8"))
     assert written == stored
     assert list(written) == list(stored)

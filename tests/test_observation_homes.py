@@ -70,10 +70,27 @@ def digest(image: np.ndarray) -> str:
     return hashlib.sha256(np.ascontiguousarray(image, dtype=np.float64).tobytes()).hexdigest()
 
 
+#: Corrections of the simulation that came after the fixture, each at the value that changes nothing.
+#: Records without the field were made that way.
+CORRECTIONS_OFF = {
+    "lr_pixels": "sum",
+    "source_noise": "photon",
+    "defect_rates": "nominal",
+    "psf_warp_center": "free",
+    "psf_negative_pixels": "clip",
+}
+
+
+def recorded_config() -> dict[str, Any]:
+    """The default observation settings without the later corrections."""
+    return {name: value for name, value in asdict(ObservationSimulatorConfig()).items()
+            if name not in CORRECTIONS_OFF}
+
+
 def actual() -> dict[str, Any]:
     """Everything this file pins, in the form of the fixture."""
     return {
-        "ObservationSimulatorConfig": tagged(asdict(ObservationSimulatorConfig())),
+        "ObservationSimulatorConfig": tagged(recorded_config()),
         "ArtifactConfig": tagged(asdict(ArtifactConfig())),
         "NoiseTextureJitter": tagged(asdict(NoiseTextureJitter())),
         "CosmicRays": tagged(asdict(CosmicRays(rate=1e-4))),
@@ -105,6 +122,11 @@ def test_observation_default_keeps_value_and_type(key):
         return
     # Comparing the JSON text tells 5 from 5.0 and True from 1.
     assert json.dumps(actual()[key]) == json.dumps(EXPECTED[key])
+
+
+def test_every_later_correction_is_off_by_default():
+    config = asdict(ObservationSimulatorConfig())
+    assert {name: config[name] for name in CORRECTIONS_OFF} == CORRECTIONS_OFF
 
 
 def test_fixture_covers_every_pinned_group():

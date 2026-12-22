@@ -49,6 +49,7 @@ from euclid_polish_lab.web.helpers import population_calibration
 from euclid_polish_lab.web.jobs import REGISTRY as JOBS
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
 from euclid_polish_lab.web.steps.resources import StepResources
+from tests.golden.added import without_added
 
 REFERENCE = Path(__file__).with_name("cluster.json")
 NOW = 1_790_000_000.0
@@ -143,7 +144,7 @@ def _script(step_id: str, form: dict[str, str]) -> dict[str, Any]:
     values["n_cpus"] = str(resources.n_cpus)
     built = step.build_sbatch_body(params=values, resources=resources, cfg=fasrc_config.load(),
                                    label=f"the \"{step_id}\"\njob's label")
-    body = built.pop("body")
+    body = without_added(built.pop("body"))
     command = body.split("python -u ", 1)[1].split("\n\n", 1)[0]
     return {**built, "sbatch": [line for line in body.splitlines() if line.startswith("#SBATCH")],
             "command": re.sub(r" \\\n\s*", " ", command), "sha256": hashlib.sha256(body.encode()).hexdigest()}
@@ -279,7 +280,7 @@ class FakeSSH:
         return _training_events(int(path.rsplit("_", 1)[1].split(".")[0])) if "701_" in path else ""
 
     def write_text(self, path: str, text: str, *, executable: bool, timeout: float) -> tuple[int, str, str]:
-        digest = hashlib.sha256(text.encode()).hexdigest()
+        digest = hashlib.sha256(without_added(text).encode()).hexdigest()
         self.calls.append(f"[{timeout:g} s] write {path} executable={executable} {digest}")
         return 0, "", ""
 

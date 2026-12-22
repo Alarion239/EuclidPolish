@@ -6,8 +6,19 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from euclid_polish.instrument import EUCLID, NISP_RESAMPLE_KERNEL
+from euclid_polish.sky.observation.defect_rates import check_defect_rates
 from euclid_polish.sky.observation.field_variations import DepthVariation
-from euclid_polish.sky.observation.noise import NOISE_MODEL, MosaicNoise, NoiseTextureJitter
+from euclid_polish.sky.observation.kernel_choices import (
+    check_lr_pixels,
+    check_negative_pixels,
+    check_warp_center,
+)
+from euclid_polish.sky.observation.noise import (
+    NOISE_MODEL,
+    MosaicNoise,
+    NoiseTextureJitter,
+    check_source_noise,
+)
 from euclid_polish.sky.observation.saturation import (
     SATURATION_MASK_PROB_BRIGHT,
     SATURATION_MASK_RAMP_WELL_RATIOS,
@@ -38,9 +49,29 @@ class ObservationSimulatorConfig:
         Pixel scale of the scene in arcsec. 0.10 must be a whole multiple of it.
     artifact_config : ArtifactConfig, optional
         Rates of the detector artifacts. None means the calibrated ones.
+    defect_rates : {"nominal", "measured"}
+        ``"nominal"`` takes the rates of ``artifact_config``. ``"measured"`` takes those of DR1 mosaics with
+        as many exposures. At 3 or 4 exposures the nominal VIS sky has 25 times too many spikes and the NISP
+        sky 3 to 5 times, and real VIS mosaics show no dead pixels. See
+        :mod:`~euclid_polish.sky.observation.defect_rates`.
     noise_model : str
         Name of the noise model, stored so that training can refuse records made with another one. It
         cannot be chosen.
+    lr_pixels : {"sum", "center"}
+        How the convolved scene becomes LR pixels. ``"sum"`` adds the HR pixels, which applies the 0.1 arcsec
+        pixel twice, because the measured PSFs already contain it: simulated VIS stars are 7 to 9% too wide
+        and 11% too low. ``"center"`` reads the scene at the centers of the LR pixels, which leaves 0.3% and
+        0.7% for an ideal kernel. The kernels in use have cores that are too narrow, which the sum hides: with
+        ``"center"`` simulated VIS stars are 2.4% too narrow, and NISP stars, too narrow already, lose another
+        1%. Use it with kernels that were built again. A kernel that does not contain the pixel, such as a
+        Gaussian, is summed either way, and one that does not say so is refused, see
+        :func:`~euclid_polish.sky.observation.optics.contains_lr_pixel`.
+    source_noise : {"photon", "mer_rms", "smooth_light"}
+        Noise that the light of sources adds. ``"photon"`` takes the variance equal to the electrons, which is
+        too little, because the mosaics are medians of resampled exposures. ``"mer_rms"`` takes the slope of
+        Euclid's own RMS maps, 1.94 in VIS and 2.9 to 3.1 in NISP. ``"smooth_light"`` takes the scatter
+        measured in smooth galaxy light, 1.36 in VIS and 1.7 to 1.95 in NISP. See
+        :func:`~euclid_polish.sky.observation.noise.source_variance_slope`.
     draw_mer_noise_levels : bool
         Draw the sky noise of a scene from the levels measured at Q1 positions, one position for all
         bands. Off uses the median level of every band.
@@ -55,6 +86,16 @@ class ObservationSimulatorConfig:
         Probability that the drawn PSF is not rolled by a random angle.
     psf_warp_prob, psf_warp_alpha_max, psf_warp_sigma : float
         Elastic deformation of the drawn PSF, see :class:`~euclid_polish.psf.ElasticWarp`.
+    psf_warp_center : {"free", "core"}
+        ``"free"`` lets the deformation move the sources against the target, by 6 mas per axis in VIS at a
+        strength of 5 and 24 mas at 20. ``"core"`` keeps the VIS core in place, and moves all bands together.
+        It needs a ``psf_warp_alpha_max`` of at most 20.
+    psf_negative_pixels : {"clip", "keep"}
+        ``"clip"`` sets the negative pixels of a kernel to 0 after its roll and after its warp. That moves
+        2% of the VIS light from within 3 arcsec to beyond 10. ``"keep"`` marks the kernels as
+        :attr:`~euclid_polish.psf.PSF.signed`, so nothing clips them. Kernels that are signed already, as
+        those with corrected wings are, turn ``"clip"`` into ``"keep"`` in the settings of the simulator. A
+        rotation pool must be built with ``--keep-negative-pixels``.
     saturation_mask_prob : float
         Probability that a source just above the well turns into a rectangular blackout. 1 blacks out
         every one.
@@ -142,6 +183,11 @@ class ObservationSimulatorConfig:
     noise_region_fraction_max: float = DepthVariation.region_fraction[1]
     noise_region_step_min: float = DepthVariation.region_step[0]
     noise_region_step_max: float = DepthVariation.region_step[1]
+    lr_pixels: str = "sum"
+    source_noise: str = "photon"
+    defect_rates: str = "nominal"
+    psf_warp_center: str = "free"
+    psf_negative_pixels: str = "clip"
 
     def __post_init__(self) -> None:
         if self.blank_pixels == "off":
@@ -159,6 +205,11 @@ class ObservationSimulatorConfig:
                 f"implemented noise model and cannot be chosen (got "
                 f"{self.noise_model!r})"
             )
+        check_lr_pixels(self.lr_pixels)
+        check_source_noise(self.source_noise)
+        check_defect_rates(self.defect_rates)
+        check_warp_center(self.psf_warp_center, self.psf_warp_alpha_max)
+        check_negative_pixels(self.psf_negative_pixels)
         if float(self.psf_warp_alpha_max) < 0.0:
             raise ValueError("psf_warp_alpha_max must be >= 0")
         if float(self.psf_warp_sigma) <= 0.0:
@@ -228,4 +279,5 @@ def mosaic_noise(config: ObservationSimulatorConfig) -> MosaicNoise:
         measured_levels=config.draw_mer_noise_levels,
         variation=depth_variation(config) if config.add_noise_variation else None,
         texture=texture,
+        source_noise=config.source_noise,
     )

@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from tests.golden.added import without_added
 from tests.golden.make_old_runs_golden import MEMBERS, REFERENCE, describe
 
 GOLDEN = json.loads(REFERENCE.read_text(encoding="utf-8"))
@@ -34,7 +35,7 @@ _WIDTH = 400
 
 @pytest.fixture(scope="module")
 def found() -> dict[str, Any]:
-    return describe()
+    return without_added(describe())
 
 
 def _is_ordered(path: tuple[str, ...]) -> bool:

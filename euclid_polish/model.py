@@ -420,7 +420,9 @@ class Model:
             lr_path, hr_path, forward_onthefly=settings.forward_onthefly)
         target_fwhm = settings.target_psf_fwhm_arcsec
         if settings.forward_onthefly:
-            psf_sets, note = member_psf_sets(seed=self._seed, psf_subset=settings.psf_subset)
+            psf_sets, note = member_psf_sets(
+                seed=self._seed, psf_subset=settings.psf_subset, psf_wings=settings.psf_wings,
+                keep_negative_pixels=settings.keeps_negative_pixels)
             forward = run_setup.live_forward(settings, psf_sets, note, seed=self._seed, scale=self._scale)
             train = self._build_onthefly_pipeline(train_hr_path, settings.batch_size, forward)
         else:

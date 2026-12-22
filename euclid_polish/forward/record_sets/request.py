@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
 
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets.files import KINDS, RECORD_KINDS, SPLITS, remove_files, remove_parts
-from euclid_polish.psf.psf_library import load_all_band_psf_sets, psf_kinds
+from euclid_polish.psf.psf_library import any_signed_kernel, load_all_band_psf_sets, psf_kinds
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.generation.gen_provenance import GenerationContext, make_generation_context
 from euclid_polish.sky.generation.phz_galaxy_prior import population_prior_from_payload
@@ -138,6 +138,9 @@ class RecordRun:
     """One run: where it writes, what it makes, from what, and how it reports.
 
     ``seed`` and the sizes of the splits replay a run; a parallel run also needs the number of workers.
+
+    Signed kernels keep their negative pixels whatever the settings ask. ``models`` then holds
+    ``psf_negative_pixels="keep"``, so that the records say what was done.
     """
 
     records_dir: str
@@ -145,6 +148,13 @@ class RecordRun:
     models: ModelSetup
     seed: int
     log: Callable[[str], None]
+
+    def __post_init__(self) -> None:
+        models = self.models
+        if models.observation.psf_negative_pixels != "keep" and (
+                models.psf_wings != AS_MEASURED or any_signed_kernel(models.psf_dir)):
+            observation = replace(models.observation, psf_negative_pixels="keep")
+            object.__setattr__(self, "models", replace(models, observation=observation))
 
     def provenance(self, config: Any) -> GenerationContext | None:
         """The identity of the run that made its records with ``config``; ``None`` when the store fails."""

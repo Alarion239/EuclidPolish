@@ -41,6 +41,7 @@ from euclid_polish.sky.observation.off_field_stars import (
     load_off_field_prior,
     ridge_reach_arcsec,
 )
+from euclid_polish.sky.observation.steady_psf import with_kernels
 
 #: Spikes of the kernels where no far field says how many.
 DEFAULT_SPIKES = 6
@@ -94,13 +95,12 @@ def join_annuli(config: ObservationSimulatorConfig, psf: EnsemblePSF,
     return annuli
 
 
-def tapered_at(psf: EnsemblePSF, annuli: Mapping[str, tuple[float, float]],
-               instrument: Instrument) -> EnsemblePSF:
+def tapered_at(psf: EnsemblePSF, annuli: Mapping[str, tuple[float, float]]) -> EnsemblePSF:
     """``psf`` with the kernels of every band in ``annuli`` tapered there."""
     sets = dict(psf.sets)
     for name, (r_in, r_out) in annuli.items():
         sets[name] = sets[name].radially_tapered(r_in, r_out)
-    return EnsemblePSF(sets, instrument=instrument, warp=psf.warp, unrotated_prob=psf.unrotated_prob)
+    return with_kernels(psf, sets)
 
 
 def _median_noise_levels() -> dict[str, float]:

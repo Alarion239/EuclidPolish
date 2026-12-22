@@ -14,6 +14,7 @@ from euclid_polish.training.recipe import MODEL_SETTINGS
 from euclid_polish.training.run_setup import TrainSettings
 from euclid_polish.training.settings import FACTS
 from euclid_polish.training.trainer import Trainer
+from tests.golden.added import without_added
 from tests.golden.make_member_training_golden import CASES, REFERENCE, run_case
 from tests.golden.retired import without_retired
 
@@ -45,7 +46,7 @@ def _effective(call: dict) -> dict:
 
 @pytest.mark.parametrize("name", CASES)
 def test_a_run_is_unchanged(name):
-    expected, found = GOLDEN["cases"][name], run_case(CASES[name])
+    expected, found = GOLDEN["cases"][name], without_added(run_case(CASES[name]))
     lines = [line for line in expected["stdout"] if "keeping recorded knee_loss" not in line]
     # One line per kept setting, in any order among themselves.
     assert [line for line in found["stdout"] if KEPT not in line] == [line for line in lines if KEPT not in line]

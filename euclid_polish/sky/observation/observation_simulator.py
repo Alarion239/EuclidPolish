@@ -8,7 +8,7 @@ exposures of a mosaic.
 :meth:`ObservationSimulator.process` goes through these stages; docs/forward_model.md has the details and
 the order of the random draws:
 
-1. convolve the scene with one draw of the PSF, stamp the stars, sum 2x2 pixels;
+1. convolve the scene with one draw of the PSF, stamp the stars, sum 2x2 pixels or read their center;
 2. add the light of bright stars beyond the PSF stamp, if asked for;
 3. add noise, then detector artifacts and the wing of a distant star;
 4. blank what no exposure measured: bright star cores and the rest, all bands together.
@@ -18,6 +18,7 @@ The clean target keeps all four bands, and its band ``k`` is band ``k`` of the o
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -59,7 +60,12 @@ from euclid_polish.sky.observation.noise import (
     inject_mosaic_artifacts,
 )
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig, mosaic_noise
-from euclid_polish.sky.observation.optics import convolve_stars, stamp_kernels
+from euclid_polish.sky.observation.optics import (
+    PixelReading,
+    convolve_stars,
+    stamp_kernels,
+    summed_bands,
+)
 from euclid_polish.sky.observation.parts import (
     Artifact,
     NoiseModel,
@@ -74,6 +80,8 @@ from euclid_polish.sky.observation.saturation import (
     StarSaturationModel,
     apply_saturation_masking,
 )
+
+log = logging.getLogger(__name__)
 
 #: A scene is made on the HR grid, so its pixel scale differs by rounding only.
 _SCENE_SCALE_TOLERANCE_ARCSEC = 1e-4
@@ -117,6 +125,14 @@ def _depth_quantile(level_e: float | None, rng: np.random.Generator) -> float:
     table = load_mer_noise_levels()
     measured = table.levels_e[:, table.bands.index("H_E")]
     return float((np.sum(measured > level_e) + rng.random()) / (len(measured) + 1))
+
+
+def _log_summed_bands(psf: PSFModel) -> None:
+    """Say which bands keep the sum although the settings ask for the centers."""
+    summed = summed_bands(psf)
+    if summed:
+        log.info("lr_pixels='center' leaves %s at 'sum': these kernels do not contain the LR pixel",
+                 ", ".join(summed))
 
 
 class ObservationSimulator:
@@ -176,6 +192,8 @@ class ObservationSimulator:
         self._psf, self.config = resolve_psf(
             settings, self.instrument, psf=psf, psfs_by_band=psfs_by_band, psf_sets_by_band=psf_sets_by_band,
             gaussian_fallback=gaussian_fallback)
+        if self.config.lr_pixels == "center":
+            _log_summed_bands(self._psf)
         self._noise_model = None if noise_model is None else check_noise(noise_model)
         self._mosaic = mosaic_noise(self.config)
         self._extra_artifacts = check_artifacts(extra_artifacts)
@@ -207,7 +225,7 @@ class ObservationSimulator:
         psf = measured_kernels(self._psf)
         annuli = join_annuli(cfg, psf, self.instrument)
         if annuli:
-            self._psf = psf = tapered_at(psf, annuli, self.instrument)
+            self._psf = psf = tapered_at(psf, annuli)
         params = load_far_field_params() if cfg.bright_star_far_field else None
         spikes = KernelSpikes(DEFAULT_SPIKES if params is None else params.n_spikes)
         if params is not None:
@@ -286,26 +304,27 @@ class ObservationSimulator:
         band = self.instrument.bands[k]
         psf = on_hr_grid(self._psf.kernel(band.name, draws.psf_sample), self.instrument, band.name)
         far_share = 0.0 if self._far_field is None else self._far_field.flux_share[band.name]
-        hr_e = psf.convolved_with(scene)
+        reading = PixelReading.of(self.config.lr_pixels, psf, self.instrument.rebin)
+        hr_e = psf.convolved_with(reading.padded(scene))
         if far_share > 0.0:
             hr_e *= np.float32(1.0 - far_share)
         star_e = None
         in_field = stars is not None and bool(np.any(stars))
         if stars is not None and in_field:
             core = stars * np.float32(1.0 - far_share) if far_share > 0.0 else stars
-            star_e = convolve_stars(core, psf)
+            star_e = convolve_stars(core, psf, margin=reading.margin)
             hr_e += star_e
         off_field = draws.off_field_stars
         if off_field is not None:
-            spill = stamp_kernels(hr_e.shape, off_field.row, off_field.column,
-                                  off_field.flux_e[:, k] * (1.0 - far_share), psf)
+            spill = stamp_kernels((scene.shape[0], scene.shape[1]), off_field.row, off_field.column,
+                                  off_field.flux_e[:, k] * (1.0 - far_share), psf, margin=reading.margin)
             hr_e += spill
             star_e = spill if star_e is None else star_e + spill
 
-        signal_e = self.sum_rebin(hr_e, self.instrument.rebin)
+        signal_e = reading.read(hr_e)
         if star_e is None:
             return signal_e, None
-        star_signal_e = self.sum_rebin(star_e, self.instrument.rebin)
+        star_signal_e = reading.read(star_e)
         if self._far_field is not None:
             groups = []
             if draws.field_stars is not None and in_field:
@@ -332,7 +351,8 @@ class ObservationSimulator:
             lr_e = custom_noise.apply(signal_e, band, draws.custom_noise_state)
             if cfg.add_artifacts:
                 lr_e = inject_mosaic_artifacts(
-                    lr_e, band, rng, cfg.artifact_config, pixel_sigma_e=pixel_scatter(lr_e - signal_e))
+                    lr_e, band, rng, cfg.artifact_config, pixel_sigma_e=pixel_scatter(lr_e - signal_e),
+                    defect_rates=cfg.defect_rates)
         elif cfg.add_noise:
             lr_e = apply_archive_noise(
                 signal_e, band, rng,
@@ -341,6 +361,8 @@ class ObservationSimulator:
                 noise_scale_map=draws.noise_state.scale_maps.get(band.name),
                 sky_rms_e=draws.noise_state.sky_rms_e.get(band.name),
                 noise_texture=self._mosaic.texture,
+                source_noise=self._mosaic.source_noise,
+                defect_rates=cfg.defect_rates,
             )
         else:
             lr_e = signal_e

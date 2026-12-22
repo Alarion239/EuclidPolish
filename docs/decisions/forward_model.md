@@ -22,6 +22,86 @@ the diagonal and at lag 2 is 0.80 / 0.66 / 0.48, against 0.80 / 0.67 / 0.50 meas
 against 0.205 measured. The measured Q1 levels give mostly 3 to 6 exposures, the counts in the inventory of
 native frames.
 
+## Noise of source light
+
+`source_noise`, `instrument.SOURCE_NOISE_SLOPES`
+
+Photon noise of a plain sum of the exposures gives a variance of 1 per electron. MER's RMS maps claim more: a
+slope of 1.94 / 3.14 / 2.89 / 2.94 in VIS / Y / J / H over all light in 67 random DR1 Wide windows. The scatter
+of the pixels was compared with that claim on 2026-12-21, in 78 DR1 windows and 47 Q1 pointings:
+
+- A high-pass filter takes the noise of single pixels out of the image. Its variance on source light is divided
+  by its variance on sky pixels of the same window and coverage, so the correlation of the pixels cancels.
+- Structure of the galaxies also passes the filter. Only pixels are kept where the light bends little within the
+  filter, judged in the other bands, and a term for the rest is fitted along with the slope. Ranges are 16 to
+  84% over tiles.
+
+| Smooth light, light 0.2 to 20 times the sky variance | VIS | Y | J | H |
+|---|---|---|---|---|
+| Windows, tiles | 6, 6 | 15, 12 | 12, 10 | 13, 10 |
+| Slope of the scatter | 1.35 (1.1 to 1.5) | 1.8 (1.4 to 2.0) | 1.7 (1.3 to 2.0) | 1.7 (1.4 to 1.8) |
+| Slope of the RMS maps, same pixels | 1.4 | 1.8 | 1.7 | 1.7 |
+| Scatter over the prediction of `"mer_rms"` | 0.70 | 0.62 | 0.61 | 0.58 |
+
+So the excess is real, and the maps are right about it to 15% where they can be tested. Their steeper slope over
+all light comes from compact sources, where structure hides the noise. `"mer_rms"` applies that steeper slope to
+all light and overstates the variance of smooth light by 1.4 to 1.7 times. `"smooth_light"` is the measured
+scatter. The limit on the smoothness moves the VIS ratio from 0.59 to 0.91 and the NISP ones from 0.4 to 0.7.
+Two galaxies hold half of the pixels.
+
+## The pixel in the PSF
+
+`lr_pixels`, `optics.contains_lr_pixel`
+
+A Moffat star of 0.156" with the pixel in it comes out of the 2x2 sum 9.0% too wide and with 89% of its peak;
+read at the pixel centers it is 0.3% too wide with 99.3% of its peak (H: 1.4% and 98%, against 0.01%
+and 99.98%).
+
+| Moffat width, 44 measured kernels at 4 positions | VIS | Y | J | H |
+|---|---|---|---|---|
+| Real stars (326, 236, 224, 229) | 0.170" | 0.470" | 0.474" | 0.488" |
+| `"sum"` over real | 1.067 | 0.924 | 0.947 | 0.939 |
+| `"center"` over real | 0.976 | 0.910 | 0.933 | 0.928 |
+
+The kernels themselves have a ripple from pixel to pixel that the sum hides, and their cores are narrower than
+real stars in NISP. Those errors belong to the kernels, and `"center"` does not repair them.
+
+## Roll and warp of the kernels
+
+`psf_warp_center`, `psf_negative_pixels`; `steady_psf.SteadyEnsemblePSF`, `PSF.signed`
+
+Measured on 2026-12-21 with 8 kernels per band. The shift is that of the core under a Gaussian weight of 0.15",
+over 40 draws; the light is the mean over 24 rolled kernels at a warp strength of up to 5.
+
+| | Off | On |
+|---|---|---|
+| Shift of the VIS core per axis, strength up to 5 / 20 | 3.6 / 14.1 mas | 0.03 / 0.02 mas |
+| Shift of the H core against the VIS core | 2.2 / 8.6 mas | 0.6 / 2.2 mas |
+| VIS light within 3" / beyond 10" | 89.1 / 8.3% | 91.4 / 6.1% |
+| Y light within 3" / beyond 10" | 84.6 / 12.1% | 86.9 / 9.8% |
+| H light within 3" / beyond 10" | 84.4 / 11.9% | 85.6 / 10.7% |
+
+A centroid without a weight moves by 6.0 and 24.1 mas in VIS. The bands have one displacement field, so the
+constant that keeps the VIS core moves them all alike.
+
+## Rates of detector defects
+
+`defect_rates`, `defect_rates.MEASURED_DEFECTS`
+
+Spikes per million sky pixels in DR1 mosaics by number of exposures, against simulated sky with the default
+rates. Measured on 2026-12-21. NISP counts only spikes away from blank pixels, VIS counts all.
+
+| Exposures | VIS real / simulated | Y | J | H |
+|---|---|---|---|---|
+| 1 or 2 | 5.53 / 32.7 | 13.3 / 15.0 | 6.75 / 14.3 | 4.36 / 15.2 |
+| 3 or 4 | 1.64 / 41.1 | 4.82 / 16.4 | 4.16 / 15.2 | 2.97 / 13.8 |
+| 5 or more | 0 / 47.9 | 0 / 16.4 | 0 / 17.5 | 0.08 / 16.0 |
+
+Next to blank pixels real mosaics have more spikes. In NISP the model of blank pixels adds light there. In VIS it
+only blanks the cores of bright stars, so the rate has to hold these spikes too; away from blank pixels VIS has
+1.95 and 0.62 per million. The simulated ones lie anywhere, not beside blank pixels. None of 81543 bright VIS pixels at 3 or 4 exposures is dead, against 3 in ten
+thousand simulated. Q1 has 1.8 VIS spikes and 4 dead of 97061 bright pixels.
+
 ## Depth of a field and pointing seams
 
 `ObservationSimulatorConfig.noise_global_scale_*`, `noise_region_*`; `field_variations.DepthVariation`
