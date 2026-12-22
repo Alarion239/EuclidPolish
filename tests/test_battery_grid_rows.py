@@ -51,6 +51,15 @@ def test_the_protocol_windows_are_the_non_overlapping_ones():
     assert list(grid.protocol_windows(ORIGINS, 32)) == _protocol(32)
 
 
+def test_the_scores_for_scripts_are_those_of_the_detector_window_by_window():
+    image = np.random.default_rng(2).normal(size=(200, 146, 2)).astype(np.float32)
+    for border in (0, 5):
+        found = grid.protocol_z(image, border)
+        assert found.shape == ((200 - 2 * border) // 64, (146 - 2 * border) // 64, 2)
+        cropped = image[border:200 - border, border:146 - border]
+        np.testing.assert_allclose(found, grid.detector().zscore(cropped[None]).numpy()[0], atol=1e-3)
+
+
 def test_grid_rows_come_from_the_per_window_scores_and_not_from_stored_garbage():
     out = grid.summarize(*_inputs(), ["member:member_001"])
     row = out["models"]["member:member_001"]

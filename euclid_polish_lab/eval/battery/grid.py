@@ -109,6 +109,18 @@ def window_stats(img: np.ndarray, origins) -> dict[str, np.ndarray]:
     return detector().statistics(tf.constant(np.transpose(wins, (0, 3, 1, 2))))
 
 
+def protocol_z(img: np.ndarray, border: int) -> np.ndarray:
+    """z of the detector's non-overlapping windows, with ``border`` px of the image dropped.
+
+    Shape ``(rows, columns, bands)``. For analysis scripts. The scores come from :func:`window_stats`, like the
+    rows of the battery, not from the detector's own run on a whole image, which returned garbage on the cluster.
+    """
+    h, w = img.shape[:2]
+    crop = img[border:h - border, border:w - border]
+    rows, columns = crop.shape[0] // W, crop.shape[1] // W
+    return window_stats(crop, stride_origins(*crop.shape[:2], step=W))["z"].reshape(rows, columns, -1)
+
+
 def protocol_windows(origins, border: int) -> np.ndarray:
     """Indices of the ``origins`` that are the detector's non-overlapping windows
     of an image with ``border`` px dropped on each side."""
