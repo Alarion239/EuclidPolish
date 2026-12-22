@@ -707,7 +707,7 @@
    "type": "float",
    "default": 0.2,
    "choices": null,
-   "help": "A plateau firing this far (dB) below the run's best restores the best-PSNR checkpoint before cooling (degenerate-basin escape) instead of reducing the LR in place."
+   "help": "A plateau firing this far (dB) below the run's best restores the best checkpoint before cooling (degenerate-basin escape) instead of reducing the LR in place."
   },
   {
    "flags": [
@@ -718,7 +718,7 @@
    "type": "int",
    "default": 1,
    "choices": null,
-   "help": "1/0 — undo one plateau LR cut per NEW best PSNR (cuts are provisional; the LR climbs back toward the schedule value once training moves again)."
+   "help": "1/0 — undo one plateau LR cut per NEW best checkpoint (cuts are provisional; the LR climbs back toward the schedule value once training moves again)."
   }
  ],
  "parsed": {

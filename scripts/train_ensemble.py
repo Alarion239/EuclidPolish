@@ -525,11 +525,11 @@ def _add_schedule_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--plateau-lr-metric")
     _setting(p, "--plateau-rollback-min-gap",
              help="A plateau firing this far (dB) below the run's best "
-                  "restores the best-PSNR checkpoint before cooling "
+                  "restores the best checkpoint before cooling "
                   "(degenerate-basin escape) instead of reducing the "
                   "LR in place.")
     _setting(p, "--plateau-lr-recovery",
-             help="1/0 — undo one plateau LR cut per NEW best PSNR "
+             help="1/0 — undo one plateau LR cut per NEW best checkpoint "
                   "(cuts are provisional; the LR climbs back toward "
                   "the schedule value once training moves again).")
     _setting(p, "--checkpoint-metric")
