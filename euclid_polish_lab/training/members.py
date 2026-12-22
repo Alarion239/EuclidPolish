@@ -7,6 +7,7 @@ member, and :func:`~euclid_polish_lab.ensemble.train_members` trains that list.
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import os
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -33,16 +34,19 @@ from euclid_polish.forward.record_sets.observation import (
     recorded_test_sources,
 )
 from euclid_polish.forward.record_sets.provenance import record_noise_model
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io.holdout import SHARED
 from euclid_polish.psf.cluster_positions import held_out_clusters
 from euclid_polish.psf.fingerprint import PSF_KERNELS, kernel_differences, kernel_fingerprints
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
-from euclid_polish.training.checkpoints import last_state_step
+from euclid_polish.training.checkpoints import complete_the_end, last_state_step
+from euclid_polish.training.equivariance import check_real_tiles
 from euclid_polish.training.forward_onthefly import (
     describe_live_observation,
     live_infield_stars,
     live_star_population,
+    require_usable_pools,
 )
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
@@ -411,6 +415,8 @@ def _continue_specs(options: RunOptions, base: str, base_seed: int) -> list[Memb
         if step is None:
             raise ValueError(f"{name}: no checkpoint to continue from in {folder}")
         if target is not None and step >= target:
+            if complete_the_end(folder, target):
+                print(f"  ✓ {name}: final/ did not hold the end of the run; made it from the last validation")
             print(f"  ✓ {name}: already at step {step:,} (target {target:,}); nothing to train")
             continue
         settings = member_settings(options.flags, override)
@@ -472,7 +478,8 @@ def _new_specs(options: RunOptions, base: str, base_seed: int) -> list[MemberTra
 def plan_members(options: RunOptions, base: str | PathLike[str]) -> list[MemberTrainSpec]:
     """Return the jobs of a run, one per member.
 
-    In ``add`` and ``fork`` mode this creates the folders of the new members.
+    In ``add`` and ``fork`` mode this creates the folders of the new members (:func:`release_new_members`). A
+    member that has reached its target gets no job, but its ``final/`` if the run was killed before that.
 
     Parameters
     ----------
@@ -491,7 +498,37 @@ def plan_members(options: RunOptions, base: str | PathLike[str]) -> list[MemberT
     return plan(options, os.fspath(base), base_seed)
 
 
-# -- records a run reads -- #
+def release_new_members(specs: Iterable[MemberTrainSpec], base: str | PathLike[str]) -> None:
+    """Remove the folders that :func:`plan_members` made for jobs that are refused, so that their numbers are
+    free again. A folder with a file in it stays."""
+    for spec in specs:
+        if spec.op != "continue":
+            with contextlib.suppress(OSError):
+                os.rmdir(os.path.join(base, spec.name))
+
+
+# -- what a run reads -- #
+
+def require_usable_inputs(specs: Iterable[MemberTrainSpec], *, psf_dir: str | None = None) -> None:
+    """The rotation pools of live training and the real cutouts have to be there and to fit the settings.
+
+    Only headers are read. ``psf_dir`` is the folder of the pools; the setting ``euclid_psf_dir`` by default.
+
+    Raises
+    ------
+    ValueError
+        Naming the member and what is missing or wrong.
+    """
+    for spec in specs:
+        try:
+            if spec.forward_onthefly:
+                require_usable_pools(psf_dir, psf_wings=spec.psf_wings,
+                                     keep_negative_pixels=spec.keeps_negative_pixels)
+            if spec.real_equivariance:
+                check_real_tiles(str(spec.real_equivariance_tiles), spec.hr_crop_size // EUCLID.rebin)
+        except (FileNotFoundError, ValueError) as error:
+            raise ValueError(f"{spec.name}: {error}") from error
+
 
 def required_record_names(specs: Collection[MemberTrainSpec]) -> list[str]:
     """Return the names of the record files that these jobs read.
@@ -505,9 +542,14 @@ def required_record_names(specs: Collection[MemberTrainSpec]) -> list[str]:
 
 
 def _record_noise_model(path: str) -> str | None:
-    """The noise model that a record file was generated with, from its provenance."""
+    """The noise model that a record file was generated with, from the provenance store or its description."""
     try:
-        return record_noise_model(path)
+        found = record_noise_model(path)
+        if found is None and (recorded := read_recorded_observation(path)) is not None:
+            found = recorded.settings.get("noise_model")
+        return found
+    except MissingDescriptionError:
+        raise
     except Exception as exc:  # noqa: BLE001 - reported; the callers then refuse to train
         print(f"  ⚠ cannot read noise-model provenance of {path}: {exc}")
         return None

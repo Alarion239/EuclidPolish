@@ -197,6 +197,7 @@ def run_case(argv: list[str]) -> dict[str, Any]:
         RecordingModel.calls = []
         before = set(base.glob("member_*"))
         with (mock.patch.object(train_ensemble, "build_specs", recording_build_specs),
+              mock.patch.object(train_ensemble, "require_usable_inputs", lambda specs, **options: None),
               mock.patch.object(members, "_record_noise_model", lambda path: Config.NOISE_MODEL),
               mock.patch.object(members, "_recorded_observation", lambda path: RECORDED_AS_TRAINED),
               mock.patch.object(members, "_recorded_scenes", lambda path: RecordedScenes({}, complete=True)),

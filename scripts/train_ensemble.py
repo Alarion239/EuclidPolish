@@ -81,11 +81,13 @@ from euclid_polish_lab.training.members import (  # noqa: E402
     RunOptions,
     continued_run_settings,
     plan_members,
+    release_new_members,
     report_changed_kernels,
     require_current_validation_noise_model,
     require_matching_held_out_clusters,
     require_matching_record_noise_models,
     require_matching_test_sources,
+    require_usable_inputs,
     require_validation_of_the_live_observation,
     required_record_names,
 )
@@ -785,9 +787,11 @@ def main() -> int:
     try:
         _check_records(args, specs)
         star_prior = _star_prior(args, specs)
+        require_usable_inputs(specs, psf_dir=args.psf_dir)
         _check_observations(args, specs, star_prior)
         report_changed_kernels(specs, base, psf_dir=args.psf_dir)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
+        release_new_members(specs, base)
         print(f"✗ {exc}")
         return 2
     label = _label(args, specs)
