@@ -22,6 +22,7 @@ from unittest import mock
 import tensorflow as tf
 
 from euclid_polish.config import Config
+from euclid_polish.forward.record_sets.observation import RecordedObservation
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import FACTS, NetworkSettings
@@ -30,6 +31,8 @@ from euclid_polish_lab.training import members
 from euclid_polish_lab.training.members import CHANGED_PREFIX, MemberTrainSpec
 from scripts import train_ensemble
 
+#: The record files of the runs are empty. This is what they would say about themselves.
+RECORDED_AS_TRAINED = RecordedObservation({}, "shared", complete=True)
 REFERENCE = Path(__file__).with_name("member_training.json")
 STEP = 2000
 
@@ -193,6 +196,9 @@ def run_case(argv: list[str]) -> dict[str, Any]:
         before = set(base.glob("member_*"))
         with (mock.patch.object(train_ensemble, "build_specs", recording_build_specs),
               mock.patch.object(members, "_record_noise_model", lambda path: Config.NOISE_MODEL),
+              mock.patch.object(members, "_recorded_observation", lambda path: RECORDED_AS_TRAINED),
+              mock.patch.object(members, "observation_differences", lambda recorded, live: []),
+              mock.patch.object(members, "_test_sources", lambda path: "shared"),
               mock.patch.object(ensemble, "Model", RecordingModel),
               mock.patch.dict("os.environ", {"TMPDIR": str(scratch)}),
               mock.patch("sys.argv", ["train_ensemble.py", *full]),

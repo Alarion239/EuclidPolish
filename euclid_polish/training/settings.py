@@ -28,8 +28,10 @@ from typing import Any, get_args, get_origin, get_type_hints
 # constants of the code that uses them.
 from euclid_polish import _training_defaults as defaults
 from euclid_polish.forward.recipes import TRAIN_SATURATION_MASK_PROB_MAX
+from euclid_polish.io.holdout import SHARED, TEST_SOURCES
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
+from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL, STAR_POSITIONS
 from euclid_polish.training import smooth_light, target_blur
 from euclid_polish.training.kinds import LOSSES, POLISH, loss_for, network_kind
 from euclid_polish.training.setting_checks import (
@@ -407,6 +409,12 @@ class ObservationSettings(Settings):
     bright_stars : str
         Bright-star effects: ``"off"``, ``"on"`` or a comma list, see
         :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`.
+    star_positions : {"nearest_pixel", "exact"}
+        ``"nearest_pixel"``: a star sits on the closest high-resolution pixel, 0.019 arcsec away on average.
+        ``"exact"``: it keeps its position in input and target.
+    test_sources : {"shared", "held_out"}
+        ``"held_out"``: never draw the tenth of the PSF clusters that only the test uses. The records must be
+        made with the same value, which keeps a tenth of the TNG galaxies out of the training scenes too.
     """
 
     forward_onthefly: bool = _setting(False, flag, flag_takes_number=True, **_OF_THE_RUN)
@@ -423,6 +431,9 @@ class ObservationSettings(Settings):
     blank_pixels: str = _choice(defaults.BLANK_PIXELS, (*blank_pixel_releases(), "off"),
                                 blank_pixel_release, switch="forward_onthefly", absent="off")
     bright_stars: str = _setting("off", bright_star_recipe, switch="forward_onthefly", absent="off")
+    star_positions: str = _choice(NEAREST_PIXEL, STAR_POSITIONS, switch="forward_onthefly",
+                                  absent=NEAREST_PIXEL)
+    test_sources: str = _choice(SHARED, TEST_SOURCES, switch="forward_onthefly", absent=SHARED)
 
     def _check_together(self) -> None:
         for name in ("noise_texture_jitter", "nisp_artefacts", "bright_stars"):
@@ -431,6 +442,15 @@ class ObservationSettings(Settings):
                   f"{name}={value!r} needs the live (on-the-fly) forward model: forward_onthefly")
         need("trails" not in self.bright_stars.split(",") or self.blank_pixels != "off",
               f"bright_stars={self.bright_stars!r}: trails need blank_pixels (a release), got 'off'")
+        for name in ("star_positions", "test_sources"):
+            need(self.forward_onthefly or getattr(self, name) == FACTS[name].absent,
+                  f"{name}={getattr(self, name)!r} needs the live (on-the-fly) forward model: "
+                  "forward_onthefly")
+        need(self.star_positions == NEAREST_PIXEL
+             or not {"far", "trails"} & set(self.bright_stars.split(",")),
+              f"star_positions={self.star_positions!r} does not work with "
+              f"bright_stars={self.bright_stars!r}: "
+              "the far field and the trails take every pixel with star light for a star")
 
 
 @dataclass(frozen=True)

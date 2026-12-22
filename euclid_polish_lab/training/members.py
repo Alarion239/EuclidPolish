@@ -14,8 +14,17 @@ from dataclasses import dataclass, fields, replace
 from os import PathLike
 from typing import Any
 
+from euclid_polish.forward.record_sets.observation import (
+    RecordedObservation,
+    observation_differences,
+    read_recorded_observation,
+    recorded_test_sources,
+)
 from euclid_polish.forward.record_sets.provenance import record_noise_model
+from euclid_polish.io.holdout import SHARED
 from euclid_polish.sky.observation.noise import NOISE_MODEL
+from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL
+from euclid_polish.training.forward_onthefly import live_observation
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
@@ -149,6 +158,10 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             yield f"blank_pixels={self.blank_pixels}"
             if self.bright_stars != "off":
                 yield f"bright_stars={self.bright_stars}"
+            if self.star_positions != NEAREST_PIXEL:
+                yield f"star_positions={self.star_positions}"
+            if self.test_sources != SHARED:
+                yield f"test_sources={self.test_sources}"
 
     def _penalty_words(self) -> Iterable[str]:
         if self.isotropy_penalty:
@@ -494,3 +507,72 @@ def require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], train
             "dirty_train and dirty_validate use different noise models "
             f"({training or 'unrecorded'} versus {validation or 'unrecorded'}); "
             "regenerate both record splits")
+
+
+def _recorded_observation(path: str) -> RecordedObservation | None:
+    """The observation that a record file was generated with, from its provenance."""
+    try:
+        return read_recorded_observation(path)
+    except Exception as exc:  # noqa: BLE001 - reported; the caller then says that nothing was compared
+        print(f"  ⚠ cannot read observation provenance of {path}: {exc}")
+        return None
+
+
+def require_validation_of_the_live_observation(specs: Iterable[MemberTrainSpec], validation_path: str, *,
+                                               allow_mismatch: bool = False) -> None:
+    """Live training has to validate on records that were observed as it observes.
+
+    The settings that only make training images more varied are not compared. Records made before 22 December
+    2026 do not say how they were observed, so their differences are only printed.
+
+    Parameters
+    ----------
+    specs : iterable of MemberTrainSpec
+    validation_path : str
+        The file of the ``dirty_validate`` records.
+    allow_mismatch : bool, optional
+        Print the differences and train anyway.
+
+    Raises
+    ------
+    ValueError
+        Naming each setting that differs, for every member.
+    """
+    live = [spec for spec in specs if spec.forward_onthefly]
+    if not live:
+        return
+    recorded = _recorded_observation(validation_path)
+    if recorded is None:
+        print("  ⚠ dirty_validate does not say how it was observed, so it was not compared with live "
+              "training; regenerate the validation split to have it checked")
+        return
+    lines = [f"{spec.name}: {line}" for spec in live
+             for line in observation_differences(recorded.settings, live_observation(spec))]
+    if not lines:
+        return
+    found = "\n    ".join(("dirty_validate was observed differently than live training observes:", *lines))
+    if recorded.complete and not allow_mismatch:
+        raise ValueError(f"{found}\n  regenerate the validation split, train with its settings, or pass "
+                         "--allow-observation-mismatch")
+    print(f"  ⚠ {found}")
+
+
+def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Iterable[str]) -> None:
+    """The records and live training have to keep the same galaxies and PSF clusters for the test."""
+    live = [spec for spec in specs if spec.forward_onthefly]
+    if not live:
+        return
+    recorded = {path: _test_sources(path) for path in paths}
+    for spec in live:
+        for path, value in recorded.items():
+            if value != spec.test_sources:
+                raise ValueError(f"{spec.name} trains with test_sources={spec.test_sources!r}, but {path} "
+                                 f"was generated with {value!r}; the test is only held out if both agree")
+
+
+def _test_sources(path: str) -> str:
+    try:
+        return recorded_test_sources(path)
+    except Exception as exc:  # noqa: BLE001 - reported; a file that says nothing is older than the split
+        print(f"  ⚠ cannot read provenance of {path}: {exc}")
+        return SHARED

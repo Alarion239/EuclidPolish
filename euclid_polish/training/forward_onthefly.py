@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import threading
 from dataclasses import dataclass, fields
+from typing import Any
 
 import numpy as np
 
@@ -27,6 +28,7 @@ from euclid_polish.forward.euclid import EuclidForwardModel
 from euclid_polish.forward.recipes import RECIPES
 from euclid_polish.image import Image
 from euclid_polish.instrument import EUCLID
+from euclid_polish.io.holdout import EVERY, part_of_split
 from euclid_polish.psf.psf_library import (
     PSF_FALLBACK_ENV,
     load_all_band_psf_sets,
@@ -44,9 +46,10 @@ from euclid_polish.sky.generation.stellar_sed import (
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.bright_star_recipe import (
     TRAIN_INFIELD_BRIGHT_MAG_MIN,
-    bright_star_kwargs,  # noqa: F401  # scripts of the user import it from here
+    bright_star_kwargs,
 )
 from euclid_polish.sky.observation.noise import NoiseTextureJitter
+from euclid_polish.sky.observation.observation_config import EXACT
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -61,6 +64,7 @@ from euclid_polish.training.settings import (
 )
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
+    TARGET_PSF_FWHM_ARCSEC,
     blur_target_array,
     validate_target_fwhm_arcsec,
 )
@@ -68,7 +72,7 @@ from euclid_polish.training.target_blur import (
 
 def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
                     psf_dir: str | os.PathLike[str] | None = None,
-                    ) -> tuple[dict[str, PSFSet], str]:
+                    test_sources: str = ObservationSettings.test_sources) -> tuple[dict[str, PSFSet], str]:
     """The PSF sets a member's live forward model draws from.
 
     Parameters
@@ -80,6 +84,9 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
         Number of source clusters to take. Default :data:`DEFAULT_PSF_SUBSET`.
     psf_dir : str or path, optional
         Folder of the PSF files. Default: the folder ``euclid_psf_dir`` of the settings, read now.
+    test_sources : {"shared", "held_out"}, optional
+        With ``"held_out"`` the clusters that :mod:`euclid_polish.io.holdout` keeps for the test are never
+        chosen.
 
     Returns
     -------
@@ -96,11 +103,13 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
     """
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     subset = int(psf_subset) if psf_subset else DEFAULT_PSF_SUBSET
+    part = part_of_split(test_sources, "train")
+    without = "" if part == EVERY else ", without those of the test"
     pools = load_all_band_rotpools(psf_dir=psf_dir, subset_clusters=subset,
-                                   subset_seed=seed)
+                                   subset_seed=seed, part=part)
     if pools is not None:
         n = pools[EUCLID["VIS"].name].n
-        return pools, (f"pre-rotated pool, bagged to {subset} clusters "
+        return pools, (f"pre-rotated pool, bagged to {subset} clusters{without} "
                        f"({n} kernels/band, seed={seed})")
     if not psf_fallback_allowed():
         missing = [rotpool_path(band, psf_dir) for band in EUCLID.bands
@@ -112,7 +121,8 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
             "allows training on the unrotated cluster sets.")
     sets = load_all_band_psf_sets(psf_dir=psf_dir,
                                   target_pixel_scale=EUCLID.hr_scale_arcsec)
-    return sets, ("no rotation pool on disk — full unrotated cluster sets "
+    sets = {band: kernels.of_part(part) for band, kernels in sets.items()}
+    return sets, (f"no rotation pool on disk — full unrotated cluster sets{without} "
                   "(build one with scripts/pregenerate_psf_rotations.py "
                   "for roll diversity + PSF bagging)")
 
@@ -138,33 +148,49 @@ class _Observation:
     nisp_psf_taper: bool = RECIPES["training"]["nisp_psf_taper"]
     off_field_stars: bool = RECIPES["training"]["off_field_stars"]
     bright_star_trails: bool = RECIPES["training"]["bright_star_trails"]
+    star_positions: str = ObservationSettings.star_positions
+
+    def config(self) -> ObservationSimulatorConfig:
+        """Return the settings of the simulator of this observation."""
+        release = None if self.blank_pixels in (None, "", "off") else self.blank_pixels
+        jitter = self.noise_texture_jitter
+        return ObservationSimulatorConfig(
+            hr_pixel_scale=self.pixel_scale_arcsec,
+            add_noise=self.add_noise, add_artifacts=self.add_artifacts,
+            add_saturation=self.add_saturation,
+            psf_warp_prob=self.psf_warp_prob,
+            psf_warp_alpha_max=self.psf_warp_alpha_max,
+            psf_warp_sigma=self.psf_warp_sigma,
+            saturation_mask_prob=check_setting("saturation_mask_prob", self.saturation_mask_prob),
+            noise_texture_exposures=NoiseTextureJitter.exposures if jitter else None,
+            noise_texture_white_max=NoiseTextureJitter.white_max if jitter else 0.0,
+            blank_pixels=release,
+            bright_star_far_field=self.bright_star_far_field,
+            nisp_psf_taper=self.nisp_psf_taper,
+            off_field_stars=self.off_field_stars,
+            bright_star_trails=self.bright_star_trails and release is not None,
+            star_positions=self.star_positions,
+        )
 
     def simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
         """Return the simulator of this observation."""
-        release = None if self.blank_pixels in (None, "", "off") else self.blank_pixels
-        jitter = self.noise_texture_jitter
-        return ObservationSimulator(
-            psf_sets_by_band=psf_sets,
-            config=ObservationSimulatorConfig(
-                hr_pixel_scale=self.pixel_scale_arcsec,
-                add_noise=self.add_noise, add_artifacts=self.add_artifacts,
-                add_saturation=self.add_saturation,
-                psf_warp_prob=self.psf_warp_prob,
-                psf_warp_alpha_max=self.psf_warp_alpha_max,
-                psf_warp_sigma=self.psf_warp_sigma,
-                saturation_mask_prob=check_setting("saturation_mask_prob", self.saturation_mask_prob),
-                noise_texture_exposures=NoiseTextureJitter.exposures if jitter else None,
-                noise_texture_white_max=NoiseTextureJitter.white_max if jitter else 0.0,
-                blank_pixels=release,
-                bright_star_far_field=self.bright_star_far_field,
-                nisp_psf_taper=self.nisp_psf_taper,
-                off_field_stars=self.off_field_stars,
-                bright_star_trails=self.bright_star_trails and release is not None,
-            ))
+        return ObservationSimulator(psf_sets_by_band=psf_sets, config=self.config())
 
     def changed(self) -> list[str]:
         """Return the names of the keywords that are not at their default."""
         return [item.name for item in fields(self) if getattr(self, item.name) != item.default]
+
+
+def observation_keywords(settings: ObservationSettings) -> dict[str, Any]:
+    """Return the keywords of :class:`OnTheFlyForward` that say how training with these settings observes."""
+    recipe = bright_star_kwargs(settings.bright_stars)
+    return {item.name: recipe[item.name] if item.name in recipe else getattr(settings, item.name)
+            for item in fields(_Observation) if item.name in recipe or hasattr(settings, item.name)}
+
+
+def live_observation(settings: ObservationSettings) -> ObservationSimulatorConfig:
+    """Return the observation of live training with these settings, to compare it with that of records."""
+    return _Observation(**observation_keywords(settings)).config()
 
 
 class OnTheFlyForward:
@@ -224,6 +250,9 @@ class OnTheFlyForward:
         Add stars brighter than the stellar law at the counts of DR1.
     infield_bright_mag_min : float, optional
         VIS magnitude of the brightest of these.
+    star_positions : {"nearest_pixel", "exact"}, optional
+        Whether a star keeps its position between the pixel centers, in the crops of both images. ``"exact"``
+        needs the default ``target_fwhm_arcsec``, for which the star patches are made.
     simulator : ObservationSimulator or EuclidForwardModel, optional
         Observe with this instead of a simulator made from ``psf_sets`` and the keywords. The keywords that
         describe the observation must then be left alone.
@@ -268,6 +297,7 @@ class OnTheFlyForward:
         infield_bright_stars: bool = False,
         infield_bright_mag_min: float = TRAIN_INFIELD_BRIGHT_MAG_MIN,
         bright_star_trails: bool = _Observation.bright_star_trails,
+        star_positions: str = _Observation.star_positions,
         simulator: ObservationSimulator | EuclidForwardModel | None = None,
     ) -> None:
         observation = _Observation(
@@ -277,7 +307,7 @@ class OnTheFlyForward:
             saturation_mask_prob=saturation_mask_prob, noise_texture_jitter=noise_texture_jitter,
             blank_pixels=blank_pixels, bright_star_far_field=bright_star_far_field,
             nisp_psf_taper=nisp_psf_taper, off_field_stars=off_field_stars,
-            bright_star_trails=bright_star_trails)
+            bright_star_trails=bright_star_trails, star_positions=star_positions)
         self._sim = _simulator(observation, psf_sets, simulator)
         config = self._sim.config
         self.blank_pixels = config.blank_pixels
@@ -288,6 +318,10 @@ class OnTheFlyForward:
         self.hr_crop_size = int(hr_crop_size)
         self._check_grids()
         self.target_fwhm_arcsec = validate_target_fwhm_arcsec(target_fwhm_arcsec)
+        self.star_positions = config.star_positions
+        if self.star_positions == EXACT and self.target_fwhm_arcsec != TARGET_PSF_FWHM_ARCSEC:
+            raise ValueError(f"star_positions={EXACT!r} needs target_fwhm_arcsec={TARGET_PSF_FWHM_ARCSEC:g}, "
+                             f"the blur its star patches are made for, got {self.target_fwhm_arcsec:g}")
 
         # Changes of the galaxies, before the stars are drawn.
         self.galaxy_blur_prob = check_setting("galaxy_blur_prob", galaxy_blur_prob)
@@ -340,12 +374,12 @@ class OnTheFlyForward:
         assert self.stellar_prior is not None
         inject_random_stars(
             canvas, rng, n_stars=n_stars,
-            stellar_prior=self.stellar_prior)
+            stellar_prior=self.stellar_prior, positions=self.star_positions)
         if self._bright_prior is not None:
             inject_bright_stars(
                 canvas, rng, prior=self._bright_prior, stellar_prior=self.stellar_prior,
                 mag_min=self.infield_bright_mag_min,
-                pixel_scale_arcsec=self.pixel_scale_arcsec)
+                pixel_scale_arcsec=self.pixel_scale_arcsec, positions=self.star_positions)
 
     def _blur_galaxies(self, field: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """The field, smoothed on a ``galaxy_blur_prob`` share of the visits.

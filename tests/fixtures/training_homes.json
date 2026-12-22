@@ -27,6 +27,8 @@
   "nisp_artefacts": "off",
   "blank_pixels": "dr1_light2",
   "bright_stars": "off",
+  "star_positions": "nearest_pixel",
+  "test_sources": "shared",
   "crops_per_field": 8,
   "hr_crop_size": 256,
   "target_psf_fwhm_arcsec": 0.066,
@@ -908,6 +910,74 @@
       [
        "choices",
        null
+      ]
+     ]
+    }
+   ],
+   [
+    "star_positions",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "nearest_pixel",
+        "exact"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "test_sources",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "shared",
+        "held_out"
+       ]
       ]
      ]
     }
@@ -2397,6 +2467,42 @@
     ]
    ]
   },
+  "star_positions": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "nearest_pixel"
+    ]
+   ]
+  },
+  "test_sources": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "shared"
+    ]
+   ]
+  },
   "crops_per_field": {
    "dict": [
     [
@@ -3072,10 +3178,12 @@
   "infield_bright_stars": false,
   "infield_bright_mag_min": 9.0,
   "bright_star_trails": false,
+  "star_positions": "nearest_pixel",
   "simulator": null
  },
  "member_psf_sets": {
-  "psf_subset": null
+  "psf_subset": null,
+  "test_sources": "shared"
  },
  "_Observation": {
   "add_noise": true,
@@ -3091,7 +3199,8 @@
   "bright_star_far_field": false,
   "nisp_psf_taper": false,
   "off_field_stars": false,
-  "bright_star_trails": false
+  "bright_star_trails": false,
+  "star_positions": "nearest_pixel"
  },
  "target_blur": {
   "target_sigma_pixels": {
@@ -4002,6 +4111,8 @@
   "nisp_artefacts": "off",
   "blank_pixels": "dr1_light2",
   "bright_stars": "off",
+  "star_positions": "nearest_pixel",
+  "test_sources": "shared",
   "isotropy_penalty": 0.0,
   "isotropy_knee": null,
   "isotropy_scales": null,

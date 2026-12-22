@@ -77,6 +77,8 @@ from euclid_polish_lab.training.members import (  # noqa: E402
     plan_members,
     require_current_validation_noise_model,
     require_matching_record_noise_models,
+    require_matching_test_sources,
+    require_validation_of_the_live_observation,
     required_record_names,
 )
 from euclid_polish_lab.training.setting_text import (  # noqa: E402
@@ -154,6 +156,10 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
                    help="Ensemble root holding member_NN/ (default: "
                         "<ckpt parent>/ensemble).")
     p.add_argument("--records-dir", default=Config.RECORDS_DIR_V2)
+    p.add_argument("--allow-observation-mismatch", action="store_true",
+                   help="Train even if the validation records say that they were "
+                        "observed with other settings than live training uses; "
+                        "the differences are printed.")
     p.add_argument("--mode", choices=["add", "continue", "fork"],
                    default="add")
     p.add_argument("--count", type=int, default=None,
@@ -344,6 +350,16 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "infield or infield=<VIS cap> (stars brighter than VIS "
                   f"12, cap default {TRAIN_INFIELD_BRIGHT_MAG_MIN:g}). "
                   "Member-spec key: bright_stars.")
+    _setting(p, "--star-positions",
+             help="Live training: put every star on the nearest_pixel of the HR "
+                  "grid (default) or at its exact position between the pixels, "
+                  "in input and target. Not with far or trails of "
+                  "--bright-stars. Member-spec key: star_positions.")
+    _setting(p, "--test-sources",
+             help="Live training: held_out never draws the tenth of the PSF "
+                  "clusters that only the test uses, and needs records made with "
+                  "run_pipeline.py --test-sources held_out; shared (default) "
+                  "draws from all. Member-spec key: test_sources.")
     _setting(p, "--galaxy-blur-fwhm-max",
              help="Largest galaxy pre-blur FWHM in arcsec (default "
                   f"{_default('galaxy_blur_fwhm_max')}). Member-spec "
@@ -676,11 +692,14 @@ def _check_records(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> No
                          f"Generate them first.{hint}")
 
 
-def _check_noise_models(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
-    """Raise ``ValueError`` if training and validation would see different noise."""
+def _check_observations(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
+    """Raise ``ValueError`` if training and validation would see different observations."""
     validation = tfrecord_path(args.records_dir, "dirty_validate")
     require_current_validation_noise_model(specs, validation)
     require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
+    require_validation_of_the_live_observation(
+        specs, validation, allow_mismatch=args.allow_observation_mismatch)
+    require_matching_test_sources(specs, (tfrecord_path(args.records_dir, "clean_train"), validation))
 
 
 def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict | None:
@@ -719,7 +738,7 @@ def main() -> int:
     try:
         _check_records(args, specs)
         star_prior = _star_prior(args, specs)
-        _check_noise_models(args, specs)
+        _check_observations(args, specs)
     except ValueError as exc:
         print(f"✗ {exc}")
         return 2

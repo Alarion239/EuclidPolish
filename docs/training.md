@@ -119,6 +119,8 @@ object decides these things, and says so when you change one.
 | `nisp_artefacts` | observation | `"off"` | `"real"`: paste and mask real NISP artifacts; `"mask"`: the mask alone |
 | `blank_pixels` | observation | `"dr1_light2"` | Blank the pixels no exposure measured, as in this release; `"off"`: none |
 | `bright_stars` | observation | `"off"` | Halos, spikes and trails of bright stars |
+| `star_positions` | observation | `"nearest_pixel"` | `"exact"`: stars between the pixel centers, in input and target. Not with `far` or `trails` of `bright_stars` |
+| `test_sources` | observation | `"shared"` | `"held_out"`: never draw the PSF clusters kept for the test. Needs records made with the same value |
 | `crops_per_field` | scene | `8` | Crops from one observed scene |
 | `hr_crop_size` | scene | `256` | Side of a crop, HR pixels |
 | `target_psf_fwhm_arcsec` | scene | `0.066` | Gaussian that smooths the target |

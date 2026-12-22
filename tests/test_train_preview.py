@@ -61,7 +61,8 @@ RECIPE_ARGV = {
         --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file
         logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1 --psf-warp-prob 1
         --psf-warp-alpha-max 5 --psf-warp-sigma 3 --saturation-mask-prob 0.5 --nisp-artefacts off
-        --blank-pixels dr1_light2 --bright-stars off --crops-per-field 8 --hr-crop-size 256
+        --blank-pixels dr1_light2 --bright-stars off --star-positions nearest_pixel --test-sources shared
+        --crops-per-field 8 --hr-crop-size 256
         --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
         --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec @SPEC --base-seed 7 --batch-size 4
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
@@ -75,8 +76,8 @@ RECIPE_ARGV = {
         --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --xla --bf16
         --star-prior-file logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1
         --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 --saturation-mask-prob 0.5
-        --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --crops-per-field 8 --hr-crop-size
-        256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
+        --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --star-positions nearest_pixel
+        --test-sources shared --crops-per-field 8 --hr-crop-size 256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
         --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec @SPEC --base-seed 7 --batch-size 4
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0

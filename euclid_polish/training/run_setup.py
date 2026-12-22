@@ -21,9 +21,10 @@ from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
+from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
-from euclid_polish.training.forward_onthefly import OnTheFlyForward
+from euclid_polish.training.forward_onthefly import OnTheFlyForward, observation_keywords
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
@@ -245,20 +246,14 @@ def live_forward(settings: TrainSettings, psf_sets: dict[str, PSFSet], psf_note:
         crops_per_field=settings.crops_per_field,
         hr_crop_size=settings.hr_crop_size,
         scale=scale,
-        psf_warp_prob=settings.psf_warp_prob,
-        psf_warp_alpha_max=settings.psf_warp_alpha_max,
-        psf_warp_sigma=settings.psf_warp_sigma,
-        saturation_mask_prob=settings.saturation_mask_prob,
         target_fwhm_arcsec=settings.target_psf_fwhm_arcsec,
         star_prior_payload=settings.star_prior_payload,
-        noise_texture_jitter=settings.noise_texture_jitter,
         galaxy_blur_prob=settings.galaxy_blur_prob,
         galaxy_blur_fwhm_max_arcsec=settings.galaxy_blur_fwhm_max,
         galaxy_flux_scale_prob=settings.galaxy_flux_scale_prob,
         smooth_light_prob=settings.smooth_light_prob,
         nisp_artefacts_mode=settings.nisp_artefacts,
-        blank_pixels=settings.blank_pixels,
-        **bright_star_kwargs(settings.bright_stars))
+        **{**bright_star_kwargs(settings.bright_stars), **observation_keywords(settings)})
     _print_live_forward(forward, settings.bright_stars)
     return forward
 
@@ -269,6 +264,8 @@ def _print_live_forward(forward: OnTheFlyForward, bright_stars: str) -> None:
     print("  blank pixels: " + (
         f"pixels no exposure measured and bright star cores, {forward.blank_pixels.upper()} rates"
         if forward.blank_pixels else "off (legacy rectangular saturation blackout)"))
+    if forward.star_positions != NEAREST_PIXEL:
+        print(f"  star positions: {forward.star_positions} (between the pixel centers, in input and target)")
     if forward.galaxy_blur_prob:
         print(f"  galaxy pre-blur: p={forward.galaxy_blur_prob:g}, FWHM ~ U(0, "
               f"{forward.galaxy_blur_fwhm_max_arcsec:g})\" (stars stay sharp)")
