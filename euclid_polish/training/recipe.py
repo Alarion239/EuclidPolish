@@ -347,15 +347,19 @@ class TrainingRecipe:
         """Build the recipe that an ``origin.json`` records.
 
         The settings of the whole run that an older file lacks take the values of its time
-        (:func:`run_wide_settings`). Other settings that the file does not record take their defaults, except
-        where :func:`recorded_settings` knows better.
+        (:func:`run_wide_settings`), and so do the PSF warp and the blackout, unless the run had a data
+        object of its own. Other settings that the file does not record take their defaults, except where
+        :func:`recorded_settings` knows better.
 
         Raises
         ------
         ValueError
             If a recorded value is not valid.
         """
-        return cls().replace(**(run_wide_settings(origin) | recorded_settings(origin)))
+        of_its_time = {} if "data" in origin else {
+            name: facts.absent for name, facts in FACTS.items()
+            if facts.recorded is Recorded.ALWAYS and facts.absent is not None}
+        return cls().replace(**(of_its_time | run_wide_settings(origin) | recorded_settings(origin)))
 
     # -- named recipes -- #
 
@@ -363,14 +367,16 @@ class TrainingRecipe:
     def polish(cls, steps: int = ScheduleSettings.steps) -> Self:
         """Return the settings of POLISH, the network of Connor et al. (2022) in the bands of the data.
 
-        It has one knee, 32 residual blocks and the mean absolute error as its loss.
+        It has one knee, 32 residual blocks and the mean absolute error as its loss. Its PSF warp of up to 20
+        pixels is that of the original, four times the default.
 
         Parameters
         ----------
         steps : int
             Optimizer steps.
         """
-        return cls().replace(num_res_blocks=32, loss="l1", **_pace(steps))
+        return cls().replace(num_res_blocks=32, loss="l1", psf_warp_alpha_max=20.0,
+                             saturation_mask_prob=0.2, **_pace(steps))
 
     @classmethod
     def euclid_polish(cls, steps: int = ScheduleSettings.steps, *,

@@ -7,6 +7,7 @@ from concurrent.futures import Future
 from euclid_polish.config import Config
 from euclid_polish.forward.record_sets.parallel import ShardMaker
 from euclid_polish.forward.record_sets.shards import Shard
+from euclid_polish.io.holdout import EVERY
 from euclid_polish.provenance.ids import ProvId
 from euclid_polish.psf.psf_library import load_all_band_psfs
 from euclid_polish.sky.generation.gen_provenance import ShardStampPlan
@@ -34,10 +35,16 @@ def small_models(**scenes) -> tuple[SkySimulator, ObservationSimulator]:
     return SkySimulator(None, config), observation_simulator()
 
 
+def shard_maker(scenes: SkySimulator, observation: ObservationSimulator, records_dir: str) -> ShardMaker:
+    """The models of a worker whose splits share the galaxies and the PSF clusters."""
+    return ShardMaker(scenes, {EVERY: observation}, records_dir)
+
+
 def make_shard(scenes, observation, records_dir: str, split: str, start: int, count: int, number: int,
                seed: tuple[int, ...], **settings) -> None:
     """Write the parts of one shard, as a worker does."""
-    ShardMaker(scenes, observation, records_dir).make(Shard(split, start, count, number, seed, **settings))
+    shard_maker(scenes, observation, records_dir).make(
+        Shard(split, start, count, number, seed, **settings))
 
 
 class InlinePool:

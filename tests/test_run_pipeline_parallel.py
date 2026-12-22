@@ -48,7 +48,7 @@ from euclid_polish.sky.observation.observation_simulator import (
 )
 from euclid_polish.tng import TNGAtlas, TNGPropertyCatalog, TNGRadiusManifest, TNGSettings
 from scripts import run_pipeline as rp
-from tests._record_sets import STAMPS, InlinePool, make_shard, small_models
+from tests._record_sets import STAMPS, InlinePool, make_shard, shard_maker, small_models
 from tests._star_fixtures import fixture_star_color_model
 from tests.test_sky_simulator import StaticPrior
 
@@ -171,6 +171,17 @@ def test_observation_config_is_the_training_recipe_with_the_flags(flags, setting
         "blank_pixels": Config.TRAIN_BLANK_PIXELS,
         **settings})
     assert rp._observation_config_from_args(rp.parse_args(flags)) == expected
+
+
+def test_the_corrections_of_the_simulation_are_options_that_are_off():
+    off = rp._record_run(rp.parse_args(["--galaxy-density-arcmin2", "0"])).models
+    assert (off.scenes.vis_aperture, off.scenes.tng.halflight_radius, off.observation.star_positions,
+            off.test_sources) == ("gaussian_in_stamp", "from_first_ring", "nearest_pixel", "shared")
+    on = rp._record_run(rp.parse_args([
+        "--galaxy-density-arcmin2", "0", "--vis-aperture", "star_growth", "--tng-halflight-radius", "from_center",
+        "--star-positions", "exact", "--test-sources", "held_out"])).models
+    assert (on.scenes.vis_aperture, on.scenes.tng.halflight_radius, on.observation.star_positions,
+            on.test_sources) == ("star_growth", "from_center", "exact", "held_out")
 
 
 def test_generation_provenance_records_the_noise_model():
@@ -570,7 +581,7 @@ def test_tng_density_with_empty_atlas_is_fatal(tmp_path, monkeypatch):
 
 def run_parallel_generation(records_dir, monkeypatch, fork, *flags):
     """Run the parallel step here with small models; return what each worker was built from."""
-    maker = parallel.ShardMaker(*small_models(), str(records_dir))
+    maker = shard_maker(*small_models(), str(records_dir))
     builds = []
 
     def start_worker(models, records_dir):

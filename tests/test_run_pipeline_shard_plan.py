@@ -42,7 +42,14 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulatorConfig,
 )
 from scripts import run_pipeline as rp
-from tests._record_sets import STAMPS, InlinePool, make_shard, observation_simulator, small_models
+from tests._record_sets import (
+    STAMPS,
+    InlinePool,
+    make_shard,
+    observation_simulator,
+    shard_maker,
+    small_models,
+)
 from tests.test_sky_simulator_donor_balance import (
     make_simulator,
     write_fake_atlas,
@@ -220,7 +227,7 @@ def test_parallel_resume_plans_fresh_shards_and_records_the_plan(
     )
 
     made = []
-    maker = parallel.ShardMaker(sim, fwd, records_dir)
+    maker = shard_maker(sim, fwd, records_dir)
 
     class RecordingMaker:
         def make(self, shard):

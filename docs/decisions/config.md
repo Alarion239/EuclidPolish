@@ -46,8 +46,11 @@ of each kernel.
 
 `TRAIN_PSF_WARP_*`
 
-Taken from the original POLISH forward model, which drew alpha ~ Uniform(0, 20) with sigma = 3 pixels for
-every generated pair.
+The original POLISH forward model drew alpha ~ Uniform(0, 20) with sigma = 3 pixels for every generated pair.
+The defaults took that until December 2026. They now draw up to 5, as in every production run since autumn 2026
+and in the validation and test records in use. `TrainingRecipe.polish()` keeps the 20 of the original (and the
+blackout of 0.2), and an `origin.json` that records neither reads as 20 and 0.2. Measured on four VIS kernels, 100 warps each: up to 5, the core moves by 8 mas rms per axis against the
+unwarped target and gets a median axis ratio of 0.95; up to 20 it moves by 28 mas and the ratio is 0.83.
 
 ## Blackout of saturated cores
 
@@ -57,6 +60,9 @@ every generated pair.
   minority (0.2) is therefore masked, instead of every core above the well.
 - 2026-09-14, 172 real archive offset fields: sources up to ~6x our well were masked ~23% of the time, brighter
   ones 6 times out of 7. The probability therefore rises with log(peak/well) from 0.2 to 0.9.
+- December 2026: the low end is 0.5, as in the production runs, so that training sees intact and dark cores
+  equally often. The 23% of the archive fields above speak for 0.2. The value has no effect in those runs:
+  blank pixels, on by default, replace the blackout.
 
 ## Saturation of extended light
 

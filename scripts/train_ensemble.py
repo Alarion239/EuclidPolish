@@ -78,8 +78,10 @@ from euclid_polish_lab.training.members import (  # noqa: E402
     continued_run_settings,
     plan_members,
     require_current_validation_noise_model,
-    require_matching_psf_wings,
+    require_matching_held_out_clusters,
     require_matching_record_noise_models,
+    require_matching_test_sources,
+    require_validation_of_the_live_observation,
     required_record_names,
 )
 from euclid_polish_lab.training.setting_text import (  # noqa: E402
@@ -161,6 +163,10 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
                    help="Folder of the kernels and rotation pools of live training "
                         "(default: the folder euclid_psf_dir of the settings). Pools "
                         "with corrected wings are in a folder of their own.")
+    p.add_argument("--allow-observation-mismatch", action="store_true",
+                   help="Train even if the validation records were made or "
+                        "observed with other settings than live training uses; "
+                        "the differences are printed.")
     p.add_argument("--mode", choices=["add", "continue", "fork"],
                    default="add")
     p.add_argument("--count", type=int, default=None,
@@ -240,7 +246,7 @@ def _add_data_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--psf-warp-alpha-max",
              help="On-the-fly mode: upper bound for observation-PSF "
                   "elastic-warp alpha, sampled uniformly from [0,max] "
-                  f"per exposure. Default {_default('psf_warp_alpha_max')}, matching polish-pub.")
+                  f"per exposure. Default {_default('psf_warp_alpha_max')}; the original POLISH took 20.")
     _setting(p, "--psf-warp-sigma",
              help="On-the-fly mode: Gaussian smoothing scale of the "
                   "warp displacement field in HR pixels. "
@@ -377,6 +383,16 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "infield or infield=<VIS cap> (stars brighter than VIS "
                   f"12, cap default {TRAIN_INFIELD_BRIGHT_MAG_MIN:g}). "
                   "Member-spec key: bright_stars.")
+    _setting(p, "--star-positions",
+             help="Live training: put every star on the nearest_pixel of the HR "
+                  "grid (default) or at its exact position between the pixels, "
+                  "in input and target. Not with far or trails of "
+                  "--bright-stars. Member-spec key: star_positions.")
+    _setting(p, "--test-sources",
+             help="Live training: held_out never draws the tenth of the PSF "
+                  "clusters that only the test uses, and needs records made with "
+                  "run_pipeline.py --test-sources held_out; shared (default) "
+                  "draws from all. Member-spec key: test_sources.")
     _setting(p, "--galaxy-blur-fwhm-max",
              help="Largest galaxy pre-blur FWHM in arcsec (default "
                   f"{_default('galaxy_blur_fwhm_max')}). Member-spec "
@@ -709,12 +725,17 @@ def _check_records(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> No
                          f"Generate them first.{hint}")
 
 
-def _check_noise_models(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
-    """Raise ``ValueError`` if training and validation would see different noise or PSF wings."""
+def _check_observations(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> None:
+    """Raise ``ValueError`` if training and validation would see different observations."""
     validation = tfrecord_path(args.records_dir, "dirty_validate")
     require_current_validation_noise_model(specs, validation)
-    require_matching_psf_wings(specs, validation)
     require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
+    scenes = tfrecord_path(args.records_dir, "clean_train")
+    require_validation_of_the_live_observation(
+        specs, scenes, validation, allow_mismatch=args.allow_observation_mismatch)
+    require_matching_test_sources(
+        specs, (scenes, validation), allow_undescribed=args.allow_observation_mismatch)
+    require_matching_held_out_clusters(specs, validation, psf_dir=args.psf_dir)
 
 
 def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict | None:
@@ -753,7 +774,7 @@ def main() -> int:
     try:
         _check_records(args, specs)
         star_prior = _star_prior(args, specs)
-        _check_noise_models(args, specs)
+        _check_observations(args, specs)
     except ValueError as exc:
         print(f"✗ {exc}")
         return 2

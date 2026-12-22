@@ -97,6 +97,8 @@
     4,
     4
   ],
+  "star_positions": "nearest_pixel",
+  "test_sources": "shared",
   "evaluate_every": 5000,
   "milestones": [
     100000,

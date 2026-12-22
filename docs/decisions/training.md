@@ -17,6 +17,8 @@ continued member goes on as before whatever the default is today:
 |---|---|---|
 | `blank_pixels` | without blank pixels | 2026-11-22 |
 | `bright_stars` | without the bright-star recipe | 2026-11-27 |
+| `star_positions` | with stars on the nearest pixel | 2026-12-22 |
+| `test_sources` | with all PSF clusters and galaxies | 2026-12-22 |
 | `nisp_artefacts` | without pasted artifacts and without the mask | 2026-12-12 |
 | `isotropy_scales`, with a penalty | at one scale, periods of 3 to 21 px in a 64 px window | 2026-10-20 |
 | `real_equivariance_mask`, with a penalty | with every pixel charged, mask (0, 0) | 2026-11-25 |

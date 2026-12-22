@@ -315,3 +315,18 @@ def test_the_model_spec_takes_the_smoothing_of_the_targets_from_the_caller(tmp_p
     for given, recorded in (({}, 0.05), ({"target_fwhm_arcsec": 0.1}, 0.1), ({"target_fwhm_arcsec": None}, None)):
         write_model_spec(tmp_path, chosen, **given)
         assert read_model_spec(tmp_path).target_fwhm_arcsec == recorded
+
+
+def test_polish_keeps_the_warp_and_the_blackout_of_the_original_whatever_the_defaults_are():
+    polish = TrainingRecipe.polish().observation
+    assert (polish.psf_warp_alpha_max, polish.saturation_mask_prob) == (20.0, 0.2)
+    defaults = TrainingRecipe().observation
+    assert (defaults.psf_warp_alpha_max, defaults.saturation_mask_prob) == (5.0, 0.5)
+
+
+def test_a_file_without_the_warp_and_the_blackout_reads_as_the_values_of_its_time():
+    origin = {"loss_norm": "l1", "num_res_blocks": 32, "forward_onthefly": True}
+    read = TrainingRecipe.from_origin(origin).observation
+    assert (read.psf_warp_alpha_max, read.saturation_mask_prob) == (20.0, 0.2)
+    read = TrainingRecipe.from_origin({**origin, "psf_warp_alpha_max": 5.0}).observation
+    assert (read.psf_warp_alpha_max, read.saturation_mask_prob) == (5.0, 0.2)

@@ -26,8 +26,11 @@ import numpy as np
 
 from euclid_polish.forward.euclid import EuclidForwardModel
 from euclid_polish.forward.recipes import RECIPES
+from euclid_polish.forward.record_sets.description import INFIELD_SETTINGS
+from euclid_polish.forward.record_sets.observation import describe_observation
 from euclid_polish.image import Image
 from euclid_polish.instrument import EUCLID
+from euclid_polish.io.holdout import EVERY, part_of_split
 from euclid_polish.psf.psf_library import (
     PSF_FALLBACK_ENV,
     load_all_band_psf_sets,
@@ -48,6 +51,7 @@ from euclid_polish.sky.observation.bright_star_recipe import (
     bright_star_kwargs,
 )
 from euclid_polish.sky.observation.noise import NoiseTextureJitter
+from euclid_polish.sky.observation.observation_config import EXACT
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -63,6 +67,7 @@ from euclid_polish.training.settings import (
 )
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
+    TARGET_PSF_FWHM_ARCSEC,
     blur_target_array,
     validate_target_fwhm_arcsec,
 )
@@ -71,7 +76,7 @@ from euclid_polish.training.target_blur import (
 def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
                     psf_dir: str | os.PathLike[str] | None = None,
                     psf_wings: str = AS_MEASURED, keep_negative_pixels: bool = False,
-                    ) -> tuple[dict[str, PSFSet], str]:
+                    test_sources: str = ObservationSettings.test_sources) -> tuple[dict[str, PSFSet], str]:
     """The PSF sets a member's live forward model draws from.
 
     Parameters
@@ -88,6 +93,9 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
         was built with.
     keep_negative_pixels : bool, optional
         The rolls of the kernels must have kept their negative pixels.
+    test_sources : {"shared", "held_out"}, optional
+        With ``"held_out"`` the clusters that :mod:`euclid_polish.io.holdout` keeps for the test are never
+        chosen.
 
     Returns
     -------
@@ -106,12 +114,14 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
     """
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     subset = int(psf_subset) if psf_subset else DEFAULT_PSF_SUBSET
+    part = part_of_split(test_sources, "train")
+    without = "" if part == EVERY else ", without those of the test"
     pools = load_all_band_rotpools(psf_dir=psf_dir, subset_clusters=subset,
-                                   subset_seed=seed, wings=psf_wings)
+                                   subset_seed=seed, wings=psf_wings, part=part)
     if pools is not None:
         _check_pools(pools, psf_dir, keep_negative_pixels)
         n = pools[EUCLID["VIS"].name].n
-        return pools, (f"pre-rotated pool, bagged to {subset} clusters "
+        return pools, (f"pre-rotated pool, bagged to {subset} clusters{without} "
                        f"({n} kernels/band, seed={seed})")
     if not psf_fallback_allowed():
         missing = [rotpool_path(band, psf_dir) for band in EUCLID.bands
@@ -124,9 +134,10 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
     sets = load_all_band_psf_sets(psf_dir=psf_dir,
                                   target_pixel_scale=EUCLID.hr_scale_arcsec,
                                   wing_laws=psf_wing_laws(psf_wings))
+    sets = {name: kernels.of_part(part) for name, kernels in sets.items()}
     if keep_negative_pixels:
         sets = {name: kernels.as_signed() for name, kernels in sets.items()}
-    return sets, ("no rotation pool on disk — full unrotated cluster sets "
+    return sets, (f"no rotation pool on disk — full unrotated cluster sets{without} "
                   "(build one with scripts/pregenerate_psf_rotations.py "
                   "for roll diversity + PSF bagging)")
 
@@ -168,6 +179,7 @@ class _Observation:
     nisp_psf_taper: bool = RECIPES["training"]["nisp_psf_taper"]
     off_field_stars: bool = RECIPES["training"]["off_field_stars"]
     bright_star_trails: bool = RECIPES["training"]["bright_star_trails"]
+    star_positions: str = ObservationSettings.star_positions
 
     def config(self) -> ObservationSimulatorConfig:
         """Return the settings of the simulator of this observation."""
@@ -190,6 +202,7 @@ class _Observation:
             nisp_psf_taper=self.nisp_psf_taper,
             off_field_stars=self.off_field_stars,
             bright_star_trails=self.bright_star_trails and release is not None,
+            star_positions=self.star_positions,
         )
 
     def simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
@@ -217,8 +230,19 @@ def observation_keywords(settings: ObservationSettings) -> dict[str, Any]:
 
 
 def live_observation(settings: ObservationSettings) -> ObservationSimulatorConfig:
-    """Return the observation of live training with these settings, to compare it with that of records."""
+    """Return the settings of the simulator of live training."""
     return _Observation(**observation_keywords(settings)).config()
+
+
+def describe_live_observation(settings: ObservationSettings) -> dict[str, Any]:
+    """Return the observation of live training as the description of a record file would say it."""
+    return describe_observation(live_observation(settings), psf_wings=settings.psf_wings)
+
+
+def live_infield_stars(settings: ObservationSettings) -> dict[str, Any]:
+    """Return the bright stars that live training adds to the field, as a scene description names them."""
+    recipe = bright_star_kwargs(settings.bright_stars)
+    return {name: recipe[name] for name in INFIELD_SETTINGS}
 
 
 class OnTheFlyForward:
@@ -282,6 +306,9 @@ class OnTheFlyForward:
         Add stars brighter than the stellar law at the counts of DR1.
     infield_bright_mag_min : float, optional
         VIS magnitude of the brightest of these.
+    star_positions : {"nearest_pixel", "exact"}, optional
+        Whether a star keeps its position between the pixel centers, in the crops of both images. ``"exact"``
+        needs the default ``target_fwhm_arcsec``, for which the star patches are made.
     simulator : ObservationSimulator or EuclidForwardModel, optional
         Observe with this instead of a simulator made from ``psf_sets`` and the keywords. The keywords that
         describe the observation must then be left alone.
@@ -331,6 +358,7 @@ class OnTheFlyForward:
         infield_bright_stars: bool = False,
         infield_bright_mag_min: float = TRAIN_INFIELD_BRIGHT_MAG_MIN,
         bright_star_trails: bool = _Observation.bright_star_trails,
+        star_positions: str = _Observation.star_positions,
         simulator: ObservationSimulator | EuclidForwardModel | None = None,
     ) -> None:
         observation = _Observation(
@@ -342,7 +370,7 @@ class OnTheFlyForward:
             defect_rates=defect_rates, psf_warp_center=psf_warp_center,
             psf_negative_pixels=psf_negative_pixels, bright_star_far_field=bright_star_far_field,
             nisp_psf_taper=nisp_psf_taper, off_field_stars=off_field_stars,
-            bright_star_trails=bright_star_trails)
+            bright_star_trails=bright_star_trails, star_positions=star_positions)
         self._sim = _simulator(observation, psf_sets, simulator)
         config = self._sim.config
         self.blank_pixels = config.blank_pixels
@@ -353,6 +381,10 @@ class OnTheFlyForward:
         self.hr_crop_size = int(hr_crop_size)
         self._check_grids()
         self.target_fwhm_arcsec = validate_target_fwhm_arcsec(target_fwhm_arcsec)
+        self.star_positions = config.star_positions
+        if self.star_positions == EXACT and self.target_fwhm_arcsec != TARGET_PSF_FWHM_ARCSEC:
+            raise ValueError(f"star_positions={EXACT!r} needs target_fwhm_arcsec={TARGET_PSF_FWHM_ARCSEC:g}, "
+                             f"the blur its star patches are made for, got {self.target_fwhm_arcsec:g}")
 
         # Changes of the galaxies, before the stars are drawn.
         self.galaxy_blur_prob = check_setting("galaxy_blur_prob", galaxy_blur_prob)
@@ -410,12 +442,12 @@ class OnTheFlyForward:
         assert self.stellar_prior is not None
         inject_random_stars(
             canvas, rng, n_stars=n_stars,
-            stellar_prior=self.stellar_prior)
+            stellar_prior=self.stellar_prior, positions=self.star_positions)
         if self._bright_prior is not None:
             inject_bright_stars(
                 canvas, rng, prior=self._bright_prior, stellar_prior=self.stellar_prior,
                 mag_min=self.infield_bright_mag_min,
-                pixel_scale_arcsec=self.pixel_scale_arcsec)
+                pixel_scale_arcsec=self.pixel_scale_arcsec, positions=self.star_positions)
 
     def _blur_galaxies(self, field: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """The field, smoothed on a ``galaxy_blur_prob`` share of the visits.
@@ -489,7 +521,8 @@ class OnTheFlyForward:
         self._inject_stars(stars, rng)
         scene = Image(data=field, pixel_scale_arcsec=self.pixel_scale_arcsec,
                       band_names=band_names, is_clean=True)
-        observed, truth = self._sim.process(scene, rng, star_hr_4ch=stars)
+        observed, truth = self._sim.process(
+            scene, rng, star_hr_4ch=stars, star_positions=self.star_positions)
         lr = self._nisp_artefacts(np.asarray(observed.data, np.float32), rng)
         target = np.asarray(truth.data, np.float32)
         # Blurring before the crops are cut keeps their borders free of edge effects.

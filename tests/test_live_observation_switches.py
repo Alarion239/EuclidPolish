@@ -3,27 +3,23 @@
 from __future__ import annotations
 
 import json
-from dataclasses import fields, replace
+from dataclasses import fields
 
-import numpy as np
 import pytest
 
-from euclid_polish.forward.record_sets import provenance
-from euclid_polish.forward.record_sets.provenance import record_psf_wings
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest
-from euclid_polish.image import Image
-from euclid_polish.image.tfio import write_images
 from euclid_polish.instrument import EUCLID
-from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf import PSF, PSFSet
 from euclid_polish.settings import get_settings
-from euclid_polish.sky.generation.gen_provenance import begin_generation_run
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.observation_config import ObservationSimulatorConfig
 from euclid_polish.training import run_setup
-from euclid_polish.training.forward_onthefly import OnTheFlyForward, live_observation
+from euclid_polish.training.forward_onthefly import (
+    OnTheFlyForward,
+    describe_live_observation,
+    live_observation,
+)
 from euclid_polish.training.settings import FACTS, ObservationSettings
-from euclid_polish_lab.training import members
 from euclid_polish_lab.training.members import MemberTrainSpec, continue_identity
 from scripts import train_ensemble
 from scripts.run_pipeline import _observation_config_from_args
@@ -38,6 +34,8 @@ SWITCHES = {
     "psf_warp_center": ("free", ("core",)),
     "psf_negative_pixels": ("clip", ("keep",)),
     "psf_wings": ("as_measured", ("halo_matched",)),
+    "star_positions": ("nearest_pixel", ("exact",)),
+    "test_sources": ("shared", ("held_out",)),
 }
 CASES = [{}, *({name: value} for name, (_, values) in SWITCHES.items() for value in values),
          {name: values[-1] for name, (_, values) in SWITCHES.items()}]
@@ -58,11 +56,14 @@ def test_live_training_observes_as_the_records_with_the_same_settings(tmp_path, 
     args = parse_run_args(flags(settings))
     run = RecordRun(records_dir=str(tmp_path), splits=SplitRequest({"test": 1}), seed=1, log=print,
                     models=ModelSetup(scenes=SkySimulatorConfig(), population=None, psf_dir=str(tmp_path),
-                                      observation=_observation_config_from_args(args), psf_wings=args.psf_wings))
+                                      observation=_observation_config_from_args(args), psf_wings=args.psf_wings,
+                                      test_sources=args.test_sources))
     recorded = run.models.observation
     live = ObservationSettings(forward_onthefly=True, **settings)
     for item in fields(ObservationSimulatorConfig):
         assert getattr(live_observation(live), item.name) == getattr(recorded, item.name), item.name
+    assert describe_live_observation(live) == run.models.described_observation()
+    assert run.models.test_sources == live.test_sources
 
     sets = kernels(signed=live.keeps_negative_pixels)
     spec = MemberTrainSpec(name="m", seed=1, target_steps=10, forward_onthefly=True, **settings)
@@ -127,35 +128,6 @@ def test_a_centered_warp_above_its_limit_is_refused_with_the_settings():
         ObservationSettings(forward_onthefly=True, psf_warp_center="core", psf_warp_alpha_max=30.0)
 
 
-def test_validation_records_must_have_the_wings_of_the_run(monkeypatch):
-    recorded = {"validate": "as_measured"}
-    monkeypatch.setattr(members, "record_psf_wings", recorded.__getitem__)
-    live = {"seed": 1, "target_steps": 10, "forward_onthefly": True}
-    plain = MemberTrainSpec(name="plain", **live)
-    matched = MemberTrainSpec(name="matched", psf_wings="halo_matched", **live)
-    members.require_matching_psf_wings([plain], "validate")
-    with pytest.raises(ValueError, match="matched.*'halo_matched'.*'as_measured'"):
-        members.require_matching_psf_wings([plain, matched], "validate")
-    recorded["validate"] = "halo_matched"
-    members.require_matching_psf_wings([matched], "validate")
-    members.require_matching_psf_wings([MemberTrainSpec(name="stored", seed=1, target_steps=10)], "validate")
-
-
-def test_a_record_file_names_the_wings_of_its_kernels(tmp_path, monkeypatch):
-    monkeypatch.setattr(provenance, "default_store", lambda: ProvStore(str(tmp_path / "another store")))
-    image = Image(np.ones((4, 4, 4), np.float32), 0.1, band_names=("VIS", "Y_E", "J_E", "H_E"), is_clean=False)
-    for wings in ("as_measured", "halo_matched"):
-        context = begin_generation_run(ProvStore(str(tmp_path / "store")), SkySimulatorConfig())
-        context.descriptors["psf_wings"] = wings
-        folder = tmp_path / wings
-        path = write_images([replace(image, stamp=context.stamp("dirty", "validate"))], name="dirty_validate",
-                            records_dir=str(folder))
-        assert record_psf_wings(path) == "as_measured"      # nothing describes the file yet
-        context.finalize("dirty", "validate", path)
-        assert record_psf_wings(path) == wings
-    assert record_psf_wings(write_images([image], name="older", records_dir=str(tmp_path))) == "as_measured"
-
-
 def test_a_run_reads_the_rotation_pools_of_the_folder_it_names(tmp_path, monkeypatch):
     """Pools with corrected kernels are not in the folder that the settings name."""
     read = []
@@ -164,7 +136,7 @@ def test_a_run_reads_the_rotation_pools_of_the_folder_it_names(tmp_path, monkeyp
     monkeypatch.setattr(train_ensemble, "stage_records", lambda folder, names, on_log: folder)
     monkeypatch.setattr(train_ensemble, "train_members",
                         lambda *args, **options: read.append(get_settings().path("euclid_psf_dir")))
-    for name in ("_check_records", "_check_noise_models", "_star_prior"):
+    for name in ("_check_records", "_check_observations", "_star_prior"):
         monkeypatch.setattr(train_ensemble, name, lambda args, specs: None)
     usual = get_settings().path("euclid_psf_dir")
     for more in ([], ["--psf-dir", str(tmp_path)]):

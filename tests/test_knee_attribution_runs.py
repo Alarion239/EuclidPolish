@@ -10,6 +10,9 @@ import numpy as np
 import pytest
 import tensorflow as tf
 
+from euclid_polish.image import Image
+from euclid_polish.image.tfio import open_writer
+from euclid_polish.sky.generation.scene_stars import deposit_point
 from euclid_polish.training.models.wdsr import wdsr
 from euclid_polish_lab.eval import knee_attribution as ka
 from euclid_polish_lab.eval.real_tiles import listing
@@ -316,3 +319,25 @@ def test_the_run_route_answers_with_aggregates_and_each_field_on_its_own(tiny, m
     assert client.get(url + "/samples?model=universal:member_09&field=test/8").status_code == 404
     assert client.get(url + "/samples").status_code == 404
     assert client.get("/api/knee-attribution/20261015-000000-000000/samples").status_code == 404
+
+
+@pytest.mark.parametrize("positions", ["nearest_pixel", "exact"])
+def test_the_star_image_has_the_light_of_the_stars(tmp_path, monkeypatch, positions):
+    """A star between the pixels is a patch with negative weights, which must stay until the blur."""
+    galaxies = np.full((64, 64, 4), 5.0, np.float32)
+    for index, (x, y) in enumerate([(30.5, 32.5), (30.25, 32.25), (31.0, 32.0)]):
+        stars = np.zeros_like(galaxies)
+        deposit_point(stars, x, y, [1e4, 2e4, 3e4, 4e4], positions=positions)
+        folder = tmp_path / str(index)
+        images = {"dirty": np.zeros((32, 32, 4), np.float32), "hr": galaxies + stars, "clean": galaxies}
+        for kind, data in images.items():
+            image = Image(data=data, pixel_scale_arcsec=0.1 if kind == "dirty" else 0.05,
+                          band_names=("VIS", "Y_E", "J_E", "H_E"), is_clean=kind != "dirty")
+            image.index = 0
+            with open_writer(f"{kind}_test", records_dir=str(folder)) as writer:
+                writer.write(image, index=0)
+        monkeypatch.setattr(runs, "records_local_dir", lambda folder=folder: str(folder))
+        [(_, _, galaxy, star)] = runs._synthetic_fields([0])
+        np.testing.assert_allclose(star.sum((0, 1)), [1e4, 2e4, 3e4, 4e4], rtol=2e-3)
+        np.testing.assert_allclose(galaxy, 5.0, rtol=1e-4)
+        assert star.min() >= 0.0

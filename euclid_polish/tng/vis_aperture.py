@@ -45,9 +45,10 @@ def circularize_psf_kernel(kernel: np.ndarray) -> np.ndarray:
     return np.asarray(circular / total, dtype=np.float32)
 
 
-def _span(center: float, radius: float, size: int) -> tuple[int, int]:
-    """First and last pixel of an axis inside a circle."""
-    return max(0, int(math.ceil(center - radius))), min(size - 1, int(math.floor(center + radius)))
+def _span(center: float, radius: float, size: int | None) -> tuple[int, int]:
+    """First and last pixel of an axis inside a circle, cut to ``size`` pixels unless it is None."""
+    first, last = int(math.ceil(center - radius)), int(math.floor(center + radius))
+    return (first, last) if size is None else (max(0, first), min(size - 1, last))
 
 
 def _overlap(first: int, response_size: int, image_size: int) -> tuple[slice, slice] | None:
@@ -98,8 +99,14 @@ class VISApertures:
         circular_psf: np.ndarray,
         psf_fwhm_arcsec: float,
         psf_identity: str,
+        cut_at_stamp: bool = True,
     ) -> float:
-        """Flux of ``vis``, blurred by the PSF, within one FWHM of the stamp center."""
+        """Flux of ``vis``, blurred by the PSF, within one FWHM of the stamp center.
+
+        The sky around the stamp is dark, but the PSF carries light of the stamp there. With
+        ``cut_at_stamp`` the aperture ends at the edge of the stamp and misses that light; without it the
+        aperture is whole, so that zeros around a stamp never change the result.
+        """
         image = np.asarray(vis, dtype=np.float64)
         kernel = np.asarray(circular_psf, dtype=np.float32)
         if image.ndim != 2 or min(image.shape) < 1:
@@ -109,8 +116,8 @@ class VISApertures:
         radius = psf_fwhm_arcsec / self.pixel_scale_arcsec
         height, width = image.shape
         center_y, center_x = 0.5 * (height - 1), 0.5 * (width - 1)
-        row0, row1 = _span(center_y, radius, height)
-        col0, col1 = _span(center_x, radius, width)
+        row0, row1 = _span(center_y, radius, height if cut_at_stamp else None)
+        col0, col1 = _span(center_x, radius, width if cut_at_stamp else None)
         yy, xx = np.indices((row1 - row0 + 1, col1 - col0 + 1), dtype=np.float64)
         aperture = np.hypot(yy + row0 - center_y, xx + col0 - center_x) <= radius
         if not np.any(aperture):

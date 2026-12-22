@@ -21,6 +21,7 @@ from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
+from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, observation_keywords
@@ -38,7 +39,6 @@ from euclid_polish.training.settings import (
     FACTS,
     GROUP_OF,
     LEARNED_KNEE_BOUNDS_E,
-    OBSERVATION_CORRECTIONS,
     TRAIN_GALAXY_FLUX_SCALE_RANGE,
     ExecutionSettings,
     LossSettings,

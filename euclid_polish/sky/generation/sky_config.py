@@ -9,6 +9,7 @@ import numpy as np
 
 from euclid_polish.instrument import EUCLID
 from euclid_polish.settings import get_settings
+from euclid_polish.sky.generation.mer_aperture import GAUSSIAN_IN_STAMP, VIS_APERTURES
 from euclid_polish.sky.observation.bright_star_recipe import TRAIN_INFIELD_BRIGHT_MAG_MIN
 from euclid_polish.tng.renderer import renderer_fingerprint, rendering_name
 from euclid_polish.tng.settings import TNGSettings
@@ -28,6 +29,9 @@ class SkySimulatorConfig:
     """
     image_size:               int   = 256     # HR pixels
     pixel_scale:              float = EUCLID.hr_scale_arcsec     # arcsec/pix
+    # How the 2-FWHM aperture of the MER catalog is modeled, which turns the drawn magnitude of a galaxy into
+    # its total flux: "gaussian_in_stamp" or "star_growth" (mer_aperture.py, with the size of the effect).
+    vis_aperture:             str   = GAUSSIAN_IN_STAMP
     # Galaxies per arcmin², used only when no activated population calibration gives its own integral.
     galaxy_density_arcmin2:   float = 100.0
     # Galaxy centers outside the saved field are proposed out to half the
@@ -68,7 +72,8 @@ class SkySimulatorConfig:
 
     def __post_init__(self) -> None:
         self.tng_radius_rendering = rendering_name(self.tng.star_mask)
-        self.tng_radius_renderer_fingerprint = renderer_fingerprint(self.tng.star_mask)
+        self.tng_radius_renderer_fingerprint = renderer_fingerprint(
+            self.tng.star_mask, self.tng.halflight_radius)
 
     def validate(self) -> tuple[bool, str | None]:
         if self.image_size <= 0:
@@ -100,4 +105,6 @@ class SkySimulatorConfig:
                            "(0, lens_sigma_v_max_kms)")
         if self.lens_theta_e_min_re_ratio <= 0.0:
             return False, "lens_theta_e_min_re_ratio must be > 0"
+        if self.vis_aperture not in VIS_APERTURES:
+            return False, f"vis_aperture must be one of {', '.join(VIS_APERTURES)}"
         return True, None

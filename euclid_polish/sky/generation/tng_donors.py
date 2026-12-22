@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from euclid_polish.io.holdout import EVERY, TNG_GALAXY, in_part
 from euclid_polish.sky.generation.cosmos_tng_prior import (
     MORPHOLOGY_BALANCE_POWER,
     conditional_mass_quantiles,
@@ -20,6 +21,7 @@ from euclid_polish.sky.generation.cosmos_tng_prior import (
 )
 from euclid_polish.sky.generation.priors.conditional_color_sfr import QUENCHED_BELOW_LOGSSFR
 from euclid_polish.tng import TNGAtlas, TNGGalaxy
+from euclid_polish.tng.atlas import canonical_id
 
 _NAN = float("nan")
 
@@ -152,19 +154,37 @@ class TNGDonors:
     ----------
     use_counts : ndarray of int
         Picks of every donor since :meth:`reset_balance`. A donor with ``n`` picks counts
-        ``(1 + n)**-0.5`` as much in the next one. Nothing else that is kept between galaxies changes what
-        is drawn.
+        ``(1 + n)**-0.5`` as much in the next one. Besides the part that :meth:`reset_balance` sets, nothing
+        else that is kept between galaxies changes what is drawn.
     """
 
     def __init__(self, atlas: TNGAtlas, pixel_scale: float, *, strict: bool = False) -> None:
         self.atlas = atlas
         self.use_counts = np.zeros(len(atlas), dtype=np.int64)
         self._pixel_scale = pixel_scale
+        # Ranks are among all galaxies in every part, so that a rank means the same rate or mass everywhere.
         self._properties = DonorProperties.of(atlas, strict=strict)
+        self._in_part = np.ones(len(atlas), dtype=bool)
 
-    def reset_balance(self) -> None:
-        """Forget every pick."""
+    def reset_balance(self, part: str = EVERY) -> None:
+        """Forget every pick, and draw from now on from one part of :mod:`euclid_polish.io.holdout`.
+
+        Raises
+        ------
+        ValueError
+            If the atlas has no galaxy in the part.
+        """
+        inside = np.asarray([in_part(TNG_GALAXY, canonical_id(galaxy.subhalo_id), part)
+                               for galaxy in self.atlas.galaxies], dtype=bool)
+        if len(self.atlas) and not inside.any():
+            raise ValueError(f"none of the {len(self.atlas)} TNG galaxies belongs to the {part} part")
+        self._in_part = inside
         self.use_counts.fill(0)
+
+    def random_galaxy(self, rng: np.random.Generator) -> TNGGalaxy:
+        """Any galaxy of the part, all with the same probability; neither size nor earlier picks count."""
+        galaxies = np.flatnonzero(self._in_part)
+        return self.atlas.galaxies[int(galaxies[int(rng.integers(0, galaxies.size))])]
 
     def eligible_indices(self, target_re_arcsec: float) -> np.ndarray:
         """Donors with a view that only has to shrink to ``target_re_arcsec``, in atlas order.
@@ -178,9 +198,12 @@ class TNGDonors:
         if not atlas or not np.isfinite(target_re_arcsec) or target_re_arcsec <= 0.0:
             raise ValueError("TNG shrink-only donor selection is unavailable")
         eligible = atlas.eligible_indices(target_re_arcsec, self._pixel_scale).astype(np.int64, copy=False)
+        eligible = eligible[self._in_part[eligible]]
         if not eligible.size:
             maximum_arcsec = float(
-                max(atlas.max_native_re_px(galaxy) for galaxy in atlas) * self._pixel_scale)
+                max(atlas.max_native_re_px(galaxy)
+                    for galaxy, inside in zip(atlas, self._in_part, strict=True) if inside)
+                * self._pixel_scale)
             raise NoRenderableTNGDonorError(
                 f"no TNG donor can render R_e={target_re_arcsec:g} arcsec "
                 f"without enlargement; atlas maximum is {maximum_arcsec:g} "

@@ -16,6 +16,7 @@ import pytest
 
 from tests.golden.added import without_added
 from tests.golden.make_old_runs_golden import MEMBERS, REFERENCE, describe
+from tests.golden.old_defaults import OLD_DEFAULTS
 
 GOLDEN = json.loads(REFERENCE.read_text(encoding="utf-8"))
 PARTS = ("origin", "recipe", "loading", "runs", "console")
@@ -85,6 +86,18 @@ def _same(found: Any, expected: Any, *path: str) -> None:
         pytest.fail(f"{len(differences)} differences from {REFERENCE.name}:\n{shown}{more}", pytrace=False)
 
 
+def _without_changed_defaults(facts: Any) -> Any:
+    """``facts`` without the lines of ``euclid-polish info`` on the settings whose default has changed.
+
+    It lists the settings that differ from today's defaults, in aligned columns. The recipe of the same member,
+    which is compared as it is, holds the values.
+    """
+    if "cli info" not in facts:
+        return facts
+    lines = [" ".join(line.split()) for line in facts["cli info"]["value"].splitlines()]
+    return {**facts, "cli info": {"value": [line for line in lines if line.split(" ")[0] not in OLD_DEFAULTS]}}
+
+
 def test_every_copied_member_has_a_reference():
     assert sorted(GOLDEN["members"]) == list(MEMBERS)
 
@@ -105,7 +118,8 @@ def test_only_a_format_keeps_its_key_order():
 @pytest.mark.parametrize("part", PARTS)
 @pytest.mark.parametrize("member", MEMBERS)
 def test_a_member_reads_as_before(found, member, part):
-    _same(found["members"][member][part], GOLDEN["members"][member][part], part)
+    now, before = (_without_changed_defaults(side["members"][member][part]) for side in (found, GOLDEN))
+    _same(now, before, part)
 
 
 @pytest.mark.parametrize("part", sorted(GOLDEN["provenance"]))

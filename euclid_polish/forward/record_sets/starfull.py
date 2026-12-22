@@ -26,12 +26,12 @@ def observe_with_stars(simulator: ObservationSimulator, scene: Image,
 
     Both show the stars: ``lr`` is the observation and ``hr`` the target at the full resolution.
     """
-    star_scene = None
+    star_scene, positions = None, simulator.config.star_positions
     if stars:
         star_scene = np.zeros_like(scene.data)
         for star in stars:
-            deposit_star_record(star_scene, star)
-    return simulator.process(scene, rng=rng, star_hr_4ch=star_scene)
+            deposit_star_record(star_scene, star, positions=positions)
+    return simulator.process(scene, rng=rng, star_hr_4ch=star_scene, star_positions=positions)
 
 
 __all__ = ["observe_with_stars", "recorded_stars"]

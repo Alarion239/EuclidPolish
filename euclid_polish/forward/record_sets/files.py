@@ -80,6 +80,12 @@ def remove_files(records_dir: str, split: str, kinds: tuple[str, ...] = KINDS, *
     if removed:
         log(f"  {split}: deleted stale final(s) {', '.join(removed)} "
             "(destructive regeneration starts clean)")
+    remove_descriptions(records_dir, split, kinds)
+
+
+def remove_descriptions(records_dir: str, split: str, kinds: Iterable[str]) -> None:
+    """Delete the descriptions of the record files of a split."""
+    kinds = tuple(kinds)
     for sidecar in glob.glob(os.path.join(records_dir, "*.skytfrecordartifact.json")):
         # A sidecar that cannot be read names no split, so it stays.
         with contextlib.suppress(OSError, ValueError):
@@ -111,5 +117,5 @@ def concatenate(parts: Iterable[str], path: str) -> None:
 
 __all__ = [
     "KINDS", "RECORD_KINDS", "SPLITS", "concatenate", "count_records", "file_path", "is_complete",
-    "remove_files", "remove_parts", "sources_path",
+    "remove_descriptions", "remove_files", "remove_parts", "sources_path",
 ]

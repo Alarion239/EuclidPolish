@@ -40,6 +40,7 @@ WORDS = {
     "lr_pixels": "LR pixels", "source_noise": "source noise", "defect_rates": "defect rates",
     "psf_warp_center": "PSF warp center", "psf_negative_pixels": "negative PSF pixels",
     "psf_wings": "PSF wings",
+    "star_positions": "star positions", "test_sources": "test sources",
     "target_psf_fwhm_arcsec": "target PSF", "hr_crop_size": "crop",
 }
 #: The groups whose settings say what a run made. The schedule and the execution say how it ran.

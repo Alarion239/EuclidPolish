@@ -213,9 +213,26 @@ an example are defined in `euclid_polish/image/tfio.py`.
 
 - **Repeatable.** The seed is recorded. The same seed, sizes and `--gen-workers` give the same images.
 - **Resumable.** A run that was stopped keeps its complete records and makes only the missing ones.
+  A run with other settings than those of the records it finds, finished or not, stops before it changes a
+  file and names the settings; make these splits again, or use their settings.
 - `--onthefly-train` writes only the clean scenes of the training split, for live training.
 - `--regenerate-splits validate,test` makes these splits again, `--force` all of them. Otherwise complete
   splits are kept.
-- `--blank-pixels` and `--bright-stars` choose the recipe of the observation, as in training.
+- `--blank-pixels`, `--bright-stars` and `--star-positions` choose the recipe of the observation, as in
+  training.
+- `--test-sources held_out` keeps a tenth of the TNG galaxies and of the PSF clusters for the test split; the
+  other splits never show them. The side of a galaxy follows from its subhalo id, that of a cluster from its
+  position in the PSF file (`euclid_polish/io/holdout.py`). Make all splits and train with the same value.
+  The records say where on the sky the held-out clusters lie. Live training stops if the rotation pools it reads
+  hold out other places, or say no places: build older pools again with `scripts/pregenerate_psf_rotations.py`.
+- `--vis-aperture star_growth` and `--tng-halflight-radius from_center` correct the brightness and the size of
+  the galaxies. Both are off by default, see [the decisions](decisions/forward_model.md#brightness-of-a-galaxy).
 
-Records carry the name of the noise model. Training refuses validation records made with another one.
+The file next to each record file (`<id>.skytfrecordartifact.json`) holds every setting of its scenes
+and of its observation. Copy it with the records: live training stops if records with an id have no
+description. It compares the observation and the bright stars in the field with its own, and the brightness and
+size of the galaxies in `clean_train` with those in `dirty_validate`. It names each setting that differs and
+stops, unless `--allow-observation-mismatch` is given. Settings that only make training images more varied are
+left out. Records made before 22 December 2026 do not have the settings in their description: their differences
+are printed and training goes on, except for the corrections of the galaxies, which such records do not have.
+Another noise model stops training in either case.

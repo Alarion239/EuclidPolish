@@ -38,6 +38,10 @@ arrays is `ep.Image(pixels, 0.05, ep.EUCLID.band_names, is_clean=True)`.
 A `PSFModel`, such as `PSFModel.gaussian()`, keeps its own warp, here none. Pass a dict of PSFs to get the
 warp of the recipe. The `repr` of the model shows which one it has.
 
+With `EuclidForwardModel(star_positions="exact")` the star plane must hold every star at its exact position too:
+draw it with `SersicScenes(star_positions="exact")`. A plane of your own says how it was drawn in
+`scene.metadata["star_positions"]`. If plane and model differ, `observe` raises an error.
+
 The values are in `euclid_polish.forward.RECIPES`; `observation_config(recipe, **changes)`
 of the same package gives the settings without a model.
 
@@ -102,7 +106,7 @@ changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 | L1 | Galaxy blur | Gaussian smoothing of the galaxies, same width in every band | `galaxy_blur_prob` | `euclid_polish/training/forward_onthefly.py` |
 | L2 | Flux scale | Multiplies the galaxies by one factor | `galaxy_flux_scale_prob` | `euclid_polish/training/forward_onthefly.py` |
 | L3 | Smooth light | Adds a piece of one large Sersic galaxy | `smooth_light_prob` | `euclid_polish/training/smooth_light.py` |
-| L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars` | `euclid_polish/sky/generation/scene_stars.py` |
+| L4 | Stars | Deposits a new set of stars on the star plane, then those brighter than the stellar law | `inject_stars`, `infield_bright_stars`; `star_positions` says whether they keep their position between the pixels | `euclid_polish/sky/generation/scene_stars.py` |
 | 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `euclid_polish/psf/model.py`, `euclid_polish/psf/core.py`, `euclid_polish/sky/observation/steady_psf.py` |
 | 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `euclid_polish/sky/observation/optics.py`, `euclid_polish/psf/fast_ops.py` |
 | 3 | LR pixels | Sums 2x2 pixels, or reads the center of each LR pixel | `lr_pixels` (`"sum"` or `"center"`) | `euclid_polish/sky/observation/optics.py` |

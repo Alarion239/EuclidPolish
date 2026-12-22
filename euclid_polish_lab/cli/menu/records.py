@@ -13,11 +13,14 @@ from tqdm import tqdm
 
 from euclid_polish.config import Config
 from euclid_polish.forward import observation_config
+from euclid_polish.forward.record_sets.description import MissingDescriptionError
 from euclid_polish.forward.record_sets.files import SPLITS, sources_path
+from euclid_polish.forward.record_sets.observation import recorded_test_sources
 from euclid_polish.forward.record_sets.request import resolve_seed
 from euclid_polish.forward.record_sets.starfull import observe_with_stars, recorded_stars
 from euclid_polish.image import Image
 from euclid_polish.image.tfio import deserialize_image, open_writer, read_images, tfrecord_path
+from euclid_polish.io.holdout import SHARED
 from euclid_polish.psf.psf_library import load_all_band_psf_sets, psf_inventory
 from euclid_polish.sky.generation.sky_simulator import SkySimulator, SkySimulatorConfig
 from euclid_polish.sky.generation.source_catalog import SourceCatalogWriter
@@ -136,12 +139,15 @@ def convolve() -> None:
     """Observe the scenes of every split with their recorded stars.
 
     ``dirty_<split>`` gets the observation and ``hr_<split>`` the scene with its stars. The scenes
-    themselves (``clean_<split>``) are only read.
+    themselves (``clean_<split>``) are only read. The files get no description, so training counts them as
+    observed with every PSF cluster; scenes that keep galaxies for the test are therefore refused.
     """
     psf_sets = _ask_psf_sets()
     counts = _count_scenes()
     if not counts:
         raise StopAction(f"No clean v2 TFRecords found in {Config.RECORDS_DIR_V2}")
+    for split in counts:
+        _refuse_held_out_scenes(tfrecord_path(Config.RECORDS_DIR_V2, f"clean_{split}"))
     print(f"\nSource: {Config.RECORDS_DIR_V2}")
     for split, n in counts.items():
         print(f"  clean_{split}.tfrecord → hr_{split}.tfrecord + dirty_{split}.tfrecord ({n} images)")
@@ -156,6 +162,17 @@ def convolve() -> None:
     simulator = ObservationSimulator(psf_sets_by_band=psf_sets, config=observation_config("legacy"))
     for split, n in counts.items():
         _observe_split(simulator, split, n)
+
+
+def _refuse_held_out_scenes(path: str) -> None:
+    try:
+        sources = recorded_test_sources(path)
+    except MissingDescriptionError as error:
+        raise StopAction(str(error)) from error
+    if sources != SHARED:
+        raise StopAction(f"{path} was made with test_sources={sources}, but this step observes with every "
+                         "PSF cluster and cannot be used with it. Run scripts/run_pipeline.py "
+                         f"--skip-generate --test-sources {sources} instead")
 
 
 def _ask_psf_sets() -> dict:

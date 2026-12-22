@@ -178,6 +178,11 @@ Spatial downsampling does not set brightness. After downsampling, the
 independent common four-band flux factor is
 \(c=F_{\rm goal,2FWHM}/F_{\rm measured,2FWHM}\).
 
+Two measured errors of these steps have a switch, off by default. The stored native radius is one native pixel
+too small (`TNGSettings.halflight_radius`), and \(F_{\rm measured}\) assumes a Gaussian PSF in an aperture that
+ends at the galaxy's stamp (`SkySimulatorConfig.vis_aperture`). The numbers are in
+[the decisions](decisions/forward_model.md#brightness-of-a-galaxy).
+
 ## Empirical colors and SFR (v15)
 
 No per-galaxy redshift is assigned. All remaining photometric and physical

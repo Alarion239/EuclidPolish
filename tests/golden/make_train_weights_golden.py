@@ -67,15 +67,16 @@ def polish(folder: Path) -> TrainingRecipe:
 def euclid_polish(folder: Path) -> TrainingRecipe:
     """EuclidPOLISH with the live forward model and both penalties, on crops as large as its isotropy windows.
 
-    XLA and bfloat16 are off: XLA takes half a minute to compile each step on a CPU, and bfloat16 rounding
+    The PSF warp and the blackout keep the values of the recorded run, not today's defaults. XLA and bfloat16
+    are off: XLA takes half a minute to compile each step on a CPU, and bfloat16 rounding
     would turn the last-bit differences between processors into differences of the weights.
     """
     tiles = folder / "real_tiles.npy"
     rng = np.random.default_rng(5)
     np.save(tiles, rng.normal(0, 5, (3, REAL_TILE_SIDE, REAL_TILE_SIDE, 4)).astype(np.float32))
     return TrainingRecipe.euclid_polish(STEPS, real_equivariance_tiles=str(tiles)).replace(
-        **SMALL, forward_onthefly=True, hr_crop_size=128, psf_subset=2, xla=False,
-        bf16=False)
+        **SMALL, forward_onthefly=True, hr_crop_size=128, psf_subset=2, psf_warp_alpha_max=20.0,
+        saturation_mask_prob=0.2, xla=False, bf16=False)
 
 
 CASES: dict[str, Callable[[Path], TrainingRecipe]] = {"polish": polish, "euclid_polish": euclid_polish}

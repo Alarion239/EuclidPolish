@@ -61,8 +61,9 @@ RECIPE_ARGV = {
         """python scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 1000000
         --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --star-prior-file
         logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1 --psf-warp-prob 1
-        --psf-warp-alpha-max 20 --psf-warp-sigma 3 --saturation-mask-prob 0.2 --nisp-artefacts off
-        --blank-pixels dr1_light2 --bright-stars off --crops-per-field 8 --hr-crop-size 256
+        --psf-warp-alpha-max 5 --psf-warp-sigma 3 --saturation-mask-prob 0.5 --nisp-artefacts off
+        --blank-pixels dr1_light2 --bright-stars off --star-positions nearest_pixel --test-sources shared
+        --crops-per-field 8 --hr-crop-size 256
         --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
         --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec @SPEC --base-seed 7 --batch-size 4
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
@@ -75,9 +76,9 @@ RECIPE_ARGV = {
         """python scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 1000000
         --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --xla --bf16
         --star-prior-file logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1
-        --psf-warp-prob 1 --psf-warp-alpha-max 20 --psf-warp-sigma 3 --saturation-mask-prob 0.2
-        --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --crops-per-field 8 --hr-crop-size
-        256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
+        --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 --saturation-mask-prob 0.5
+        --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --star-positions nearest_pixel
+        --test-sources shared --crops-per-field 8 --hr-crop-size 256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
         --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec @SPEC --base-seed 7 --batch-size 4
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0
@@ -125,20 +126,22 @@ def test_a_change_is_named_against_the_recipe_and_a_config_value_says_so(env):
     job_config.update({"saturation_mask_prob": "0.4"})
     body = recipe_body("POLISH", hr_crop_size="384")
     out = training_jobs.train_command_preview(body)
-    assert rows(out) == {"saturation_mask_prob": ("0.2", "0.4"), "hr_crop_size": ("256", "384")}
+    # The recipe of POLISH has the warp and the blackout of the original; System > Config gives both.
+    assert rows(out) == {"psf_warp_alpha_max": ("20", "5"), "saturation_mask_prob": ("0.2", "0.4"),
+                         "hr_crop_size": ("256", "384")}
     by = {row["setting"]: row for row in out["comparison"]["rows"]}
     assert by["saturation_mask_prob"]["config"] and not by["hr_crop_size"]["config"]
 
 
 def test_compare_to_names_a_past_job_and_leaves_the_command_alone(env):
     body = recipe_body("POLISH")
-    record("41", ["member_01"], steps="1000000", saturation_mask_prob="0.5", plateau_lr_enabled="1",
+    record("41", ["member_01"], steps="1000000", saturation_mask_prob="0.2", plateau_lr_enabled="1",
            member_spec=body["member_spec"])
     alone = training_jobs.train_command_preview(body)
     out = training_jobs.train_command_preview({**body, "compare_to": "41"})
     assert out["command"] == alone["command"] and out["params"] == alone["params"]
     assert out["comparison"]["against"] == "job" and out["comparison"]["job"] == "41"
-    assert rows(out)["saturation_mask_prob"] == ("0.5", "0.2")
+    assert rows(out)["saturation_mask_prob"] == ("0.2", "0.5")
     assert rows(out)["plateau_lr_enabled"] == ("1", "0")
     assert "seed" not in rows(out) and "loss" not in rows(out)
 
@@ -169,6 +172,7 @@ def _origin_only(env, name):
 
 def test_a_continued_model_without_a_job_is_read_from_its_own_record(env):
     _origin_only(env, "member_09")
+    job_config.update({"saturation_mask_prob": "0.2"})
     out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000"})
     [model] = out["models"]
     assert model["known"] and model["network"] == "EuclidPOLISH"

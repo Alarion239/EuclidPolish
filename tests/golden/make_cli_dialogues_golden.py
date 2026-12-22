@@ -251,9 +251,12 @@ class FakeForward:
     """Rebins by two and adds the stars to the target; refuses the second field of the training split."""
 
     def __init__(self, psf_sets_by_band: Any, config: Any) -> None:
-        print(f"<forward model {config}>")
+        # The reference is older than this setting; another value than off would show.
+        print(f"<forward model {config}>".replace("star_positions='nearest_pixel', ", ""))
+        self.config = config
 
-    def process(self, scene: Image, rng: np.random.Generator, *, star_hr_4ch: np.ndarray | None = None) -> Any:
+    def process(self, scene: Image, rng: np.random.Generator, *, star_hr_4ch: np.ndarray | None = None,
+                star_positions: str = "nearest_pixel") -> Any:
         if scene.index == 1 and star_hr_4ch is None:
             raise ValueError("bad field")
         data = scene.data + (0.0 if star_hr_4ch is None else star_hr_4ch)

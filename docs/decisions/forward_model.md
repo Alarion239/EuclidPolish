@@ -141,6 +141,65 @@ thousand simulated. Q1 has 1.8 VIS spikes and 4 dead of 97061 bright pixels.
 - That a model darkens the light around a bright single-band artifact was seen in the viewer on 2026-12-10. The
   masks and the artifact library of live training answer it.
 
+## Brightness of a galaxy
+
+`SkySimulatorConfig.vis_aperture`
+
+The prior gives the flux of a galaxy in the MER aperture, whose radius is one FWHM. The total follows from the
+blurred model in the same aperture. Until December 2026 that model had two errors, which partly cancel:
+
+- The PSF was a Gaussian, so a point source had 1.067 times its aperture flux. The catalog fluxes of 863 Q1
+  stars in apertures of 1, 2, 3 and 4 FWHM are 0.522 : 1 : 1.200 : 1.284, and 49 isolated stars on Q1 mosaics
+  have 1.323 ± 0.005 within 3 arcsec. Two Gaussians of 0.363 and 0.806 FWHM, 49% of the light in the wide one,
+  give 1.314.
+- The aperture ended at the galaxy's stamp. A stamp smaller than the aperture, 41% of all, lost the light that
+  the PSF carries over its edge, so its galaxy came out too bright: 2.05 times for a source of 0.05 arcsec in a
+  stamp of 11 pixels.
+
+`"star_growth"` corrects both. A galaxy of the active prior then changes by +22% (median). By half-light radius:
+−31% below 0.04 arcsec, 0% at 0.04 to 0.06, +22% at 0.06 to 0.3, +18% above 0.7 arcsec (2747 drawn galaxies,
+rendered from three donors; with the donors of the v8 test records the smallest change by −47%). Isolated
+galaxies on Q1 mosaics have 1.55 ± 0.07, 1.48 ± 0.05 and 1.40 ± 0.04 times their aperture flux within 3 arcsec
+at VIS 21 to 22, 22 to 23 and 23 to 24; the model has 1.74, 1.61 and 1.45 with the switch and 1.45, 1.34 and
+1.20 without, all light counted. At 24 to 25 the mosaics give 1.04 ± 0.05, less than a point source has, so
+there they do not decide.
+
+## Size of a galaxy
+
+`TNGSettings.halflight_radius`
+
+The atlas counts the half-light radius of a donor from its first ring of pixels, one pixel too small. Discs with
+a radius of 10, 30 and 80 pixels measure 9.0, 29.0 and 79.0. Every galaxy is therefore rendered too large, by 2%
+for the median donor (48.9 pixels) and by 26% for the smallest (3.8). `"from_center"` adds the pixel.
+
+## Positions of stars
+
+`ObservationSimulatorConfig.star_positions`
+
+A star on the nearest HR pixel is 0.019 arcsec from its position on average. Its target, a Gaussian of
+0.066 arcsec, is then wrong by 40% of the peak (median over positions), its VIS observation by 15%. Splitting
+the star between its four neighbors, the usual remedy, keeps the center but widens the star: the target is still
+wrong by 19%. `"exact"` uses the weights that the Gaussian of the target turns into the Gaussian at the true
+position. The error is 0.01% of the peak in the target, 0.8% in the VIS observation and 0.4% in NISP. A star
+costs about 40 ms more, because each of its 100 pixels is convolved.
+
+## Sources of the test
+
+`ModelSetup.test_sources`, `io.holdout`
+
+Training, validation and test scenes are drawn from the same 1140 TNG galaxies and the same 44 PSF clusters,
+each time with new positions, sizes and rolls. `"held_out"` keeps 107 galaxies and 3 clusters (15, 22 and 40)
+for the test. The held-out galaxies have the masses, rates and sizes of the others: Kolmogorov-Smirnov
+p-values of 0.94, 0.20 and 0.23. They reach 180 instead of 299 native pixels, so the largest test galaxies come
+from few donors: 20 can show a radius of 5 arcsec.
+
+The held-out clusters lie among the others, 1.20, 1.00 and 0.74 degrees from the nearest one that training uses
+(the median distance of neighbors is 0.96 degrees). Their VIS kernels differ from that neighbor by 0.16, 0.16 and
+0.35 (sum of absolute differences, at unit sum) and from the median cluster by 0.24, 0.20 and 0.22. The test
+therefore shows whether a network needs the exact kernels it was trained with, not how it does where the PSF is of
+another kind. Choosing the clusters by a hash of their position instead of their number in the file would give
+closer neighbors (0.68, 0.61 and 0.68 degrees), so the number stays, and the records hold the positions to compare.
+
 ## Two sets of defaults
 
 `forward.RECIPES`, `ObservationSimulatorConfig`

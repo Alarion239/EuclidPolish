@@ -11,9 +11,10 @@ UNROTATED kernels). This module precomputes the rotations once:
     pointing), rotate, and stream the results to one multi-extension FITS
     per band (``euclid_psf_rotpool_<BAND>.fits`` next to the source ePSFs).
     Each HDU carries ``SRCIDX`` (source cluster), ``ROLLDEG`` (0 for the
-    included unrotated copy) and the source's ``NSTARS`` (so the star-count
-    scene-draw weighting survives — a cluster's rotations inherit its
-    weight).
+    included unrotated copy), the source's position on the sky, which says
+    which clusters :mod:`euclid_polish.io.holdout` keeps for the test, and
+    its ``NSTARS`` (so the star-count scene-draw weighting survives — a
+    cluster's rotations inherit its weight).
   * :func:`load_band_rotpool` / :func:`load_all_band_rotpools` — load a pool
     as a plain :class:`PSFSet`, optionally BAGGING it: ``subset_clusters``
     picks a seeded random subset of source clusters (with all their
@@ -40,6 +41,7 @@ from astropy.io import fits
 from euclid_polish._psf_wing_names import AS_MEASURED
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
+from euclid_polish.io.holdout import EVERY, PSF_CLUSTER, in_part
 from euclid_polish.psf.core import CONTAINS_PIXEL_CARD, PSF, SIGNED_CARD
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.settings import get_settings
@@ -83,8 +85,8 @@ def _rotate_one(args) -> tuple[int, float, np.ndarray]:
 
 
 def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
-                   n_stars: int | None, name: str, signed: bool,
-                   contains_pixel: bool | None) -> fits.Header:
+                   n_stars: int | None, position: tuple[float, float] | None,
+                   name: str, signed: bool, contains_pixel: bool | None) -> fits.Header:
     hdr = fits.Header()
     hdr["EXTNAME"] = name
     hdr["PXSCALE"] = (float(pixel_scale), "Pixel scale (arcsec/pixel)")
@@ -97,6 +99,9 @@ def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
         hdr["SIGNED"] = SIGNED_CARD
     if contains_pixel is not None:
         hdr[CONTAINS_PIXEL_CARD[0]] = (contains_pixel, CONTAINS_PIXEL_CARD[1])
+    if position is not None:
+        hdr["RA"] = (float(position[0]), "Source cluster centroid RA (deg)")
+        hdr["DEC"] = (float(position[1]), "Source cluster centroid Dec (deg)")
     return hdr
 
 
@@ -159,6 +164,7 @@ def build_band_rotation_pool(
             n_stars = (pset.n_stars[i]
                        if pset.n_stars is not None and i < len(pset.n_stars)
                        else None)
+            position = None if pset.centroids is None else pset.centroids[i]
             unit = psf.with_unit_sum()
             jobs = [(i, angle, unit.data, pset.pixel_scale, unit.signed)
                     for angle in angle_table[min(i, len(angle_table) - 1)]]
@@ -175,8 +181,8 @@ def build_band_rotation_pool(
                         data=_crop(data),
                         header=_kernel_header(
                             pixel_scale=pset.pixel_scale, src_idx=i,
-                            angle=angle, n_stars=n_stars, signed=unit.signed,
-                            contains_pixel=unit.contains_pixel,
+                            angle=angle, n_stars=n_stars, position=position,
+                            signed=unit.signed, contains_pixel=unit.contains_pixel,
                             name=f"P{i:03d}R{k:03d}")))
             done += len(batch)
             if on_progress is not None:
@@ -272,6 +278,7 @@ def load_band_rotpool(
     subset_seed: int | None = None,
     crop_to: int | None = None,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
+    part: str = EVERY,
 ) -> PSFSet:
     """Load ``band``'s pre-rotated pool as a :class:`PSFSet`.
 
@@ -280,7 +287,8 @@ def load_band_rotpool(
     all rolls) are read — different seeds → different PSF sub-populations,
     the PSF analogue of bootstrap-over-fields. The choice is over cluster
     indices, so the same (seed, count) picks the same physical sky regions
-    in every band. ``crop_to`` center-crops kernels while reading (memmap →
+    in every band. ``part`` limits the choice to the clusters of one part of
+    :mod:`euclid_polish.io.holdout`. ``crop_to`` center-crops kernels while reading (memmap →
     only the crop is materialized). NO background cleaning is applied — pool
     kernels were cleaned at build time.
     """
@@ -294,17 +302,20 @@ def load_band_rotpool(
     with fits.open(path, memmap=True) as hdul:
         primary = cast(fits.PrimaryHDU, hdul[0])
         n_src = int(cast(Any, primary.header["NSRCCLU"]))
-        chosen: set[int] | None = None
-        if subset_clusters is not None and 0 < int(subset_clusters) < n_src:
+        clusters = [index for index in range(n_src) if in_part(PSF_CLUSTER, index, part)]
+        if not clusters:
+            raise ValueError(f"none of the {n_src} cluster(s) in {path} belongs to the {part} part")
+        chosen = set(clusters)
+        if subset_clusters is not None and 0 < int(subset_clusters) < len(clusters):
             rng = np.random.default_rng(subset_seed)
-            chosen = set(rng.choice(n_src, size=int(subset_clusters),
+            chosen = set(rng.choice(clusters, size=int(subset_clusters),
                                     replace=False).tolist())
         for raw_hdu in hdul[1:]:
             h = cast(fits.ImageHDU, raw_hdu)
             if h.data is None or "SRCIDX" not in h.header:
                 continue
             source_index = int(cast(Any, h.header["SRCIDX"]))
-            if chosen is not None and source_index not in chosen:
+            if source_index not in chosen:
                 continue
             data = np.asarray(h.data, np.float32)
             if crop_to is not None and data.shape[0] > crop_to:
@@ -333,11 +344,12 @@ def load_all_band_rotpools(
     crop_to: int | None = None,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     wings: str | None = None,
+    part: str = EVERY,
 ) -> dict[str, PSFSet] | None:
     """All four band pools with a SHARED bagging subset, or ``None`` when any
     band's pool file is missing (caller falls back to the unrotated cluster
     sets). With ``wings`` a ValueError says that the pools were built with
-    others."""
+    others. ``part`` is as in :func:`load_band_rotpool`."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     if not all(os.path.isfile(rotpool_path(b, psf_dir)) for b in Config.BANDS):
         return None
@@ -349,5 +361,5 @@ def load_all_band_rotpools(
     return {b.name: load_band_rotpool(
                 b, psf_dir=psf_dir, subset_clusters=subset_clusters,
                 subset_seed=subset_seed, crop_to=crop_to,
-                target_pixel_scale=target_pixel_scale)
+                target_pixel_scale=target_pixel_scale, part=part)
             for b in Config.BANDS}

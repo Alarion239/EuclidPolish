@@ -323,9 +323,10 @@ def _synthetic_fields(indices: Sequence[int]
         hr_e, clean_e = hr_e[:h, :w], clean_e[:h, :w]
         galaxy = np.asarray(blur_target_array(clean_e, fwhm,
                                               pixel_scale_arcsec=hr.pixel_scale_arcsec), np.float32)
-        star = np.asarray(blur_target_array(np.clip(hr_e - clean_e, 0.0, None), fwhm,
+        star = np.asarray(blur_target_array(hr_e - clean_e, fwhm,
                                             pixel_scale_arcsec=hr.pixel_scale_arcsec), np.float32)
-        yield f"test/{index}", np.asarray(lr.data, np.float32), galaxy, star
+        # A star between the pixels has negative weights, which only the blur turns into light.
+        yield f"test/{index}", np.asarray(lr.data, np.float32), galaxy, np.clip(star, 0.0, None)
 
 
 def _real_lr(ref: str) -> np.ndarray:

@@ -39,12 +39,12 @@ from tests.test_tng_atlas_eligibility import (
 _DONOR_HALF_WIDTHS = (4, 6, 8, 10, 12, 16)
 
 
-def write_fake_atlas(root: Path) -> dict[str, str]:
+def write_fake_atlas(root: Path, first_id: int = 100) -> dict[str, str]:
     """Write a measured six-donor atlas; return the simulator config paths."""
     tng_dir = root / "tng"
     rows = ["id,sfr,mass_stars,m_halo,reff"]
     for index, half in enumerate(_DONOR_HALF_WIDTHS):
-        subhalo_id = str(100 + index)
+        subhalo_id = str(first_id + index)
         directory = tng_dir / subhalo_id
         directory.mkdir(parents=True, exist_ok=True)
         for orientation in range(1, 6):

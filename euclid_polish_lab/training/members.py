@@ -14,15 +14,34 @@ from dataclasses import dataclass, fields, replace
 from os import PathLike
 from typing import Any
 
-from euclid_polish.forward.record_sets.provenance import record_noise_model, record_psf_wings
+from euclid_polish.forward.record_sets.description import (
+    INFIELD_SETTINGS,
+    SCENE_CORRECTIONS,
+    MissingDescriptionError,
+    RecordedScenes,
+    read_recorded_scenes,
+    scene_differences,
+)
+from euclid_polish.forward.record_sets.observation import (
+    ABSENT_SETTINGS,
+    RecordedObservation,
+    observation_differences,
+    read_recorded_observation,
+    recorded_held_out_clusters,
+    recorded_test_sources,
+)
+from euclid_polish.forward.record_sets.provenance import record_noise_model
+from euclid_polish.io.holdout import SHARED
+from euclid_polish.psf.cluster_positions import held_out_clusters
 from euclid_polish.sky.observation.noise import NOISE_MODEL
+from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
+from euclid_polish.training.forward_onthefly import describe_live_observation, live_infield_stars
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings, run_wide_settings
 from euclid_polish.training.settings import (
     FACTS,
-    OBSERVATION_CORRECTIONS,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
@@ -151,11 +170,11 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             yield f"nisp_artefacts={self.nisp_artefacts}"
         if self.forward_onthefly:
             yield f"blank_pixels={self.blank_pixels}"
-            for name in OBSERVATION_CORRECTIONS:
-                if getattr(self, name) != FACTS[name].absent:
-                    yield f"{name}={getattr(self, name)}"
             if self.bright_stars != "off":
                 yield f"bright_stars={self.bright_stars}"
+            for name in (*OBSERVATION_CORRECTIONS, "test_sources"):
+                if getattr(self, name) != FACTS[name].absent:
+                    yield f"{name}={getattr(self, name)}"
 
     def _penalty_words(self) -> Iterable[str]:
         if self.isotropy_penalty:
@@ -489,20 +508,6 @@ def require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], val
             f"{NOISE_MODEL}; regenerate the validation split")
 
 
-def require_matching_psf_wings(specs: Iterable[MemberTrainSpec], validation_path: str) -> None:
-    """Live training has to validate on records whose PSFs have the wings that it trains with."""
-    live = [spec for spec in specs if spec.forward_onthefly]
-    if not live:
-        return
-    recorded = record_psf_wings(validation_path)
-    for spec in live:
-        if spec.psf_wings != recorded:
-            raise ValueError(
-                f"{spec.name} trains with psf_wings={spec.psf_wings!r}, but dirty_validate was observed with "
-                f"{recorded!r}; regenerate the validation split with run_pipeline.py --psf-wings "
-                f"{spec.psf_wings}")
-
-
 def require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], training_path: str,
                                          validation_path: str) -> None:
     """Training and validation records have to share a noise model."""
@@ -515,3 +520,171 @@ def require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], train
             "dirty_train and dirty_validate use different noise models "
             f"({training or 'unrecorded'} versus {validation or 'unrecorded'}); "
             "regenerate both record splits")
+
+
+def _recorded_observation(path: str) -> RecordedObservation | None:
+    """The observation that a record file was generated with, from its provenance."""
+    try:
+        return read_recorded_observation(path)
+    except MissingDescriptionError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - reported; the caller then says that nothing was compared
+        print(f"  ⚠ cannot read observation provenance of {path}: {exc}")
+        return None
+
+
+def _recorded_scenes(path: str) -> RecordedScenes:
+    """How the scenes of a record file were made, from its provenance."""
+    try:
+        return read_recorded_scenes(path)
+    except MissingDescriptionError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - reported; such a file is treated as one that says nothing
+        print(f"  ⚠ cannot read scene provenance of {path}: {exc}")
+        return RecordedScenes({}, complete=False)
+
+
+def _scene_mismatches(live: Collection[MemberTrainSpec], scenes_path: str,
+                      validation_path: str) -> tuple[list[str], list[str]]:
+    """How the scenes that training visits differ from those of the validation, and what is only likely.
+
+    The bright stars in the field are a scene setting of records, but live training adds its own to scenes
+    without stars. An older file does not say whether it has them, so that difference is only likely.
+    """
+    training, validation = _recorded_scenes(scenes_path), _recorded_scenes(validation_path)
+    known = [f"scenes: {line}" for line in scene_differences(
+        validation.settings, training.settings, SCENE_CORRECTIONS, where="in clean_train")]
+    infield = [f"{spec.name}: {line}" for spec in live for line in scene_differences(
+        validation.settings, live_infield_stars(spec), INFIELD_SETTINGS, where="in training")]
+    return (known + infield, []) if validation.complete else (known, infield)
+
+
+def _observation_mismatches(live: Collection[MemberTrainSpec],
+                            recorded: RecordedObservation | None) -> tuple[list[str], list[str]]:
+    """How the observation of the validation differs from live training, and what is only likely.
+
+    A correction is known to be off in records that do not describe themselves.
+    """
+    settings = {} if recorded is None else recorded.settings
+
+    def lines(names: tuple[str, ...]) -> list[str]:
+        return [f"{spec.name}: {line}" for spec in live for line in observation_differences(
+            settings, describe_live_observation(spec), names=names)]
+
+    corrections = lines(OBSERVATION_CORRECTIONS)
+    if recorded is None:
+        return corrections, []
+    rest = lines(tuple(name for name in dict.fromkeys((*ABSENT_SETTINGS, *settings))
+                       if name not in OBSERVATION_CORRECTIONS))
+    return (rest + corrections, []) if recorded.complete else (corrections, rest)
+
+
+def require_validation_of_the_live_observation(
+        specs: Iterable[MemberTrainSpec], scenes_path: str, validation_path: str, *,
+        allow_mismatch: bool = False) -> None:
+    """Live training has to validate on scenes that were made and observed like its own.
+
+    The settings that only make training images more varied are not compared. Records made before 22 December
+    2026 do not say how they were observed, so their differences are only printed. They have none of the
+    corrections of the scenes and the observation, which are younger, so training with one of these on is
+    known to differ from them.
+
+    Parameters
+    ----------
+    specs : iterable of MemberTrainSpec
+    scenes_path : str
+        The file of the ``clean_train`` records.
+    validation_path : str
+        The file of the ``dirty_validate`` records.
+    allow_mismatch : bool, optional
+        Print the differences and train anyway.
+
+    Raises
+    ------
+    ValueError
+        Naming each setting that differs, for every member; or if nothing describes a stamped file.
+    """
+    live = [spec for spec in specs if spec.forward_onthefly]
+    if not live:
+        return
+    try:
+        known, likely = _scene_mismatches(live, scenes_path, validation_path)
+        recorded = _recorded_observation(validation_path)
+    except MissingDescriptionError as error:
+        _refuse_undescribed(error, allow_mismatch)
+        return
+    if recorded is None:
+        print("  ⚠ dirty_validate does not say how it was observed, so only the corrections were compared "
+              "with live training; regenerate the validation split to have it checked")
+    more_known, more_likely = _observation_mismatches(live, recorded)
+    known, likely = known + more_known, likely + more_likely
+    title = "dirty_validate was made or observed differently than the images of live training:"
+    if known and not allow_mismatch:
+        raise ValueError("\n    ".join((title, *known, *likely)) + "\n  regenerate the split that is "
+                         "different, train with its settings, or pass --allow-observation-mismatch")
+    if known or likely:
+        print("  ⚠ " + "\n    ".join((title, *known, *likely)))
+
+
+def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Iterable[str], *,
+                                  allow_undescribed: bool = False) -> None:
+    """The records and live training have to keep the same galaxies and PSF clusters for the test.
+
+    A file whose records have a stamp that nothing describes is an error, or counts as ``"shared"`` with
+    ``allow_undescribed``.
+    """
+    live = [spec for spec in specs if spec.forward_onthefly]
+    if not live:
+        return
+    recorded = {}
+    for path in paths:
+        try:
+            recorded[path] = _test_sources(path)
+        except MissingDescriptionError as error:
+            _refuse_undescribed(error, allow_undescribed)
+            recorded[path] = SHARED
+    for spec in live:
+        for path, value in recorded.items():
+            if value != spec.test_sources:
+                raise ValueError(f"{spec.name} trains with test_sources={spec.test_sources!r}, but {path} "
+                                 f"was generated with {value!r}; the test is only held out if both agree")
+
+
+def require_matching_held_out_clusters(specs: Iterable[MemberTrainSpec], validation_path: str, *,
+                                       psf_dir: str | None = None) -> None:
+    """Training that holds sources out needs kernels that hold out the PSF clusters of the records.
+
+    ``psf_dir`` is the folder of the kernels of the training; the setting ``euclid_psf_dir`` by default.
+
+    Raises
+    ------
+    ValueError
+        If the records or the kernels of the training do not say where these clusters lie, or if they differ.
+    """
+    held_out = [spec for spec in specs if spec.forward_onthefly and spec.test_sources != SHARED]
+    if not held_out:
+        return
+    recorded = recorded_held_out_clusters(validation_path)
+    ours = held_out_clusters(psf_dir, for_training=True)
+    if recorded != ours:
+        raise ValueError(
+            f"{held_out[0].name}: the PSF files of the training keep the clusters at {ours} (RA, DEC) for "
+            f"the test, but {validation_path} was made with "
+            f"{'unrecorded ones' if recorded is None else recorded}; use the PSF files of the records, or "
+            "generate the records again")
+
+
+def _refuse_undescribed(error: MissingDescriptionError, allow: bool) -> None:
+    if not allow:
+        raise ValueError(f"{error}, or pass --allow-observation-mismatch") from error
+    print(f"  ⚠ {error}")
+
+
+def _test_sources(path: str) -> str:
+    try:
+        return recorded_test_sources(path)
+    except MissingDescriptionError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - reported; a file that says nothing is older than the split
+        print(f"  ⚠ cannot read provenance of {path}: {exc}")
+        return SHARED

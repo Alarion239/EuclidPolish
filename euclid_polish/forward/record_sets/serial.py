@@ -8,12 +8,14 @@ import time
 import tensorflow as tf
 from tqdm import tqdm
 
+from euclid_polish.forward.record_sets.continuation import finished_splits
+from euclid_polish.forward.record_sets.description import file_descriptors
 from euclid_polish.forward.record_sets.files import (
     SPLITS,
-    is_complete,
     remove_files,
     sources_path,
 )
+from euclid_polish.forward.record_sets.observation import recorded_test_sources
 from euclid_polish.forward.record_sets.provenance import FileStamps, finalize
 from euclid_polish.forward.record_sets.request import OBSERVATION_STREAM, SCENE_STREAM, RecordRun, split_rng
 from euclid_polish.forward.record_sets.starfull import observe_with_stars, recorded_stars
@@ -55,7 +57,10 @@ def generate_scenes(run: RecordRun, simulator: SkySimulator) -> None:
     ``simulator`` is that of the run's models; the caller builds it, because it needs the galaxy atlas.
     """
     os.makedirs(run.records_dir, exist_ok=True)
-    provenance = run.provenance(run.models.scenes)
+    finished = finished_splits(
+        run, [split for split in SPLITS if run.splits.selected(split) and run.splits.size(split) > 0],
+        lambda _split: ("clean", "sources"), scenes=True)
+    provenance = run.provenance(run.models.scenes, observes=False)
     run.log(f"  run_seed={run.seed}  (replay with --seed {run.seed})")
     run.log_targets()
     run.remove_old_files()
@@ -67,7 +72,7 @@ def generate_scenes(run: RecordRun, simulator: SkySimulator) -> None:
             continue
         if not run.splits.selected(split):
             run.log(f"  {split}: not selected — leaving existing data untouched")
-        elif not run.splits.is_anew(split) and is_complete(run.records_dir, split, ("clean", "sources"), n):
+        elif split in finished:
             run.log(f"  {split}: clean already complete ({n} records) — skipping")
             progress.add(n, f"{split} already complete")
         else:
@@ -79,7 +84,7 @@ def _generate_split(run: RecordRun, split: str, simulator: SkySimulator, provena
     n = run.splits.size(split)
     # With its own generator and an unused set of donors every split replays, whatever the run does before it.
     rng = split_rng(run.seed, split, SCENE_STREAM)
-    simulator.reset_donor_balance()
+    simulator.reset_donor_balance(run.models.part(split))
     run.log(f"  {split}: generating {n} images  (run_seed={run.seed})")
     started = time.perf_counter()
     stamps = FileStamps(provenance, split)
@@ -101,6 +106,10 @@ def _generate_split(run: RecordRun, split: str, simulator: SkySimulator, provena
 
 def observe_scenes(run: RecordRun) -> None:
     """Write ``hr_<split>`` and ``dirty_<split>`` from the scenes and their recorded stars on disk."""
+    finished = finished_splits(
+        run, [split for split in SPLITS if run.splits.selected(split) and not run.splits.clean_only(split)
+              and os.path.exists(tfrecord_path(run.records_dir, f"clean_{split}"))],
+        lambda _split: OBSERVED_KINDS, observes=True)
     if run.splits.anew or run.splits.force:
         for split in SPLITS:
             if run.splits.is_anew(split):
@@ -109,9 +118,9 @@ def observe_scenes(run: RecordRun) -> None:
     psf_sets = run.models.psf_sets()
     for band, psf_set in psf_sets.items():
         run.log(f"  PSF[{band}]: {psf_set.n} kernel(s), shape={psf_set.shape}, {psf_set.pixel_scale}\"/pix")
-    simulator = run.models.observation_simulator(psf_sets)
+    simulators = run.models.observation_simulators(psf_sets)
     run.log_observation()
-    provenance = run.provenance(simulator.config)
+    provenance = run.provenance(run.models.observation, makes_scenes=False)
     run.log(f"  run_seed={run.seed}  (replay with --seed {run.seed})")
     scenes = {split: _count_scenes(run.records_dir, split) for split in SPLITS}
     progress = _Progress("forward-modelling HR → LR",
@@ -127,17 +136,26 @@ def observe_scenes(run: RecordRun) -> None:
             remove_files(run.records_dir, split, OBSERVED_KINDS, log=run.log)
             run.log(f"  {split}: on-the-fly mode — clean only, skipping hr + dirty")
             progress.add(scenes[split], f"{split} clean-only (on-the-fly)")
-        elif not run.splits.is_anew(split) and is_complete(run.records_dir, split, OBSERVED_KINDS,
-                                                           run.splits.size(split)):
+        elif split in finished:
             run.log(f"  {split}: already complete — skipping")
             progress.add(scenes[split], f"{split} already complete")
         else:
+            _check_scene_sources(run, path)
+            simulator = simulators[run.models.part(split)]
             _observe_split(run, split, scenes[split], simulator, provenance, progress)
 
 
 def _count_scenes(records_dir: str, split: str) -> int:
     path = tfrecord_path(records_dir, f"clean_{split}")
     return sum(1 for _ in tf.data.TFRecordDataset(path)) if os.path.exists(path) else 0
+
+
+def _check_scene_sources(run: RecordRun, path: str) -> None:
+    """Raise ValueError if the scenes were made for another choice of the galaxies of the test."""
+    made_with = recorded_test_sources(path)
+    if made_with != run.models.test_sources:
+        raise ValueError(f"{path} was generated with test_sources={made_with!r}, but this run observes with "
+                         f"{run.models.test_sources!r}; use the same value or generate the scenes again")
 
 
 def _scene_file_id(path: str) -> ProvId | None:
@@ -169,6 +187,11 @@ def _observe_split(run: RecordRun, split: str, n: int, simulator: ObservationSim
             hr_writer.write(hr, index=i)
             lr_writer.write(lr, index=i)
             progress.add(1, f"forward {split} {i + 1}/{n}")
+    if provenance is not None:
+        # The scenes of this file were made by an earlier run, with the settings that their own file says.
+        provenance.descriptors.pop("scenes", None)
+        provenance.descriptors |= {name: value for name, value in file_descriptors(path).items()
+                                   if name == "scenes"}
     finalize(provenance, run.records_dir, split, OBSERVED_KINDS, parents, log=run.log)
     run.log(f"  {split}: done in {time.perf_counter() - started:.1f} s → "
             f"kept clean + wrote hr + dirty {split}")

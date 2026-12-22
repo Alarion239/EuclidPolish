@@ -30,12 +30,13 @@ from euclid_polish.training import forward_onthefly
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard
 from tests.golden.make_forward_golden import psf_sets, scene, star_prior
+from tests.golden.old_defaults import OLD_DEFAULTS
 
 REFERENCE = Path(__file__).with_name("model_train.json")
 
 KNEES = (0.1, 1.0, 10.0, 100.0)
 LEARNED = {"asinh_knees": KNEES, "output_knee": 0.1, "learn_output_knee": True}
-LIVE = {"forward_onthefly": True, "hr_crop_size": 64, "crops_per_field": 2}
+LIVE = {"forward_onthefly": True, "hr_crop_size": 64, "crops_per_field": 2, **OLD_DEFAULTS}
 #: Channel counts of the arrays the recorded losses and stretches are probed with.
 BANDS = 4
 _DIGITS = 5

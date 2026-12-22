@@ -19,6 +19,8 @@ from euclid_polish.image import Image, Role
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.photometry import ab_mag_to_electrons
 from euclid_polish.sky.generation.profiles import compute_sersic_stamp
+from euclid_polish.sky.generation.scene_stars import deposit_point
+from euclid_polish.sky.observation.observation_config import EXACT, NEAREST_PIXEL, STAR_POSITIONS
 
 _DEFAULT_N_GALAXIES = (5, 20)
 
@@ -76,6 +78,11 @@ class SersicScenes:
     color_scatter_mag : float, mag
         Standard deviation of the magnitude offset of a source between the first
         band and each other band.
+    star_positions : {"nearest_pixel", "exact"}
+        ``"nearest_pixel"`` puts every star on the center of a pixel. ``"exact"`` puts it anywhere, as a
+        small patch of weights with negative ones among them
+        (:mod:`~euclid_polish.sky.generation.scene_stars`); it needs the pixels of Euclid. Observe such
+        scenes with a forward model that has the same setting.
 
     Notes
     -----
@@ -107,6 +114,7 @@ class SersicScenes:
     axis_ratio: tuple[float, float] = (0.2, 1.0)
     star_mag: tuple[float, float] = (18.0, 24.0)
     color_scatter_mag: float = 0.3
+    star_positions: str = NEAREST_PIXEL
 
     def __post_init__(self) -> None:
         if self.size < 1 or self.size % self.instrument.rebin:
@@ -127,6 +135,12 @@ class SersicScenes:
         _check_range("half_light_radius_arcsec", self.half_light_radius_arcsec, above=0.0)
         _check_range("sersic_index", self.sersic_index, above=0.0)
         _check_range("axis_ratio", self.axis_ratio, above=0.0, at_most=1.0)
+        if self.star_positions not in STAR_POSITIONS:
+            raise ValueError(
+                f"star_positions must be one of {', '.join(STAR_POSITIONS)}, got {self.star_positions!r}")
+        if self.star_positions == EXACT and self.instrument.hr_scale_arcsec != EUCLID.hr_scale_arcsec:
+            raise ValueError(f"star_positions='exact' needs pixels of {EUCLID.hr_scale_arcsec} arcsec, "
+                             f"got {self.instrument.hr_scale_arcsec}")
         if not math.isfinite(self.count_slope):
             raise ValueError(f"count_slope must be finite, got {self.count_slope}")
         if not (math.isfinite(self.color_scatter_mag) and self.color_scatter_mag >= 0.0):
@@ -171,7 +185,8 @@ class SersicScenes:
         galaxies : Image, shape (size, size, C), electrons over the exposure stack
             The galaxies alone. Its metadata lists the stars too.
         stars : ndarray, shape (size, size, C), electrons over the exposure stack
-            Each star fills one high-resolution pixel.
+            Each star fills one high-resolution pixel, or a patch with ``star_positions="exact"``, which
+            the metadata of ``galaxies`` then says too.
         """
         rng = np.random.default_rng(rng)
         shape = (self.size, self.size, len(self.instrument.bands))
@@ -179,6 +194,7 @@ class SersicScenes:
         stars = np.zeros(shape, dtype=np.float32)
         galaxy_records = [self._add_galaxy(galaxies, rng) for _ in range(self._draw_n_galaxies(rng))]
         star_records = [self._add_star(stars, rng) for _ in range(_draw_count(self.n_stars, rng))]
+        said = {} if self.star_positions == NEAREST_PIXEL else {"star_positions": self.star_positions}
         image = Image(
             data=galaxies,
             pixel_scale_arcsec=self.instrument.hr_scale_arcsec,
@@ -186,7 +202,7 @@ class SersicScenes:
             is_clean=True,
             role=Role.CLEAN,
             metadata={"population": "illustrative Sersic scenes",
-                      "galaxies": galaxy_records, "stars": star_records},
+                      "galaxies": galaxy_records, "stars": star_records, **said},
         )
         return image, stars
 
@@ -259,6 +275,10 @@ class SersicScenes:
 
     def _add_star(self, canvas: np.ndarray, rng: np.random.Generator) -> dict[str, Any]:
         magnitudes = self._draw_band_magnitudes(float(rng.uniform(*self.star_mag)), rng)
+        if self.star_positions == EXACT:
+            x, y = (float(v) for v in rng.uniform(-0.5, self.size - 0.5, size=2))
+            deposit_point(canvas, x, y, self._fluxes(magnitudes).tolist(), positions=EXACT)
+            return {"x_pix": x, "y_pix": y, "magnitudes": magnitudes}
         x, y = (int(v) for v in rng.integers(0, self.size, size=2))
         canvas[y, x] += self._fluxes(magnitudes)
         return {"x_pix": x, "y_pix": y, "magnitudes": magnitudes}

@@ -8,9 +8,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from euclid_polish.training.settings import FACTS, OBSERVATION_CORRECTIONS
+from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
+from euclid_polish.training.settings import FACTS
 
-_OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS
+#: ``star_positions`` is a correction too, but the references hold it.
+_OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS if name != "star_positions"
         for spelling in (name, "--" + name.replace("_", "-"))}
 _OFF["scored_knees"] = FACTS["scored_knees"].absent
 #: A space, and in a job script the end of its line.

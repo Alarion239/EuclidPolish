@@ -79,6 +79,10 @@ class GenerationContext:
             self._file_ids[key] = fid
         return fid
 
+    def continue_file(self, kind: str, subset: str, file_id: ProvId) -> None:
+        """Take the id of a record file that a stopped run began and this one completes."""
+        self._file_ids[(kind, subset)] = file_id
+
     def stamp(self, kind: str, subset: str, *,
               parents: Sequence[ProvId] = ()) -> Stamp:
         """The stamp every record of this ``kind``/``subset`` carries."""

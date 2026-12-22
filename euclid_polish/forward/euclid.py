@@ -17,6 +17,7 @@ from euclid_polish.psf.model import PSFModel
 from euclid_polish.psf.psf_library import load_all_band_psf_sets
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.settings import get_settings
+from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -176,7 +177,15 @@ class EuclidForwardModel(ObservationModel):
         stars: np.ndarray | None = None,
         rng: int | np.random.Generator | None = None,
     ) -> Observation:
-        """Observe one scene. See :meth:`ObservationModel.observe`."""
+        """Observe one scene. See :meth:`ObservationModel.observe`.
+
+        With the setting ``star_positions="exact"`` the stars have to be drawn that way too.
+        :class:`~euclid_polish.sky.generation.sersic_scenes.SersicScenes` does it and says so in
+        ``scene.metadata["star_positions"]``; a plane of your own needs the same entry. A ValueError is
+        raised if the two differ.
+        """
         stars = check_scene(scene, stars, self.instrument)
-        lr, truth = self.simulator.process(scene, np.random.default_rng(rng), star_hr_4ch=stars)
+        lr, truth = self.simulator.process(
+            scene, np.random.default_rng(rng), star_hr_4ch=stars,
+            star_positions=scene.metadata.get("star_positions", NEAREST_PIXEL))
         return Observation(lr=lr.with_role(Role.LR), truth=truth.with_role(Role.HR))

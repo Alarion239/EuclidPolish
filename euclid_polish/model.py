@@ -423,7 +423,7 @@ class Model:
         if settings.forward_onthefly:
             psf_sets, note = member_psf_sets(
                 seed=self._seed, psf_subset=settings.psf_subset, psf_wings=settings.psf_wings,
-                keep_negative_pixels=settings.keeps_negative_pixels)
+                keep_negative_pixels=settings.keeps_negative_pixels, test_sources=settings.test_sources)
             forward = run_setup.live_forward(settings, psf_sets, note, seed=self._seed, scale=self._scale)
             train = self._build_onthefly_pipeline(train_hr_path, settings.batch_size, forward)
         else:

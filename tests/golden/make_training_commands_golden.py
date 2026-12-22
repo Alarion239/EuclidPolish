@@ -2,7 +2,7 @@
 
 The forms are those that the Models > Train page and the Runs > Steps card send for the kept networks: a
 continued and a forked EuclidPOLISH, a new one with the production recipe, and POLISH. Run it with the code
-whose commands are the reference: ``python tests/golden/make_training_commands_golden.py``.
+whose commands are the reference: ``python -m tests.golden.make_training_commands_golden``.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from unittest import mock
 
 from euclid_polish_lab.web import job_config
 from euclid_polish_lab.web.steps import training
+from tests.golden.old_defaults import OLD_DEFAULTS
 
 REFERENCE = Path(__file__).with_name("training_commands.json")
 
@@ -72,9 +73,9 @@ FORMS: dict[str, dict[str, str]] = {
 
 
 def command(form: dict[str, str]) -> list[str]:
-    """The program and its arguments for a form of the Train page, with the default System > Config."""
+    """The program and its arguments for a form of the Train page, with a System > Config that holds the old defaults."""
     step = training.EnsembleTrainStep()
-    config = job_config.JobConfig()
+    config = job_config.JobConfig(**OLD_DEFAULTS)
     with (mock.patch.object(job_config, "load", lambda: config),
           mock.patch.object(training, "next_member_names",
                             lambda _folder, count: [f"member_{300 + i}" for i in range(count)]),

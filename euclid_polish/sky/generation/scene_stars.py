@@ -1,13 +1,63 @@
-"""Stars of a scene: their records, and point sources on the HR grid."""
+"""Stars of a scene: their records, and point sources on the HR grid.
+
+A star has a real position, but one HR pixel is 0.05 arcsec wide. At :data:`NEAREST_PIXEL` the whole star
+goes to the closest pixel, up to 0.035 arcsec away. At :data:`EXACT` it becomes a small patch of
+weights that sum to one (:func:`subpixel_weights`). The Gaussian of the training target turns the patch into
+the same Gaussian centered at the exact position, and the much wider PSF of the observation moves the star
+there as well. The patch has small negative weights, which only the plane before any blur shows.
+"""
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
+
 import numpy as np
 
+from euclid_polish import _training_defaults as defaults
 from euclid_polish.config import Config
+from euclid_polish.instrument import EUCLID
 from euclid_polish.photometry import MAGNITUDE_COLUMNS, ab_mag_to_electrons
 from euclid_polish.sky.generation.stellar_sed import EmpiricalStellarPrior, sample_stellar_sed
+from euclid_polish.sky.observation.observation_config import EXACT, NEAREST_PIXEL, STAR_POSITIONS
 from euclid_polish.sky.observation.off_field_stars import OffFieldPrior, draw_infield_bright_magnitudes
+
+# The weights fall by a factor of five per pixel; those outside the patch or below the limit would move
+# 1e-5 of the light.
+_PATCH_RADIUS = 8
+_SMALLEST_WEIGHT = 1e-5
+#: Pixels of the ring on which the weights are solved. It is so long that its ends do not meet.
+_RING = 128
+_TARGET_SIGMA_PIXELS = (
+    defaults.TARGET_PSF_FWHM_ARCSEC / EUCLID.hr_scale_arcsec / (2.0 * math.sqrt(2.0 * math.log(2.0))))
+
+
+def subpixel_weights(offset: float) -> np.ndarray:
+    """Weights along one axis that put a point ``offset`` HR pixels from the middle of the patch.
+
+    Convolved with the sampled Gaussian of the training target (FWHM 0.066 arcsec) they give the Gaussian
+    centered at ``offset``, sampled on the same pixels. Splitting the point between two pixels instead would
+    keep its center but widen it: its target would lose 27% of its sharpness (sum of squares).
+
+    Parameters
+    ----------
+    offset : float
+        Position of the point, -0.5 to 0.5.
+
+    Returns
+    -------
+    ndarray, shape (17,)
+        They sum to 1; the outer ones alternate in sign.
+    """
+    pixels = np.arange(_RING) - _RING // 2
+
+    def spectrum(center: float) -> np.ndarray:
+        samples = np.exp(-0.5 * ((pixels - center) / _TARGET_SIGMA_PIXELS) ** 2)
+        return np.fft.rfft(np.fft.ifftshift(samples))
+
+    ring = np.fft.fftshift(np.fft.irfft(spectrum(offset) / spectrum(0.0), _RING))
+    weights = ring[_RING // 2 - _PATCH_RADIUS:_RING // 2 + _PATCH_RADIUS + 1]
+    return weights / weights.sum()
 
 
 def star_band_magnitudes_from_record(star: dict) -> dict[str, float]:
@@ -25,23 +75,53 @@ def _deposit_star(
     mag_vis: float,
     *,
     band_magnitudes: dict[str, float],
+    positions: str = NEAREST_PIXEL,
 ) -> None:
-    """Drop a point source at the nearest HR pixel in all four bands."""
-    H, W, C = canvas_4ch.shape
+    """Drop a point source in all four bands. ``positions`` is of STAR_POSITIONS."""
+    fluxes = [float(ab_mag_to_electrons(float(band_magnitudes[name]), Config.get_band(name)))
+              for name in Config.LR_INPUT_BAND_NAMES]
+    deposit_point(canvas_4ch, x_pix, y_pix, fluxes, positions=positions)
+
+
+def deposit_point(canvas: np.ndarray, x_pix: float, y_pix: float, fluxes: Sequence[float], *,
+                  positions: str) -> None:
+    """Add a point of light to ``canvas``, shape ``(H, W, C)``; nothing if it is outside.
+
+    Parameters
+    ----------
+    canvas : ndarray, electrons per HR pixel
+    x_pix, y_pix : float
+        Position in HR pixels.
+    fluxes : sequence of float, electrons
+        One per band.
+    positions : {"nearest_pixel", "exact"}
+        See the module.
+    """
+    if positions not in STAR_POSITIONS:
+        raise ValueError(f"star positions must be one of {', '.join(STAR_POSITIONS)}, got {positions!r}")
+    H, W = canvas.shape[:2]
     ix = int(round(x_pix))
     iy = int(round(y_pix))
     if not (0 <= ix < W and 0 <= iy < H):
         return
-    for k, band_name in enumerate(Config.LR_INPUT_BAND_NAMES):
-        band = Config.get_band(band_name)
-        mag_k = float(band_magnitudes[band_name])
-        canvas_4ch[iy, ix, k] += np.float32(ab_mag_to_electrons(mag_k, band))
+    patch = np.ones((1, 1))
+    if positions == EXACT:
+        patch = np.outer(subpixel_weights(y_pix - iy), subpixel_weights(x_pix - ix))
+        patch[np.abs(patch) < _SMALLEST_WEIGHT] = 0.0
+        patch /= patch.sum()
+    reach = patch.shape[0] // 2
+    top, left = iy - reach, ix - reach
+    rows, columns = slice(max(0, top), iy + reach + 1), slice(max(0, left), ix + reach + 1)
+    inside = canvas[rows, columns]
+    patch = patch[rows.start - top:, columns.start - left:][:inside.shape[0], :inside.shape[1]]
+    for k, flux in enumerate(fluxes):
+        inside[..., k] += (flux * patch).astype(np.float32)
 
 
-def deposit_star_record(canvas: np.ndarray, star: dict) -> None:
-    """Add the star of one record to ``canvas``."""
+def deposit_star_record(canvas: np.ndarray, star: dict, *, positions: str = NEAREST_PIXEL) -> None:
+    """Add the star of one record to ``canvas``. ``positions`` is of STAR_POSITIONS."""
     _deposit_star(canvas, star["x_pix"], star["y_pix"], star["mag_vis"],
-                  band_magnitudes=star_band_magnitudes_from_record(star))
+                  band_magnitudes=star_band_magnitudes_from_record(star), positions=positions)
 
 
 def draw_star_record(rng: np.random.Generator, position: tuple[float, float],
@@ -62,13 +142,13 @@ def _random_position(rng: np.random.Generator, side: int) -> tuple[float, float]
 
 def inject_random_stars(
     canvas_4ch: np.ndarray, rng: np.random.Generator, *,
-    n_stars: int, stellar_prior: EmpiricalStellarPrior,
+    n_stars: int, stellar_prior: EmpiricalStellarPrior, positions: str = NEAREST_PIXEL,
 ) -> list[dict]:
     """Draw ``n_stars`` random point sources and DEPOSIT them onto ``canvas_4ch``.
 
     The on-the-fly forward calls it to inject a FRESH star realization per
     visit (generation instead records a field's fixed validate/test stars, and
-    the observation adds them from the records) — stars are HR deltas added *before* the
+    the observation adds them from the records) — stars are points added *before* the
     PSF/rebin, so the forward gives them realistic shape; the target keeps
     them.
     Returns the per-star metadata (position + four-band magnitudes), so a
@@ -78,7 +158,7 @@ def inject_random_stars(
     stars = []
     for _ in range(int(n_stars)):
         star = draw_star_record(rng, _random_position(rng, side), stellar_prior)
-        deposit_star_record(canvas_4ch, star)
+        deposit_star_record(canvas_4ch, star, positions=positions)
         stars.append(star)
     return stars
 
@@ -100,10 +180,11 @@ def draw_bright_stars(
 def inject_bright_stars(
     canvas_4ch: np.ndarray, rng: np.random.Generator, *, prior: OffFieldPrior,
     stellar_prior: EmpiricalStellarPrior, mag_min: float, pixel_scale_arcsec: float,
+    positions: str = NEAREST_PIXEL,
 ) -> list[dict]:
     """Draw (:func:`draw_bright_stars`) and DEPOSIT the bright in-field stars."""
     stars = draw_bright_stars(rng, canvas_4ch.shape[0], prior=prior, stellar_prior=stellar_prior,
                               mag_min=mag_min, pixel_scale_arcsec=pixel_scale_arcsec)
     for star in stars:
-        deposit_star_record(canvas_4ch, star)
+        deposit_star_record(canvas_4ch, star, positions=positions)
     return stars

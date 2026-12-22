@@ -20,7 +20,7 @@ class _FakeSim:
     def __init__(self, cat, cfg, vis_psf_set=None):
         pass
 
-    def reset_donor_balance(self):
+    def reset_donor_balance(self, part):
         pass
 
     def simulate_field(self, rng, n_stars=None):
@@ -99,7 +99,7 @@ def test_each_split_starts_from_a_fresh_donor_balance(
 
     monkeypatch.setattr(_FakeSim, "simulate_field", simulate_field)
     monkeypatch.setattr(
-        _FakeSim, "reset_donor_balance", lambda self: events.append("reset"),
+        _FakeSim, "reset_donor_balance", lambda self, part: events.append("reset"),
     )
     rp.step_generate(_args(tmp_path))
     assert events == [
