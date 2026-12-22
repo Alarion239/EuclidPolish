@@ -496,6 +496,7 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 - The console and the training figure call `combined_loss` the mean absolute error.
 - Console: Models > Train starts a new model with the recipe of the library (ICNR is off for EuclidPOLISH), asks for
   the file with the real cutouts, and says which modes are one-shot.
+- Console: the step that generates records has a field `blank_pixels`. The recipe of EuclidPOLISH needs `dr1`.
 - Console: a refit of the galaxies keeps the color settings of the active calibration unless others are chosen.
 - A resumed generation refuses records with other held-out clusters. Live training also checks the test records, all
   settings of the scenes and its star prior.
@@ -595,6 +596,13 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 - `scripts/run_pipeline.py` without a galaxy prior crashed.
 - A network trained with `Model.train` alone lost its knees when loaded again; so did the milestones of a run.
 - A diverged run was reported as finished.
+- A run of `scripts/train_ensemble.py` whose records do not fit left its empty member folder behind and used up the
+  number. Rotation pools or real cutouts that are missing or do not fit are now named before the records are
+  copied, with status 2.
+- `--mode continue` writes the `final/` of a run that was killed between its last validation and its end.
+- Records copied without their description files are refused with the names of the files to copy. With them, live
+  training no longer needs the provenance store to know the noise model.
+- A generation run names a prior that is not active or not valid before its workers start.
 - A first run that ended without a checkpoint left an `origin.json` that the next run in the folder kept.
 - A damaged checkpoint gave an obscure TensorFlow error; it now names the folder.
 - Cutouts were checked against the reference pixel of the header, not their center.
