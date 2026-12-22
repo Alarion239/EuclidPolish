@@ -345,8 +345,9 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, jobsError, m
         <div className="mdl-stack">
           <Card aria-label="What to train">
             <CardHead title="What to train" sub={<>
-              {form.mode === "continue" ? "each model is one task of a job array"
-                : form.mode === "fork" ? "the network and its weights come from an existing model" : "one row per new model"}
+              {form.mode === "continue" ? "each model is one task of a job array; one continued to a new target is not one-shot"
+                : form.mode === "fork" ? "the network and its weights come from an existing model, so it is not one-shot"
+                  : "one row per new model; one-shot: random weights, one run, every setting fixed at the start"}
               {" · "}<Term id="euclidpolish" /> or <Term id="polish" />
             </>} right={<Segmented<TrainMode> size="sm" aria-label="Train mode" value={form.mode} onChange={setMode}
               options={[{ value: "add", label: "Add" }, { value: "continue", label: "Continue" }, { value: "fork", label: "Fork" }]} />} />
