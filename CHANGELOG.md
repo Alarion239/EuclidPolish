@@ -572,6 +572,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- The description of a training split that stays clean (`--onthefly-train`) no longer names PSF kernels, held-out
+  clusters or an observation, so training with other PSFs does not refuse it.
 - `extract_all_band_psfs.py` checks the cutouts in `--max-procs` processes instead of one, with the same
   accepted stars and messages.
 - Reading the Q1 mosaics from the cloud copy retries a connection that drops inside a body, and one failed

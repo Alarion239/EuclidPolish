@@ -10,7 +10,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from euclid_polish.forward.record_sets import description, observation, provenance, request, serial
+from euclid_polish.forward.record_sets import (
+    description,
+    observation,
+    parallel,
+    provenance,
+    request,
+    serial,
+)
 from euclid_polish.instrument import EUCLID
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.psf import PSF, PSFSet
@@ -22,6 +29,7 @@ from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish.training.run_setup import write_run_files
 from euclid_polish_lab.training import members
 from scripts import pregenerate_psf_rotations, run_pipeline, train_ensemble
+from tests._record_sets import InlinePool
 from tests.test_examples import commands, page
 from tests.test_forward_onthefly import _stellar_prior_payload
 
@@ -52,9 +60,10 @@ def _write_pool(kernels: str, folder: Path, monkeypatch) -> str:
     return str(folder)
 
 
-def _make(root: Path, kernels: str, *flags: str) -> ProvStore:
-    """Small records of ``scripts/run_pipeline.py`` in ``root``, and the store that knows them."""
-    (root / "records").mkdir()
+def _make(root: Path, kernels: str, *flags: str, workers: int = 0) -> ProvStore:
+    """Small records of ``scripts/run_pipeline.py`` in ``root``, and the store that knows them. With
+    ``workers``, made as that many parallel ones would, in this process."""
+    (root / "records").mkdir(parents=True)
     store = ProvStore(str(root / "prov"))
     with pytest.MonkeyPatch.context() as patched:
         patched.setattr(request, "make_generation_context",
@@ -64,8 +73,14 @@ def _make(root: Path, kernels: str, *flags: str) -> ProvStore:
             "--ntest", "1", "--image-size", "96", "--galaxy-density-arcmin2", "0", "--lens-density-arcmin2", "0",
             "--star-prior-json", json.dumps(STARS), "--onthefly-train", "--seed", "3"])
         run = run_pipeline._record_run(args)
-        serial.generate_scenes(run, run.models.scene_simulator(run.models.psf_sets(), None))
-        serial.observe_scenes(run)
+        if workers:
+            patched.setattr(parallel, "_maker", None)
+            patched.setattr(parallel, "fork_context", lambda: None)
+            patched.setattr(parallel, "ProcessPoolExecutor", InlinePool)
+            parallel.make_records(run, workers)
+        else:
+            serial.generate_scenes(run, run.models.scene_simulator(run.models.psf_sets(), None))
+            serial.observe_scenes(run)
     return store
 
 
@@ -211,6 +226,49 @@ def test_a_run_resumed_on_other_kernels_is_no_longer_one_shot(made, tmp_path, ca
 def test_every_file_holds_out_the_clusters_of_the_training(made, records, kind, split):
     _describe(records, kind, split, lambda said: said.update(held_out_clusters=[[275.74, 66.55]]))
     with pytest.raises(ValueError, match=rf"{kind}_{split}.* was made with \[\[275.74, 66.55\]\]"):
+        _check(records, made[1])
+
+
+def _said(records: Path, kind: str, split: str) -> dict:
+    """What the description of one file says."""
+    said: dict = {}
+    _describe(records, kind, split, said.update)
+    return said
+
+
+def test_clean_training_scenes_of_other_kernels_can_be_trained_on(made, records, tmp_path, monkeypatch, capsys):
+    """Clean scenes show no PSF and are not observed, so their description names neither."""
+    other = _write_kernels(tmp_path / "other", vis_width=1.5, order=range(CLUSTERS - 1, -1, -1))
+    _make(tmp_path / "other_run", other, "--star-density-arcmin2",
+          f"{stellar_prior_density_arcmin2(STARS):g}", "--test-sources", "held_out", workers=1)
+    # The clean training file of the other set, and its description, in place of this set's.
+    shutil.copy(tmp_path / "other_run" / "records" / "clean_train.tfrecord", records)
+    for folder in (records, tmp_path / "other_run" / "records"):
+        for path in folder.glob("*artifact.json"):
+            said = json.loads(path.read_text())["descriptors"]
+            if (said["kind"], said["subset"]) != ("clean", "train"):
+                continue
+            if folder == records:
+                path.unlink()
+            else:
+                shutil.copy(path, records)
+    said = _said(records, "clean", "train")
+    assert not {"observation", "psf_kernels", "psf_kinds", "held_out_clusters"} & said.keys()
+    assert said["test_sources"] == "held_out" and said["scenes"]
+    assert {"observation", "psf_kernels", "psf_kinds", "held_out_clusters"} <= _said(
+        records, "dirty", "validate").keys()
+    pool = _write_pool(made[1], tmp_path / "pool", monkeypatch)
+    capsys.readouterr()
+    _check(records, pool)
+    assert "⚠" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("key, value, message", [
+    ("test_sources", "shared", "clean_train.* was generated with 'shared'"),
+    ("scenes", {}, "scenes: ")])
+def test_the_galaxies_and_scenes_of_clean_training_are_still_checked(made, records, key, value, message):
+    _describe(records, "clean", "train", lambda said: said.update({key: value}))
+    with pytest.raises(ValueError, match=message):
         _check(records, made[1])
 
 

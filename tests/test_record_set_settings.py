@@ -113,6 +113,28 @@ CHANGES = {
 OBSERVED = [name for name, change in CHANGES.items() if {"observation", "psf_wings"} & change.keys()]
 
 
+# -- the description of a clean split -- #
+
+def _descriptions(folder: Path) -> dict[tuple[str, str], set[str]]:
+    found = {}
+    for path in folder.glob("*artifact.json"):
+        said = json.loads(path.read_text())["descriptors"]
+        found[said["kind"], said["subset"]] = set(said)
+    return found
+
+
+def test_a_split_that_is_only_clean_names_no_psf_and_no_observation(tmp_path):
+    run = _run(tmp_path, test_sources=HELD_OUT)
+    run = replace(run, splits=SplitRequest({"train": FIELDS, "validate": FIELDS}, clean_train_only=True))
+    parallel.make_records(run, 2)
+    found = _descriptions(tmp_path)
+    psf = {"observation", "psf_kernels", "psf_kinds", "held_out_clusters"}
+    assert not psf & found["clean", "train"]
+    assert {"scenes", "test_sources", "subset"} <= found["clean", "train"]
+    for kind in ("clean", "hr", "dirty"):
+        assert psf <= found[kind, "validate"]
+
+
 # -- the description of a continued set -- #
 
 def test_a_continued_set_says_how_it_was_made(tmp_path, monkeypatch):

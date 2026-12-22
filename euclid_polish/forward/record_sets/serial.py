@@ -100,7 +100,8 @@ def _generate_split(run: RecordRun, split: str, simulator: SkySimulator, provena
             writer.write(scene, index=i)
             sources.add_field(i, drawn)
             progress.add(1, f"generate {split} {i + 1}/{n}")
-    finalize(provenance, run.records_dir, split, ("clean",), log=run.log)
+    finalize(provenance, run.records_dir, split, ("clean",), clean_only=run.splits.clean_only(split),
+             log=run.log)
     run.log(f"  {split}: done — {writer.count} → {writer.path}  ({time.perf_counter() - started:.1f} s)")
 
 

@@ -246,7 +246,7 @@ def _make_split(run: RecordRun, split: str, workers: int, pools: _Pools, provena
         pools.make(shards)
     reporter.set_stage(f"merging {split} shards")
     merge_shards(run.records_dir, split, kinds)
-    finalize(provenance, run.records_dir, split, ("clean",), log=run.log)
+    finalize(provenance, run.records_dir, split, ("clean",), clean_only=clean_only, log=run.log)
     if not clean_only:
         parents = () if provenance is None else (provenance.file_id("clean", split),)
         finalize(provenance, run.records_dir, split, OBSERVED_KINDS, parents, log=run.log)

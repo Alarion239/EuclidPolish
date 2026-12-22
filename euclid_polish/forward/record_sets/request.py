@@ -196,7 +196,8 @@ class RecordRun:
 
         The description of every file says which sources the splits share, how the scenes were made if the run
         ``makes_scenes``, and the complete observation with its kernels if it ``observes`` them. Training
-        compares them with its own.
+        compares them with its own. A split that is only clean leaves out what is about PSFs and observation,
+        see :func:`~euclid_polish.forward.record_sets.provenance.finalize`.
         """
         context = make_generation_context(config, seed=self.seed)
         if context is not None:
