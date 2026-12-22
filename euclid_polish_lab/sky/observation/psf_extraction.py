@@ -1,14 +1,20 @@
 """Named sets of the choices that decide what an extracted ePSF looks like.
 
 ``legacy``
-    No smoothing, and every cutout divided by its own sum. It made the kernels of all networks up to December
-    2026. Without smoothing the NISP kernels gain a checkerboard of a fifth of their peak in 10 iterations and
-    are 6 to 9% narrower than held-out stars, and the cutouts leave a flat pedestal.
+    No smoothing, and every cutout divided by its own sum. The NISP kernels gain a checkerboard of a fifth of
+    their peak in 10 iterations and are 6 to 9% narrower than held-out stars, and the cutouts leave a flat
+    pedestal.
 ``corrected``
     NISP is smoothed with the 5x5 ``quadratic`` kernel of photutils, which brings the ripple below 1% of
     the peak and the width to 0.98 to 1.00 of held-out stars. VIS is not smoothed: its kernel is already
     right, and ``quadratic`` would make it 15% too wide. Every star gets a local sky, and its neighbors are
     masked.
+
+    The wings are not confirmed. A test kernel of 62 stars has more light far out than bright stars do: 1.57
+    (VIS), 1.69 (Y), 2.09 (J) and 1.75 (H) times the halo law at 8 to 12 arcsec, and 2.76, 2.68, 2.59 and 1.70
+    times at 12 to 16 arcsec, so VIS, Y and H fail ``scripts/check_psf_kernels.py``. The four bands show the
+    same stars, so they are not independent evidence. If the excess is noise, a cluster of about 400 stars has
+    0.4 times as much. Until one is built, take the wings from ``psf_wings="halo_matched"``.
 """
 
 from __future__ import annotations

@@ -101,8 +101,8 @@ class PSFExtractionConfig:
     ``fwhm``, ``threshold``  have no effect on the PSF: the stars come from the
                       catalog, and nothing is detected here.
 
-    The defaults of the last two are the old behavior; the sets of values that
-    belong together are in :mod:`euclid_polish_lab.sky.observation.psf_extraction`.
+    ``smoothing_kernel`` and ``local_background`` change the kernel and are off
+    by default; the sets of values that belong together are in :mod:`euclid_polish_lab.sky.observation.psf_extraction`.
     """
     psf_size: int = 255                 # pixels
     fwhm: float = 3.0                   # without effect on the PSF

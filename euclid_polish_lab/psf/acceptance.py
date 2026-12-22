@@ -137,8 +137,8 @@ def kernel_fwhm(psf: PSF, band: str) -> float:
     for dy in (-0.25, 0.25):
         for dx in (-0.25, 0.25):
             rows, columns = np.meshgrid(middle + grid + dy * step, middle + grid + dx * step, indexing="ij")
-            widths.append(moffat_fwhm(map_coordinates(psf.data.astype(np.float64), [rows, columns], order=3),
-            band))
+            stamp = map_coordinates(psf.data.astype(np.float64), [rows, columns], order=3)
+            widths.append(moffat_fwhm(stamp, band))
     return float(np.mean(widths))
 
 

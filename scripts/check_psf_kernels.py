@@ -84,8 +84,8 @@ def main(argv: list[str] | None = None) -> int:
                                     require_empirical=True, wing_laws=psf_wing_laws(args.wings))
         half = min(psf_set.shape) / 2.0 * scale
         expected = {r: expected_light_beyond(band.name, r, half) for r in WING_RADII_ARCSEC}
-        reports.append(check_kernels(psf_set, band.name, star_stamps(Path(args.stars) / band.name), expected,
-        limits))
+        stars = star_stamps(Path(args.stars) / band.name)
+        reports.append(check_kernels(psf_set, band.name, stars, expected, limits))
     print(format_reports(reports))
     return 1 if any(report.failures for report in reports) else 0
 
