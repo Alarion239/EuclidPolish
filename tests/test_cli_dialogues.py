@@ -16,6 +16,17 @@ WHOLE_SKY = {
     "✗ Dec must be between 62.0 and +70.0 degrees, got 95.0": "✗ Dec must be between -90 and +90 degrees, got 95.0",
 }
 
+#: Settings that the shown configurations have gained, at the values that change nothing.
+GAINED = (", lr_pixels='sum'", ", source_noise='photon'", ", defect_rates='nominal'", ", psf_warp_center='free'",
+          ", psf_negative_pixels='clip'", ", smoothing_kernel=None", ", local_background=None")
+
+
+def _without_gained(line):
+    """A line without the settings of :data:`GAINED`. One with another value stays, and the dialogue fails."""
+    for setting in GAINED:
+        line = line.replace(setting, "") if isinstance(line, str) else line
+    return line
+
 
 def test_the_reference_has_every_dialogue():
     assert list(REFERENCE) == list(golden.CASES)
@@ -23,4 +34,5 @@ def test_the_reference_has_every_dialogue():
 
 @pytest.mark.parametrize("name", golden.CASES)
 def test_dialogue(name):
-    assert golden.transcript(golden.CASES[name]) == [WHOLE_SKY.get(str(line), line) for line in REFERENCE[name]]
+    shown = [_without_gained(line) for line in golden.transcript(golden.CASES[name])]
+    assert shown == [WHOLE_SKY.get(str(line), line) for line in REFERENCE[name]]
