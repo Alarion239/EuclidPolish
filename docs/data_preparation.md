@@ -176,8 +176,9 @@ The Euclid PSF varies over the field of view, so each band has a `PSFSet` of reg
   (`--psf-subset`), chosen by the seed of the network. Without pools it stops, unless
   `EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`. Extracting the PSFs again deletes the pools, so rebuild them. A roll
   sets negative pixels to zero; `--keep-negative-pixels` keeps them, and kernels with corrected wings always
-  do. The header of a pool says both (`WINGS`, `SIGNED`), live training refuses a pool that does not fit its
-  settings, and the script does not replace a pool of another kind unless `--overwrite` is given.
+  do. The header of a pool says both (`WINGS`, `SIGNED`) and names the kernels it was built from (`KERNELS`).
+  Live training refuses a pool that does not fit its settings, and the script does not replace a pool of
+  another kind unless `--overwrite` is given.
 
 ## Observation
 
@@ -213,8 +214,9 @@ an example are defined in `euclid_polish/image/tfio.py`.
 
 - **Repeatable.** The seed is recorded. The same seed, sizes and `--gen-workers` give the same images.
 - **Resumable.** A run that was stopped keeps its complete records and makes only the missing ones.
-  A run with other settings than those of the records it finds, finished or not, stops before it changes a
-  file and names the settings; make these splits again, or use their settings.
+  A run with other settings, other PSF kernels or other held-out clusters than those of the records it finds,
+  finished or not, stops before it changes a file and names the difference; make these splits again, or use
+  their settings. Records that do not name their kernels are kept, and a line says so.
 - `--onthefly-train` writes only the clean scenes of the training split, for live training.
 - `--regenerate-splits validate,test` makes these splits again, `--force` all of them. Otherwise complete
   splits are kept.
@@ -225,16 +227,16 @@ an example are defined in `euclid_polish/image/tfio.py`.
   other splits never show them. The side of a galaxy follows from its subhalo id, that of a cluster from its
   position in the PSF file (`euclid_polish/io/holdout.py`). Make all splits and train with the same value.
   The records say where on the sky the held-out clusters lie. Live training stops if the rotation pools it reads
-  hold out other places, or say no places: build older pools again with `scripts/pregenerate_psf_rotations.py`.
+  hold out other places than the validation or the test records, or say no places: build older pools again with `scripts/pregenerate_psf_rotations.py`.
 - `--vis-aperture star_growth` and `--tng-halflight-radius from_center` correct the brightness and the size of
   the galaxies. Both are off by default, see [the decisions](decisions/forward_model.md#brightness-of-a-galaxy).
 
 The file next to each record file (`<id>.skytfrecordartifact.json`) holds every setting of its scenes
 and of its observation. Copy it with the records: live training stops if records with an id have no
-description. It compares the observation and the bright stars in the field with its own, and the brightness and
-size of the galaxies in `clean_train` with those in `dirty_validate`. It names each setting that differs and
-stops, unless `--allow-observation-mismatch` is given. Settings that only make training images more varied are
-left out. Records made before 22 December 2026 do not have the settings in their description: their differences
+description. It compares the observation, the PSF kernels and the stars of `dirty_validate` with its own, and the
+scenes of `clean_train` with those of `dirty_validate`. It names each setting that differs and stops, unless
+`--allow-observation-mismatch` is given. Settings that only make training images more varied are left out;
+[the forward model](forward_model.md#how-to-turn-them-on) lists what else may differ. Records made before 22 December 2026 do not have the settings in their description: their differences
 are printed and training goes on, except for the corrections of the galaxies and of the observation, which such
 records do not have.
 Another noise model stops training in either case.

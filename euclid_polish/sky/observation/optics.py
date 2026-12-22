@@ -5,8 +5,11 @@ The HR plane after the convolution becomes LR pixels in one of two ways, the set
 * ``"sum"`` adds the HR pixels inside an LR pixel. This is right for a kernel of the optics alone.
 * ``"center"`` reads the plane at the center of every LR pixel. This is right for a kernel measured on LR
   mosaics: every value of an ePSF is already the light in an LR pixel at that offset, and a sum would apply
-  the pixel a second time. In a closed-form check with a star of the VIS width, the sum makes the FWHM 1.090
-  and the peak 0.890 times the true ones, the center 1.003 and 0.993.
+  the pixel a second time. In a closed-form check with a star of the VIS width on an HR pixel, the sum makes
+  the FWHM 1.090 and the peak 0.890 times the true ones, the center 1.003 and 0.993. With
+  ``star_positions="exact"`` the peak depends on where in the LR pixel the star lies. For an ePSF of 0.153"
+  (FWHM) the center makes it 0.965 to 1.008, lowest for a star at the center of an LR pixel, and the FWHM up to
+  1.013; the sum makes the peak 0.84 to 0.92.
 
 With ``"center"``, :func:`contains_lr_pixel` decides kernel by kernel, and a kernel of the optics alone is
 still summed. A kernel that does not say what it holds is an error.

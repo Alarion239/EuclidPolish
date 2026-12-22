@@ -208,8 +208,9 @@ Without `resume`, a folder that is not empty raises an error and stays as it is.
 | `provenance.json` | Identifier of the model and of the run that made it |
 | `<id>.trainingrun.json` | Record of that run, written if the recipe has a `seed` |
 
-`origin.json` holds every setting of the recipe that the run uses, the data and the commit, with the keys in
-a fixed order; a key that a later version adds comes after those that older files have, so an older checkout
+`origin.json` holds every setting of the recipe that the run uses, the data and the commit, and for live
+training the fingerprints of the measured PSFs (`psf_kernels`), if they are known. The keys are in a fixed
+order; a key that a later version adds comes after those that older files have, so an older checkout
 reads a new file.
 
 Every one of these folders can be given to `load_model`. A PSNR in the log is that of stretched images, so it

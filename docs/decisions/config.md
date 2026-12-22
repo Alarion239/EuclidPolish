@@ -49,7 +49,10 @@ of each kernel.
 The original POLISH forward model drew alpha ~ Uniform(0, 20) with sigma = 3 pixels for every generated pair.
 The defaults took that until December 2026. They now draw up to 5, as in every production run since autumn 2026
 and in the validation and test records in use. `TrainingRecipe.polish()` keeps the 20 of the original (and the
-blackout of 0.2), and an `origin.json` that records neither reads as 20 and 0.2. Measured on four VIS kernels, 100 warps each: up to 5, the core moves by 8 mas rms per axis against the
+blackout of 0.2), and an `origin.json` that records neither reads as 20 and 0.2. That of a run on a data object
+describes its observation under `data`, so there the missing settings say nothing and read as the defaults.
+
+Measured on four VIS kernels, 100 warps each: up to 5, the core moves by 8 mas rms per axis against the
 unwarped target and gets a median axis ratio of 0.95; up to 20 it moves by 28 mas and the ratio is 0.83.
 
 ## Blackout of saturated cores

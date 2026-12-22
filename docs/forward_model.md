@@ -142,7 +142,11 @@ wings always keep them, and the recorded setting then says `"keep"`. The core ca
 
 The measured PSFs come from stars in the mosaics, so they already contain the 0.1" pixel. Summing 2x2 pixels of
 0.05" (`lr_pixels="sum"`, the default) applies it a second time. `"center"` reads the convolved scene at the
-center of every LR pixel instead, with a cubic spline, and multiplies by 4. A kernel without the pixel
+center of every LR pixel instead, with a cubic spline, and multiplies by 4. For a star on an HR pixel the peak
+is then right to 0.7%. With `star_positions="exact"` it depends on where in the LR pixel the star lies: for an
+ePSF of 0.153" (FWHM), the sharpest one tested, it is 0.965 to 1.008 of the true one, 0.994 in the mean, and
+lowest at the center of an LR pixel; the width is at most 1.3% too large. For the same stars `"sum"` gives 0.84
+to 0.92. A kernel without the pixel
 (`contains_pixel=False`, as `PSF.gaussian` makes) is summed either way, and the simulator logs which bands are. A
 kernel that does not say (`contains_pixel=None`) is refused. The setting belongs together with
 [rebuilt kernels](#which-ones-belong-together).
@@ -249,8 +253,20 @@ python scripts/train_ensemble.py --psf-dir <folder> --psf-wings halo_matched ...
 
 - Record files describe every setting, and so does `origin.json`. A setting that is missing there was off.
 - Live training compares its observation with that of the validation records, setting by setting, and stops if one
-  differs. It also stops if its rotation pool has other wings, was clipped although negative pixels stay, or holds
-  out other clusters. A generation that is resumed compares the same settings with the files it finds.
+  differs. It also stops if its rotation pool has other wings or was clipped although negative pixels stay.
+- It compares the measured kernels too, by a fingerprint (part of the SHA-256) of the ePSF file of each band.
+  Records, rotation pools and `origin.json` keep it as `psf_kernels`. If the records or the pools are older and
+  have none, a line says that the kernels were not compared.
+- All settings of the scenes in `clean_train` have to be those of `dirty_validate`, except `image_size`, as
+  training cuts crops, and the stars. Live training draws its own stars, so the star prior of the run and its
+  bright stars are compared with `dirty_validate` instead. If one of the two files is older than 22 December
+  2026, only the corrections of the galaxies are compared.
+- With `test_sources="held_out"` the kernels of the training have to hold out the clusters of the validation
+  records and, if they are there, of the test records.
+- `--allow-observation-mismatch` prints these differences and trains anyway, except for the sources and clusters
+  that are held out.
+- A generation that is resumed compares its scenes, its observation, its kernels and its held-out clusters with
+  the files it finds, and stops before it changes one. `--regenerate-splits` makes the split again.
 - `defect_rates="measured"` draws from the same stream, but fewer defects take fewer numbers, so later draws of
   the field change. The other corrections of the observation add no draw.
 - `psf_warp_center="core"` allows `psf_warp_alpha_max` up to 20. It is made for cores as sharp as those of VIS
