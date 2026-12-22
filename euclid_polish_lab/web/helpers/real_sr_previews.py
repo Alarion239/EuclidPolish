@@ -116,7 +116,7 @@ def _rendered_thumbnail(
 ) -> bytes:
     """The path and its time are in the key only: a new output is drawn again."""
     if legacy:
-        cube = tile_results.load_output(_legacy_entry(source, identifier), model_specs.SPEC_PRODUCTION)[0]
+        cube = tile_results.load_output(listing.get_entry(source, identifier), model_specs.SPEC_PRODUCTION)[0]
     else:
         cube = output_store.load_output(source, identifier, model_specs.SPEC_PRODUCTION)[0]
     bands = tuple(Config.LR_INPUT_BAND_NAMES[:cube.shape[-1]])
