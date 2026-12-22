@@ -912,9 +912,9 @@ changes). Local; JSON errors under `/api/provenance` (`errors.json_errors_for`).
 | POST | `/api/galaxy-distributions/activate` |  | Activate the fitted joint galaxy candidate (local job). |
 | POST | `/api/galaxy-distributions/build` |  | Build the galaxy plot data (local job). |
 | POST | `/api/galaxy-distributions/fit-q1-counts` |  | Fit the cached Q1 aperture counts (local job; 400 until queried). |
-| POST | `/api/galaxy-distributions/fit` |  | Refit the galaxy prior from the cached Q1 brackets: the VIS 2FWHM line, the joint size + color/SFR candidate, then the plots (local job; no archive query or login; 400 in words until every aperture checkpoint and Rₑ bracket is cached). |
+| POST | `/api/galaxy-distributions/fit` |  | Refit the galaxy prior from the cached Q1 brackets: the VIS 2FWHM line, the joint size + color/SFR candidate, then the plots (local job; no archive query or login; 400 in words until every aperture checkpoint and Rₑ bracket is cached). Form `color_noise_removal` (`one_gaussian` \| `measured_colors`) and `faint_colors` (`deepest_rows` \| `at_limit`) choose how the colors are treated; one that is left out stays as in the active calibration. The job log names both. |
 | GET | `/api/galaxy-distributions/joint-pair` |  | One pair-explorer grid (`x`, `y`). |
-| POST | `/api/galaxy-distributions/query-q1-counts` |  | Query Q1 MER + PHZ counts (Euclid archive login required; local job). |
+| POST | `/api/galaxy-distributions/query-q1-counts` |  | Query Q1 MER + PHZ counts, then refit as `POST …/fit` does, with the same form (Euclid archive login required; local job). |
 | POST | `/api/galaxy-distributions/refresh-population-cones` |  | Re-query the saved 24-cone population footprint (local job). |
 | GET | `/view/galaxy-distribution-plate` |  | Download the four-panel galaxy population diagnostic. |
 | GET | `/view/population-atlas` |  | Download the reviewed Euclid brightness–radius fit. |

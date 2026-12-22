@@ -10,6 +10,7 @@ import pytest
 
 from euclid_polish.photometry import ab_mag_to_uJy
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (
+    COLOR_SFR_SUPPORTED_VERSIONS,
     ConditionalColorSFRSampler,
     ratios_to_colors,
 )
@@ -179,7 +180,7 @@ def test_fit_round_trips_and_rejects_tampering(tmp_path):
         ConditionalColorSFRSampler(corrupted)
 
     wrong_version = json.loads(json.dumps(payload))
-    wrong_version["version"] = COLOR_SFR_MODEL_VERSION + 1
+    wrong_version["version"] = max(COLOR_SFR_SUPPORTED_VERSIONS) + 1
     with pytest.raises(ValueError, match="version"):
         ConditionalColorSFRSampler(wrong_version)
 

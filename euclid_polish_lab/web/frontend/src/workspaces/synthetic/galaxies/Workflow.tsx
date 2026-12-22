@@ -10,17 +10,20 @@
      acquisition (query → fit → rebuild; its phases and checkpoints show only
      while it runs), the re-query of the population cones and the plot
      rebuild. Login is required for the archive queries. */
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { formatCount, formatNumber } from "../../../format";
 import {
-  Badge, Button, Callout, Caption, Details, FactsList, JobProgress, Num, SummaryLine, Tooltip,
+  Badge, Button, Callout, Caption, Details, FactsList, Field, JobProgress, Num, Select, SummaryLine, Tooltip,
 } from "../../../ui";
 import type { GalaxyPayload } from "../api";
 import { SOURCE_META, formatSigned, surveyColor, type SourceKey } from "../chartKit";
 import { Info, SkyLink, Swatch } from "../common";
 import { JOB, useRealismJob } from "../jobs";
 import { activateGalaxyModel, fitGalaxies, queryGalaxies, rebuildGalaxyPlots, requeryCones } from "./actions";
-import { galaxyFitReady, magRange } from "./galaxyText";
+import {
+  FAINT_COLORS, NOISE_REMOVALS, colorMethod, colorMethodText, galaxyFitReady, magRange, type ColorMethod,
+} from "./galaxyText";
 import { MARGINAL_ORDER, queryPhases } from "./model";
 import { ColorModel } from "./Relations";
 
@@ -201,6 +204,9 @@ export function PriorPanel({ api }: { api: GalaxyPayload }) {
     ? synthetic.rows / synthetic.area_arcmin2 : null;
   const coverage = coverageSentence(c?.provenance?.color_sfr_valid_weight_fraction, c?.provenance?.color_resolved_radius_weight_fraction);
   const fitReady = galaxyFitReady(api);
+  // A refit treats the colors as the active prior does, unless another choice is made here.
+  const [picked, setPicked] = useState<Partial<ColorMethod>>({});
+  const method: ColorMethod = { ...colorMethod(cal.active?.color_sfr_model), ...picked };
   return (
     <div className="rl-stack">
       {c ? (
@@ -232,14 +238,32 @@ export function PriorPanel({ api }: { api: GalaxyPayload }) {
           </p>
           <p className="rl-mono">model {c.fingerprint}</p>
           {c.color_sfr_model && <p className="rl-mono">color model {c.color_sfr_model.calibration_fingerprint}</p>}
+          {c.color_sfr_model && <p className="rl-note">{colorMethodText(c.color_sfr_model)}</p>}
         </Details>
       )}
       {c && <ColorModel candidate={c} />}
       <div className="rl-row">
+        <Field label="Noise removal of the colors" inline>
+          <Select size="sm" value={method.color_noise_removal} options={NOISE_REMOVALS}
+            onChange={(v) => setPicked({ ...picked, color_noise_removal: v })} />
+        </Field>
+        <Field label="Colors of the faintest galaxies" inline>
+          <Select size="sm" value={method.faint_colors} options={FAINT_COLORS}
+            onChange={(v) => setPicked({ ...picked, faint_colors: v })} />
+        </Field>
+        <Info label="About the color settings of the fit">
+          <p>One Gaussian pulls each galaxy toward the median color of its neighborhood and loses most of the red ones.
+            Measured colors reweights the colors measured on real Q1 galaxies and keeps them.</p>
+          <p>Few Q1 galaxies fainter than about VIS 25.5 have a usable color, and they are redder than the rest. The
+            faintest generated galaxies take their colors from these deepest rows, or from the rows at the faint limit.
+            With measured colors use the faint limit: the deepest rows make too many faint red galaxies.</p>
+        </Info>
+      </div>
+      <div className="rl-row">
         <Tooltip content={fitReady ? "Refit the laws and the color forest from the cached Q1 brackets (confirmed; no archive query)"
           : "The Q1 brackets are not all cached: run the query (How this is produced) first"}>
           <span tabIndex={fitReady ? -1 : 0}>
-            <Button loading={fit.busy} disabled={!fitReady || query.busy} onClick={() => void fitGalaxies()}>
+            <Button loading={fit.busy} disabled={!fitReady || query.busy} onClick={() => void fitGalaxies(method)}>
               Fit galaxy prior from cached data
             </Button>
           </span>

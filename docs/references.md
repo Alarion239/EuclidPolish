@@ -13,6 +13,7 @@
 - **COSMOS-Web / COSMOS2025:** Shuntov et al., [arXiv:2506.03243](https://arxiv.org/abs/2506.03243), 2025 (legacy prior only).
 - **Strong-lens population:** Collett, [*The population of galaxy-galaxy strong lenses in forthcoming optical imaging surveys*](https://arxiv.org/abs/1507.02657), ApJ 2015. Ray-tracing via [lenstronomy](https://github.com/lenstronomy/lenstronomy).
 - **Quantile regression forests:** Meinshausen, [*Quantile Regression Forests*](https://jmlr.org/papers/v7/meinshausen06a.html), JMLR 2006.
+- **True colors as reweighted measured colors:** Laird, *Nonparametric Maximum Likelihood Estimation of a Mixing Distribution*, JASA 1978.
 - **ePSF construction:** Anderson & King, [*Toward High-Precision Astrometry with WFPC2. I.*](https://ui.adsabs.harvard.edu/abs/2000PASP..112.1360A), PASP 2000; implemented on `photutils.psf.EPSFBuilder`.
 - **asinh stretch:** Lupton, Gunn & Szalay, [*A Modified Magnitude System*](https://ui.adsabs.harvard.edu/abs/1999AJ....118.1406L), 1999; Lupton et al., [*Preparing red-green-blue images from CCD data*](https://ui.adsabs.harvard.edu/abs/2004PASP..116..133L), 2004.
 - **Gradient clipping:** Pascanu, Mikolov & Bengio, [*On the difficulty of training recurrent neural networks*](https://arxiv.org/abs/1211.5063), 2013.

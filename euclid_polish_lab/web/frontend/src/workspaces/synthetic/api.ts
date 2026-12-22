@@ -133,6 +133,18 @@ export type Q1Counts = {
   phases_completed?: number; phase_count?: number; selection: string;
   apertures: Record<"f1" | "f2" | "f3" | "f4", { label: string; selected_galaxies: number; expected_galaxies?: number; queried_bins?: number }>;
 };
+/** How the noise is removed from the galaxy colors, and where the colors beyond the faint limit come from
+ *  (euclid_polish/sky/generation/priors/conditional_color_sfr.py). */
+export type ColorNoiseRemoval = "one_gaussian" | "measured_colors";
+export type FaintColors = "deepest_rows" | "at_limit";
+export type ColorModelMeta = {
+  row_count: number; tree_count: number; catalog_version: number; vis_snr_floor?: number;
+  min_leaf_weight?: number; calibration_fingerprint: string;
+  /** Absent in a model of version 1 or 2: one Gaussian, deepest rows. */
+  noise_removal?: ColorNoiseRemoval; faint_colors?: FaintColors;
+  /** Only with `at_limit`. */
+  faint_limit_mag?: number;
+};
 export type GalaxyCandidate = {
   valid?: boolean; version: number; fingerprint: string;
   magnitude_law: { bright_join_magnitudes: [number, number, number]; bright_slopes: [number, number, number];
@@ -145,8 +157,7 @@ export type GalaxyCandidate = {
   };
   aperture_fwhm_distribution?: { magnitude_edges: number[]; fwhm_edges_arcsec: number[]; probability: number[][];
     source_magnitude_bin: number[]; out_of_support_policy: string };
-  color_sfr_model?: { row_count: number; tree_count: number; catalog_version: number; vis_snr_floor?: number;
-    min_leaf_weight?: number; calibration_fingerprint: string };
+  color_sfr_model?: ColorModelMeta;
   plots?: {
     conditional_radius?: {
       magnitude: number[]; observed_mean_log10_arcsec: (number | null)[]; model_mean_log10_arcsec: number[];
@@ -214,7 +225,7 @@ export type GalaxyPayload = {
   sources: Partial<Record<GalaxySourceKey, GalaxySource>>;
   q1_counts?: Q1Counts | null;
   q1_radius?: null | { complete: boolean; completed_queries: number; total_queries: number };
-  calibration: { candidate: GalaxyCandidate | null; is_active: boolean; active?: null | { fingerprint?: string } };
+  calibration: { candidate: GalaxyCandidate | null; is_active: boolean; active?: null | { fingerprint?: string; color_sfr_model?: ColorModelMeta } };
   parameters: Record<string, Parameter>;
   joint_maps?: JointMaps;
   corner?: CornerData;

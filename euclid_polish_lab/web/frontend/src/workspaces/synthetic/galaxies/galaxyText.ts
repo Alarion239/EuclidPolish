@@ -1,10 +1,11 @@
 /* Synthetic › Galaxies: the tab's words and gates (pure; synthetic.test.tsx) —
    magnitude ranges at one shared precision, whether the cached Q1 brackets
-   are complete enough to refit without an archive query, and the one caption
+   are complete enough to refit without an archive query, how the color model
+   treats noise and faint galaxies, and the one caption
    under each marginal panel (what it is normalized to, which samples it
    draws), built from the payload so no number is made up. */
 import { formatCount, formatNumber } from "../../../format";
-import type { GalaxyPayload } from "../api";
+import type { ColorModelMeta, ColorNoiseRemoval, FaintColors, GalaxyPayload } from "../api";
 
 /** Magnitudes at one shared precision: integers stay "14–28", otherwise every
  *  value gets the fewest decimals (≤ 2) the least round one needs
@@ -24,6 +25,51 @@ export function galaxyFitReady(api: Pick<GalaxyPayload, "q1_counts" | "q1_radius
   const done = q1.completed_queries ?? q1.query_count;
   const countsComplete = q1.complete !== false && (q1.total_queries == null || (done != null && done >= q1.total_queries));
   return countsComplete && r.complete && r.completed_queries >= r.total_queries;
+}
+
+/** How a fit treats the colors; the two settings of `POST /api/galaxy-distributions/fit`. */
+export type ColorMethod = { color_noise_removal: ColorNoiseRemoval; faint_colors: FaintColors };
+
+export const NOISE_REMOVALS: { value: ColorNoiseRemoval; label: string }[] = [
+  { value: "one_gaussian", label: "One Gaussian" },
+  { value: "measured_colors", label: "Measured colors" },
+];
+export const FAINT_COLORS: { value: FaintColors; label: string }[] = [
+  { value: "deepest_rows", label: "From the deepest rows" },
+  { value: "at_limit", label: "From the faint limit" },
+];
+
+/** The method of a color model; one that names none uses one Gaussian and the deepest rows. */
+export function colorMethod(model?: ColorModelMeta | null): ColorMethod {
+  return { color_noise_removal: model?.noise_removal ?? "one_gaussian", faint_colors: model?.faint_colors ?? "deepest_rows" };
+}
+
+const atLimit = (model: ColorModelMeta) =>
+  `fainter than VIS ${formatNumber(model.faint_limit_mag, { digits: 1 })} take the colors at that magnitude`;
+
+/** The method of the fitted color model in two sentences. */
+export function colorMethodText(model: ColorModelMeta): string {
+  const method = colorMethod(model);
+  const removal = method.color_noise_removal === "one_gaussian" ? "one Gaussian" : "measured colors";
+  const faint = method.faint_colors === "at_limit" ? `Galaxies ${atLimit(model)}` : "The faintest galaxies take their colors from the deepest rows";
+  return `Noise removal of the colors: ${removal}. ${faint}.`;
+}
+
+/** The help of the color-forest diagnostic, one string per paragraph. */
+export function colorModelHelp(model?: ColorModelMeta | null): string[] {
+  const { color_noise_removal: removal, faint_colors: faint } = colorMethod(model);
+  const oneGaussian = removal === "one_gaussian";
+  const drawn = oneGaussian
+    ? "the drawn row's ratio is then sampled from its Gaussian posterior with intrinsic variance = observed − noise (floored at zero)."
+    : "the drawn galaxy then gets the measured color of a neighbor, picked by its maximum-likelihood weight times how well the drawn row's measurement and errors allow it.";
+  const noisy = oneGaussian
+    ? "Where the dashed noise curve approaches the solid observed curve, the catalog constrains only the median color relation."
+    : "Where the dashed noise curve approaches the solid observed curve, some of the noise can stay in the drawn colors.";
+  const beyond = model && faint === "at_limit" ? `galaxies ${atLimit(model)}` : "fainter magnitudes reuse the deepest leaves";
+  return [
+    `Generated colors resample real Q1 rows from the query point's forest leaves; ${drawn}`,
+    `${noisy} Color rows need VIS 2FWHM S/N ≥ ${model?.vis_snr_floor ?? 5}; ${beyond}.`,
+  ];
 }
 
 export type MarginalCaptions = { brightness: string; radius: string; colours: string; shape: string };

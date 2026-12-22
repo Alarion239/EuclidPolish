@@ -66,8 +66,8 @@ the galaxy prior; a direct call of `run_pipeline.py` without one uses the [fallb
    of the law sets the number of galaxies per area.
 3. **Colors and star formation.** A quantile forest
    (`euclid_polish/sky/generation/priors/conditional_color_sfr.py`) picks a real Q1 galaxy of that magnitude
-   and radius, with the measurement noise removed by deconvolution. It gives three NISP/VIS flux ratios and a
-   star-formation rate. No redshift is drawn.
+   and radius, with the measurement noise removed ([two ways](population_model.md)). It gives three NISP/VIS
+   flux ratios and a star-formation rate. No redshift is drawn.
 4. **Shape.** A TNG galaxy of the same rank in star formation, among those natively large enough.
 5. **Rendering.** The image is rotated and reduced to R_e. Its VIS flux in the aperture, measured after
    smoothing with the drawn MER FWHM, is scaled to the drawn magnitude, the other bands to the drawn colors.

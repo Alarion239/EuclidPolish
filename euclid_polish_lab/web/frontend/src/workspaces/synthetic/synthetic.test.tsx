@@ -21,6 +21,7 @@ import { resetConfirm } from "../../ui";
 import { jointColor } from "./chartKit";
 import REALISM_CSS from "./realism.css?raw";
 import { PARAMETER_ORDER, USEFUL_SHAPE_KEYS, jointMapSeries, radiusEntries, radiusYLabel, xAxisOf, xDomainOf } from "./galaxies/model";
+import { colorModelHelp } from "./galaxies/galaxyText";
 import { SyntheticHeader, resetTrainingPref } from "./header";
 import { histogramSeries, relationPoints, visibleFrom } from "./fields/model";
 import {
@@ -566,6 +567,55 @@ describe("galaxies", () => {
     await answer(/Fit the galaxy prior from the cached data/, "Fit");
     await waitFor(() => expect(posts("/api/galaxy-distributions/fit")).toHaveLength(1));
     expect(posts("/api/galaxy-distributions/query-q1-counts")).toHaveLength(0);
+    // No prior is active: the fit's own defaults.
+    expect(posts("/api/galaxy-distributions/fit")[0].form).toEqual({ color_noise_removal: "one_gaussian", faint_colors: "deepest_rows" });
+  });
+
+  it("Prior drawer: a refit keeps the color method of the active prior unless another is picked", async () => {
+    const base = galaxyPayload();
+    const candidate = base.calibration.candidate!;
+    const active = { ...candidate, color_sfr_model: { ...candidate.color_sfr_model!,
+      noise_removal: "measured_colors" as const, faint_colors: "at_limit" as const, faint_limit_mag: 25.5 } };
+    routes["GET /api/galaxy-distributions?include_training=0"] = () => ({
+      body: { ...base, q1_counts: { ...base.q1_counts!, complete: true, completed_queries: 560, query_count: 560 },
+        calibration: { ...base.calibration, active } } });
+    const Galaxies = await tab("Galaxies");
+    show(<Galaxies />, "/synthetic/galaxies?prior=1");
+    const removal = await screen.findByRole("combobox", { name: "Noise removal of the colors" }) as HTMLSelectElement;
+    const faint = screen.getByRole("combobox", { name: "Colors of the faintest galaxies" }) as HTMLSelectElement;
+    expect([removal.value, faint.value]).toEqual(["measured_colors", "at_limit"]);
+    fireEvent.change(faint, { target: { value: "deepest_rows" } });
+    fireEvent.click(screen.getByRole("button", { name: "Fit galaxy prior from cached data" }));
+    await answer(/Fit the galaxy prior from the cached data/, "Fit");
+    await waitFor(() => expect(posts("/api/galaxy-distributions/fit")).toHaveLength(1));
+    expect(posts("/api/galaxy-distributions/fit")[0].form).toEqual({ color_noise_removal: "measured_colors", faint_colors: "deepest_rows" });
+  });
+
+  it("Prior drawer: names the candidate's noise removal and faint limit beside its fingerprint", async () => {
+    const base = galaxyPayload();
+    const candidate = base.calibration.candidate!;
+    const Galaxies = await tab("Galaxies");
+    const { unmount } = show(<Galaxies />, "/synthetic/galaxies?prior=1");
+    expect(await screen.findByText("Noise removal of the colors: one Gaussian. The faintest galaxies take their colors from the deepest rows.")).toBeTruthy();
+    unmount();
+    queryClient.clear();
+    routes["GET /api/galaxy-distributions?include_training=0"] = () => ({
+      body: { ...base, calibration: { ...base.calibration, candidate: { ...candidate, color_sfr_model: { ...candidate.color_sfr_model!,
+        noise_removal: "measured_colors", faint_colors: "at_limit", faint_limit_mag: 25.5 } } } } });
+    show(<Galaxies />, "/synthetic/galaxies?prior=1");
+    expect(await screen.findByText("Noise removal of the colors: measured colors. Galaxies fainter than VIS 25.5 take the colors at that magnitude.")).toBeTruthy();
+  });
+
+  it("the color model's help describes the method of the model shown", () => {
+    const model = galaxyPayload().calibration.candidate!.color_sfr_model!;
+    const old = colorModelHelp(model).join(" ");
+    expect(old).toContain("Gaussian posterior with intrinsic variance = observed − noise");
+    expect(old).toContain("S/N ≥ 5; fainter magnitudes reuse the deepest leaves");
+    const now = colorModelHelp({ ...model, noise_removal: "measured_colors", faint_colors: "at_limit", faint_limit_mag: 25.5 }).join(" ");
+    expect(now).not.toContain("Gaussian");
+    expect(now).toContain("the measured color of a neighbor");
+    expect(now).toContain("galaxies fainter than VIS 25.5 take the colors at that magnitude");
+    expect(now).not.toContain("deepest leaves");
   });
 
   it("How drawer: ONE Q1 MER + PHZ query with its ledger and caption, the cones, the rebuild and the TNG steps", async () => {

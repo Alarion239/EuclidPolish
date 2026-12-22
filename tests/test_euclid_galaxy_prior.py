@@ -46,7 +46,10 @@ from euclid_polish_lab.population.calibration.artifacts import (
     active_joint_galaxy_path,
     joint_galaxy_candidate_path,
 )
-from euclid_polish_lab.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
+from euclid_polish_lab.population.calibration.galaxy_fit import (
+    euclid_joint_galaxy_payload,
+    fit_euclid_joint_galaxy_candidate,
+)
 from euclid_polish_lab.population.calibration.galaxy_prior_fit import (
     fit_linear_conditional_radius_law_from_binned_counts,
 )
@@ -691,7 +694,16 @@ def test_candidate_fit_adds_color_sfr_model_without_changing_vis_radius_model(
     )
 
     payload = fit_euclid_joint_galaxy_candidate()
+    reweighted = euclid_joint_galaxy_payload(color_noise_removal="measured_colors", faint_colors="at_limit")
 
+    assert payload["generation"]["color_deconvolution"] == (
+        "analytic_neighborhood_single_gaussian_extreme_deconvolution")
+    assert reweighted["generation"]["color_deconvolution"] == (
+        "measured_neighborhood_colors_with_maximum_likelihood_weights")
+    assert reweighted["color_sfr_model"]["version"] == 3
+    assert "take the colours at that magnitude" in reweighted["provenance"]["colors"]
+    assert "at that magnitude" not in payload["provenance"]["colors"]
+    assert reweighted["magnitude_law"] == payload["magnitude_law"]
     assert payload["version"] == JOINT_EUCLID_GALAXY_VERSION
     assert payload["provenance"]["cosmos_used"] is False
     assert payload["provenance"]["random_cones_used"] is True

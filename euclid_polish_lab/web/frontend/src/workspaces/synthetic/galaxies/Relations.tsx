@@ -13,6 +13,7 @@ import { Caption, Card, CardBody, CardHead, EmptyState } from "../../../ui";
 import type { GalaxyCandidate } from "../api";
 import { domainOf, finite, formatSigned, logDomain, radiusBand, surveyColor, ticksFor } from "../chartKit";
 import { Info, Swatch } from "../common";
+import { colorModelHelp } from "./galaxyText";
 import { conditionalFwhmInterval } from "../galaxyFwhm";
 import { colorTrendSeries, colorVarianceSeries, COLOR_TREND } from "./model";
 
@@ -109,16 +110,12 @@ export function ColorModel({ candidate }: { candidate: GalaxyCandidate }) {
   const trendY = domainOf(COLOR_TREND.flatMap(({ key }) => colors[key]), 0.5);
   const varianceX = domainOf(variance[0]?.x ?? [], 1);
   const varianceY = logDomain(variance.flatMap((s) => s.y));
-  const floor = candidate.color_sfr_model?.vis_snr_floor ?? 5;
   return (
     <Card>
       <CardHead title="Color-forest fit diagnostic"
         sub="the forest's median colors and the observed vs noise flux-ratio variance by magnitude"
         right={<Info label="About the color model">
-          <p>Generated colors resample real Q1 rows from the query point's forest leaves; the drawn row's ratio is
-            then sampled from its Gaussian posterior with intrinsic variance = observed − noise (floored at zero).</p>
-          <p>Where the dashed noise curve approaches the solid observed curve, the catalog constrains only the median
-            color relation. Color rows need VIS 2FWHM S/N ≥ {floor}; fainter magnitudes reuse the deepest leaves.</p>
+          {colorModelHelp(candidate.color_sfr_model).map((text) => <p key={text}>{text}</p>)}
         </Info>} />
       <CardBody>
         <div className="rl-grid rl-grid--2">

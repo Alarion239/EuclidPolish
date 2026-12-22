@@ -116,7 +116,7 @@ def test_population_cone_refresh_requires_login(monkeypatch):
 
 def test_query_mer_phz_runs_only_galaxy_brackets_and_fits(monkeypatch):
     app = Flask(__name__)
-    events = []
+    events, fitted = [], []
 
     class Catalog:
         @staticmethod
@@ -153,8 +153,9 @@ def test_query_mer_phz_runs_only_galaxy_brackets_and_fits(monkeypatch):
     )
     monkeypatch.setattr(
         routes, "fit_euclid_joint_galaxy_candidate",
-        lambda: events.append("joint fit") or {"fingerprint": "a" * 64},
+        lambda **settings: fitted.append(settings) or events.append("joint fit") or {"fingerprint": "a" * 64},
     )
+    _active_colors(monkeypatch, {"version": 3, "noise_removal": "measured_colors", "faint_colors": "at_limit"})
     monkeypatch.setattr(
         routes, "build_galaxy_distributions",
         lambda: events.append("plots") or {"version": 12},
@@ -179,6 +180,7 @@ def test_query_mer_phz_runs_only_galaxy_brackets_and_fits(monkeypatch):
         "galaxy brightness", "galaxy radius", "brightness fit", "joint fit",
     ]
     assert events[-1] == "plots"
+    assert fitted == [{"color_noise_removal": "measured_colors", "faint_colors": "at_limit"}]
 
 
 def test_q1_aperture_fit_route_uses_count_cache_not_cones(monkeypatch):
@@ -261,7 +263,7 @@ def test_galaxy_prior_fit_refits_from_the_cached_brackets_without_a_login(monkey
         monkeypatch.setattr(routes, name, lambda **_kw: pytest.fail("the fit must not query the archive"))
     monkeypatch.setattr(routes, "fit_q1_galaxy_aperture_counts",
                         lambda: events.append("brightness fit") or {"apertures": {"f2": {}}})
-    monkeypatch.setattr(routes, "fit_euclid_joint_galaxy_candidate", lambda: events.append("joint fit") or {
+    monkeypatch.setattr(routes, "fit_euclid_joint_galaxy_candidate", lambda **_kwargs: events.append("joint fit") or {
         "fingerprint": "b" * 64, "version": 15, "generation": {"surface_density_arcmin2": 151.5}})
     monkeypatch.setattr(routes, "build_galaxy_distributions", lambda: events.append("plots") or {"version": 12})
 
@@ -283,6 +285,76 @@ def test_galaxy_prior_fit_refits_from_the_cached_brackets_without_a_login(monkey
                       "brightness fit", "joint fit", "plots"]
     assert result["joint_galaxy_fit"] == {"fingerprint": "b" * 64, "version": 15,
                                           "surface_density_arcmin2": 151.5}
+
+
+def _active_colors(monkeypatch, model):
+    active = None if model is None else {"color_sfr_model": model}
+    monkeypatch.setattr(routes, "joint_galaxy_state", lambda: {"candidate": None, "active": active, "is_active": False})
+
+
+@pytest.fixture
+def refit(monkeypatch):
+    """Post a refit from the cache, run its job, and return the answer, the fit's settings and the log."""
+    app, fitted, log = Flask(__name__), [], []
+
+    class Capture:
+        def tick(self, *_args):
+            pass
+
+        def write(self, message):
+            log.append(message)
+
+    _complete_caches(monkeypatch)
+    monkeypatch.setattr(routes, "fit_q1_galaxy_aperture_counts", dict)
+    monkeypatch.setattr(routes, "fit_euclid_joint_galaxy_candidate",
+                        lambda **settings: fitted.append(settings) or {"fingerprint": "b" * 64})
+    monkeypatch.setattr(routes, "build_galaxy_distributions", lambda: {"version": 12})
+    monkeypatch.setattr(REGISTRY, "spawn", lambda *, label, target: target(Capture()) and "galaxy-fit")
+    routes.register(app)
+
+    def post(**form):
+        response = app.test_client().post("/api/galaxy-distributions/fit", data=form)
+        return response, fitted, "".join(log)
+
+    return post
+
+
+@pytest.mark.parametrize("model, expected", [
+    (None, ("one_gaussian", "deepest_rows")),
+    ({"version": 2}, ("one_gaussian", "deepest_rows")),
+    ({"version": 3, "noise_removal": "measured_colors", "faint_colors": "at_limit"}, ("measured_colors", "at_limit")),
+])
+def test_a_refit_keeps_the_color_method_of_the_active_calibration(monkeypatch, refit, model, expected):
+    """A refit that names no method must not bring back the colors that the owner replaced."""
+    _active_colors(monkeypatch, model)
+
+    response, fitted, log = refit()
+
+    assert response.status_code == 200
+    assert fitted == [{"color_noise_removal": expected[0], "faint_colors": expected[1]}]
+    assert expected[0] in log and expected[1] in log
+
+
+def test_a_refit_takes_the_color_method_of_the_request(monkeypatch, refit):
+    _active_colors(monkeypatch, {"version": 2})
+
+    _, fitted, _ = refit(color_noise_removal="measured_colors")
+    _, fitted, log = refit(color_noise_removal="measured_colors", faint_colors="at_limit")
+
+    assert fitted == [{"color_noise_removal": "measured_colors", "faint_colors": "deepest_rows"},
+                      {"color_noise_removal": "measured_colors", "faint_colors": "at_limit"}]
+    assert "measured_colors" in log and "at_limit" in log
+
+
+@pytest.mark.parametrize("form", [{"color_noise_removal": "other"}, {"faint_colors": "other"}])
+def test_a_refit_refuses_an_unknown_color_method(monkeypatch, refit, form):
+    _active_colors(monkeypatch, None)
+
+    response, fitted, _ = refit(**form)
+
+    assert response.status_code == 400
+    assert "'other'" in response.get_json()["error"]
+    assert not fitted
 
 
 @pytest.mark.parametrize("counts, radius, needle", [

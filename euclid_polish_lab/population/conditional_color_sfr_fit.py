@@ -23,9 +23,15 @@ from sklearn.neighbors import KNeighborsRegressor
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.sky.generation.priors._codec import array_sha256, encode_array
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (
+    AT_LIMIT,
+    COLOR_SFR_FAINT_COLORS,
     COLOR_SFR_FEATURE_NAMES,
     COLOR_SFR_MODEL_KIND,
+    COLOR_SFR_NOISE_REMOVALS,
     COLOR_SFR_RATIO_FLOOR,
+    DEEPEST_ROWS,
+    MEASURED_COLORS,
+    ONE_GAUSSIAN,
     QUENCHED_BELOW_LOGSSFR,
     SFR_CLASS_QUENCHED,
     ConditionalColorSFRSampler,
@@ -40,11 +46,15 @@ from euclid_polish_lab.population.color_sfr_rows import (
     ColorSFRRows,
     read_color_sfr_rows,
 )
+from euclid_polish_lab.population.color_sfr_weights import COLOR_WEIGHT_ITERATIONS, row_color_weights
 
-#: Version of a fitted model. In version 2 the rows carry the VIS S/N and the
-#: deconvolution is joint over the three ratios (full 3×3 intrinsic and noise
-#: covariances). Version 1 deconvolves every band on its own.
+#: Version of a model with the default treatment of the colors, ``one_gaussian`` and ``deepest_rows``. In
+#: version 2 the rows carry the VIS S/N and the deconvolution is joint over the three ratios (full 3×3
+#: intrinsic and noise covariances). Version 1 deconvolves every band on its own.
 COLOR_SFR_MODEL_VERSION = 2
+#: Version of every other model. The payload names its noise removal and its faint colors, and code that
+#: does not know these names refuses it.
+COLOR_SFR_NAMED_MODEL_VERSION = 3
 #: Ensemble size; every tree contributes its leaf population to a draw.
 COLOR_SFR_FOREST_TREES = 50
 #: Minimum effective galaxy weight per leaf (sets the smoothing scale).
@@ -157,7 +167,7 @@ def color_sfr_forest(
     )
 
 
-_DECONVOLUTION = (
+_DECONVOLUTION = {ONE_GAUSSIAN: (
     "analytic one-component extreme deconvolution, JOINT over the "
     "three ratios (3x3 intrinsic and per-row noise covariances, the "
     "shared VIS error included), within the forest "
@@ -167,7 +177,16 @@ _DECONVOLUTION = (
     "weighted-median variance): intrinsic variance = observed minus noise, "
     "floored at zero; the drawn row's true ratio is sampled from "
     "its Gaussian posterior"
-)
+), MEASURED_COLORS: (
+    "nonparametric maximum likelihood over the measured ratios of the "
+    "forest neighbourhood's own rows (3x3 noise covariance of each row, "
+    "the shared VIS error scaling with the true ratios): expectation "
+    "maximization in every leaf gives each row one factor on its catalogue "
+    "weight, averaged over the trees; the drawn row's true ratios are the "
+    "measured ratios of a neighbour, drawn from the row's posterior; a row "
+    "without an SFR borrows that of a neighbour drawn with weight times the "
+    "same likelihood"
+)}
 
 
 @dataclass(frozen=True)
@@ -246,9 +265,9 @@ def _sfr_ranks(selected: ColorSFRRows) -> np.ndarray:
     return ranks
 
 
-def _encoded_rows(selected: ColorSFRRows) -> dict[str, str]:
+def _encoded_rows(selected: ColorSFRRows, color_weight: np.ndarray | None) -> dict[str, str]:
     """The row table of the artifact: every column encoded, with its digest."""
-    columns = {
+    columns: dict[str, tuple[np.ndarray, str]] = {
         "ratio": (selected.ratio, "<f4"),
         "ratio_var": (selected.ratio_var, "<f4"),
         "log_sfr": (selected.log_sfr, "<f4"),
@@ -258,6 +277,8 @@ def _encoded_rows(selected: ColorSFRRows) -> dict[str, str]:
         "sfr_class": (selected.sfr_class, "|u1"),
         "vis_snr": (selected.vis_snr, "<f4"),
     }
+    if color_weight is not None:
+        columns["color_weight"] = (color_weight, "<f4")
     section: dict[str, str] = {}
     for name, (values, dtype) in columns.items():
         section[f"{name}_zlib_base64"] = encode_array(values, dtype)
@@ -271,11 +292,14 @@ _IDENTITY_KEYS = (
     "min_leaf_weight", "max_features", "sfr_split_censor_logsfr", "fit_seed", "vis_snr_floor",
     "selection", "weight_policy", "tree_sha256", "re_imputation",
 )
+#: What it also covers in a model of version 3.
+_NAMED_MODEL_KEYS = ("noise_removal", "color_weight_iterations", "faint_colors", "faint_limit_mag")
 
 
 def _calibration_fingerprint(payload: dict[str, Any]) -> str:
     suffix = "_sha256"
     identity = {key: payload[key] for key in _IDENTITY_KEYS}
+    identity.update({key: payload[key] for key in _NAMED_MODEL_KEYS if key in payload})
     identity["row_sha256"] = {
         key.removesuffix(suffix): value
         for key, value in payload["rows"].items() if key.endswith(suffix)
@@ -370,8 +394,20 @@ def fit_conditional_color_sfr_payload(
     max_features: float = COLOR_SFR_MAX_FEATURES,
     fit_seed: int = COLOR_SFR_FIT_SEED,
     minimum_rows: int = 200,
+    noise_removal: str = ONE_GAUSSIAN,
+    faint_colors: str = DEEPEST_ROWS,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return the ``color_sfr_model`` artifact section plus fit diagnostics.
+
+    ``noise_removal`` says how the sampler removes the measurement noise from the colors.
+    ``one_gaussian`` pulls every galaxy toward the median color of its neighborhood and loses
+    those far from it, such as most of the red ones. ``measured_colors`` reweights the measured colors
+    and keeps them.
+
+    ``faint_colors`` says where a galaxy takes its colors from beyond the magnitude where the rows are no
+    fair sample any more (:func:`~euclid_polish_lab.population.color_sfr_rows.representative_magnitude`).
+    ``deepest_rows`` takes them from the few rows there, which are redder than the galaxies; ``at_limit``
+    from the rows at that magnitude. The measurements behind both are in ``docs/decisions/population.md``.
 
     ``require_catalog_version`` exists only for local end-to-end smokes on a
     stale cache (every row lands in the unresolved-radius regime there);
@@ -389,7 +425,30 @@ def fit_conditional_color_sfr_payload(
     selected = read_color_sfr_rows(catalog_path, radius_law=radius_law)
     _check_rows(
         selected, minimum_rows=int(minimum_rows), expected_catalog_rows=int(meta.get("rows") or 0))
+    return fit_color_sfr_rows(
+        selected, radius_law=radius_law, catalog_version=catalog_version,
+        catalog_sha256=file_sha256(catalog_path), tree_count=tree_count, min_leaf_weight=min_leaf_weight,
+        max_features=max_features, fit_seed=fit_seed, noise_removal=noise_removal, faint_colors=faint_colors)
 
+
+def fit_color_sfr_rows(
+    selected: ColorSFRRows,
+    *,
+    radius_law: ConditionalRadiusLaw,
+    catalog_version: int,
+    catalog_sha256: str,
+    tree_count: int = COLOR_SFR_FOREST_TREES,
+    min_leaf_weight: float = COLOR_SFR_MIN_LEAF_WEIGHT,
+    max_features: float = COLOR_SFR_MAX_FEATURES,
+    fit_seed: int = COLOR_SFR_FIT_SEED,
+    noise_removal: str = ONE_GAUSSIAN,
+    faint_colors: str = DEEPEST_ROWS,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The same as :func:`fit_conditional_color_sfr_payload` for rows that are already selected."""
+    if noise_removal not in COLOR_SFR_NOISE_REMOVALS:
+        raise ValueError(f"unknown noise removal {noise_removal!r}; use one of {COLOR_SFR_NOISE_REMOVALS}")
+    if faint_colors not in COLOR_SFR_FAINT_COLORS:
+        raise ValueError(f"unknown faint colors {faint_colors!r}; use one of {COLOR_SFR_FAINT_COLORS}")
     features, targets = color_sfr_split_problem(selected)
     forest = color_sfr_forest(
         float(np.sum(selected.weight)),
@@ -400,9 +459,12 @@ def fit_conditional_color_sfr_payload(
     )
     forest.fit(features, targets, sample_weight=selected.weight)
     exported = _ExportedForest.from_fitted(forest, features)
+    color_weight = (
+        row_color_weights(selected, forest.apply(features).T) if noise_removal == MEASURED_COLORS else None)
 
+    is_default = noise_removal == ONE_GAUSSIAN and faint_colors == DEEPEST_ROWS
     payload: dict[str, Any] = {
-        "version": COLOR_SFR_MODEL_VERSION,
+        "version": COLOR_SFR_MODEL_VERSION if is_default else COLOR_SFR_NAMED_MODEL_VERSION,
         "kind": COLOR_SFR_MODEL_KIND,
         "row_count": int(selected.weight.size),
         "tree_count": int(tree_count),
@@ -413,7 +475,7 @@ def fit_conditional_color_sfr_payload(
         "sfr_units": "log10 Msun/yr (PHZ_PP_MEDIAN_SFR)",
         "activity_threshold_logssfr": QUENCHED_BELOW_LOGSSFR,
         "pathological_logssfr": COLOR_SFR_PATHOLOGICAL_LOGSSFR,
-        "deconvolution": _DECONVOLUTION,
+        "deconvolution": _DECONVOLUTION[noise_removal],
         "vis_snr_floor": COLOR_SFR_VIS_SNR_FLOOR,
         "selection": COLOR_SFR_SELECTION,
         "weight_policy": COLOR_SFR_WEIGHT_POLICY,
@@ -424,7 +486,7 @@ def fit_conditional_color_sfr_payload(
         "fit_seed": int(fit_seed),
         "sklearn_version": str(sklearn.__version__),
         "catalog_version": catalog_version,
-        "catalog_sha256": file_sha256(catalog_path),
+        "catalog_sha256": catalog_sha256,
         "tree_sha256": exported.sha256,
         "calibration_fingerprint": "",
         "re_imputation": {
@@ -432,9 +494,16 @@ def fit_conditional_color_sfr_payload(
             "intercept_log10_arcsec": float(radius_law.intercept_log10_arcsec),
             "slope_log10_arcsec_per_mag": float(radius_law.slope_log10_arcsec_per_mag),
         },
-        "rows": _encoded_rows(selected),
+        "rows": _encoded_rows(selected, color_weight),
         "trees": exported.trees,
     }
+    if not is_default:
+        payload["noise_removal"] = noise_removal
+        payload["faint_colors"] = faint_colors
+    if noise_removal == MEASURED_COLORS:
+        payload["color_weight_iterations"] = COLOR_WEIGHT_ITERATIONS
+    if faint_colors == AT_LIMIT:
+        payload["faint_limit_mag"] = float(min(selected.representative_mag, np.max(selected.magnitude)))
     payload["calibration_fingerprint"] = _calibration_fingerprint(payload)
     sampler = ConditionalColorSFRSampler(payload)
     return payload, _fit_diagnostics(selected, exported, sampler)

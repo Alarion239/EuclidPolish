@@ -2,6 +2,7 @@
    spec each, so both start the same keyed job behind the same confirm). */
 import { ENDPOINT } from "../api";
 import { runJob } from "../jobs";
+import type { ColorMethod } from "./galaxyText";
 
 export const GALAXY_URL = {
   query: "/api/galaxy-distributions/query-q1-counts",
@@ -16,16 +17,18 @@ export const queryGalaxies = () => runJob({
   question: {
     title: "Query MER + PHZ?", confirmLabel: "Query",
     message: "Runs the aperture-count and Sérsic-radius bracket queries against the Euclid archive "
-      + "(cached checkpoints are skipped), fits the galaxy model and rebuilds the plots.",
+      + "(cached checkpoints are skipped), fits the galaxy model and rebuilds the plots. The colors are treated as in the active prior.",
   },
 });
 
-export const fitGalaxies = () => runJob({
-  url: GALAXY_URL.fit, label: "Fit galaxy prior from cached data",
+/** Refit from the cache; without a `method` the server keeps that of the active prior. */
+export const fitGalaxies = (method?: ColorMethod) => runJob({
+  url: GALAXY_URL.fit, label: "Fit galaxy prior from cached data", data: method,
   question: {
     title: "Fit the galaxy prior from the cached data?", confirmLabel: "Fit",
     message: "Refits the brightness and size laws and the color + SFR forest from the cached Q1 brackets and cones "
-      + "(no archive query), then rebuilds the plots. The fit becomes a candidate; the active prior changes only when you activate it.",
+      + "(no archive query), then rebuilds the plots. The fit becomes a candidate; the active prior changes only when you activate it."
+      + (method ? "" : " The colors are treated as in the active prior."),
   },
 });
 

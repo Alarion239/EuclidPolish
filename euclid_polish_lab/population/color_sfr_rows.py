@@ -33,6 +33,8 @@ from euclid_polish_lab.sky.observation.calibration_release import active_release
 #: blow up non-Gaussianly and carry no color information. Fainter generated
 #: magnitudes terminal-pool at the deepest rows above this floor.
 COLOR_SFR_VIS_SNR_FLOOR = 5.0
+#: Bin width in which the share of galaxies above the floor is counted, in magnitudes.
+_FLOOR_SHARE_BIN_MAG = 0.1
 #: log10 sSFR at or above which the PHZ physical fit is pathological.
 COLOR_SFR_PATHOLOGICAL_LOGSSFR = -8.2
 
@@ -66,6 +68,8 @@ class ColorSFRRows(NamedTuple):
     ``resolved`` marks a usable circularized Sérsic radius; unresolved rows
     carry the radius-law median in ``log_radius``. Rows without a usable PHZ
     physical fit carry NaN ``log_sfr`` and class ``SFR_CLASS_UNKNOWN``.
+    ``representative_mag`` is the faintest magnitude down to which the rows
+    stand for all galaxies (:func:`representative_magnitude`).
     """
 
     magnitude: np.ndarray
@@ -79,10 +83,11 @@ class ColorSFRRows(NamedTuple):
     sfr_class: np.ndarray
     catalog_rows: int
     vis_snr: np.ndarray
+    representative_mag: float = math.inf
 
 
 class _Row(NamedTuple):
-    """One selected row; the fields are the columns of :class:`ColorSFRRows`."""
+    """One row that may lack only the VIS S/N; the fields are the columns of :class:`ColorSFRRows`."""
 
     magnitude: float
     log_radius: float
@@ -157,7 +162,7 @@ def _star_formation(row: dict[str, str]) -> tuple[float, int]:
 
 
 def _select_row(row: dict[str, str], radius_law: ConditionalRadiusLaw) -> _Row | None:
-    """The training row of one catalog line, or ``None`` if the selection rejects it."""
+    """The row of one catalog line, or ``None`` if the selection rejects it for more than its VIS S/N."""
     try:
         flux_vis = float(row["flux_vis_2fwhm_aper_uJy"])
         error_vis = float(row["fluxerr_vis_2fwhm_aper_uJy"])
@@ -171,7 +176,6 @@ def _select_row(row: dict[str, str], radius_law: ConditionalRadiusLaw) -> _Row |
         trusted
         and np.isfinite(flux_vis) and flux_vis > 0.0
         and np.isfinite(error_vis) and error_vis > 0.0
-        and flux_vis / error_vis >= COLOR_SFR_VIS_SNR_FLOOR
         and np.isfinite(nisp_flux).all()
         and np.isfinite(nisp_error).all()
         and min(nisp_error) > 0.0
@@ -198,6 +202,33 @@ def _select_row(row: dict[str, str], radius_law: ConditionalRadiusLaw) -> _Row |
     )
 
 
+def representative_magnitude(magnitude: np.ndarray, selected: np.ndarray) -> float:
+    """The magnitude beyond which fewer than half of the galaxies reach the VIS S/N floor.
+
+    The few that still reach it have unusually small errors and are no fair sample of the galaxies of
+    their magnitude: more of them are red. ``docs/decisions/population.md`` has the shares.
+
+    Parameters
+    ----------
+    magnitude : ndarray, (n,)
+        VIS magnitudes of the galaxies, whatever their S/N.
+    selected : ndarray of bool, (n,)
+        Which of them reach the floor.
+
+    Returns
+    -------
+    float
+        A bin edge on the faint side of the most populated bin; infinite if the share never falls below half.
+    """
+    index = np.floor(magnitude / _FLOOR_SHARE_BIN_MAG).astype(np.int64)
+    first = int(index.min())
+    every = np.bincount(index - first)
+    passing = np.bincount(index[selected] - first, minlength=every.size)
+    peak = int(np.argmax(passing))
+    sparse = np.flatnonzero(2 * passing[peak:] < every[peak:])
+    return float((first + peak + sparse[0]) * _FLOOR_SHARE_BIN_MAG) if sparse.size else math.inf
+
+
 def read_color_sfr_rows(
     catalog_path: str | Path,
     *,
@@ -208,18 +239,28 @@ def read_color_sfr_rows(
     if not catalog_path.is_file():
         raise ValueError("A cached Euclid population catalogue is required")
     columns: dict[str, list[Any]] = {name: [] for name in _Row._fields}
+    magnitude: list[float] = []
+    reaches_floor: list[bool] = []
     catalog_rows = 0
     with catalog_path.open(newline="", encoding="utf-8") as handle:
         for line in csv.DictReader(handle):
             catalog_rows += 1
             selected = _select_row(line, radius_law)
-            if selected is not None:
+            if selected is None:
+                continue
+            magnitude.append(selected.magnitude)
+            reaches_floor.append(selected.vis_snr >= COLOR_SFR_VIS_SNR_FLOOR)
+            if reaches_floor[-1]:
                 for column, value in zip(columns.values(), selected, strict=True):
                     column.append(value)
-    arrays = {
+    arrays: dict[str, Any] = {
         name: np.asarray(values, dtype=_COLUMN_TYPES.get(name, np.float64))
         for name, values in columns.items()
     }
     for name in ("ratio", "ratio_var"):
         arrays[name] = arrays[name].reshape(-1, len(_RATIO_COLUMNS))
-    return ColorSFRRows(**arrays, catalog_rows=catalog_rows)
+    rows = ColorSFRRows(**arrays, catalog_rows=catalog_rows)
+    if not magnitude:
+        return rows
+    return rows._replace(
+        representative_mag=representative_magnitude(np.asarray(magnitude), np.asarray(reaches_floor)))
