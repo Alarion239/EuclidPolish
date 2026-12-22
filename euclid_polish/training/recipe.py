@@ -48,7 +48,7 @@ MODEL_SETTINGS = (*(name for name, group in GROUP_OF.items() if group == "networ
 
 #: Optimizer steps of EuclidPOLISH: a run of 3 000 000 steps and the 1 000 000 that added smooth light to it,
 #: which are what its settings were found with (docs/decisions/training.md#the-euclidpolish-recipe).
-EUCLID_POLISH_STEPS = 4_000_000
+ONE_SHOT_STEPS = 4_000_000
 #: ``(window, shortest period, longest period, weight)`` in HR pixels of the isotropy penalty of EuclidPOLISH.
 _ISOTROPY_SCALES = tuple((128.0, shortest, longest, 1.0) for shortest, longest in
                          ((2, 3), (3, 6), (6, 12), (12, 24), (24, 48), (48, 64)))
@@ -393,7 +393,7 @@ class TrainingRecipe:
                              saturation_mask_prob=0.2, **_pace(steps))
 
     @classmethod
-    def euclid_polish(cls, steps: int = EUCLID_POLISH_STEPS, *,
+    def euclid_polish(cls, steps: int = ONE_SHOT_STEPS, *,
                       real_equivariance_tiles: str | None = None) -> Self:
         """Return the complete recipe of EuclidPOLISH, which trains a network from random weights in one run.
 
