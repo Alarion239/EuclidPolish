@@ -39,7 +39,7 @@ from astropy.io import fits
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
-from euclid_polish.psf.core import PSF, SIGNED_CARD
+from euclid_polish.psf.core import CONTAINS_PIXEL_CARD, PSF, SIGNED_CARD
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.settings import get_settings
 
@@ -78,7 +78,8 @@ def _rotate_one(args) -> tuple[int, float, np.ndarray]:
 
 
 def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
-                   n_stars: int | None, name: str, signed: bool) -> fits.Header:
+                   n_stars: int | None, name: str, signed: bool,
+                   contains_pixel: bool | None) -> fits.Header:
     hdr = fits.Header()
     hdr["EXTNAME"] = name
     hdr["PXSCALE"] = (float(pixel_scale), "Pixel scale (arcsec/pixel)")
@@ -89,6 +90,8 @@ def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
                          "Stars the SOURCE ePSF was built from")
     if signed:
         hdr["SIGNED"] = SIGNED_CARD
+    if contains_pixel is not None:
+        hdr[CONTAINS_PIXEL_CARD[0]] = (contains_pixel, CONTAINS_PIXEL_CARD[1])
     return hdr
 
 
@@ -165,6 +168,7 @@ def build_band_rotation_pool(
                         header=_kernel_header(
                             pixel_scale=pset.pixel_scale, src_idx=i,
                             angle=angle, n_stars=n_stars, signed=unit.signed,
+                            contains_pixel=unit.contains_pixel,
                             name=f"P{i:03d}R{k:03d}")))
             done += len(batch)
             if on_progress is not None:
@@ -256,7 +260,9 @@ def load_band_rotpool(
                     data = (data / s).astype(np.float32)
             psfs.append(PSF(data=data.copy(),
                             pixel_scale=float(cast(Any, h.header["PXSCALE"])),
-                            signed=bool(h.header.get("SIGNED", False))))
+                            signed=bool(h.header.get("SIGNED", False)),
+                            # A pool without the card is made of measured kernels.
+                            contains_pixel=bool(h.header.get(CONTAINS_PIXEL_CARD[0], True))))
             counts.append(int(cast(Any, h.header.get("NSTARS", 0))))
     pset = PSFSet.from_psfs(psfs, n_stars=counts if any(counts) else None)
     if abs(pset.pixel_scale - target_pixel_scale) > 1e-6:
