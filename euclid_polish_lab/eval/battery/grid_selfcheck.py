@@ -5,7 +5,12 @@
 In battery runs made on the cluster, :meth:`AxisExcess.zscore` of a whole image
 (windows and FFT on a rank-6 tensor) was right for the first 16 windows of the
 flattened batch only, while :meth:`AxisExcess.statistics` of the same windows
-stacked beforehand (rank 4) was right. This runs both paths, their parts, and
+stacked beforehand (rank 4) was right. The stored values are reproduced to 5e-7
+by a correct power spectrum whose ring contraction (``tf.einsum`` in
+:meth:`AxisExcess.ring_power`) reads row ``k`` of the flattened ``(N, w²)``
+power from element ``(k % 16) w² + (k // 16) 16``: the FFT is not at fault. Why
+that build of TensorFlow does so is not known. This runs both paths, their parts
+(the two kinds of contraction by themselves), and
 the training penalty (:mod:`euclid_polish.training.isotropy`) on one image, on
 every device TensorFlow sees, against NumPy or against the same call made one
 window at a time. It reads nothing but ``--image`` and writes nothing. Exit
@@ -52,6 +57,22 @@ def compare(got: np.ndarray, want: np.ndarray, entry_ndim: int) -> str:
 
 def _power(spectrum) -> np.ndarray:
     return np.abs(np.asarray(spectrum)) ** 2
+
+
+def product_stages(window: int = 64, rings: int = 19) -> Iterator[tuple[str, str]]:
+    """``(stage, verdict)`` of the two contractions of the power spectra, on
+    random numbers, against NumPy."""
+    rng = np.random.default_rng(1)
+    power = rng.random((1, 7, 7, BANDS, window, window)).astype(np.float32)
+    masks = (rng.random((rings, window, window)) < 0.1).astype(np.float32)
+    got = tf.einsum("...ij,rij->...r", tf.constant(power), tf.constant(masks)).numpy()
+    want = np.einsum("...ij,rij->...r", power, masks, optimize=True)
+    yield "einsum ...ij,rij->...r (grid detector)", compare(got, want, 1)
+    flat = power.reshape(-1, BANDS, window * window)
+    rows = masks.reshape(rings, -1)
+    got = tf.einsum("ncp,rp->ncr", tf.constant(flat), tf.constant(rows)).numpy()
+    yield "einsum ncp,rp->ncr (training penalty)", compare(got, np.einsum("ncp,rp->ncr", flat, rows,
+                                                                          optimize=True), 1)
 
 
 def detector_stages(det: AxisExcess, image: np.ndarray) -> Iterator[tuple[str, str]]:
@@ -123,7 +144,7 @@ def check(image: np.ndarray, device: str, say: Callable[[str], None]) -> int:
     say(f"{device}:")
     wrong = 0
     with tf.device(device):
-        for stages in (detector_stages(default_detector(), image), penalty_stages(image, compiled=False),
+        for stages in (product_stages(), detector_stages(default_detector(), image), penalty_stages(image, compiled=False),
                        penalty_stages(image, compiled=True)):
             for name, verdict in stages:
                 say(f"  {name:<44} {verdict}")

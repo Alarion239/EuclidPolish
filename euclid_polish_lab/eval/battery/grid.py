@@ -18,7 +18,8 @@ differences resample tiles / fields.
 Every row is read from the stored per-window z-scores (:func:`protocol_windows`
 picks the non-overlapping ones), so there is one code path from image to number.
 A second path, the detector run on a whole cropped image, returned garbage in
-the runs made on the cluster (:mod:`.grid_selfcheck`). Because a failure of that
+the runs made on the cluster: the contraction over the ring masks read the power
+spectra at wrong offsets after the first 16 windows (:mod:`.grid_selfcheck`). Because a failure of that
 kind is silent, :func:`reference_faults` compares the rows that involve no network
 with their known values and the report withholds the grid rows when they differ.
 """

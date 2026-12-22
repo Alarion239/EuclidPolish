@@ -30,3 +30,21 @@ def test_a_batched_fft_that_loses_entries_is_named(monkeypatch, capsys):
     assert any("fft2d, rank 6" in line and "first at 16 of 144" in line for line in wrong)
     assert any("zscore of a whole image" in line for line in wrong)
     assert not any("fft2d, rank 4" in line or "statistics of stacked windows" in line for line in wrong)
+
+
+def test_a_contraction_that_reads_wrong_rows_is_named(monkeypatch, capsys):
+    real = tf.einsum
+
+    def broken(equation, *operands, **kwargs):
+        out = real(equation, *operands, **kwargs)
+        if equation != "...ij,rij->...r" or len(out.shape) <= 3:
+            return out
+        flat = tf.reshape(out, (-1, out.shape[-1]))
+        shifted = tf.concat([flat[:16], tf.roll(flat[16:], 1, axis=0)], axis=0)
+        return tf.reshape(shifted, tf.shape(out))
+
+    monkeypatch.setattr(tf, "einsum", broken)
+    assert grid_selfcheck.main(["--device", "/CPU:0"]) == 1
+    wrong = [line for line in capsys.readouterr().out.splitlines() if "WRONG" in line]
+    assert any("(grid detector)" in line and "first at 16 of 196" in line for line in wrong)
+    assert not any("fft2d" in line or "(training penalty)" in line for line in wrong)
