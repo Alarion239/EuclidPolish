@@ -22,6 +22,7 @@ from unittest import mock
 import tensorflow as tf
 
 from euclid_polish.config import Config
+from euclid_polish.forward.record_sets.description import RecordedScenes
 from euclid_polish.forward.record_sets.observation import RecordedObservation
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.training.origin import write_origin
@@ -198,6 +199,8 @@ def run_case(argv: list[str]) -> dict[str, Any]:
         with (mock.patch.object(train_ensemble, "build_specs", recording_build_specs),
               mock.patch.object(members, "_record_noise_model", lambda path: Config.NOISE_MODEL),
               mock.patch.object(members, "_recorded_observation", lambda path: RECORDED_AS_TRAINED),
+              mock.patch.object(members, "_recorded_scenes", lambda path: RecordedScenes({}, complete=True)),
+              mock.patch.object(members, "scene_differences", lambda *args, **options: []),
               mock.patch.object(members, "observation_differences", lambda recorded, live: []),
               mock.patch.object(members, "_test_sources", lambda path: "shared"),
               mock.patch.object(ensemble, "Model", RecordingModel),

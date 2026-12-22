@@ -14,6 +14,14 @@ from dataclasses import dataclass, fields, replace
 from os import PathLike
 from typing import Any
 
+from euclid_polish.forward.record_sets.description import (
+    INFIELD_SETTINGS,
+    SCENE_CORRECTIONS,
+    MissingDescriptionError,
+    RecordedScenes,
+    read_recorded_scenes,
+    scene_differences,
+)
 from euclid_polish.forward.record_sets.observation import (
     RecordedObservation,
     observation_differences,
@@ -24,7 +32,7 @@ from euclid_polish.forward.record_sets.provenance import record_noise_model
 from euclid_polish.io.holdout import SHARED
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.sky.observation.observation_config import NEAREST_PIXEL
-from euclid_polish.training.forward_onthefly import live_observation
+from euclid_polish.training.forward_onthefly import live_infield_stars, live_observation
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
 from euclid_polish.training.origin import checkpoint_exists, read_origin
@@ -513,21 +521,53 @@ def _recorded_observation(path: str) -> RecordedObservation | None:
     """The observation that a record file was generated with, from its provenance."""
     try:
         return read_recorded_observation(path)
+    except MissingDescriptionError:
+        raise
     except Exception as exc:  # noqa: BLE001 - reported; the caller then says that nothing was compared
         print(f"  ⚠ cannot read observation provenance of {path}: {exc}")
         return None
 
 
-def require_validation_of_the_live_observation(specs: Iterable[MemberTrainSpec], validation_path: str, *,
-                                               allow_mismatch: bool = False) -> None:
-    """Live training has to validate on records that were observed as it observes.
+def _recorded_scenes(path: str) -> RecordedScenes:
+    """How the scenes of a record file were made, from its provenance."""
+    try:
+        return read_recorded_scenes(path)
+    except MissingDescriptionError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - reported; such a file is treated as one that says nothing
+        print(f"  ⚠ cannot read scene provenance of {path}: {exc}")
+        return RecordedScenes({}, complete=False)
+
+
+def _scene_mismatches(live: Collection[MemberTrainSpec], scenes_path: str,
+                      validation_path: str) -> tuple[list[str], list[str]]:
+    """How the scenes that training visits differ from those of the validation, and what is only likely.
+
+    The bright stars in the field are a scene setting of records, but live training adds its own to scenes
+    without stars. An older file does not say whether it has them, so that difference is only likely.
+    """
+    training, validation = _recorded_scenes(scenes_path), _recorded_scenes(validation_path)
+    known = [f"scenes: {line}" for line in scene_differences(
+        validation.settings, training.settings, SCENE_CORRECTIONS, where="in clean_train")]
+    infield = [f"{spec.name}: {line}" for spec in live for line in scene_differences(
+        validation.settings, live_infield_stars(spec), INFIELD_SETTINGS, where="in training")]
+    return (known + infield, []) if validation.complete else (known, infield)
+
+
+def require_validation_of_the_live_observation(
+        specs: Iterable[MemberTrainSpec], scenes_path: str, validation_path: str, *,
+        allow_mismatch: bool = False) -> None:
+    """Live training has to validate on scenes that were made and observed like its own.
 
     The settings that only make training images more varied are not compared. Records made before 22 December
-    2026 do not say how they were observed, so their differences are only printed.
+    2026 do not say how they were observed, so their differences are only printed. They have none of the
+    settings that correct the scenes, which are younger.
 
     Parameters
     ----------
     specs : iterable of MemberTrainSpec
+    scenes_path : str
+        The file of the ``clean_train`` records.
     validation_path : str
         The file of the ``dirty_validate`` records.
     allow_mismatch : bool, optional
@@ -536,33 +576,49 @@ def require_validation_of_the_live_observation(specs: Iterable[MemberTrainSpec],
     Raises
     ------
     ValueError
-        Naming each setting that differs, for every member.
+        Naming each setting that differs, for every member; or if nothing describes a stamped file.
     """
     live = [spec for spec in specs if spec.forward_onthefly]
     if not live:
         return
-    recorded = _recorded_observation(validation_path)
+    try:
+        known, likely = _scene_mismatches(live, scenes_path, validation_path)
+        recorded = _recorded_observation(validation_path)
+    except MissingDescriptionError as error:
+        _refuse_undescribed(error, allow_mismatch)
+        return
     if recorded is None:
         print("  ⚠ dirty_validate does not say how it was observed, so it was not compared with live "
               "training; regenerate the validation split to have it checked")
-        return
-    lines = [f"{spec.name}: {line}" for spec in live
-             for line in observation_differences(recorded.settings, live_observation(spec))]
-    if not lines:
-        return
-    found = "\n    ".join(("dirty_validate was observed differently than live training observes:", *lines))
-    if recorded.complete and not allow_mismatch:
-        raise ValueError(f"{found}\n  regenerate the validation split, train with its settings, or pass "
-                         "--allow-observation-mismatch")
-    print(f"  ⚠ {found}")
+    else:
+        lines = [f"{spec.name}: {line}" for spec in live
+                 for line in observation_differences(recorded.settings, live_observation(spec))]
+        (known if recorded.complete else likely).extend(lines)
+    title = "dirty_validate was made or observed differently than the images of live training:"
+    if known and not allow_mismatch:
+        raise ValueError("\n    ".join((title, *known, *likely)) + "\n  regenerate the split that is "
+                         "different, train with its settings, or pass --allow-observation-mismatch")
+    if known or likely:
+        print("  ⚠ " + "\n    ".join((title, *known, *likely)))
 
 
-def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Iterable[str]) -> None:
-    """The records and live training have to keep the same galaxies and PSF clusters for the test."""
+def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Iterable[str], *,
+                                  allow_undescribed: bool = False) -> None:
+    """The records and live training have to keep the same galaxies and PSF clusters for the test.
+
+    A file whose records have a stamp that nothing describes is an error, or counts as ``"shared"`` with
+    ``allow_undescribed``.
+    """
     live = [spec for spec in specs if spec.forward_onthefly]
     if not live:
         return
-    recorded = {path: _test_sources(path) for path in paths}
+    recorded = {}
+    for path in paths:
+        try:
+            recorded[path] = _test_sources(path)
+        except MissingDescriptionError as error:
+            _refuse_undescribed(error, allow_undescribed)
+            recorded[path] = SHARED
     for spec in live:
         for path, value in recorded.items():
             if value != spec.test_sources:
@@ -570,9 +626,17 @@ def require_matching_test_sources(specs: Iterable[MemberTrainSpec], paths: Itera
                                  f"was generated with {value!r}; the test is only held out if both agree")
 
 
+def _refuse_undescribed(error: MissingDescriptionError, allow: bool) -> None:
+    if not allow:
+        raise ValueError(f"{error}, or pass --allow-observation-mismatch") from error
+    print(f"  ⚠ {error}")
+
+
 def _test_sources(path: str) -> str:
     try:
         return recorded_test_sources(path)
+    except MissingDescriptionError:
+        raise
     except Exception as exc:  # noqa: BLE001 - reported; a file that says nothing is older than the split
         print(f"  ⚠ cannot read provenance of {path}: {exc}")
         return SHARED

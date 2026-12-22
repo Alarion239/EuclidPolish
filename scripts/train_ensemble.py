@@ -158,8 +158,8 @@ def _add_job_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--records-dir", default=Config.RECORDS_DIR_V2)
     p.add_argument("--allow-observation-mismatch", action="store_true",
                    help="Train even if the validation records say that they were "
-                        "observed with other settings than live training uses; "
-                        "the differences are printed.")
+                        "made or observed with other settings than live training "
+                        "uses, or do not say it; the differences are printed.")
     p.add_argument("--mode", choices=["add", "continue", "fork"],
                    default="add")
     p.add_argument("--count", type=int, default=None,
@@ -697,9 +697,11 @@ def _check_observations(args: argparse.Namespace, specs: list[MemberTrainSpec]) 
     validation = tfrecord_path(args.records_dir, "dirty_validate")
     require_current_validation_noise_model(specs, validation)
     require_matching_record_noise_models(specs, tfrecord_path(args.records_dir, "dirty_train"), validation)
+    scenes = tfrecord_path(args.records_dir, "clean_train")
     require_validation_of_the_live_observation(
-        specs, validation, allow_mismatch=args.allow_observation_mismatch)
-    require_matching_test_sources(specs, (tfrecord_path(args.records_dir, "clean_train"), validation))
+        specs, scenes, validation, allow_mismatch=args.allow_observation_mismatch)
+    require_matching_test_sources(
+        specs, (scenes, validation), allow_undescribed=args.allow_observation_mismatch)
 
 
 def _star_prior(args: argparse.Namespace, specs: list[MemberTrainSpec]) -> dict | None:

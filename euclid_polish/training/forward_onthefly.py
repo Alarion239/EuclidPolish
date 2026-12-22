@@ -26,6 +26,7 @@ import numpy as np
 
 from euclid_polish.forward.euclid import EuclidForwardModel
 from euclid_polish.forward.recipes import RECIPES
+from euclid_polish.forward.record_sets.description import INFIELD_SETTINGS
 from euclid_polish.image import Image
 from euclid_polish.instrument import EUCLID
 from euclid_polish.io.holdout import EVERY, part_of_split
@@ -191,6 +192,12 @@ def observation_keywords(settings: ObservationSettings) -> dict[str, Any]:
 def live_observation(settings: ObservationSettings) -> ObservationSimulatorConfig:
     """Return the observation of live training with these settings, to compare it with that of records."""
     return _Observation(**observation_keywords(settings)).config()
+
+
+def live_infield_stars(settings: ObservationSettings) -> dict[str, Any]:
+    """Return the bright stars that live training adds to the field, as a scene description names them."""
+    recipe = bright_star_kwargs(settings.bright_stars)
+    return {name: recipe[name] for name in INFIELD_SETTINGS}
 
 
 class OnTheFlyForward:
