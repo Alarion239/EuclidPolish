@@ -98,3 +98,5 @@
   .runs-steps[data-chosen] .ops-steps-select { display: block; min-width: 0; }
   .ops-steps-select .ui-field, .ops-steps-select .ui-select { width: 100%; max-width: 100%; min-width: 0; }
 }
+/* A run's recorded paths and lists have no spaces to break at. */
+.runs-steps .ui-callout__text .mono { overflow-wrap: anywhere; }
