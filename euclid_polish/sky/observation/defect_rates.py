@@ -28,7 +28,8 @@ class DefectCounts:
     Parameters
     ----------
     spikes_per_mpx : tuple of float
-        Spikes per million sky pixels, more than 4 pixels away from pixels without data.
+        Spikes per million sky pixels. In NISP only those more than 4 pixels away from pixels without data,
+        because the blank-pixel model puts light next to them there. It puts none into VIS, so VIS counts all.
     dead_fraction : tuple of float
         Share of the bright pixels that are dead.
     nominal_spikes_per_mpx : tuple of float
@@ -42,10 +43,11 @@ class DefectCounts:
 
 
 #: Counts in 28 Mpx of DR1 mosaics, random and deep windows together. The class of VIS is that of H, because
-#: VIS has no coverage map. A class holds 0 to 61 spikes: the VIS rates are good to a factor of 1.5, and a
-#: rate of 0 means below 0.25 per Mpx.
+#: VIS has no coverage map. A class holds 0 to 61 spikes: the VIS rates are good to 25%, and a rate of 0
+#: means below 0.25 per Mpx. Two thirds of the VIS spikes lie beside pixels without data; the simulation
+#: spreads them evenly.
 MEASURED_DEFECTS = {
-    "VIS": DefectCounts((1.95, 0.62, 0.0), (3.3e-4, 0.0, 0.0), (32.7, 41.1, 47.9)),
+    "VIS": DefectCounts((5.53, 1.64, 0.0), (3.3e-4, 0.0, 0.0), (32.7, 41.1, 47.9)),
     "Y_E": DefectCounts((13.3, 4.82, 0.0), (2.9e-3, 3.0e-4, 0.0), (15.0, 16.4, 16.4)),
     "J_E": DefectCounts((6.75, 4.16, 0.0), (1.2e-3, 2.4e-4, 0.0), (14.3, 15.2, 17.5)),
     "H_E": DefectCounts((4.36, 2.97, 0.08), (7.0e-4, 9.4e-5, 0.0), (15.2, 13.8, 16.0)),

@@ -28,12 +28,17 @@ def changed_pixels(name, defect_rates, *, exposures=4, level_e=0.0, artifact_con
     return int((jump > 15.0 * sky_rms_e).sum()), int((jump < -0.5 * level_e).sum()) if level_e else 0
 
 
+def test_the_vis_rates_count_the_spikes_beside_blank_pixels():
+    """The blank-pixel model puts no light into VIS, so nothing else makes the spikes that real VIS has there."""
+    assert MEASURED_DEFECTS["VIS"].spikes_per_mpx == (5.53, 1.64, 0.0)
+
+
 def test_vis_has_almost_no_spikes_at_the_measured_rates():
     nominal, _ = changed_pixels("VIS", "nominal")
     measured, _ = changed_pixels("VIS", "measured")
-    # 0.59 Mpx at 41 and at 0.6 detected spikes per Mpx; this looser count finds the fainter ones too.
+    # 0.59 Mpx at 41 and at 1.6 detected spikes per Mpx; this looser count finds the fainter ones too.
     assert nominal > 10
-    assert measured <= 2
+    assert measured <= 4
 
 
 def test_dead_pixels_vanish_from_vis():
