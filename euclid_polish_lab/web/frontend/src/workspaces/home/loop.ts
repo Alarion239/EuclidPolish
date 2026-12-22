@@ -9,6 +9,7 @@
  * too; its rules are pinned by tests/test_system_alerts.py). Until it
  * answers, each chip reads "checking"; if it fails, "not checked" — never
  * "current". */
+import { modelName } from "../shared/modelName";
 import { modelRange } from "./homeModel";
 
 export type StageId = "priors" | "records" | "models" | "production" | "real-sr" | "figures";
@@ -82,10 +83,11 @@ function slurmModels(job: SlurmJobSlice): string | null {
  *  offline or its queue could not be read, or neither answer is in yet. */
 export type ClusterKnown = "known" | "unknown" | "checking";
 
-export function clusterKnown({ status, offline, answered, error }: {
-  status: { ssh_connected: boolean } | null | undefined; offline: boolean; answered: boolean; error: boolean;
+export function clusterKnown({ status, statusFailed = false, offline, answered, error }: {
+  status: { ssh_connected: boolean } | null | undefined; statusFailed?: boolean; offline: boolean;
+  answered: boolean; error: boolean;
 }): ClusterKnown {
-  if (!status) return "checking";
+  if (!status) return statusFailed ? "unknown" : "checking";
   if (!status.ssh_connected || offline || error) return "unknown";
   return answered ? "known" : "checking";
 }
@@ -114,6 +116,8 @@ export type Thumb = { key: string; kind: "tile" | "crop" | "plate"; label: strin
 export type RealSrItem = {
   ref: string; source: string; id: string; source_label?: string | null; label?: string | null;
   created?: string | null; state?: string | null; thumb: string;
+  /** The number of the one model that made it, when recorded. */
+  made_by?: string | null;
 };
 export type RealSrSlice = { total?: number; items?: RealSrItem[] } | null;
 
@@ -170,7 +174,9 @@ export function homeThumbs({ realSr, results, plates, poster }: {
   const room = MAX_THUMBS - shownPlates.length;
   const tiles: Thumb[] = (realSr?.items ?? []).slice(0, room).map((t) => ({
     key: `tile:${t.ref}`, kind: "tile", label: t.id, at: t.created ?? null, to: tileCardOf(t.ref),
-    sub: [SOURCE_SHORT[t.source] ?? t.source_label ?? t.source, t.state === "stale" ? "stale" : null].filter(Boolean).join(" · "),
+    sub: [SOURCE_SHORT[t.source] ?? t.source_label ?? t.source,
+      t.state === "stale" && t.made_by ? `from ${modelName(`member_${t.made_by}`)}` : null,
+      t.state === "stale" ? "stale" : null].filter(Boolean).join(" · "),
     src: `${t.thumb}${t.created ? `?v=${encodeURIComponent(t.created)}` : ""}`,
   }));
   const crops = (results ?? [])

@@ -277,6 +277,63 @@ describe("Home · needs you", () => {
   });
 });
 
+const FAIL = () => ({ status: 400, body: { ok: false, error: "boom" } });
+
+describe("Home · a failed check is not good news", () => {
+  it("names what could not be checked, never 'Nothing needs you', and no 'Checked just now'", async () => {
+    routes["GET /api/system/loop"] = FAIL;
+    routes["GET /api/system/alerts"] = FAIL;
+    show(<Dashboard />);
+    const list = await needs();
+    await waitFor(() => expect(list.textContent).toContain("Not checked: the health checks and the Loop"), { timeout: 4000 });
+    expect(screen.queryByText("Nothing needs you.")).toBeNull();
+    expect(lead().textContent).not.toMatch(/Checked (just|\d)/);
+    expect(lead().textContent).toContain("Check failed");
+    expect(within(list).getByRole("button", { name: "Check again" })).toBeTruthy();
+  });
+
+  it("says so above a partial list when only the health checks fail", async () => {
+    routes["GET /api/system/alerts"] = FAIL;
+    show(<Dashboard />);
+    const list = await needs();
+    await waitFor(() => expect(within(list).getAllByRole("listitem").length).toBe(2), { timeout: 4000 });
+    expect(within(list).getAllByRole("listitem")[0].textContent).toContain("Not checked: the health checks");
+  });
+
+  it("never says there is no real benchmark, no score or no production when they could not be read", async () => {
+    routes["GET /api/experiments"] = FAIL;
+    routes["GET /ensemble/universal.json"] = FAIL;
+    show(<Dashboard />);
+    const text = await leadText(/benchmark could not be read/);
+    expect(text).toContain("Its test score could not be read");
+    expect(text).not.toContain("No real benchmark");
+  });
+
+  it("does not claim there is no production model when the catalog fails", async () => {
+    routes["GET /api/models"] = FAIL;
+    show(<Dashboard />);
+    const text = await leadText(/could not be read/);
+    expect(text).not.toContain("No production model yet");
+  });
+
+  it("does not check cluster jobs forever when the FASRC status fails", async () => {
+    routes["GET /api/fasrc/status"] = FAIL;
+    routes["GET /api/jobs?summary=1"] = () => ({ body: [] });
+    show(<Dashboard />);
+    const runs = await runsRegion();
+    await waitFor(() => expect(runs.textContent).toContain("Cluster jobs unknown: the FASRC status could not be read."), { timeout: 4000 });
+    expect(runs.textContent).not.toContain("Checking cluster jobs");
+  });
+
+  it("does not say no local job runs when the job list fails", async () => {
+    routes["GET /api/jobs?summary=1"] = FAIL;
+    show(<Dashboard />);
+    const runs = await runsRegion();
+    await waitFor(() => expect(runs.textContent).toContain("Local jobs could not be read."), { timeout: 4000 });
+    expect(runs.textContent).not.toMatch(/No local jobs|Nothing running/);
+  });
+});
+
 describe("Home · the Loop strip", () => {
   it("shows the six stages in order, compact, the reason in the name", async () => {
     show(<Dashboard />);
@@ -311,6 +368,20 @@ describe("Home · the Loop strip", () => {
 });
 
 describe("Home · the latest cached thumbnails", () => {
+  it("names the model that made a stale tile, and says when the pictures could not be read", async () => {
+    routes["GET /api/figures/real-sr"] = () => ({ body: { total: 1, items: [{ ref: "nexus/t1", source: "nexus", id: "t1", state: "stale",
+      made_by: "257", thumb: "/api/figures/real-sr/nexus/t1.jpg" }] } });
+    const view = show(<Dashboard />);
+    const strip = await screen.findByRole("region", { name: "Latest real SR and plates" });
+    await waitFor(() => expect(strip.textContent).toContain("NEXUS · from EuclidPOLISH 257 · stale"));
+    view.unmount();
+    queryClient.clear();
+    routes["GET /api/figures/real-sr"] = FAIL;
+    show(<Dashboard />);
+    await waitFor(() => expect(screen.getByRole("region", { name: "Latest real SR and plates" }).textContent)
+      .toContain("Some pictures could not be read."), { timeout: 4000 });
+  });
+
   it("shows cached real SR tiles and crops (to their tile card) and the newest plates (to the plate), from cached files only", async () => {
     show(<Dashboard />);
     const strip = await screen.findByRole("region", { name: "Latest real SR and plates" });

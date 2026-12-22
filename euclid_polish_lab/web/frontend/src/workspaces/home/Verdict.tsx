@@ -20,6 +20,9 @@ export const newComparePath = (like?: string | null) =>
 /** Production's worst-band holes on real tiles, or why there are none. */
 function RealBenchmark({ holes, name, like }: { holes: RealHoles; name: string; like: string | null }) {
   if (holes.state === "loading") return null;
+  if (holes.state === "error") {
+    return <>Its real-tile benchmark could not be read. <Link to="/sky/compare">Sky › Compare</Link></>;
+  }
   if (holes.state === "none") {
     const when = holes.why === "earlier" && holes.created ? formatDate(holes.created, { fallback: "" }) : "";
     return (
@@ -58,8 +61,10 @@ function Rank({ ranking, caveats }: { ranking: Ranking | null; caveats: Caveats 
   );
 }
 
-export function Verdict({ pending, production, score, ranking, caveats, holes, like, scored }: {
+export function Verdict({ pending, catalogError, scoreError, production, score, ranking, caveats, holes, like, scored }: {
   pending: boolean; production: ProductionModel | null;
+  /** The model catalog / the scores could not be read: why. */
+  catalogError: string | null; scoreError: boolean;
   /** undefined: the scores are not read (yet), so none is claimed. */
   score: UniversalScore | null | undefined;
   ranking: Ranking | null; caveats: Caveats | null; holes: RealHoles; like: string | null;
@@ -67,6 +72,9 @@ export function Verdict({ pending, production, score, ranking, caveats, holes, l
   scored: string[];
 }) {
   if (pending) return <Skeleton lines={2} width="60%" />;
+  if (!production && catalogError) {
+    return <SummaryLine>The production model could not be read: {catalogError}. <Link to="/models/universal">Models › Scores</Link></SummaryLine>;
+  }
   if (!production) {
     return (
       <SummaryLine>
@@ -80,7 +88,8 @@ export function Verdict({ pending, production, score, ranking, caveats, holes, l
     <div className="home-verdict">
       <SummaryLine>
         <span title={production.name ?? undefined}>{name}</span> <Badge size="sm" tone="info">production</Badge>{" "}
-        {score === undefined ? null
+        {scoreError ? <>. Its test score could not be read.</>
+          : score === undefined ? null
           : score?.mean != null
             ? <>scores <Num>{db(score.mean)}</Num>{"\u00a0"}dB <Term id="integrated-psnr">integrated PSNR</Term> on the test fields
               {score.stale && <> (<Num tone="warn">stale</Num>)</>}.</>

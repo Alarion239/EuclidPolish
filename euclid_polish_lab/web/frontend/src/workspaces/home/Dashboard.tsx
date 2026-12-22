@@ -26,7 +26,7 @@ import { useSlurmAnswered } from "../runs/slurm";
 import { useLogToNotebook } from "../shared/LogToNotebook";
 import {
   homeCaption, productionModel, productionRealHoles, ranking, trackingCatchUpNote, universalScore, type ExperimentDetail,
-  type ExperimentSummary, type ModelsCatalog, type UniversalSlice,
+  type ExperimentSummary, type ModelsCatalog, type RealHoles, type UniversalSlice,
 } from "./homeModel";
 import { clusterKnown, homeThumbs, loopStages, type PlatesSlice, type RealSrSlice, type Stage, type Thumb } from "./loop";
 import { LOOP_URL, plainWords, useNeeds } from "./needs";
@@ -58,11 +58,12 @@ function StageChip({ stage }: { stage: Stage }) {
   );
 }
 
-function Thumbs({ thumbs }: { thumbs: Thumb[] }) {
-  if (!thumbs.length) return null;
+function Thumbs({ thumbs, failed }: { thumbs: Thumb[]; failed: boolean }) {
+  if (!thumbs.length && !failed) return null;
   return (
     <section className="home-section" aria-labelledby="home-thumbs-title">
       <h2 id="home-thumbs-title" className="home-section__title">Latest real SR and plates</h2>
+      {failed && <p className="home__running">Some pictures could not be read.</p>}
       <ul className="home-thumbs__list">
         {thumbs.map((t) => (
           <li key={t.key}>
@@ -79,11 +80,14 @@ function Thumbs({ thumbs }: { thumbs: Thumb[] }) {
 }
 
 /** When the checks were computed: the older of the two answers. */
-function Checked({ stamps, busy, onRefresh }: { stamps: (string | undefined)[]; busy: boolean; onRefresh: () => void }) {
+function Checked({ stamps, busy, failed, onRefresh }: {
+  stamps: (string | undefined)[]; busy: boolean; failed: boolean; onRefresh: () => void;
+}) {
   const at = stamps.filter((s): s is string => !!s).sort()[0];
   return (
     <div className="home__checked">
       {busy ? <span aria-live="polite">Checking…</span>
+        : failed ? <span aria-live="polite">Check failed</span>
         : at ? <Tooltip content={formatDateTime(at)}><span tabIndex={0}>Checked {formatRelative(at)}</span></Tooltip> : null}
       <IconButton size="sm" icon="reset" label="Refresh Home" loading={busy} onClick={onRefresh} />
     </div>
@@ -92,7 +96,7 @@ function Checked({ stamps, busy, onRefresh }: { stamps: (string | undefined)[]; 
 
 export default function Dashboard() {
   const feed = useJobsFeed();
-  const { rows: needs, alerts, loop, fasrc } = useNeeds();
+  const { rows: needs, alerts, loop, fasrc, checking, failed: checkFailed } = useNeeds();
   const slurmAnswered = useSlurmAnswered();
   const models = useResource<ModelsCatalog>("/api/models", [], TTL);
   const production = productionModel(models.data);
@@ -119,11 +123,13 @@ export default function Dashboard() {
   };
   // undefined while the payload is not in (or failed): the verdict claims no score then
   const score = universal.data ? universalScore(universal.data) : undefined;
-  const holes = productionRealHoles(exps.error ? [] : exps.data?.experiments, benchDetail.data, models.data);
+  const holes: RealHoles = exps.error || benchDetail.error || models.error ? { state: "error" }
+    : productionRealHoles(exps.data?.experiments, benchDetail.data, models.data);
   const loopFailed = !!loop.error && !loop.data;
   const stages = loopStages(loop.data, loopFailed);
   const offline = !!fasrc.data && !fasrc.data.ssh_connected;
-  const cluster = clusterKnown({ status: fasrc.data, offline: feed.fasrcOffline, answered: slurmAnswered,
+  const statusFailed = !fasrc.data && !!fasrc.error;
+  const cluster = clusterKnown({ status: fasrc.data, statusFailed, offline: feed.fasrcOffline, answered: slurmAnswered,
     error: !!feed.slurmError && !feed.slurm.length });
   const thumbs = homeThumbs({ realSr: realSr.data, results: saved.data?.results, plates: plates.data, poster: poster.data });
   const trackingCheck = alerts.data?.checks.find((c) => c.id === "tracking");
@@ -140,22 +146,24 @@ export default function Dashboard() {
     <Page className="home">
       <section className="home__lead" aria-label="Production model">
         <Verdict pending={(models.loading && !models.data) || (universal.loading && !data)}
+          catalogError={models.data ? null : models.error?.message ?? null}
+          scoreError={!data && !!universal.error}
           production={production} score={score} caveats={rank}
           ranking={data && !rank?.blocked ? ranking(data, isComparable(data as never)) : null}
           holes={holes} like={benchRun?.id ?? null} scored={homeCaption({ production, score })} />
-        <Checked stamps={[loop.data?.computed_at, alerts.data?.computed_at]} busy={refreshing} onRefresh={() => void refreshAll()} />
+        <Checked stamps={[loop.data?.computed_at, alerts.data?.computed_at]} busy={refreshing} failed={checkFailed}
+          onRefresh={() => void refreshAll()} />
       </section>
-      {models.error && !models.data && <Callout tone="warn" dense>Could not read the model catalog: {models.error.message}</Callout>}
       {loopFailed && <Callout tone="warn" dense>Could not read the Loop (GET {LOOP_URL}): {loop.error?.message ?? "no answer"}. Restart the server if it predates the staleness service.</Callout>}
 
-      <RunsNow feed={feed} cluster={cluster} offline={offline} />
-      <NeedsYou rows={needs} checking={(loop.loading && !loop.data) || (alerts.loading && !alerts.data)} onLog={logCatchUp} />
+      <RunsNow feed={feed} cluster={cluster} offline={offline} statusFailed={statusFailed} />
+      <NeedsYou rows={needs} checking={checking} onLog={logCatchUp} onRetry={() => void refreshAll()} />
 
       <nav className="home-loop" aria-label="The loop">
         <ol className="home-loop__list">{stages.map((s) => <StageChip key={s.id} stage={s} />)}</ol>
       </nav>
 
-      <Thumbs thumbs={thumbs} />
+      <Thumbs thumbs={thumbs} failed={!!(realSr.error || plates.error || saved.error || poster.error)} />
     </Page>
   );
 }

@@ -13,13 +13,17 @@ import { runningItems, type ClusterKnown } from "./loop";
 
 const RECENT_URL = historyUrl({ limit: 40 });
 
-function Now({ items, cluster, offline }: { items: string[]; cluster: ClusterKnown; offline: boolean }) {
+function Now({ items, cluster, why, offline, localFailed }: {
+  items: string[]; cluster: ClusterKnown; why: string; offline: boolean; localFailed: boolean;
+}) {
   return (
     <p className="home__running">
       {items.length > 0 ? <><span className="home__running-lead">Running now:</span> {items.join("; ")}. </>
-        : cluster === "known" ? <span className="home__running-lead">Nothing running. </span>
-          : <span className="home__running-lead">No local jobs. </span>}
-      {cluster === "unknown" && <>Cluster jobs unknown{offline ? ": FASRC offline" : ": the SLURM queue could not be read"}. </>}
+        : localFailed ? null
+          : cluster === "known" ? <span className="home__running-lead">Nothing running. </span>
+            : <span className="home__running-lead">No local jobs. </span>}
+      {localFailed && <>Local jobs could not be read. </>}
+      {cluster === "unknown" && <>Cluster jobs unknown: {why}. </>}
       {cluster === "checking" && <>Checking cluster jobs… </>}
       <Link to="/runs/live">Runs › Live</Link>
       {offline && <span className="home__running-connect"><FasrcConnectButton /></span>}
@@ -27,14 +31,17 @@ function Now({ items, cluster, offline }: { items: string[]; cluster: ClusterKno
   );
 }
 
-export function RunsNow({ feed, cluster, offline }: { feed: JobsFeed; cluster: ClusterKnown; offline: boolean }) {
+export function RunsNow({ feed, cluster, offline, statusFailed }: {
+  feed: JobsFeed; cluster: ClusterKnown; offline: boolean; statusFailed: boolean;
+}) {
   const history = useResource<HistoryResp>(RECENT_URL, [], { ttl: 60_000 });
   const last = lastEnded(historyItems(history.data?.rows ?? [], feed.jobs));
   const items = runningItems({ local: feed.jobs, slurm: feed.slurm, cluster });
   return (
     <section className="home-section" aria-labelledby="home-runs-title">
       <h2 id="home-runs-title" className="home-section__title">Runs</h2>
-      <Now items={items} cluster={cluster} offline={offline} />
+      <Now items={items} cluster={cluster} offline={offline} localFailed={!!feed.error}
+        why={offline ? "FASRC offline" : statusFailed ? "the FASRC status could not be read" : "the SLURM queue could not be read"} />
       {history.loading && !history.data ? <Skeleton lines={3} />
         : history.error && !history.data ? <p className="home__running">Could not read the job log: {history.error.message}</p>
           : last.length === 0 ? <p className="home__running">No ended run is on record yet.</p>
@@ -56,6 +63,7 @@ export function RunsNow({ feed, cluster, offline }: { feed: JobsFeed; cluster: C
                 })}
               </ul>
             )}
+      {history.staleError && <p className="home__running">The job log could not be read again; these rows are from the last answer.</p>}
       {history.data && (
         <p className="home__age">
           {logAge(history.data.log_updated_at, history.data.unknown_end)}. <Link to="/runs/history">All runs</Link>

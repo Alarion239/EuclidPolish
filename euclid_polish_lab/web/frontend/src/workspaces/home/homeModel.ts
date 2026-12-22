@@ -185,6 +185,7 @@ export type CatalogFingerprints = { models?: readonly { spec: string; fingerprin
 
 export type RealHoles =
   | { state: "loading" }
+  | { state: "error" }
   | { state: "none"; why: "no-run" | "earlier"; expId?: string; created?: string; label?: string }
   | { state: "current"; expId: string; created?: string; label?: string; nTiles: number | null;
       /** The band with the most holes (null without per-band values). */
