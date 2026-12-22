@@ -144,8 +144,8 @@ def check(image: np.ndarray, device: str, say: Callable[[str], None]) -> int:
     say(f"{device}:")
     wrong = 0
     with tf.device(device):
-        for stages in (product_stages(), detector_stages(default_detector(), image), penalty_stages(image, compiled=False),
-                       penalty_stages(image, compiled=True)):
+        for stages in (product_stages(), detector_stages(default_detector(), image),
+                       penalty_stages(image, compiled=False), penalty_stages(image, compiled=True)):
             for name, verdict in stages:
                 say(f"  {name:<44} {verdict}")
                 wrong += verdict != "ok"
