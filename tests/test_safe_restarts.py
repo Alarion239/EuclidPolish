@@ -16,7 +16,7 @@ import tensorflow as tf
 
 from euclid_polish.model import Model
 from euclid_polish.training import run_setup
-from euclid_polish.training.checkpoints import LAST_TRACK, RunCheckpoints, last_state_step
+from euclid_polish.training.checkpoints import LAST_TRACK, RunCheckpoints, complete_the_end, last_state_step
 from euclid_polish.training.full_loss import FullLoss
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.run_setup import TrainSettings, build_plateau_guard
@@ -135,6 +135,33 @@ def test_two_complete_checkpoints_are_kept_and_the_other_tracks_hold_what_they_d
              for name, _ in tf.train.list_variables(str(tmp_path / track))}
     assert names == {"_CHECKPOINTABLE_OBJECT_GRAPH", "save_counter", "step", "psnr", "best_loss", "optimizer",
                      "model", "isotropy"}
+
+
+def _final(folder: Path) -> tuple[int | None, dict[str, np.ndarray]]:
+    reader = tf.train.load_checkpoint(str(folder / "final"))
+    names = [name for name in reader.get_variable_to_shape_map() if name.startswith(("model/", "step/"))]
+    return checkpoint_step(str(folder / "final")), {name: reader.get_tensor(name) for name in names}
+
+
+@pytest.mark.parametrize("left", ["nothing", "an earlier end"])
+def test_a_run_killed_before_its_last_save_gets_its_end_from_the_last_validation(tmp_path, left):
+    go(tmp_path / "run")
+    final = tmp_path / "run" / "final"
+    step, weights = _final(tmp_path / "run")
+    assert step == STEPS and not complete_the_end(str(tmp_path / "run"), STEPS)
+    shutil.rmtree(final)
+    if left != "nothing":                       # the end of a run of fewer steps, which was continued
+        shutil.copytree(tmp_path / "run" / LAST_TRACK, final)
+        (final / "checkpoint").write_text(f'model_checkpoint_path: "ckpt-{STEPS - EVERY}"\n')
+        assert checkpoint_step(str(final)) == STEPS - EVERY
+    assert not complete_the_end(str(tmp_path / "run"), STEPS + EVERY)         # the run has not ended
+    assert complete_the_end(str(tmp_path / "run"), STEPS)
+    again = _final(tmp_path / "run")
+    assert again[0] == STEPS and again[1].keys() == weights.keys()
+    for name, value in weights.items():
+        np.testing.assert_array_equal(again[1][name], value)
+    assert len(list(final.glob("*.index"))) == 1
+    assert not complete_the_end(str(tmp_path / "run"), STEPS)
 
 
 def test_a_folder_without_complete_checkpoints_goes_on_as_before(tmp_path):

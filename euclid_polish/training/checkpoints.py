@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import glob
 import json
 import math
 import os
 import re
+import shutil
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
@@ -18,6 +20,8 @@ from euclid_polish.training.validation import Scores
 
 #: Folder of the rolling checkpoints with the complete state of a run, inside its checkpoint folder.
 LAST_TRACK = "last"
+#: Folder of the checkpoint at the end of a run, inside its checkpoint folder.
+FINAL_TRACK = "final"
 #: Relative difference up to which two scores of one checkpoint count as equal. Another kind of GPU rounds
 #: differently; another validation set moves the score by far more.
 _SAME_SCORE = 1e-4
@@ -59,6 +63,32 @@ def last_state_step(folder: str) -> int | None:
     """
     path = last_state_path(folder)
     return None if path is None else int(tf.train.load_variable(path, _STEP_KEY))
+
+
+def complete_the_end(folder: str, steps: int) -> bool:
+    """Save the end of a run of ``steps`` steps in ``final/`` if the run was killed before it did that.
+
+    The last validation, in ``last/``, holds the same state, so its files are copied.
+
+    Returns
+    -------
+    bool
+        True if the checkpoint was missing. False if it is there, or if ``last/`` is not at ``steps``.
+    """
+    source = last_state_path(folder)
+    directory = os.path.join(folder, FINAL_TRACK)
+    if source is None or last_state_step(folder) != steps or checkpoint_step(directory) == steps:
+        return False
+    os.makedirs(directory, exist_ok=True)
+    for old in glob.glob(os.path.join(glob.escape(directory), "ckpt-*")):
+        os.remove(old)                          # the end of a shorter run that was continued
+    for file in glob.glob(glob.escape(source) + ".*"):
+        shutil.copy(file, directory)
+    # The index comes last: without it, the next call copies the files again.
+    name = os.path.basename(source)
+    with open(os.path.join(directory, "checkpoint"), "w", encoding="utf-8") as index:
+        index.write(f'model_checkpoint_path: "{name}"\nall_model_checkpoint_paths: "{name}"\n')
+    return True
 
 
 def prune_orphaned_checkpoints(ckpt_dir: str) -> int:
@@ -185,7 +215,7 @@ class RunCheckpoints:
         self.loss_best = tf.train.CheckpointManager(
             self.state, directory=os.path.join(folder, "loss_best"), max_to_keep=3)
         self.final = tf.train.CheckpointManager(
-            self.state, directory=os.path.join(folder, "final"), max_to_keep=1)
+            self.state, directory=os.path.join(folder, FINAL_TRACK), max_to_keep=1)
 
     @property
     def step(self) -> int:
