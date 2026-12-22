@@ -177,6 +177,8 @@ def table_rows(s: dict, infos: Sequence[ModelInfo]) -> list[tuple[str, str, list
             lambda p: _band_list(_get(syn, p, "learned_knees") or [None] * 4, 3))
         add(sec, "score source", lambda p: _get(syn, p, "source") or "–")
     grid = _get(s, "grid", "models") or {}
+    if _get(s, "grid", "refused"):
+        add("Grid (AxisExcess z ≥ 3, 4 bands pooled)", "all grid rows", lambda p: "withheld")
     if grid:
         sec = "Grid (AxisExcess z ≥ 3, 4 bands pooled)"
         add(sec, "real sky (NEXUS clean tiles)", lambda p: pct(_get(grid, p, "real3")))
@@ -371,6 +373,12 @@ def markdown(s: dict, infos: Sequence[ModelInfo], meta: dict) -> str:
     if meta.get("limits"):
         lines += ["", f"**Smoke run** ({meta['limits']}): numbers are not comparable with a full battery."]
     lines += ["", *_markdown_table(["metric", *names], table_rows(s, infos))]
+    refused = _get(s, "grid", "refused") or []
+    if refused:
+        lines += ["", "**Grid rows withheld.** Rows that involve no network are away from their known "
+                  "values, so the stored window statistics or the detector are at fault: "
+                  + "; ".join(refused) + ". Run `python -m euclid_polish_lab.eval.battery.grid_selfcheck` "
+                  "where the run was made."]
     refs = _get(s, "grid", "references") or {}
     if refs:
         def ref(name, key):
