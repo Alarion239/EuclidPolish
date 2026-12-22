@@ -66,7 +66,7 @@ def detector_stages(det: AxisExcess, image: np.ndarray) -> Iterator[tuple[str, s
     complex_windows = tf.complex(tf.constant(windows), tf.zeros(windows.shape))
     yield "fft2d, rank 6", compare(_power(tf.signal.fft2d(complex_windows)), wanted, 2)
     rank4 = tf.reshape(complex_windows, (n * n, BANDS, w, w))
-    yield "fft2d, rank 4", compare(_power(tf.signal.fft2d(rank4)), wanted.reshape(rank4.shape), 2)
+    yield "fft2d, rank 4", compare(_power(tf.signal.fft2d(rank4)), wanted.reshape(n * n, BANDS, w, w), 2)
 
     stacked = windows.reshape(n * n, BANDS, w, w)
     single = [det.statistics(tf.constant(stacked[i:i + 1])) for i in range(n * n)]
