@@ -1,9 +1,10 @@
+import { mergeCliJobs } from "../../api/squeue";
 import { describe, expect, it } from "vitest";
 import { matchPage } from "../../app/manifest";
 import type { Job } from "../../api/jobs";
 import {
   STEP_STAGES, accountingNotes, cpuUsage, exitCodeText, finiteNumber, formatMemory, gpuUsage, hasGpu, historyItems, isLiveState,
-  jobLabel, jobStateTone, liveItems, modelNames, modelsText, memoryMegabytes, memoryUsage, mergeCliJobs,
+  jobLabel, jobStateTone, liveItems, modelNames, modelsText, memoryMegabytes, memoryUsage,
   pageForLine, paramsSummary, progressText, rowParams, rowState, scopeCounts, stageOfStep, stepHome, stepsByStage,
   varyingParams, wallPer1k, type HistoryRow,
 } from "./model";

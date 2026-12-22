@@ -515,6 +515,33 @@ describe("Runs › Live when the FASRC status cannot be read", () => {
   });
 });
 
+describe("lists that could not be read", () => {
+  it("Live does not say nothing is running when squeue fails", async () => {
+    routes["GET /api/fasrc/queue"] = () => ({ status: 500, body: { ok: false, error: "squeue: timed out" } });
+    show(<Live />, "/runs/live");
+    expect(await screen.findByText("squeue failed: CLI-submitted jobs are not listed", undefined, { timeout: 4000 })).toBeTruthy();
+    expect(await screen.findByText("No console jobs; jobs submitted from a shell unknown")).toBeTruthy();
+    expect(screen.queryByText("Nothing is running")).toBeNull();
+  });
+
+  it("History claims no empty log and no counts, and offers Retry", async () => {
+    routes["GET /api/fasrc/history"] = () => ({ status: 404, body: { ok: false, error: "ledger unreadable" } });
+    routes["GET /api/fasrc/steps/status"] = () => ({ body: { ssh_connected: true, steps: [] } });
+    show(<History />, "/runs/history");
+    expect(await screen.findByText("Runs unknown")).toBeTruthy();
+    expect(screen.queryByText("No runs recorded yet")).toBeNull();
+    fireEvent.click(screen.getByRole("combobox", { name: "State" }));
+    expect(await screen.findByRole("option", { name: "Unresolved" })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("option", { name: "Unresolved" }), { key: "Escape" });
+    fireEvent.click(screen.getByRole("combobox", { name: "Campaign" }));
+    expect(await screen.findByRole("option", { name: "Unassigned" })).toBeTruthy();
+    routes["GET /api/fasrc/history"] = () => ({ body: LEDGER });
+    fireEvent.keyDown(screen.getByRole("option", { name: "Unassigned" }), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText("Could not read the run history")).toBeNull());
+  });
+});
+
 describe("Runs › History · what happened", () => {
   const OOM = { jobid: "30", step_id: "ensemble_train", state: "OUT_OF_MEMORY", state_display: "OUT_OF_MEMORY",
     submitted_at: "2026-09-02T00:00:00Z", ended_at: "2026-09-02T12:00:00Z", summary: "EuclidPOLISH 258 · 200k steps",

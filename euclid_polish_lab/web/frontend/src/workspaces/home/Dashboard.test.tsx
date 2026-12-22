@@ -102,6 +102,7 @@ beforeEach(() => {
     "GET /api/fasrc/status": () => ({ body: { ssh_connected: true, last_error: null } }),
     "GET /api/jobs?summary=1": () => ({ body: [job("a", { status: "running", cancellable: true }), job("b")] }),
     "GET /api/fasrc/current-submission": () => ({ status: 503, body: { ok: false, error: "FASRC not connected", code: "fasrc_offline" } }),
+    "GET /api/fasrc/queue": () => ({ body: { ok: true, rows: [] } }),
     "GET /api/models": () => ({ body: {
       production_kind: "universal",
       production: { kind: "universal", spec: "universal:member_257", name: "member_257", label: "Universal 257", available: true, reason: null },
@@ -398,5 +399,26 @@ describe("Home · the latest cached thumbnails", () => {
     // opening Home starts nothing
     await waitFor(() => expect(calls.some((c) => c.url === "/poster/result/status")).toBe(true));
     expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+  });
+});
+
+describe("Home · jobs submitted from a shell", () => {
+  beforeEach(() => {
+    routes["GET /api/jobs?summary=1"] = () => ({ body: [] });
+    routes["GET /api/fasrc/current-submission"] = () => ({ body: { ok: true, live: [] } });
+  });
+  it("lists them as running, as Runs › Live does", async () => {
+    routes["GET /api/fasrc/queue"] = () => ({ body: { ok: true, rows: [{ jobid: "48096695", name: "smoke-single", state: "RUNNING" }] } });
+    show(<Dashboard />);
+    const runs = await runsRegion();
+    await waitFor(() => expect(runs.textContent).toContain("Running now: smoke-single on FASRC."));
+    expect(runs.textContent).not.toContain("Nothing running");
+  });
+  it("says they are unknown when squeue fails", async () => {
+    routes["GET /api/fasrc/queue"] = () => ({ status: 500, body: { ok: false, error: "squeue: timed out" } });
+    show(<Dashboard />);
+    const runs = await runsRegion();
+    await waitFor(() => expect(runs.textContent).toContain("No console jobs; jobs submitted from a shell unknown."), { timeout: 4000 });
+    expect(runs.textContent).not.toContain("Nothing running");
   });
 });

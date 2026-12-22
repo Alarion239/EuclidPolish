@@ -294,6 +294,22 @@ describe("Shell", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/api/jobs/j1/cancel")).toBe(true));
   });
 
+  it("lists the jobs submitted from a shell in the tray, or says they are unknown", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ body: { ssh_connected: true } });
+    routes["GET /api/fasrc/current-submission"] = () => ({ body: { ok: true, current: null, live: [] } });
+    routes["GET /api/fasrc/queue"] = () => ({ body: { ok: true, rows: [{ jobid: "48096695", name: "smoke-single", state: "RUNNING" }] } });
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Jobs: 2 running" }));
+    const tray = await screen.findByLabelText("Jobs", { selector: ".jobtray" });
+    expect(within(tray).getByText("smoke-single")).toBeTruthy();
+    expect(within(tray).getByText("CLI")).toBeTruthy();
+    expect(within(tray).queryByRole("button", { name: /Cancel SLURM job 48096695/ })).toBeNull();
+    routes["GET /api/fasrc/queue"] = () => ({ status: 500, body: { ok: false, error: "squeue: timed out" } });
+    fireEvent.click(within(tray).getByRole("button", { name: "Refresh jobs" }));
+    await waitFor(() => expect(within(tray).getByText("No console jobs; jobs submitted from a shell unknown.")).toBeTruthy(), { timeout: 4000 });
+    expect(within(tray).queryByText("No live SLURM jobs.")).toBeNull();
+  });
+
   it("links the tray's older jobs to Runs › Live", async () => {
     const many = Array.from({ length: 10 }, (_, i) => job(`k${i}`, { status: "done", finished: Date.now() / 1000 - i }));
     routes["GET /api/jobs?summary=1"] = () => ({ body: many });

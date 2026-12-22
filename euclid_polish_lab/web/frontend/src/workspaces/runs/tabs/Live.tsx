@@ -12,7 +12,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { cancelSlurmJob, useJobsFeed } from "../../../api/jobs";
-import { useResource } from "../../../api/query";
+import type { LiveRow } from "../../../api/squeue";
 import { openInspector } from "../../../app/inspector";
 import { pagePath } from "../../../app/nav";
 import { usePageActions } from "../../../app/palette";
@@ -28,7 +28,7 @@ import { ConnectionBar } from "../Connection";
 import { LocalJobCard, askCancel } from "../LocalJob";
 import { QueuePanel } from "../Queue";
 import {
-  jobStateTone, liveItems, mergeCliJobs, scopeCounts, type LiveItem, type LiveRow, type Scope, type SqueueRow,
+  jobStateTone, liveItems, scopeCounts, type LiveItem, type Scope,
 } from "../model";
 import { useSlurmAnswered } from "../slurm";
 import { SlurmMonitor } from "../steps/SlurmMonitor";
@@ -68,30 +68,29 @@ function CliJobCard({ item }: { item: LiveItem }) {
 type Live = ReturnType<typeof useLiveItems>;
 
 /** The one list: the running local jobs, the console's live SLURM jobs and
- *  the squeue jobs submitted from a shell (read only while connected). */
+ *  the squeue jobs submitted from a shell. */
 function useLiveItems() {
   const feed = useJobsFeed();
   const fasrc = useFasrcStatus();
   const slurmAnswered = useSlurmAnswered();
-  const squeue = useResource<{ ok?: boolean; rows?: SqueueRow[] }>(
-    feed.fasrcOffline || !fasrc.data?.ssh_connected ? null : "/api/fasrc/queue", [], { ttl: 10_000, poll: 20_000 });
-  const all = useMemo(() => liveItems(feed.jobs, mergeCliJobs(feed.slurm as LiveRow[], squeue.data?.rows)),
-    [feed.jobs, feed.slurm, squeue.data]);
-  return { feed, fasrc, slurmAnswered, squeue, all };
+  const all = useMemo(() => liveItems(feed.jobs, [...(feed.slurm as LiveRow[]), ...feed.cli]),
+    [feed.jobs, feed.slurm, feed.cli]);
+  return { feed, fasrc, slurmAnswered, all };
 }
 
 /** What an empty list means: a list that could not be read says nothing about
  *  its jobs (`unknown`: the cluster's; `localFailed`: this laptop's). */
-function emptyTitle(scope: Scope, unknown: boolean, localFailed: boolean): string {
+function emptyTitle(scope: Scope, unknown: boolean, localFailed: boolean, shellUnknown: boolean): string {
   if (scope === "local") return localFailed ? "Local jobs could not be read" : "No local job is running";
   if (localFailed && scope === "all") return unknown ? "Jobs unknown" : "Local jobs could not be read";
   if (unknown) return scope === "slurm" ? "Cluster jobs unknown" : "No local jobs; cluster jobs unknown";
+  if (shellUnknown) return "No console jobs; jobs submitted from a shell unknown";
   return scope === "slurm" ? "No SLURM job is running or queued" : "Nothing is running";
 }
 
 /** The live list and the selected job's monitor. */
 function LiveList({ live, scope }: { live: Live; scope: Scope }) {
-  const { feed, fasrc, slurmAnswered, squeue, all } = live;
+  const { feed, fasrc, slurmAnswered, all } = live;
   const [job, setJob] = useUrlState("job", "");
   const rows = useMemo(() => (scope === "all" ? all : all.filter((i) => i.source === scope)), [all, scope]);
   const selectedKey = job ? (job.startsWith("local:") ? job : `slurm:${job}`) : rows[0]?.key ?? "";
@@ -166,7 +165,9 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
       {slurmScope && slurmFailed && (
         <Callout tone="bad" title="Could not read the SLURM queue">{feed.slurmError?.message}</Callout>
       )}
-      {slurmScope && squeue.error && <Callout tone="warn" title="squeue failed: CLI-submitted jobs are not listed">{squeue.error.message}</Callout>}
+      {slurmScope && feed.squeueError && (
+        <Callout tone="warn" title="squeue failed: CLI-submitted jobs are not listed">{feed.squeueError.message}</Callout>
+      )}
       <div className="runs-split">
         <div className="runs-split__main">
           <DataTable rows={rows} columns={columns} rowKey={(i) => i.key} aria-label="Running and queued jobs"
@@ -174,7 +175,7 @@ function LiveList({ live, scope }: { live: Live; scope: Scope }) {
             onRowClick={(i) => setJob(i.source === "local" ? i.key : i.id)}
             loading={!settled && !rows.length}
             empty={settled ? (
-              <EmptyState compact icon="activity" title={emptyTitle(scope, offline || statusFailed || slurmFailed, localFailed)}
+              <EmptyState compact icon="activity" title={emptyTitle(scope, offline || statusFailed || slurmFailed, localFailed, !!feed.squeueError)}
                 action={<Button asChild size="sm"><Link to={pagePath("runs", { tab: "steps" })}>Run a FASRC step</Link></Button>}>
                 Finished runs are in the history.
               </EmptyState>

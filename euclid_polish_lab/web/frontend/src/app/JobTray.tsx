@@ -15,6 +15,7 @@ import {
   JOBS_FEED_KEY, cancelJob, cancelSlurmJob, isTerminal, refreshJobsFeed, useJobsFeed, useJobsStore,
   type Job, type SlurmFeed, type SlurmJob,
 } from "../api/jobs";
+import type { LiveRow } from "../api/squeue";
 import { queryClient, useServerHealth } from "../api/query";
 import { formatDuration, formatRelative } from "../format";
 import {
@@ -132,6 +133,24 @@ export function SlurmRow({ job, onOpen }: { job: SlurmJob; onOpen?: () => void }
   );
 }
 
+/** A job submitted from a shell: what squeue says, with no monitor here. */
+function CliRow({ job }: { job: LiveRow }) {
+  return (
+    <li className="jobrow" data-status={job.state}>
+      <div className="jobrow__head">
+        <Badge tone={SLURM_TONE[job.state]} dot size="sm">{job.state}</Badge>
+        <span className="jobrow__label">{job.label ?? `job ${job.jobid}`}</span>
+        <Badge size="sm" tone="neutral">CLI</Badge>
+      </div>
+      <div className="jobrow__meta mono">
+        <span>#{job.jobid}</span>
+        {job.time && <span>{job.time}{job.time_limit ? ` / ${job.time_limit}` : ""}</span>}
+        {job.state === "PENDING" && job.reason && <span>{job.reason}</span>}
+      </div>
+    </li>
+  );
+}
+
 /** Local jobs, running first then the newest finished (`limit` rows). */
 export function orderJobs(jobs: Job[], limit = Infinity): Job[] {
   const running = jobs.filter((j) => j.status === "running");
@@ -194,9 +213,21 @@ export function JobTrayPanel({ onClose }: { onClose?: () => void }) {
           </>
         ) : feed.slurmError ? (
           <p className="jobtray__empty">Could not read SLURM jobs: {feed.slurmError.message}</p>
-        ) : feed.slurm.length ? (
-          <ul className="joblist">{feed.slurm.map((j) => <SlurmRow key={j.jobid} job={j} onOpen={onClose} />)}</ul>
-        ) : <p className="jobtray__empty">No live SLURM jobs.</p>}
+        ) : (
+          <>
+            {feed.slurm.length + feed.cli.length > 0 && (
+              <ul className="joblist">
+                {feed.slurm.map((j) => <SlurmRow key={j.jobid} job={j} onOpen={onClose} />)}
+                {feed.cli.map((j) => <CliRow key={j.jobid} job={j} />)}
+              </ul>
+            )}
+            {feed.squeueError ? (
+              <p className="jobtray__empty">
+                {feed.slurm.length ? "Jobs submitted from a shell unknown." : "No console jobs; jobs submitted from a shell unknown."}
+              </p>
+            ) : feed.slurm.length + feed.cli.length === 0 && <p className="jobtray__empty">No live SLURM jobs.</p>}
+          </>
+        )}
       </section>
       <footer className="jobtray__foot">
         <Button asChild size="sm" variant="ghost"><Link to={pagePath("runs", { tab: "live" })} onClick={onClose}>All running</Link></Button>

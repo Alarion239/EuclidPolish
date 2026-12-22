@@ -13,18 +13,22 @@ import { runningItems, type ClusterKnown } from "./loop";
 
 const RECENT_URL = historyUrl({ limit: 40 });
 
-function Now({ items, cluster, why, offline, localFailed }: {
+/** `shell`: what is known of the jobs submitted from a shell (squeue). */
+function Now({ items, cluster, why, offline, localFailed, shell }: {
   items: string[]; cluster: ClusterKnown; why: string; offline: boolean; localFailed: boolean;
+  shell: ClusterKnown;
 }) {
+  const shellUnknown = cluster === "known" && shell === "unknown";
   return (
     <p className="home__running">
       {items.length > 0 ? <><span className="home__running-lead">Running now:</span> {items.join("; ")}. </>
-        : localFailed ? null
-          : cluster === "known" ? <span className="home__running-lead">Nothing running. </span>
+        : localFailed || shellUnknown ? null
+          : cluster === "known" && shell === "known" ? <span className="home__running-lead">Nothing running. </span>
             : <span className="home__running-lead">No local jobs. </span>}
       {localFailed && <>Local jobs could not be read. </>}
       {cluster === "unknown" && <>Cluster jobs unknown: {why}. </>}
-      {cluster === "checking" && <>Checking cluster jobs… </>}
+      {shellUnknown && <>{items.length ? "Jobs" : "No console jobs; jobs"} submitted from a shell unknown. </>}
+      {(cluster === "checking" || (cluster === "known" && shell === "checking")) && <>Checking cluster jobs… </>}
       <Link to="/runs/live">Runs › Live</Link>
       {offline && <span className="home__running-connect"><FasrcConnectButton /></span>}
     </p>
@@ -36,11 +40,12 @@ export function RunsNow({ feed, cluster, offline, statusFailed }: {
 }) {
   const history = useResource<HistoryResp>(RECENT_URL, [], { ttl: 60_000 });
   const last = lastEnded(historyItems(history.data?.rows ?? [], feed.jobs));
-  const items = runningItems({ local: feed.jobs, slurm: feed.slurm, cluster });
+  const items = runningItems({ local: feed.jobs, slurm: [...feed.slurm, ...feed.cli], cluster });
+  const shell: ClusterKnown = feed.squeueError ? "unknown" : feed.squeueAnswered ? "known" : "checking";
   return (
     <section className="home-section" aria-labelledby="home-runs-title">
       <h2 id="home-runs-title" className="home-section__title">Runs</h2>
-      <Now items={items} cluster={cluster} offline={offline} localFailed={!!feed.error}
+      <Now items={items} cluster={cluster} offline={offline} localFailed={!!feed.error} shell={shell}
         why={offline ? "FASRC offline" : statusFailed ? "the FASRC status could not be read" : "the SLURM queue could not be read"} />
       {history.loading && !history.data ? <Skeleton lines={3} />
         : history.error && !history.data ? <p className="home__running">Could not read the job log: {history.error.message}</p>

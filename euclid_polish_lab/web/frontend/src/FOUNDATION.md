@@ -245,7 +245,7 @@ score.run("/ensemble/universal/score", { force: 1 }, { onDone: (j) => j.status =
 <JobProgress job={ev.job} error={ev.error} />       // from "../ui" (Cancel button for cancellable jobs)
 ev.busy; ev.reset(); await ev.cancel();
 
-const feed = useJobsFeed();   // {jobs, running, slurm, slurmQueue, fasrcOffline, runningCount, started, refresh}
+const feed = useJobsFeed();   // {jobs, running, slurm, cli, squeueError, slurmQueue, fasrcOffline, runningCount, …}
 await cancelJob(id);          // {ok} | {ok:false, error}; the job becomes "cancelled" at its next tick
 await cancelSlurmJob(jobid);  // POST /api/fasrc/cancel; {ok} | {ok:false, error} (a body refusal or the C4 503)
 const score = useTrackedJob("universal: score");   // attach by label (feed-based, no idle poller)
@@ -259,9 +259,12 @@ const score = useTrackedJob("universal: score");   // attach by label (feed-base
 - The feed runs one shared poll per source:
   - local `/api/jobs?summary=1`: every 2 s while anything runs, 15 s when idle;
   - SLURM `/api/fasrc/current-submission`: every 10 s while a job is live, 30 s when idle,
-    60 s while FASRC is offline.
+    60 s while FASRC is offline;
+  - `squeue` `/api/fasrc/queue`, only while connected: every 20 s. `cli` holds the jobs it lists and
+    the console does not know (`api/squeue.ts`); Home, the tray and Runs › Live show them, and while
+    `squeue` fails (`squeueError`) they say that jobs submitted from a shell are unknown.
 
-  Both pause while the tab is hidden. The cadences are in `JOBS_FEED_TIMING`.
+  All pause while the tab is hidden. The cadences are in `JOBS_FEED_TIMING`.
 - FASRC offline (C4) shows up as `fasrcOffline: true` with an empty `slurm` list. It is not an
   error.
 - SLURM rows come from `live` (C5) when present, else from the single `current.job`.
@@ -1413,8 +1416,9 @@ usePageActions([
 
 ### 10.6 Jobs in the shell: `app/JobTray.tsx`
 
-- The tray button shows `useJobsFeed().runningCount` (running local + live SLURM). Its popover
-  lists local jobs (running first, the newest 8) and live SLURM jobs, with progress, ETA,
+- The tray button shows `useJobsFeed().runningCount` (running local + live SLURM, shell jobs included). Its popover
+  lists local jobs (running first, the newest 8) and live SLURM jobs (a shell job is marked CLI,
+  with no cancel or inspector), with progress, ETA,
   cancel (SLURM cancels ask with `confirm()`), and a click on a job opens its log in the
   inspector. FASRC offline (the C4 503) reads "FASRC offline", never an error: the cluster's jobs
   are then "unknown", with the same Connect button and a link to Connections.

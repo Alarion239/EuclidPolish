@@ -8,7 +8,9 @@
  *                        visible in the job tray after navigating away; with a
  *                        `key` the hook re-attaches to the same job on return.
  *   useJobsFeed()      — every local job (`/api/jobs?summary=1`) + live SLURM
- *                        jobs (`/api/fasrc/current-submission`). ONE shared
+ *                        jobs (`/api/fasrc/current-submission`) and, while
+ *                        connected, the jobs `squeue` lists besides them
+ *                        (`/api/fasrc/queue`). ONE shared
  *                        poll per source (TanStack Query dedupe): local 2 s
  *                        while anything runs / 15 s idle; SLURM 10 s while a
  *                        job is live / 30 s idle / 60 s while FASRC is
@@ -24,6 +26,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { ApiError, apiGet, apiPost, isAbortError, isFasrcOffline, type FormRecord } from "./client";
 import { queryClient } from "./query";
+import { mergeCliJobs, type LiveRow, type SqueueRow } from "./squeue";
 
 /* ── types (C2) ──────────────────────────────────────────────────────────── */
 
@@ -99,6 +102,7 @@ export type SlurmFeed = {
 
 export const LOCAL_FEED_URL = "/api/jobs?summary=1";
 export const SLURM_FEED_URL = "/api/fasrc/current-submission";
+export const SQUEUE_URL = "/api/fasrc/queue";
 
 /** Poll cadences in ms (mutable so tests can shorten them). */
 export const JOBS_FEED_TIMING = {
@@ -106,6 +110,7 @@ export const JOBS_FEED_TIMING = {
   localIdleMs: 15_000,
   slurmActiveMs: 10_000,
   slurmIdleMs: 30_000,
+  squeueMs: 20_000,
   slurmOfflineMs: 60_000,
   /** /api/jobs/<id> detail poll: backoff from min to max. */
   detailMinMs: 500,
@@ -203,6 +208,7 @@ export const useJobsStore = create<JobsStore>()((set, get) => ({
 
 export const JOBS_FEED_KEY = ["jobs-feed"] as const;
 const LOCAL_KEY = [...JOBS_FEED_KEY, "local"] as const;
+const SQUEUE_KEY = [...JOBS_FEED_KEY, "squeue"] as const;
 const SLURM_KEY = [...JOBS_FEED_KEY, "slurm"] as const;
 
 async function fetchLocal({ signal }: { signal: AbortSignal }): Promise<Job[]> {
@@ -248,7 +254,11 @@ async function fetchSlurm({ signal }: { signal: AbortSignal }): Promise<SlurmFee
   }
 }
 
-/** Refetch both feeds now (e.g. right after starting or canceling a job). */
+async function fetchSqueue({ signal }: { signal: AbortSignal }): Promise<SqueueRow[]> {
+  return (await apiGet<{ rows?: SqueueRow[] }>(SQUEUE_URL, { signal })).rows ?? [];
+}
+
+/** Refetch the feeds now (e.g. right after starting or canceling a job). */
 export function refreshJobsFeed(): Promise<void> {
   return queryClient.invalidateQueries({ queryKey: JOBS_FEED_KEY });
 }
@@ -258,10 +268,16 @@ export type JobsFeed = {
   jobs: Job[];
   running: Job[];
   slurm: SlurmJob[];
+  /** Jobs that `squeue` lists and the console does not know (from a shell). */
+  cli: LiveRow[];
+  /** `squeue` has answered, or failed (`squeueError`): until then, and after a
+   *  failure, shell jobs are unknown. */
+  squeueAnswered: boolean;
+  squeueError: ApiError | null;
   slurmQueue: SlurmQueue | null;
   slurmStale: boolean;
   fasrcOffline: boolean;
-  /** Running local jobs + live SLURM jobs (the tray badge). */
+  /** Running local jobs + live SLURM jobs, shell ones included (the tray badge). */
   runningCount: number;
   /** Ids started from this SPA session, newest first. */
   started: string[];
@@ -303,6 +319,24 @@ export function useJobsFeed(opts: { slurm?: boolean; enabled?: boolean } = {}): 
     refetchOnWindowFocus: true,
   }, queryClient);
 
+  // Read only while connected: the SLURM feed says whether it is.
+  const connected = withSlurm && (slurm.data ? !slurm.data.offline : slurm.isError);
+  const squeue = useQuery<SqueueRow[], ApiError>({
+    queryKey: SQUEUE_KEY,
+    queryFn: fetchSqueue,
+    enabled: connected,
+    staleTime: 10_000,
+    retry: false,
+    refetchInterval: JOBS_FEED_TIMING.squeueMs,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  }, queryClient);
+  const squeueRows = connected && !squeue.isError ? squeue.data : undefined;
+  const cli = useMemo(
+    () => mergeCliJobs((slurm.data?.jobs ?? []) as LiveRow[], squeueRows).filter((j) => j.cli),
+    [slurm.data, squeueRows],
+  );
+
   const jobsById = useJobsStore((s) => s.jobs);
   const started = useJobsStore((s) => s.started);
   const jobs = useMemo(
@@ -316,10 +350,14 @@ export function useJobsFeed(opts: { slurm?: boolean; enabled?: boolean } = {}): 
     jobs,
     running,
     slurm: sd?.jobs ?? [],
+    cli,
+    squeueAnswered: connected && (squeue.data !== undefined || squeue.isError),
+    squeueError: connected ? toApiError(squeue.error) : null,
     slurmQueue: sd?.queue ?? null,
     slurmStale: !!sd?.stale,
     fasrcOffline: !!sd?.offline,
-    runningCount: running.length + (sd?.jobs.filter((j) => j.state === "RUNNING" || j.state === "PENDING").length ?? 0),
+    runningCount: running.length
+      + [...(sd?.jobs ?? []), ...cli].filter((j) => j.state === "RUNNING" || j.state === "PENDING").length,
     started,
     loading: enabled && local.isPending,
     error: enabled ? toApiError(local.error) : null,

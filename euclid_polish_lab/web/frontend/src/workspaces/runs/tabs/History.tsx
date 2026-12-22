@@ -128,6 +128,8 @@ export default function History() {
   const missing = useMemo(() => (whole.data ? missingRuns(whole.data.rows, (models.data?.models ?? []).map((m) => m.name)) : null),
     [whole.data, models.data]);
   const d = res.data;
+  /** The log could not be read: nothing is known of the runs, so nothing is counted or called empty. */
+  const unread = !!res.error && !d;
 
   const needsGpu = useMemo(() => new Map((steps.data?.steps ?? []).map((s) => [s.step_id, s.needs_gpu])), [steps.data]);
   const gpuStep = (r: HistoryRow | undefined) => !!r && (needsGpu.get(String(r.step_id ?? "")) ?? hasGpu(r));
@@ -206,19 +208,19 @@ export default function History() {
     ...Object.entries(d?.facets.steps ?? {}).sort((a, b) => b[1] - a[1]).map(([s, n]) => ({ value: s, label: `${s} (${n})` }))],
   [d?.facets.steps]);
   const stateOptions = useMemo(() => [{ value: "", label: "All states" },
-    { value: "unresolved", label: `Unresolved (${d?.unresolved ?? 0})` },
+    { value: "unresolved", label: d ? `Unresolved (${d.unresolved})` : "Unresolved" },
     ...Object.entries(d?.facets.states ?? {}).sort((a, b) => b[1] - a[1]).map(([s, n]) => ({ value: s, label: `${s} (${n})` }))],
-  [d?.facets.states, d?.unresolved]);
+  [d]);
   const campaignOptions = useMemo(() => {
     const c = camps.data;
     return [{ value: "", label: "All campaigns" },
-      ...(c?.active ? [{ value: "current", label: `${c.active.title} (active, ${c.jobs_count})` }] : []),
-      { value: "unassigned", label: `Unassigned (${c?.unassigned_count ?? 0})` },
+      ...(c?.active ? [{ value: "current", label: `${c.active.title} (active${unread ? "" : `, ${c.jobs_count}`})` }] : []),
+      { value: "unassigned", label: c && !unread ? `Unassigned (${c.unassigned_count})` : "Unassigned" },
       ...(c?.archived ?? []).map((a) => ({ value: a._dir, label: a.title })),
       ...(campaign && c && campaign !== "current" && campaign !== "unassigned" && !c.archived.some((a) => a._dir === campaign)
         ? [{ value: campaign, label: campaign }] : []),
     ];
-  }, [camps.data, campaign]);
+  }, [camps.data, campaign, unread]);
 
   const openRun = (item: HistoryItem, withLogs: boolean) => { setRun(item.key); setLogs(withLogs); };
   // A narrow page stacks the run's card under the table: bring it into view.
@@ -350,7 +352,11 @@ export default function History() {
       {res.staleError && d && source !== "files" && (
         <Callout tone="warn" dense title="Could not read the job log again">These rows are from the last answer: {res.staleError.message}</Callout>
       )}
-      {res.error && !d && source !== "files" && <Callout tone="bad" title="Could not read the run history">{res.error.message}</Callout>}
+      {unread && source !== "files" && (
+        <Callout tone="bad" title="Could not read the run history" action={<Button size="sm" onClick={res.reload}>Retry</Button>}>
+          {res.error!.message}
+        </Callout>
+      )}
       {campaign && campIds.error && <Callout tone="warn" title="Could not read the campaign's jobs">{campIds.error.message}</Callout>}
       {campaignGap && source !== "files" && (
         <div className="runs-row">
@@ -374,7 +380,8 @@ export default function History() {
               countText={null /* the Source chips carry the counts */}
               defaultSort={[{ id: "ended", desc: true }]}
               onRowClick={(i) => openRun(i, logs)}
-              empty={<EmptyState compact icon="table" title={step || state || campaign || model || since ? "No run matches the filters" : "No runs recorded yet"} />}
+              empty={<EmptyState compact icon="table"
+                title={unread ? "Runs unknown" : step || state || campaign || model || since ? "No run matches the filters" : "No runs recorded yet"} />}
               filterPlaceholder="Filter: text, state:FAILED, step:euclid_query…" />
           )}
           {campaign && logged && source !== "files" && (
