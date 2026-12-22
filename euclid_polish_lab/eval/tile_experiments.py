@@ -122,6 +122,23 @@ def experiments_for_tile(source: str, identifier: str) -> list[str]:
     return [item["id"] for item in list_experiments() if ref in (item.get("tiles") or [])]
 
 
+def recorded_metrics() -> dict[tuple[str, str, str], dict[str, Any]]:
+    """``{(tile ref, spec, fingerprint): metrics}`` of every output a comparison scored with the current
+    metric definitions, the newest record first. It scores an output that has no metrics of its own
+    (the whole-field NEXUS SR) as long as that exact checkpoint made it."""
+    root = records_root()
+    out: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for path in sorted(root.glob("*.json"), reverse=True) if root.is_dir() else []:
+        record = read_json(path) or {}
+        if (record.get("definitions") or {}).get("version") != real_metrics.METRICS_VERSION:
+            continue
+        for ref, specs in (record.get("results") or {}).items():
+            for spec, result in specs.items():
+                if result.get("fingerprint") and result.get("metrics"):
+                    out.setdefault((ref, spec, result["fingerprint"]), result["metrics"])
+    return out
+
+
 def delete_tile_outputs(source: str, identifier: str) -> dict[str, Any]:
     """Remove a tile's model outputs and its cached network outputs."""
     removed = output_store.delete_outputs(source, identifier)
@@ -429,6 +446,7 @@ __all__ = [
     "new_experiment_id",
     "output_bytes",
     "plan",
+    "recorded_metrics",
     "records_root",
     "run_experiment",
 ]

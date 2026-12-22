@@ -16,9 +16,10 @@ from astropy.wcs import WCS
 
 from euclid_polish.config import Config
 from euclid_polish_lab.catalog import q1_cutouts
+from euclid_polish_lab.eval import tile_experiments
 from euclid_polish_lab.eval.jwst_fields import inference, nexus_mosaics
 from euclid_polish_lab.eval.real_tiles import cached_tiles, listing, nexus
-from euclid_polish_lab.eval.stored_models import model_list, prediction
+from euclid_polish_lab.eval.stored_models import model_list, output_store, prediction
 from euclid_polish_lab.io import disk
 from euclid_polish_lab.web import app as web_app
 from euclid_polish_lab.web import remote
@@ -268,6 +269,31 @@ def _sr_matches_lr_grid(lr_header: fits.Header, sr_header: fits.Header) -> None:
         b = ws.pixel_to_world_values(2 * x + 0.5, 2 * y + 0.5)
         assert abs(float(a[0]) - float(b[0])) < TOL_DEG
         assert abs(float(a[1]) - float(b[1])) < TOL_DEG
+
+
+def test_an_sr_without_stored_metrics_takes_them_from_the_comparison_that_scored_it(client, world):
+    """A NEXUS field SR carries no metrics of its own. Once a comparison has
+    scored that output, the card and the listing show its numbers, also after
+    the comparison's stored copy is gone; a record of another checkpoint does not count."""
+    field = nexus_mosaics.nexus_field_id("F200W")
+    inference.run_starfull_nexus_field_inference(field, tiles=["f200w-0000"], runner=world["runner"])
+    listing.invalidate()
+    assert client.get("/api/real/nexus/f200w-0000").get_json()["models"]["production"]["metrics"] == {}
+    payload, _job = _run_experiment(client, models="production")
+    output_store.delete_outputs("nexus", "f200w-0000", ["production"])
+    production = client.get("/api/real/nexus/f200w-0000").get_json()["models"]["production"]
+    assert production["legacy"] is True
+    assert production["metrics"]["summary"]["n_peaks"] >= 1
+    row = client.get("/api/real/nexus").get_json()["tiles"][0]["models"]["production"]
+    assert row["summary"] == production["metrics"]["summary"]
+    assert row["flux_ratio"]["VIS"] == pytest.approx(production["metrics"]["per_band"]["VIS"]["flux_ratio"])
+
+    path = tile_experiments.records_root() / f"{payload['experiment_id']}.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    record["results"]["nexus/f200w-0000"]["production"]["fingerprint"] = "0" * 16
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert client.get("/api/real/nexus/f200w-0000").get_json()["models"]["production"]["metrics"] == {}
+    assert client.get("/api/real/nexus").get_json()["tiles"][0]["models"]["production"]["summary"] is None
 
 
 def test_nexus_field_production_inference_is_served_by_the_real_api(client, world):

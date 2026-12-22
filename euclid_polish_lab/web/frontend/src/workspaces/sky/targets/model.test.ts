@@ -97,12 +97,29 @@ describe("the eval-store adapter: one current / stale / missing vocabulary", () 
     expect(rows[2].reason).toBe("no production SR yet");
   });
 
-  it("scores a tile on its production output first, else the first scored output", () => {
-    const [row] = tileTargets("poster", [tile("poster/new4", "stale", {
-      "gate:p20": { state: "current", label: "Gate variant · p20", summary: { hole_pct_max: 5 }, flux_ratio: { VIS: 0.9 } },
-      mean: { state: "stale", legacy: true, label: "Poster SR · mean_explicit_members (4 members)" },
-    })]);
-    expect(row).toMatchObject({ flux: 0.9, holes: 5, scored: true, madeBy: "legacy member mean (4 members)" });
+  it("takes flux, holes and R̃ only from the SR the row names", () => {
+    const milestone = { state: "current", label: "Milestone 257 @ 4M", summary: { hole_pct_max: 100, median_R: 1.1 }, flux_ratio: { VIS: 0.1 } };
+    const rows = tileTargets("nexus", [
+      // production with no stored metrics: another model's numbers are not its numbers
+      tile("nexus/f200w-0368", "stale", {
+        production: { state: "stale", label: "Production · Universal 257", legacy: true, summary: null },
+        "milestone:member_257@4000000": milestone,
+      }),
+      // no production SR at all
+      tile("nexus/f200w-0369", "missing", { "milestone:member_257@4000000": milestone }),
+      // the named legacy SR, not the other output, gives the numbers
+      tile("nexus/f200w-0370", "stale", {
+        "milestone:member_257@4000000": milestone,
+        mean: { state: "stale", legacy: true, label: "Poster SR · mean_explicit_members (4 members)", flux_ratio: { VIS: 0.9 } },
+      }),
+    ]);
+    expect(rows.map((r) => [r.flux, r.holes, r.medR, r.scored])).toEqual([
+      [null, null, null, false],
+      [null, null, null, false],
+      [0.9, null, null, false],
+    ]);
+    expect(rows[2].madeBy).toBe("legacy member mean (4 members)");
+    expect(setSentence("nexus", rows.slice(0, 2))).toMatchObject({ medianFlux: null, medianHoles: null, scoredN: 0 });
   });
 
   it("maps eval objects: stale / unknown → stale, failed → missing with its error, synthetic stamps left out", () => {
@@ -198,7 +215,7 @@ describe("flux SR/LR strip", () => {
     const strip = fluxStrip(["lenses", "galaxies"], rows);
     expect(strip.rows.map((r) => [r.set, r.label, r.n, r.total, r.median])).toEqual([["lenses", "Lens candidates", 2, 2, 0.7], ["galaxies", "Q1 galaxies", 1, 2, 1.1]]);
     // the caption names the sets whose targets are not all plotted
-    expect(stripCoverage(strip.rows)).toBe("Plotted: 1 of 2 in Q1 galaxies; the other targets have no flux yet (no scored SR).");
+    expect(stripCoverage(strip.rows)).toBe("Plotted: 1 of 2 in Q1 galaxies; the other targets have no flux yet (no scored production SR).");
     expect(stripCoverage(strip.rows.slice(0, 1))).toBeNull();
     expect(strip.points.map((p) => [p.key, p.x, Math.round(p.y) || 0])).toEqual([["a", 0.6, 0], ["b", 0.8, 0], ["c", 1.1, 1]]);
     expect(strip.points.every((p) => Math.abs(p.y - Math.round(p.y)) <= 0.3)).toBe(true);

@@ -200,13 +200,6 @@ export function parseRefs(text: string): string[] {
   return out;
 }
 
-/** The first spec with metrics on a tile: production, else any. */
-export function headlineSpec(row: Pick<TileRow, "models">): string | null {
-  const models = row.models ?? {};
-  const specs = sortSpecs(Object.keys(models));
-  return specs.find((s) => models[s]?.summary) ?? null;
-}
-
 /* ── metrics ───────────────────────────────────────────────────────────── */
 
 export type MetricKey = keyof BandMetrics;

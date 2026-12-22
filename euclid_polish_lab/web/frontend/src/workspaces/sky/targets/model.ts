@@ -9,7 +9,7 @@ import { extent } from "../../../ticks";
 import {
   splitRef, type EvalObjectCard, type EvalRow, type SourceId, type SourcesPayload, type TileCard, type TileModelRow, type TileRow,
 } from "../results/api";
-import { fluxDeltaMag, deltaMagWarn, headlineSpec, num, sortSpecs, specWords } from "../results/model";
+import { fluxDeltaMag, deltaMagWarn, num, sortSpecs, specWords } from "../results/model";
 import { plainModelWords } from "../results/names";
 
 /* ── the sets ──────────────────────────────────────────────────────────── */
@@ -195,9 +195,9 @@ export type TargetRow = {
   reason: string | null;
   /** The model that made the production SR, in words ("Universal 279"). */
   madeBy: string | null;
-  /** Total SR/LR flux in VIS of the headline output (the catalog objects' own flux column). */
+  /** Total SR/LR flux in VIS of the SR the row names (the catalog objects' own flux column). */
   flux: number | null;
-  /** Worst-band hole % and median R of a scored output (real-tile metrics). */
+  /** Worst-band hole % and median R of that SR when scored (real-tile metrics). */
   holes: number | null;
   medR: number | null;
   scored: boolean;
@@ -226,17 +226,21 @@ function legacyWords(spec: string, label: string | null | undefined): string {
   return text;
 }
 
+/** The output a row of Targets is about: the production SR, else the legacy SR
+ *  that stands in for it. Its flux, holes and R̃ are the row's; no other
+ *  model's numbers stand in for them. */
+function namedSpec(models: Record<string, Pick<TileModelRow, "legacy"> | undefined>): string | null {
+  return models.production ? "production" : sortSpecs(Object.keys(models)).find((s) => models[s]?.legacy) ?? null;
+}
+
 /** "Made by" of a real tile: its production output, else the legacy SR that
  *  stands in for it; null when neither exists. */
 export function madeByTile(models: Record<string, Pick<TileModelRow, "label" | "legacy"> | undefined> | undefined): string | null {
   const ms = models ?? {};
-  const prod = ms.production;
-  if (prod) {
-    const label = plainModelWords(String(prod.label ?? "")).trim();
-    return label || "production";
-  }
-  const legacy = sortSpecs(Object.keys(ms)).find((s) => ms[s]?.legacy);
-  return legacy ? `legacy ${plainModelWords(legacyWords(legacy, ms[legacy]?.label))}` : null;
+  const spec = namedSpec(ms);
+  if (!spec) return null;
+  if (spec === "production") return plainModelWords(String(ms.production?.label ?? "")).trim() || "production";
+  return `legacy ${plainModelWords(legacyWords(spec, ms[spec]?.label))}`;
 }
 
 /** The `combiner_kind` a SR of one network records (eval/model_identity.py). */
@@ -283,7 +287,7 @@ export function tileTargets(set: TargetSetId, tiles: readonly TileRow[]): Target
   return tiles.map((t) => {
     const { state, reason, madeBy } = tileState(t);
     const models = t.models ?? {};
-    const spec = models.production?.summary ? "production" : headlineSpec(t);
+    const spec = namedSpec(models);
     const out = spec ? models[spec] : undefined;
     const holes = num(out?.summary?.hole_pct_max);
     const medR = num(out?.summary?.median_R);
@@ -498,7 +502,7 @@ export function stripCoverage(rows: readonly StripRow[]): string | null {
   const partial = rows.filter((r) => r.total > 0 && r.n < r.total);
   if (!partial.length) return null;
   const parts = partial.map((r) => `${formatCount(r.n)} of ${formatCount(r.total)} in ${r.label}`);
-  return `Plotted: ${parts.join(", ")}; the other targets have no flux yet (no scored SR).`;
+  return `Plotted: ${parts.join(", ")}; the other targets have no flux yet (no scored production SR).`;
 }
 
 /* ── Run production on stale ───────────────────────────────────────────── */

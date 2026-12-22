@@ -10,9 +10,11 @@ job) and works with FASRC disconnected — nothing is gated. Errors under
 
 from __future__ import annotations
 
+import functools
 import io
 import math
 import os
+from collections.abc import Callable, Mapping
 
 import numpy as np
 from astropy.io import fits
@@ -57,16 +59,20 @@ _OUTPUT_KEYS = ("label", "kind", "fingerprint", "created", "experiment_id", "fil
 
 
 def _model_rows(entry: tile_entry.TileEntry, current: dict[str, str | None], *,
-                full: bool) -> tuple[dict, dict]:
+                recorded: Callable[[], Mapping], full: bool) -> tuple[dict, dict]:
     """``(models, outputs)`` of a tile: one row per spec with an output (the
     C9 store or a legacy SR read in place, :func:`tile_results.tile_outputs`)
     that the panel lists (:func:`.panel.is_panel_spec`; older outputs
-    stay on disk)."""
+    stay on disk). ``recorded`` gives the metrics of finished comparisons
+    (:func:`tile_experiments.recorded_metrics`), for an output that stores none."""
     outputs = {spec: meta for spec, meta in tile_results.tile_outputs(entry, current).items()
                if panel.is_panel_spec(spec)}
     rows = {}
     for spec, meta in outputs.items():
-        metrics = meta.get("metrics") or {}
+        metrics = meta.get("metrics")
+        if not metrics and meta.get("fingerprint"):
+            metrics = recorded().get((entry.ref, spec, meta["fingerprint"]))
+        metrics = metrics or {}
         row = {"state": output_store.output_state(meta, current),
                "legacy": bool(meta.get("legacy"))}
         if full:
@@ -120,7 +126,8 @@ def _files(entry: tile_entry.TileEntry, outputs: dict) -> dict[str, str]:
 def _card(entry: tile_entry.TileEntry) -> dict:
     specs = model_list.list_specs()
     current = model_list.current_fingerprints(specs)
-    models, outputs = _model_rows(entry, current, full=True)
+    models, outputs = _model_rows(entry, current, full=True,
+                                  recorded=tile_experiments.recorded_metrics)
     q1_tile = (q1_cutouts.choose_q1_tile(entry.ra, entry.dec, 0.0)
                if entry.ra is not None and entry.dec is not None else None)
     tiers = ["lr"] + (["jwst"] if entry.has_jwst else []) + [f"m:{spec}" for spec in models]
@@ -208,10 +215,11 @@ def _register_tiles(app):
     def api_real_list(source: str):
         entries = listing.list_entries(source)
         current = model_list.current_fingerprints()
+        recorded = functools.cache(tile_experiments.recorded_metrics)    # read once, if needed
         tiles = []
         for entry in entries:
             row = entry.to_dict()
-            row["models"], outputs = _model_rows(entry, current, full=False)
+            row["models"], outputs = _model_rows(entry, current, full=False, recorded=recorded)
             row["production_state"] = sky_atlas.production_state(
                 entry, current.get(model_specs.SPEC_PRODUCTION), outputs)
             tiles.append(row)

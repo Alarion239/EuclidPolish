@@ -3,7 +3,7 @@ import type { ExperimentRecord, ExperimentSummary, ModelSpecRow, TileRow } from 
 import { atlasHref, experimentsHref, splitRef, URLS } from "./api";
 import {
   bandSeries, cardDelta, cardFiles, evalHeadline, newestRun, cardHeadline, cardViewerTiers, defaultExperimentId, defaultRunSpecs, experimentCost, experimentCostText,
-  experimentMarkdown, formatMetric, groupModels, headlineSpec, isUniversalSpec, metricRows, outputOrigin,
+  experimentMarkdown, formatMetric, groupModels, isUniversalSpec, metricRows, outputOrigin,
   metricsPlan, num, parseRefs, productionModelLabel, productionUniversalSpec, realTileViewerParams, recordSpecs, seriesDomain, sortSpecs, specRank,
   specShort, specWords, universalDetails, universalDetailText,
 } from "./model";
@@ -219,17 +219,6 @@ describe("the real-tile card", () => {
     expect(defaultRunSpecs({})).toEqual(["production"]);
     expect(defaultRunSpecs({ production: { state: "current" } })).toEqual(["production"]);
     expect(defaultRunSpecs({ production: { state: "stale" }, mean: { state: "current" } })).toEqual(["production"]);
-  });
-});
-
-describe("real tiles", () => {
-  it("picks the headline spec: the first scored output in catalogue order", () => {
-    const row = tile("nexus/a", "stale", {
-      "member:member_3": { state: "current" }, rbf: { state: "current", legacy: true, summary: { median_R: 1 } },
-      production: { state: "stale" },
-    });
-    expect(headlineSpec(row)).toBe("rbf");
-    expect(headlineSpec(tile("x/y"))).toBeNull();
   });
 });
 

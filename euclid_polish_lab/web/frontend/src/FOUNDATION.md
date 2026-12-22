@@ -1870,7 +1870,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 - **Targets** (`targets/`): by science target, not by store — NEXUS × JWST, Poster galaxy, Lens
   candidates, Q1 galaxies, Cached tiles, and under "More" the legacy field and JWST pairs (`?set=`,
   comma list). ONE state vocabulary through `targets/model.ts` (current / stale / missing, plus
-  "made by <model>"); one sentence per set, the flux SR/LR strip, the table sorted by flux ratio;
+  "made by <model>"); one sentence per set, the flux SR/LR strip, the table sorted by flux ratio.
+  A row's flux, holes and R̃ come only from the SR it names (production, else the legacy SR standing
+  in): without them it shows "—" and stays out of the medians and the strip, never another model's;
   "Run production on stale" (confirmed; with Sources, the definitions link and Refresh it is a
   `WorkspaceActions` page action). `?for=compare&models=a,b` (Compare's "Pick in Targets") says who
   the tiles are picked for and carries the models back. A link carrying the old Catalog-eval keys (`?g=` groups,
