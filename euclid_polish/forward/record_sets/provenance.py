@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from euclid_polish.forward.record_sets.files import remove_descriptions
 from euclid_polish.image.collection import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.provenance.defaults import default_store
@@ -40,8 +41,9 @@ def shard_stamps(context: GenerationContext | None, split: str) -> ShardStampPla
 
 def finalize(context: GenerationContext | None, records_dir: str, split: str, kinds: tuple[str, ...],
              parents: tuple[ProvId, ...] = (), *, log: Callable[[str], None]) -> None:
-    """Store the description of finished record files. Without it the records are still whole, so a failure
-    to write it is only reported."""
+    """Store the description of finished record files in place of an earlier one. Without it the records are
+    still whole, so a failure to write it is only reported."""
+    remove_descriptions(records_dir, split, kinds)
     if context is None:
         return
     try:

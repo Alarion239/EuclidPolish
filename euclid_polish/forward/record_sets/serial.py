@@ -8,9 +8,10 @@ import time
 import tensorflow as tf
 from tqdm import tqdm
 
+from euclid_polish.forward.record_sets.continuation import finished_splits
+from euclid_polish.forward.record_sets.description import file_descriptors
 from euclid_polish.forward.record_sets.files import (
     SPLITS,
-    is_complete,
     remove_files,
     sources_path,
 )
@@ -56,6 +57,9 @@ def generate_scenes(run: RecordRun, simulator: SkySimulator) -> None:
     ``simulator`` is that of the run's models; the caller builds it, because it needs the galaxy atlas.
     """
     os.makedirs(run.records_dir, exist_ok=True)
+    finished = finished_splits(
+        run, [split for split in SPLITS if run.splits.selected(split) and run.splits.size(split) > 0],
+        lambda _split: ("clean", "sources"), scenes=True)
     provenance = run.provenance(run.models.scenes, observes=False)
     run.log(f"  run_seed={run.seed}  (replay with --seed {run.seed})")
     run.log_targets()
@@ -68,7 +72,7 @@ def generate_scenes(run: RecordRun, simulator: SkySimulator) -> None:
             continue
         if not run.splits.selected(split):
             run.log(f"  {split}: not selected — leaving existing data untouched")
-        elif not run.splits.is_anew(split) and is_complete(run.records_dir, split, ("clean", "sources"), n):
+        elif split in finished:
             run.log(f"  {split}: clean already complete ({n} records) — skipping")
             progress.add(n, f"{split} already complete")
         else:
@@ -102,6 +106,10 @@ def _generate_split(run: RecordRun, split: str, simulator: SkySimulator, provena
 
 def observe_scenes(run: RecordRun) -> None:
     """Write ``hr_<split>`` and ``dirty_<split>`` from the scenes and their recorded stars on disk."""
+    finished = finished_splits(
+        run, [split for split in SPLITS if run.splits.selected(split) and not run.splits.clean_only(split)
+              and os.path.exists(tfrecord_path(run.records_dir, f"clean_{split}"))],
+        lambda _split: OBSERVED_KINDS, observes=True)
     if run.splits.anew or run.splits.force:
         for split in SPLITS:
             if run.splits.is_anew(split):
@@ -112,7 +120,7 @@ def observe_scenes(run: RecordRun) -> None:
         run.log(f"  PSF[{band}]: {psf_set.n} kernel(s), shape={psf_set.shape}, {psf_set.pixel_scale}\"/pix")
     simulators = run.models.observation_simulators(psf_sets)
     run.log_observation()
-    provenance = run.provenance(run.models.observation)
+    provenance = run.provenance(run.models.observation, makes_scenes=False)
     run.log(f"  run_seed={run.seed}  (replay with --seed {run.seed})")
     scenes = {split: _count_scenes(run.records_dir, split) for split in SPLITS}
     progress = _Progress("forward-modelling HR → LR",
@@ -128,8 +136,7 @@ def observe_scenes(run: RecordRun) -> None:
             remove_files(run.records_dir, split, OBSERVED_KINDS, log=run.log)
             run.log(f"  {split}: on-the-fly mode — clean only, skipping hr + dirty")
             progress.add(scenes[split], f"{split} clean-only (on-the-fly)")
-        elif not run.splits.is_anew(split) and is_complete(run.records_dir, split, OBSERVED_KINDS,
-                                                           run.splits.size(split)):
+        elif split in finished:
             run.log(f"  {split}: already complete — skipping")
             progress.add(scenes[split], f"{split} already complete")
         else:
@@ -180,6 +187,11 @@ def _observe_split(run: RecordRun, split: str, n: int, simulator: ObservationSim
             hr_writer.write(hr, index=i)
             lr_writer.write(lr, index=i)
             progress.add(1, f"forward {split} {i + 1}/{n}")
+    if provenance is not None:
+        # The scenes of this file were made by an earlier run, with the settings that their own file says.
+        provenance.descriptors.pop("scenes", None)
+        provenance.descriptors |= {name: value for name, value in file_descriptors(path).items()
+                                   if name == "scenes"}
     finalize(provenance, run.records_dir, split, OBSERVED_KINDS, parents, log=run.log)
     run.log(f"  {split}: done in {time.perf_counter() - started:.1f} s → "
             f"kept clean + wrote hr + dirty {split}")

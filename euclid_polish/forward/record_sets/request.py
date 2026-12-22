@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from euclid_polish.config import Config
+from euclid_polish.forward.record_sets.description import describe_scenes
 from euclid_polish.forward.record_sets.files import KINDS, RECORD_KINDS, SPLITS, remove_files, remove_parts
 from euclid_polish.forward.record_sets.observation import describe_observation
 from euclid_polish.io.holdout import EVERY, SHARED, TEST, TRAINING, check_test_sources, part_of_split
@@ -156,16 +157,20 @@ class RecordRun:
     seed: int
     log: Callable[[str], None]
 
-    def provenance(self, config: Any, *, observes: bool = True) -> GenerationContext | None:
+    def provenance(self, config: Any, *, makes_scenes: bool = True,
+                   observes: bool = True) -> GenerationContext | None:
         """The identity of the run that made its records with ``config``; ``None`` when the store fails.
 
-        The description of every file says which sources the splits share, and, if the run ``observes`` its
-        scenes, the complete observation. Training compares both with its own.
+        The description of every file says which sources the splits share, how the scenes were made if the run
+        ``makes_scenes``, and the complete observation if it ``observes`` them. Training compares them with
+        its own.
         """
         context = make_generation_context(config, seed=self.seed)
         if context is not None:
             context.descriptors["psf_kinds"] = psf_kinds(self.models.psf_dir)
             context.descriptors["test_sources"] = self.models.test_sources
+            if makes_scenes:
+                context.descriptors["scenes"] = describe_scenes(self.models.scenes, self.models.population)
             if observes:
                 context.descriptors["observation"] = describe_observation(self.models.observation)
         return context

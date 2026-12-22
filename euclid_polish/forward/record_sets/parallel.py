@@ -14,7 +14,13 @@ from multiprocessing.context import BaseContext
 import cv2
 import numpy as np
 
-from euclid_polish.forward.record_sets.files import SPLITS, is_complete, remove_files, sources_path
+from euclid_polish.forward.record_sets.continuation import (
+    continue_file_ids,
+    finished_splits,
+    remove_part_settings,
+    write_part_settings,
+)
+from euclid_polish.forward.record_sets.files import SPLITS, remove_files, sources_path
 from euclid_polish.forward.record_sets.provenance import finalize, shard_stamps
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun
 from euclid_polish.forward.record_sets.serial import OBSERVED_KINDS
@@ -186,7 +192,15 @@ def make_records(run: RecordRun, workers: int) -> None:
 
     The number of workers fixes the shards, and every shard has its own seed, so a replay of the run needs
     the same number. A stopped run is continued: intact fields are kept.
+
+    Raises
+    ------
+    ValueError
+        If the folder holds records of other settings that the run would keep. Nothing is changed then.
     """
+    finished = finished_splits(
+        run, [split for split in SPLITS if run.splits.selected(split) and run.splits.size(split) > 0],
+        lambda split: (*run.splits.record_kinds(split), "sources"), scenes=True, observes=True, resumes=True)
     reporter = Reporter.from_env()
     provenance = run.provenance(GenerateAndConvolveProvenanceConfig(
         generation=run.models.scenes, observation=run.models.observation))
@@ -205,8 +219,7 @@ def make_records(run: RecordRun, workers: int) -> None:
         if run.splits.clean_only(split):
             # Files of an earlier run that observed the training scenes must not be taken for this one's.
             remove_files(run.records_dir, split, OBSERVED_KINDS, log=run.log)
-        kinds = run.splits.record_kinds(split)
-        if not run.splits.is_anew(split) and is_complete(run.records_dir, split, (*kinds, "sources"), n):
+        if split in finished:
             run.log(f"  {split}: already complete ({n} records) — skipping")
             continue
         _make_split(run, split, workers, pools, provenance, reporter)
@@ -220,8 +233,11 @@ def _make_split(run: RecordRun, split: str, workers: int, pools: _Pools, provena
     if kept.indices:
         run.log(f"  {split}: resuming — salvaged {len(kept.indices)}/{n} pairs from a prior run; "
                 f"generating {n - len(kept.indices)} more")
+        continue_file_ids(run, split, provenance)
+    stamps = shard_stamps(provenance, split)
+    write_part_settings(run, split, stamps)
     shards = plan_shards(split, n - len(kept.indices), workers, kept=kept, run_seed=run.seed,
-                         stamps=shard_stamps(provenance, split), clean_only=clean_only)
+                         stamps=stamps, clean_only=clean_only)
     if provenance is not None:
         provenance.descriptors["shard_plan"] = describe_plan(shards, workers=workers,
                                                              kept_fields=len(kept.indices))
@@ -234,6 +250,7 @@ def _make_split(run: RecordRun, split: str, workers: int, pools: _Pools, provena
     if not clean_only:
         parents = () if provenance is None else (provenance.file_id("clean", split),)
         finalize(provenance, run.records_dir, split, OBSERVED_KINDS, parents, log=run.log)
+    remove_part_settings(run.records_dir, split)
     run.log(f"  {split}: done in {time.perf_counter() - started:.1f} s → "
             f"{'clean only' if clean_only else 'clean + hr + dirty'} {split}")
 
