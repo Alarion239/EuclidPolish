@@ -381,6 +381,26 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   - `--vis-aperture star_growth` and `--tng-halflight-radius from_center` of `run_pipeline.py` correct the flux and
     the size of the galaxies.
   - `test_sources="held_out"` keeps a tenth of the TNG galaxies and PSF clusters for the test.
+- **Colors of the galaxy population**, two settings to use together, both off by default
+  ([docs/population_model.md](docs/population_model.md)):
+  - `noise_removal="measured_colors"` takes the true colors from the measured colors of real Q1 galaxies,
+    reweighted by maximum likelihood. It keeps the faint red galaxies that `one_gaussian` loses: at VIS 24 to 25.6,
+    4.0% of the galaxies have VIS-H > 2.5, the default makes 0.7% and this 4.1%.
+  - `faint_colors="at_limit"` gives galaxies fainter than the magnitude where half of the catalog reaches the S/N
+    floor (VIS 25.5 in Q1) the colors at that magnitude. They are 62% of the generated galaxies. Their median VIS-H
+    becomes 0.3 mag bluer, 0.23 mag with both settings on.
+  - `scripts/run_dr1_population_calibration.py` has `--color-noise-removal` and `--faint-colors`, and Synthetic >
+    Galaxies offers both beside the fit and shows which ones a model uses.
+- **The full loss selects the best checkpoint.** `checkpoint_metric="full_loss"` (`--checkpoint-metric`) takes the
+  lowest loss of the validation with every penalty of the run at its final weight. The log and the training figure
+  show it with its parts. `"psnr"` is the rule of before, and an `origin.json` without the setting keeps it.
+- **`last/` in a run folder** holds the complete state of the last two healthy validations: the weights, the
+  optimizer, the moving averages, the scores to beat and the guards.
+- `origin.json` records `one_shot`: whether the network was trained from random weights in one run with one plan.
+  It also records `real_sky_term` where a EuclidPOLISH run has no real cutouts, and for a run with them how many are
+  held out of training, how many are left and whether overlaps were checked.
+- Record files, rotation pools and `origin.json` name the measured PSF kernels (`psf_kernels`, header card
+  `KERNELS`). Generation and live training compare them where both sides have them.
 - **Records describe how they were made:** every setting of their scenes and of their observation. Live training
   compares them with its own and stops at a difference, which it names; `--allow-observation-mismatch` trains
   anyway. Generation does not continue or skip records that were made with other settings.
@@ -423,7 +443,7 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 - **Scenes without data files:** `SersicScenes`.
 - **Training:** `train(data, folder, recipe=...)` with `SimulatedPairs`, `ArrayPairs`, `RecordPairs` or a
   `TrainingData` of your own. `TrainingRecipe` holds every setting and checks it, with the named recipes
-  `small()`, `polish()`, `euclid_polish()` and `production()`. `Model.train` takes `recipe=` and `data=`. The data is
+  `small()`, `polish()` and `euclid_polish()`. `Model.train` takes `recipe=` and `data=`. The data is
   checked against the instrument: bands, pixel scale and unit. The log has one PSNR column per band.
 - **Inference:** `load_model`, `SuperResolver` and `ModelSpec`: bands by name, checked pixel scale, sky
   coordinates, tiling without seams, averaging over orientations, missing pixels, pickling. `save_pretrained`
@@ -456,9 +476,29 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Changed
 
+- `TrainingRecipe.euclid_polish()` is the complete recipe of the paper's network: 4,000,000 steps from random
+  weights in one run, with every setting fixed at the start. No network has been trained with it yet.
+  `TrainingRecipe.production()`, which described a continuation of another run, is gone.
+- `ep.train` returns the network with the lowest full loss, not the one with the highest validation PSNR. A run that
+  selects by it holds the last real crops of `real_equivariance_tiles` (a twentieth, at most 32), and those that
+  overlap them, out of training.
+- A resumed or continued run goes on from its last validation, not from its best checkpoint. It keeps the halvings
+  of its learning rate and draws other examples than at its start. A folder without `last/` resumes as before.
+- A run killed between the saves of one validation resumes with its learning-rate halvings, gradient peaks and
+  example seed, and repeats the steps since the validation before. A damaged newest checkpoint in `last/` does not
+  stop it: it goes on from the older one and says so.
+- After a change of the validation images or of the metric, a resumed run scores its best checkpoints again, so the
+  best one on disk is the one to beat.
+- After a spike in the gradient the network returns to its last healthy validation, not to its best checkpoint.
+- The console and the training figure call `combined_loss` the mean absolute error.
+- Console: Models > Train starts a new model with the recipe of the library (ICNR is off for EuclidPOLISH), asks for
+  the file with the real cutouts, and says which modes are one-shot.
+- Console: a refit of the galaxies keeps the color settings of the active calibration unless others are chosen.
+- A resumed generation refuses records with other held-out clusters. Live training also checks the test records, all
+  settings of the scenes and its star prior.
 - The PSF warp goes up to 5 pixels by default (was 20), and the blackout probability of saturated cores is 0.5
   (was 0.2), as in the latest runs. `TrainingRecipe.polish()` keeps 20 and 0.2, and an `origin.json` without
-  these settings reads as 20 and 0.2.
+  these settings reads as 20 and 0.2, unless the run used a data object.
 - Training stops if the rotation pool was built with other PSF wings than the run asks for, or clipped although the
   run keeps negative pixels. A pool or kernel set of another kind is only replaced with `--overwrite`.
 - The menu refuses to observe scenes that keep galaxies for the test.
@@ -466,10 +506,9 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   (members 290-293): 1,000,000 steps and 4 crops per step. `Model.train` used 300,000 and 16, the menu
   and `run_pipeline.py` 100,000 and 16, the recipes 100,000 (POLISH) or 900,000 (EuclidPOLISH) and 4.
   `scripts/train_ensemble.py` used 100,000 steps, and `ensemble.train_members` and
-  `scripts/benchmark_forward_onthefly.py` a batch of 16. `TrainingRecipe.production()` keeps the 900,000
-  steps of member_279. `ep.train` and `euclid-polish train` still default to `TrainingRecipe.small()`, a
-  first run on a laptop. Runs that name their steps and batch size are unchanged; a run that names neither
-  (an old job script without `--steps`, or `Model.train` and `run_pipeline.py` resuming a checkpoint
+  `scripts/benchmark_forward_onthefly.py` a batch of 16. `ep.train` and `euclid-polish train` still default to
+  `TrainingRecipe.small()`, a first run on a laptop. Runs that name their steps and batch size are unchanged; a run that
+  names neither (an old job script without `--steps`, or `Model.train` and `run_pipeline.py` resuming a checkpoint
   folder) now trains to 1,000,000 steps of 4 crops. `--mode continue` is not affected.
 - `euclid_polish.training` and the other packages resolve their names on first use.
 - `config.BandConfig` is now another name of `instrument.Band`.
@@ -526,6 +565,7 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- A resumed parallel generation dropped the galaxy and lens rows of `sources_<split>.csv`.
 - The grid rows of the model battery come from the scores of single windows and are left out, with the reason, when
   the rows of the Euclid input or the truth are away from their known values. Rows made on the cluster since 29
   November 2026 were wrong.
