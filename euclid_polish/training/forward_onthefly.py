@@ -33,7 +33,7 @@ from euclid_polish.psf.psf_library import (
     psf_fallback_allowed,
 )
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.psf.rotpool import load_all_band_rotpools, pool_wings, rotpool_path
+from euclid_polish.psf.rotpool import load_all_band_rotpools, rotpool_path
 from euclid_polish.settings import get_settings
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars, inject_random_stars
@@ -106,9 +106,9 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     subset = int(psf_subset) if psf_subset else DEFAULT_PSF_SUBSET
     pools = load_all_band_rotpools(psf_dir=psf_dir, subset_clusters=subset,
-                                   subset_seed=seed)
+                                   subset_seed=seed, wings=psf_wings)
     if pools is not None:
-        _check_pools(pools, psf_dir, psf_wings, keep_negative_pixels)
+        _check_pools(pools, psf_dir, keep_negative_pixels)
         n = pools[EUCLID["VIS"].name].n
         return pools, (f"pre-rotated pool, bagged to {subset} clusters "
                        f"({n} kernels/band, seed={seed})")
@@ -130,14 +130,9 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
                   "for roll diversity + PSF bagging)")
 
 
-def _check_pools(pools: dict[str, PSFSet], psf_dir: str | os.PathLike[str], wings: str,
+def _check_pools(pools: dict[str, PSFSet], psf_dir: str | os.PathLike[str],
                  keep_negative_pixels: bool) -> None:
-    """Raise ValueError unless the pools were built as the run asks."""
-    found = pool_wings(psf_dir)
-    if found != wings:
-        raise ValueError(
-            f"the rotation pools in {psf_dir} have the wings {found!r}, but the run asks for {wings!r}. "
-            f"Build others with scripts/pregenerate_psf_rotations.py --wings {wings} --out-dir <folder>")
+    """Raise ValueError if the pools were clipped although the run keeps negative pixels."""
     clipped = [name for name, kernels in pools.items() if not kernels.signed]
     if keep_negative_pixels and clipped:
         raise ValueError(
