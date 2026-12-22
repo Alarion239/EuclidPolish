@@ -143,8 +143,20 @@ The Euclid PSF varies over the field of view, so each band has a `PSFSet` of reg
   `FastEPSFBuilder`, a faster version of the photutils `EPSFBuilder` with the same result
   ([Anderson & King 2000](https://ui.adsabs.harvard.edu/abs/2000PASP..112.1360A)). Saturated cores are
   rejected. A job that hits its time limit resumes.
+- **Extraction recipe.** `--recipe legacy`, the default, does not smooth the kernel between iterations and
+  divides every cutout by its sum. The NISP kernels then have a checkerboard of 22% of their peak and are 6 to 9%
+  narrower than real stars, and in every band 6 to 10% of the light lies beyond 5.5″, where a bright star has 1.3
+  to 2.8%. `--recipe corrected` smooths NISP with the `quadratic` kernel of photutils, subtracts a sky measured
+  between 16 and 24″ (minus the star's own halo there) and masks neighbors. The header of the file says so
+  (`SMOOTHK`, `LOCALSKY`).
 - **Loading.** A taper takes each kernel to zero between 0.82 and 0.98 of its half side, then the sum is set
   to 1.
+- **Wings of existing kernels.** `--psf-wings halo_matched` of `run_pipeline.py` subtracts the flat pedestal of
+  each kernel when it is loaded, and records it in the provenance (`psf_wings`). Live training reads the pools, so
+  they must be built with `pregenerate_psf_rotations.py --wings halo_matched`. The width and the checkerboard stay
+  as they are. The default is `as_measured`.
+- **Check.** `scripts/check_psf_kernels.py --psf-dir <folder> --stars <held-out stars>` compares the width, the
+  ripple and the wings of a set with real stars, and fails with the reasons.
 - **A missing band is an error.** `run_pipeline.py --allow-gaussian-psf` uses a Gaussian of the nominal width
   instead and records it in the provenance (`psf_kinds`).
 - **Rotation pools.** `scripts/pregenerate_psf_rotations.py` writes `euclid_psf_rotpool_<BAND>.fits`: each
