@@ -80,7 +80,7 @@ def test_a_changed_default_moves_a_new_run_but_not_an_old_member(monkeypatch):
 
 def test_a_continued_member_keeps_the_settings_its_file_records(monkeypatch):
     change_default(monkeypatch, "lr_peak", 1e-3)
-    recorded = TrainingRecipe.production("tiles.npy").replace(lr_peak=2e-4, evaluate_every=500, steps_per_call=3)
+    recorded = TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy").replace(lr_peak=2e-4, evaluate_every=500, steps_per_call=3)
     origins = {"member_50": json.loads(json.dumps(recorded.to_origin()))}
     (call,) = run("--mode", "continue", "--members", "member_50", "--extra-steps", "500",
                   origins=origins)["calls"]
@@ -98,7 +98,7 @@ def _continue_with_milestones(evaluate_every: int, milestones: str) -> tuple[int
 
     Returns the exit status, the trainings and the error behind a refusal.
     """
-    recorded = TrainingRecipe.production("tiles.npy").replace(evaluate_every=evaluate_every)
+    recorded = TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy").replace(evaluate_every=evaluate_every)
     origins = {"member_50": json.loads(json.dumps(recorded.to_origin()))}
     argv = ["--mode", "continue", "--members", "member_50", "--extra-steps", "500", "--milestones", milestones,
             "--forward-onthefly", "1", "--base-seed", "7"]
@@ -124,7 +124,7 @@ def test_milestones_that_do_not_fit_a_continued_member_end_the_script_before_tra
 
 def _console_continue(form: dict[str, str]) -> tuple[list[str], dict[str, Any]]:
     """The console's command that continues member_50, whose file records ``lr_peak=2e-4``, and what it trains."""
-    recorded = TrainingRecipe.production("tiles.npy").replace(lr_peak=2e-4, plateau_lr_patience=700)
+    recorded = TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy").replace(lr_peak=2e-4, plateau_lr_patience=700)
     origins = {"member_50": json.loads(json.dumps(recorded.to_origin()))}
     command = make_training_commands_golden.command(
         {"mode": "continue", "members": "member_50", "continue_basis": "extra", "extra_steps": "500",

@@ -3979,7 +3979,7 @@
   "steps": 1000000
  },
  "euclid_polish": {
-  "steps": 1000000,
+  "steps": 4000000,
   "real_equivariance_tiles": null
  },
  "Model.__init__": {

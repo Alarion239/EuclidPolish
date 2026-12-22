@@ -25,7 +25,7 @@ from euclid_polish_lab.web.steps.training_settings import (
 from scripts.train_ensemble import parse_args
 
 EUCLID_POLISH = {"asinh_knees": "0.1,1,10,100", "learn_output_knee": "1"}
-#: A value of every setting that has none in the production recipe or only its default there.
+#: A value of every setting that has none in the recipe of EuclidPOLISH or only its default there.
 OTHER = {"noise_texture_jitter": True, "nisp_artefacts": "real", "bright_stars": "on", "galaxy_blur_prob": 0.5,
          "galaxy_blur_fwhm_max": 0.3, "galaxy_flux_scale_prob": 0.25, "smooth_light_prob": 0.2, "icnr": True,
          "evaluate_every": 2500, "milestones": (5000, 10000), "batch_size": 8, "crops_per_field": 16,
@@ -60,7 +60,7 @@ def test_the_form_and_config_have_every_setting_of_the_program():
 
 
 def test_the_program_reads_what_the_form_gave():
-    recipe = TrainingRecipe.production("data/real/tiles.npy").replace(**OTHER)
+    recipe = TrainingRecipe.euclid_polish(real_equivariance_tiles="data/real/tiles.npy").replace(**OTHER)
     form = {name: write_setting(value) for name, value in recipe.settings().items() if name in FLAG_SETTINGS}
     args = vars(parse_args(_command(form)[1:]))
     for name in FLAG_SETTINGS:
@@ -143,7 +143,7 @@ def test_the_last_run_fills_the_form_with_text_and_numbers():
 def test_the_form_of_a_model_is_the_recipe_of_the_library(kind: str):
     form = recipe_forms()[kind]
     recipe = (TrainingRecipe.polish() if kind == "POLISH" else TrainingRecipe.euclid_polish()).replace(
-        forward_onthefly=True, icnr=True)
+        forward_onthefly=True)
     own = [*form["settings"], *form["fixed"]]
     spec = {name: form["values"][name] for name in form["settings"] if form["values"][name]} | form["fixed"]
     spec |= {name: text == "1" for name, text in spec.items() if setting_type(name) is bool and text in ("0", "1")}
@@ -161,7 +161,8 @@ def test_the_form_of_a_model_is_the_recipe_of_the_library(kind: str):
 @pytest.mark.parametrize(("kind", "other"), [("POLISH", "EuclidPOLISH"), ("EuclidPOLISH", "POLISH")])
 def test_a_network_refuses_the_settings_of_the_other(kind: str, other: str):
     forms = recipe_forms()
-    recipe = TrainingRecipe.polish() if kind == "POLISH" else TrainingRecipe.production("tiles.npy")
+    recipe = (TrainingRecipe.polish() if kind == "POLISH"
+              else TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy"))
     both = set(forms[kind]["settings"]) & set(forms[other]["settings"])
     assert both == {"num_res_blocks", "icnr"}
     texts = {"loss": "l1", "isotropy_scales": "128:2:3:1", "real_equivariance_ramp": "0.1,0.2",

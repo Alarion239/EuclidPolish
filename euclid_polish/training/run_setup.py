@@ -7,6 +7,7 @@ loss and the files of the run. The console reads the printed lines, so their wor
 from __future__ import annotations
 
 import inspect
+import json
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
@@ -35,7 +36,7 @@ from euclid_polish.training.equivariance import (
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
-from euclid_polish.training.kinds import without_retired
+from euclid_polish.training.kinds import EUCLID_POLISH, without_retired
 from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.penalties import Penalties
@@ -61,6 +62,11 @@ from euclid_polish.training.trainer import Trainer, stream_seed
 
 logger = logging.getLogger(__name__)
 
+#: Keys of ``origin.json`` that a resumed run must keep for the run to stay one-shot: what it learns and how
+#: fast. The network comes from the checkpoint, and the seed, the validations and the execution may differ.
+_PLAN_KEYS = tuple(sorted(
+    {facts.origin_key for name, facts in FACTS.items() if GROUP_OF[name] not in ("network", "execution")}
+    - {"evaluate_every", "milestones", "real_equivariance_tiles"} | {"noise_model", "data"}))
 #: Offset between the seed of a run and the seed of its real-sky crops.
 _REAL_CROPS_SEED = 0x5EA1
 #: Evaluations in a row at least ``plateau_rollback_min_gap`` below the best PSNR before the plateau guard
@@ -394,7 +400,7 @@ class RealSky:
 
 def with_real_sky(
     train: tf.data.Dataset, settings: TrainSettings, *, lr_crop: int, folder: str, pixel_scale_arcsec: float,
-    stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]], seed: int | None,
+    stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]], seed: int | None, kind: str,
 ) -> RealSky:
     """Add random crops of real sky to every batch, and build the penalty that reads them.
 
@@ -412,9 +418,16 @@ def with_real_sky(
         ``(lr, hr) -> (lr, hr)``, from electrons to what the network reads.
     seed : int or None
         Seed of the run; None counts as 0.
+    kind : str
+        Of the network. EuclidPOLISH has the term in its recipe, so a run of it without says so and records
+        it.
     """
     if not settings.real_equivariance:
-        return RealSky(train)
+        if kind != EUCLID_POLISH:
+            return RealSky(train)
+        print("  real-sky equivariance: OFF (no real tiles), so this run lacks a term of the EuclidPOLISH "
+              "recipe (real_equivariance_tiles)")
+        return RealSky(train, record={"real_sky_term": "off"})
     path = str(settings.real_equivariance_tiles)
     start, full = settings.effective("real_equivariance_ramp")
     mask = settings.effective("real_equivariance_mask")
@@ -604,7 +617,10 @@ def write_run_files(
     if new:
         if origin is None:
             origin = _own_origin(recipe, forked_from, bounds, data) | record
-        write_origin(folder, origin)
+        # The origin of the caller does not know what only the start of the run knows.
+        write_origin(folder, {**origin, **{key: record[key] for key in ("real_sky_term",) if key in record}})
+    else:
+        _record_a_changed_plan(folder, _own_origin(recipe, forked_from, bounds, data))
     if data is not None and not new:
         _warn_if_relabeled(folder, instrument, data.get("target_fwhm_arcsec"))
     write_model_spec(
@@ -624,6 +640,25 @@ def _own_origin(recipe: TrainingRecipe, forked_from: str | None, learned_knee_bo
         if name not in ("forward_onthefly", "target_psf_fwhm_arcsec"):
             origin.pop(name, None)
     return origin | {"target_psf_fwhm_arcsec": data.get("target_fwhm_arcsec"), "data": dict(data)}
+
+
+def _record_a_changed_plan(folder: str, now: Mapping[str, Any]) -> None:
+    """Set ``one_shot`` to false in ``origin.json`` if a resumed run has other settings than at its start.
+
+    A file without the key stays as it is: an older version wrote it.
+    """
+    recorded = read_origin(folder)
+    if not recorded.get("one_shot"):
+        return
+    now = json.loads(json.dumps(now))        # as the file has it: lists, not tuples
+    # The plateau guard is switched off for every loss but l1, whatever was asked for.
+    ignored = "plateau_" if now.get("loss_norm") != "l1" else "\0"
+    changed = [key for key in _PLAN_KEYS if not key.startswith(ignored) and recorded.get(key) != now.get(key)]
+    if not changed:
+        return
+    print("  this run is no longer one-shot: it was resumed with other values of "
+          + ", ".join(f"{key} ({recorded.get(key)!r} -> {now.get(key)!r})" for key in changed))
+    write_origin(folder, {**recorded, "one_shot": False})
 
 
 def _warn_if_relabeled(folder: str, instrument: Instrument, target_fwhm_arcsec: float | None) -> None:

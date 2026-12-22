@@ -220,7 +220,7 @@ def test_the_real_crops_after_a_restart_are_new_ones(tmp_path):
     def first() -> np.ndarray:
         made = run_setup.with_real_sky(tf.data.Dataset.from_tensors((0.0, 0.0)).repeat(), settings, lr_crop=8,
                                        folder=str(tmp_path / "run"), pixel_scale_arcsec=0.1, stretch=stretch,
-                                       seed=None)
+                                       seed=None, kind="EuclidPOLISH")
         return next(iter(made.train))[2].numpy()
 
     new = first()

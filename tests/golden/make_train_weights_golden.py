@@ -40,6 +40,7 @@ from euclid_polish.config import Config
 from euclid_polish.model import Model
 from euclid_polish.training import forward_onthefly
 from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.settings import setting_default
 from euclid_polish.training.trainer import Trainer
 from tests.golden.make_forward_golden import psf_sets, star_prior
 from tests.golden.make_model_train_golden import write_fields
@@ -56,6 +57,11 @@ REAL_TILE_SIDE = 72
 _STATUS = re.compile(r"Step (?P<step>\d+)/(?P<of>\d+): loss = (?P<loss>\S+), "
                      r"PSNR\(str/raw\) = (?P<psnr_stretched>\S+)/(?P<psnr_raw>\S+) dB, "
                      r"\|g\| avg/max = (?P<gnorm_avg>\S+)/(?P<gnorm_max>\S+) \(")
+#: What the recipe of EuclidPOLISH changes of the simulated observation and the scenes, and where its knee
+#: starts. The case keeps the defaults: it pins the training of the network, not that recipe.
+_AS_BY_DEFAULT = {name: setting_default(name) for name in (
+    "output_knee", "psf_warp_alpha_max", "saturation_mask_prob", "blank_pixels", "noise_texture_jitter",
+    "galaxy_blur_prob", "galaxy_flux_scale_prob", "smooth_light_prob")}
 _PENALTIES = re.compile(r"(?P<penalty>isotropy|equivariance) penalty (?P<value>[^ ,]+)")
 
 
@@ -74,7 +80,7 @@ def euclid_polish(folder: Path) -> TrainingRecipe:
     rng = np.random.default_rng(5)
     np.save(tiles, rng.normal(0, 5, (3, REAL_TILE_SIDE, REAL_TILE_SIDE, 4)).astype(np.float32))
     return TrainingRecipe.euclid_polish(STEPS, real_equivariance_tiles=str(tiles)).replace(
-        **SMALL, forward_onthefly=True, hr_crop_size=128, psf_subset=2, xla=False, bf16=False,
+        **SMALL, **_AS_BY_DEFAULT, forward_onthefly=True, hr_crop_size=128, psf_subset=2, xla=False, bf16=False,
         checkpoint_metric="psnr")                       # the full loss would hold out one of the three tiles
 
 

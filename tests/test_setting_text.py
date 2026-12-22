@@ -21,7 +21,7 @@ from euclid_polish_lab.training.setting_text import (
 
 
 @pytest.mark.parametrize("recipe", [TrainingRecipe(), TrainingRecipe.polish(),
-                                    TrainingRecipe.production("data/real/tiles.npy")])
+                                    TrainingRecipe.euclid_polish(real_equivariance_tiles="data/real/tiles.npy")])
 def test_a_setting_reads_back_from_its_text(recipe: TrainingRecipe):
     for name, value in recipe.settings().items():
         if setting_type(name) is not bool and value is not None:

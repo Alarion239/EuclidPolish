@@ -9,6 +9,10 @@ TFRecords, each with a distinct seed (recorded in its provenance).  A WebUI
 submission uses a SLURM array and this process trains exactly one selected
 member; direct CLI use without ``--array-task`` may still train sequentially.
 
+A new member is trained in one run, with every setting fixed at its start; the paper's network is
+``TrainingRecipe.euclid_polish()`` (docs/production_training.md). ``origin.json`` records ``one_shot``: a
+fork, and a member resumed with another plan, are not one-shot.
+
 Modes:
   --mode add       (default) create --count NEW members and train only them.
   --mode continue  train --members m,… either for --extra-steps MORE steps

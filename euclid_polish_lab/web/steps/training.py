@@ -86,8 +86,8 @@ class EnsembleTrainStep(FASRCPipelineStep):
     # (job_config.FASRC_STEP_PARAMS; a posted value overrides them here).
     task_params = (
         TaskParam("mode", "choice", "add",
-                  "add = new models, continue = train existing ones, "
-                  "fork = new models from an existing model's weights.",
+                  "add = new models, trained from random weights in one run (one-shot); continue = train "
+                  "existing ones; fork = new models from an existing model's weights.",
                   choices=("add", "continue", "fork")),
         TaskParam("count", "int", None,
                   "New models (blank = 5 for add, 1 for fork).", min=1),

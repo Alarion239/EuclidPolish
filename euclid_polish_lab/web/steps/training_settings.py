@@ -198,11 +198,12 @@ _ONLY = {POLISH: {"asinh_knee", "loss"},
 def recipe_of(kind: str) -> TrainingRecipe:
     """The recipe that the Train page starts a model of this kind with.
 
-    It trains on the live forward model, which needs only the clean scenes. ICNR is on, because without it the
-    upsampling layer leaves a checkerboard that neither long training nor the isotropy penalty removes.
+    Every choice, such as ICNR, is that of the recipe. Both train on the live forward model, which needs only
+    the clean scenes and which the recipe of EuclidPOLISH names itself.
     """
-    recipe = TrainingRecipe.euclid_polish() if kind == EUCLID_POLISH else TrainingRecipe.polish()
-    return recipe.replace(forward_onthefly=True, icnr=True)
+    if kind == EUCLID_POLISH:
+        return TrainingRecipe.euclid_polish()
+    return TrainingRecipe.polish().replace(forward_onthefly=True)
 
 
 def recipe_forms() -> dict[str, dict[str, Any]]:

@@ -359,7 +359,8 @@ class Model:
             hr_crop = settings.hr_crop_size
         real_sky = run_setup.with_real_sky(
             train, settings, lr_crop=hr_crop // self._scale, folder=self._checkpoint_dir,
-            pixel_scale_arcsec=self._pixel_scale_arcsec, stretch=self.batch_stretch(), seed=self._seed)
+            pixel_scale_arcsec=self._pixel_scale_arcsec, stretch=self.batch_stretch(), seed=self._seed,
+            kind=self._network.kind)
         # Built last: the datasets take their seeds from the global generator in the order they are made.
         valid_dataset = valid()
 

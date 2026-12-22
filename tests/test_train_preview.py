@@ -69,23 +69,23 @@ RECIPE_ARGV = {
         --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06
         --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1
         --checkpoint-metric full_loss""",
-        '[{"num_res_blocks": 32, "icnr": true, "loss": "l1"}]'
+        '[{"num_res_blocks": 32, "icnr": false, "loss": "l1"}]'
     ),
     "EuclidPOLISH": (
-        """python scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 1000000
+        """python scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 4000000
         --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --xla --bf16
-        --star-prior-file logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1
+        --star-prior-file logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1 --psf-subset 64
         --psf-warp-prob 1 --psf-warp-alpha-max 20 --psf-warp-sigma 3 --saturation-mask-prob 0.2
-        --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --crops-per-field 8 --hr-crop-size
-        256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
-        --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec @SPEC --base-seed 7 --batch-size 4
+        --noise-texture-jitter --nisp-artefacts off --blank-pixels dr1 --bright-stars off --crops-per-field 8
+        --hr-crop-size 256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0.5 --galaxy-blur-fwhm-max 0.4
+        --galaxy-flux-scale-prob 0.05 --smooth-light-prob 0.2 --member-spec @SPEC --base-seed 7 --batch-size 4
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0
         --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06
         --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1
         --checkpoint-metric full_loss""",
         '[{"learn_output_knee": true, "loss": "l2", "num_res_blocks": 16, "asinh_knees": [0.001, 0.01, 0.1, 1'
-        '.0, 10.0, 100.0, 1000.0, 10000.0], "output_knee": 0.1, "icnr": true, "loss_floor": 1, "isotropy_pena'
+        '.0, 10.0, 100.0, 1000.0, 10000.0], "output_knee": 10, "icnr": false, "loss_floor": 1, "isotropy_pena'
         'lty": 0.5, "isotropy_knee": 0.01, "isotropy_scales": [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0]'
         ', [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1'
         '.0]], "isotropy_tolerance": 0.05, "real_equivariance": 0}]'
@@ -112,11 +112,13 @@ def rows(out):
 
 def test_a_recipe_differs_from_the_recipe_by_nothing(env):
     out = training_jobs.train_command_preview(recipe_body("EuclidPOLISH"))
-    assert out["comparison"] == {"against": "recipe", "job": None, "rows": [], "unknown": []}
+    # System > Config owns the warp and the dark cores, so its values stand in the command and are named.
+    assert rows(out) == {"psf_warp_alpha_max": ("5", "20"), "saturation_mask_prob": ("0.5", "0.2")}
+    assert all(row["config"] for row in out["comparison"]["rows"])
     [model] = out["models"]
     assert model["network"] == "EuclidPOLISH" and model["known"]
     assert model["values"]["loss"] == "l2" and model["values"]["num_res_blocks"] == "16"
-    assert model["values"]["steps"] == "1000000"
+    assert model["values"]["steps"] == "4000000"
     # --loss l1 and --num-res-blocks 32 stand in the command and the model says otherwise
     assert {"--loss", "--num-res-blocks", "--isotropy-penalty"} <= set(out["overridden"])
     assert out["unread"] == []
@@ -216,7 +218,7 @@ def test_a_setting_the_compared_job_did_not_record_is_not_taken_for_todays_defau
     params = {key: value for key, value in body.items() if key not in ("mode", "blank_pixels", "lr_peak")}
     record("41", ["member_01"], **params)
     out = training_jobs.train_command_preview(body | {"compare_to": "41"})
-    assert rows(out)["blank_pixels"] == ("off", "dr1_light2")
+    assert rows(out)["blank_pixels"] == ("off", "dr1")
 
 
 def test_a_past_value_that_nothing_tells_is_shown_as_not_recorded(env):
