@@ -205,7 +205,8 @@ Euclid's mosaics show no clipped cores. Pixels that no exposure measured are 0.
 
 The defaults repeat the training data of existing models. Each setting below corrects one measured error of the
 simulation. All are off by default, and no network has been trained with them yet, so their effect on the
-results is not known. The measurements are in [decisions/forward_model.md](decisions/forward_model.md) and
+results is not known. That is why `TrainingRecipe.euclid_polish()` leaves them off too. The measurements are in
+[decisions/forward_model.md](decisions/forward_model.md) and
 [data_preparation.md](data_preparation.md#psfs).
 
 | Setting | Off | On | What it corrects, as measured |
@@ -251,7 +252,10 @@ python scripts/pregenerate_psf_rotations.py --wings halo_matched --out-dir <fold
 python scripts/train_ensemble.py --psf-dir <folder> --psf-wings halo_matched ...
 ```
 
-- Record files describe every setting, and so does `origin.json`. A setting that is missing there was off.
+- Record files describe every setting, and so does `origin.json`. A setting that is missing there was off. A
+  member that `--mode continue` goes on with keeps the settings of its `origin.json` without naming them.
+- `--scored-knees one_below_floor` belongs to the loss, not to the observation
+  ([training](training.md#all-settings)). It is off by default as well.
 - Live training compares its observation with that of the validation records, setting by setting, and stops if one
   differs. It also stops if its rotation pool has other wings or was clipped although negative pixels stay.
 - It compares the measured kernels too, by a fingerprint (part of the SHA-256) of the ePSF file of each band.

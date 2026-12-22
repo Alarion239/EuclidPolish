@@ -103,7 +103,7 @@ light.
   largest anisotropy left, 2.6 to 3.5 times on the axes in every member, was at 2 to 3 px. That band has
   about 400 times the gradient per unit of anisotropy (measured on member 235), so its weight in
   `DEFAULT_ISOTROPY_SCALES` is 0.003.
-- Weight of 2 to 3 px in the recipes (measured 2026-12-21): `euclid_polish()`, `production()` and members 257,
+- Weight of 2 to 3 px in the recipe (measured 2026-12-21): `euclid_polish()` and members 257,
   279, 285 and 291 use weight 1.0, not 0.003. In the finished networks the 2 to 3 px term then has 1.6 times
   (291) and 3.6 times (279) the gradient of the loss (median over 10 batches of 4 test crops). Every scale from
   3 to 48 px pushes at most 0.0002, against 0.06 for the loss, because its excess is below the tolerance. The

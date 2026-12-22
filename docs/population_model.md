@@ -210,7 +210,10 @@ deepest rows above the floor.
 Two settings of `fit_conditional_color_sfr_payload` say how the colors are
 treated: `noise_removal` and `faint_colors`. The console offers both beside the
 fit (Synthetic › Galaxies › Prior) and starts from those of the active
-calibration, so a refit keeps them. A payload with both defaults has version 2;
+calibration, so a refit keeps them. In `scripts/run_dr1_population_calibration.py`
+they are `--color-noise-removal` and `--faint-colors`. Set `measured_colors` and
+`at_limit` together: that is the recommended pair. It is off by default, because no
+network has been trained on its galaxies. A payload with both defaults has version 2;
 any other has version 3 and names them. [Why, with numbers](decisions/population.md).
 
 **`noise_removal="one_gaussian"`** (the default) is analytic

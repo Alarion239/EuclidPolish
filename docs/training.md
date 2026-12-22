@@ -37,8 +37,8 @@ shorter = ep.TrainingRecipe.euclid_polish(steps=200_000)     # the schedule and 
 
 Both recipes are **one-shot**: the network trains from random weights in one run, and no setting is changed on
 the way. `origin.json` of a run records `one_shot`: true for such a network, false for a fork, and false once a
-resumed run changes what the network learns or for how long. A run of EuclidPOLISH without real cutouts
-(`real_equivariance_tiles`) says at its start that this term is off and records `real_sky_term`.
+resumed run changes what the network learns or for how long, or reads other PSF kernels. A run of EuclidPOLISH
+without real cutouts (`real_equivariance_tiles`) says at its start that this term is off and records `real_sky_term`.
 
 ## Data
 
@@ -86,6 +86,9 @@ recipe.network.num_res_blocks                          # 8
   changes of the scenes and 4,000,000 steps ([production training](production_training.md)). With data of
   your own the data decides the observation, and the settings of the observation and of the scenes do
   nothing.
+- No recipe turns on a [correction of the simulation](forward_model.md#corrections-that-are-off-by-default),
+  `scored_knees` or `test_sources`: no network has been trained with them yet. Turn them on by name, such as
+  `recipe.replace(lr_pixels="center", scored_knees="one_below_floor")`, with records made the same way.
 - `TrainingRecipe()` has the defaults of the table below: POLISH for 1,000,000 steps of 4 crops, as long as
   the lab's latest runs.
 - `recipe.to_dict()` and `TrainingRecipe.from_dict()` store a recipe as JSON.
@@ -249,7 +252,7 @@ prefer a checkpoint from before the term acts.
 | `milestones/step_<N>/` | The states of the steps in `milestones` |
 | `training_log.csv` | One row per validation: step, loss, PSNR in total and per band (`psnr_band_<name>` for bands that are not Euclid's), gradient norms, times, the full loss and its parts. `combined_loss` is the mean absolute error |
 | `polish.json` | Bands, grids, knees and output of the network, for `load_model` |
-| `origin.json` | The recipe, the seed, the data and the commit at the start of the run; resuming does not change it |
+| `origin.json` | The recipe, the seed, the data and the commit at the start of the run. Resuming changes nothing but `one_shot` |
 | `provenance.json` | Identifier of the model and of the run that made it |
 | `<id>.trainingrun.json` | Record of that run, written if the recipe has a `seed` |
 

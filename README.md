@@ -88,7 +88,8 @@ There are two models, and a recipe for each:
   faint light and bright cores count alike, and returns electrons. This group's Euclid network is one of these.
 
 Each of the two recipes is one-shot: the network trains from random weights in one run, with every setting fixed
-at its start.
+at its start. The [corrections of the simulation](docs/forward_model.md#corrections-that-are-off-by-default) are
+off in both until networks trained with and without them have been compared.
 
 Continuing from the Simulate example:
 

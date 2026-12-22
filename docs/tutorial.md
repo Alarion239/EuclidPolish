@@ -223,7 +223,7 @@ forward model and files fit together, not to measure anything.
 
 A real network trains on a GPU, in one run from random weights. `TrainingRecipe.euclid_polish()` is
 EuclidPOLISH, the main model: 16 blocks that read the image through eight asinh knees and return electrons,
-4,000,000 steps at batch 4.
+4,000,000 steps at batch 4, and the checkpoint with the lowest full loss is the result.
 `TrainingRecipe()` is the original POLISH network, with 32 blocks. [Training](training.md) gives every
 setting, the two models, resuming a run and what a run folder holds.
 

@@ -36,8 +36,8 @@ which once would have retrained an L2 member with L1, or turned a network that k
 erased them. `origin.json` therefore wins over the flags for everything that defines what the member learns.
 A `--member-spec` entry changes a setting on purpose and wins over `origin.json`, except for the target.
 
-The seed, the batch size, the PSF warp, the saturation mask, the PSF subset, the crops and the choice of the live forward model are *not* kept. They follow the flags of the run, which
-now prints each recorded value it changes.
+The seed, the batch size, the PSF warp, the saturation mask, the PSF subset, the crops and the choice of the live
+forward model are *not* kept. They follow the flags of the run, which now prints each recorded value it changes.
 
 A single entry such as `{"isotropy_knee": 0.1}` used to be judged alone and failed with "needs an
 isotropy_penalty", although the member had one. Entries are judged together with the recorded settings.
