@@ -33,6 +33,7 @@ every element exact on both the input and the output grid.
 
 from __future__ import annotations
 
+import json
 import os
 from collections.abc import Callable
 
@@ -43,6 +44,10 @@ from euclid_polish.training.python_calls import PYTHON_CALLS
 
 #: Number of elements of D4. Code 0 is the identity.
 D4_ORDER = 8
+#: Real tiles that validation measures the penalty on and that training never sees, at most.
+HELD_OUT_TILES = 32
+#: The held-out share of a file with fewer than 20 times as many tiles.
+HELD_OUT_SHARE = 0.05
 
 
 def _bits(code: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor, tf.Tensor]:
@@ -183,6 +188,35 @@ class RealEquivariance:
         count = tf.reduce_sum(keep) * tf.cast(tf.shape(gap)[-1], tf.float32)
         return tf.math.divide_no_nan(total, count)
 
+    def squares_and_counts(self, net: tf.keras.Model, real_e: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
+        """Return, for every real crop, the sum of the squared gaps and the number of charged values.
+
+        The squares are averaged over the seven elements other than the identity. The sum over the crops,
+        divided by that of the counts, is the :meth:`penalty` of all crops, averaged over its codes.
+
+        Parameters
+        ----------
+        net : tf.keras.Model
+            Outputs stretched values (:func:`pre_head_view`).
+        real_e : tf.Tensor, shape (N, S, S, C), electrons
+
+        Returns
+        -------
+        squares, counts : tf.Tensor, shape (N,)
+        """
+        x = self._input_stretch(real_e)
+        upright = tf.cast(net(x, training=False), tf.float32)
+        keep = penalty_mask(real_e, border=self.border, blank_margin=self.blank_margin)
+        factor = tf.shape(upright)[1] // tf.shape(keep)[1]
+        keep = tf.repeat(tf.repeat(keep, factor, axis=1), factor, axis=2)
+        squares = tf.zeros(tf.shape(x)[0])
+        for code in range(1, D4_ORDER):
+            turned = tf.cast(net(dihedral(x, code), training=False), tf.float32)
+            gap = upright - dihedral_inverse(turned, code)
+            squares += tf.reduce_sum(keep * tf.square(gap), axis=[1, 2, 3]) / (D4_ORDER - 1)
+        counts = tf.reduce_sum(keep, axis=[1, 2, 3]) * tf.cast(tf.shape(upright)[-1], tf.float32)
+        return squares, counts
+
     def describe(self) -> str:
         """Return the penalty in words, for the log."""
         mask = (f", masked: {self.border} LR px border, {self.blank_margin} LR px around blank "
@@ -222,8 +256,82 @@ def load_real_tiles(path: str) -> np.ndarray:
     return tiles
 
 
+def tile_positions(path: str, n_tiles: int) -> np.ndarray | None:
+    """Read where on the sky the tiles of a file lie, from the ``.json`` with the same name next to it.
+
+    ``scripts/build_real_equivariance_tiles.py`` writes that file.
+
+    Returns
+    -------
+    ndarray, shape (n_tiles, 2), deg, or None
+        Right ascension and declination of the centers. None without the ``.json``.
+
+    Raises
+    ------
+    ValueError
+        If the ``.json`` describes another number of tiles.
+    """
+    manifest = os.path.splitext(path)[0] + ".json"
+    if not os.path.isfile(manifest):
+        return None
+    with open(manifest, encoding="utf-8") as handle:
+        tiles = json.load(handle)["tiles"]
+    if len(tiles) != n_tiles:
+        raise ValueError(f"{manifest} describes {len(tiles)} tiles, but {path} holds {n_tiles}")
+    return np.array([(tile["ra"], tile["dec"]) for tile in tiles], np.float64)
+
+
+def hold_out(n_tiles: int, positions_deg: np.ndarray | None = None,
+             tile_side_deg: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+    """Split the tiles of a file into those that training draws from and those that only validation sees.
+
+    The last tiles of the file are held out: 5% of them, at least one and at most :data:`HELD_OUT_TILES`. The
+    lab's file holds random places on the sky in the order they were drawn, so its end is a fair sample, but
+    a few of the places overlap. Tiles that can overlap a held-out one are therefore left out of training too,
+    if the positions are known. In a file without positions, neighbors should follow each other, so that only
+    the edge of the block can overlap.
+
+    Parameters
+    ----------
+    n_tiles : int
+    positions_deg : ndarray, shape (n_tiles, 2), optional
+        Right ascension and declination of the centers.
+    tile_side_deg : float
+        Side of a tile on the sky.
+
+    Returns
+    -------
+    training, held_out : ndarray of int
+        Positions in the file, in ascending order.
+
+    Raises
+    ------
+    ValueError
+        If no tile is left for training.
+    """
+    count = min(HELD_OUT_TILES, max(1, round(HELD_OUT_SHARE * n_tiles)))
+    training, held_out = np.arange(n_tiles - count), np.arange(n_tiles - count, n_tiles)
+    if positions_deg is not None and training.size:
+        ra, dec = np.radians(positions_deg).T
+        east = (ra[training, None] - ra[None, held_out] + np.pi) % (2 * np.pi) - np.pi
+        apart = np.hypot(east * np.cos(dec[None, held_out]), dec[training, None] - dec[None, held_out])
+        # Two squares of any orientation can touch up to the diagonal of one.
+        training = training[np.degrees(apart).min(axis=1) > np.sqrt(2.0) * tile_side_deg]
+    if not training.size:
+        raise ValueError(f"validation holds out {count} of the {n_tiles} real tiles, which leaves none for "
+                         "training; use more tiles, or checkpoint_metric='psnr', which needs none")
+    return training, held_out
+
+
+def central_crops(tiles: np.ndarray, indices: np.ndarray, crop: int) -> np.ndarray:
+    """Return the middle ``crop`` pixels of the tiles at ``indices``, shape ``(N, crop, crop, C)``."""
+    first = (int(tiles.shape[1]) - int(crop)) // 4 * 2
+    return np.stack([np.asarray(tiles[i, first:first + crop, first:first + crop], np.float32)
+                     for i in indices])
+
+
 def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
-                      seed: int) -> tf.data.Dataset:
+                      seed: int, indices: np.ndarray | None = None) -> tf.data.Dataset:
     """Return an endless stream of random crops from random tiles.
 
     Parameters
@@ -234,13 +342,16 @@ def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
     batch_size : int
     seed : int
         Fixes the crops of the first iterator; a further one goes on with the same random generator.
+    indices : ndarray of int, optional
+        The tiles to draw from. Default: all.
 
     Returns
     -------
     tf.data.Dataset of tf.Tensor, shape (batch_size, crop, crop, C), electrons
         Not turned at random: the penalty does that.
     """
-    n, side = int(tiles.shape[0]), int(tiles.shape[1])
+    drawn = np.arange(tiles.shape[0]) if indices is None else indices
+    n, side = len(drawn), int(tiles.shape[1])
     crop = int(crop)
     if crop % 2 or crop > side:
         raise ValueError(f"crop must be even and at most the tile side {side}, got {crop}")
@@ -250,7 +361,7 @@ def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
 
     def draw(_number: np.ndarray) -> np.ndarray:
         with PYTHON_CALLS:
-            i = int(rng.integers(n))
+            i = int(drawn[rng.integers(n)])
             y, x = (int(v) * 2 for v in rng.integers(span, size=2))
             return np.asarray(tiles[i, y:y + crop, x:x + crop, :], np.float32)
 
