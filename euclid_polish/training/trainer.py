@@ -310,7 +310,7 @@ class Trainer:
         log = open_training_log(checkpoints.best.directory, self._scores.log_columns)
         if save_best_only and start_step > 0:
             if compute_resume_baseline:
-                score_restored_checkpoint(checkpoints, validate, log)
+                score_restored_checkpoint(checkpoints, validate, log, self.parts.record)
             else:
                 forget_restored_scores(checkpoints)
         run = TrainingRun(self.parts, plan, callbacks, validate, log)

@@ -73,7 +73,7 @@ def test_train_members_runs_specs_in_order(tmp_path):
 @pytest.mark.parametrize("best, last, track, step", [
     (3, 7, "latest", 7),       # goes on from the last validation
     (3, None, "psnr", 3),      # a folder of an older version
-    (7, 3, "psnr", 7),         # killed between the two saves: the best one is newer
+    (7, 3, "latest", 3),       # killed between the two saves: the guards are in last/
 ])
 def test_a_continued_member_goes_on_from_its_last_validation(tmp_path, best, last, track, step):
     folder = tmp_path / "member_03"

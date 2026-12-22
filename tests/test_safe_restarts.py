@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import re
 import shutil
 from collections.abc import Iterator
@@ -15,11 +16,13 @@ import tensorflow as tf
 
 from euclid_polish.model import Model
 from euclid_polish.training import run_setup
-from euclid_polish.training.checkpoints import LAST_TRACK, last_state_step
+from euclid_polish.training.checkpoints import LAST_TRACK, RunCheckpoints, last_state_step
 from euclid_polish.training.full_loss import FullLoss
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.run_setup import TrainSettings, build_plateau_guard
 from euclid_polish.training.trainer import Trainer, stream_seed
+from tests.golden.make_trainer_golden import PLATEAU
+from tests.golden.make_trainer_golden import _run as run_scripted
 from tests.test_full_loss import KNEES, LOSS, NETWORK, REAL, fields, network, penalties, stretch
 from tests.test_training_api import pairs
 
@@ -146,25 +149,138 @@ def test_a_folder_without_complete_checkpoints_goes_on_as_before(tmp_path):
     assert last_state_step(str(tmp_path)) == run.checkpoints.step == STEPS
 
 
-def test_a_best_checkpoint_newer_than_the_last_one_is_not_lost(tmp_path):
-    """A job that is killed between the two saves leaves this."""
-    go(tmp_path, kill_at=10)
-    run = trainer(tmp_path)
-    run.checkpoints.state.step.assign(9)
-    run.checkpoints.best.save()
-    assert last_state_step(str(tmp_path)) is None
-    assert trainer(tmp_path).checkpoints.step == 9
+def cut_the_rate_twice(folder: Path) -> None:
+    """Write into ``last/`` that the spike guard has halved the learning rate twice."""
+    run = trainer(folder)
+    guards = run.checkpoints.guards.values
+    run.checkpoints.save_last({**guards, "learning_rate_scale": 0.25, "spikes": {**guards["spikes"], "halvings": 2}})
 
 
-def test_another_validation_set_moves_the_bar_with_it(tmp_path, capsys):
-    go(tmp_path, kill_at=10)
-    run = trainer(tmp_path)
+def go_until_a_save_is_missed(folder: Path, step: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Train until the job is killed at ``step``, after the best checkpoints are saved and before ``last/`` is."""
+    save_last = RunCheckpoints.save_last
+
+    def killed(self: RunCheckpoints, *args: Any) -> None:
+        if self.step == step:
+            raise Killed
+        save_last(self, *args)
+
+    with monkeypatch.context() as patch, pytest.raises(Killed):
+        patch.setattr(RunCheckpoints, "save_last", killed)
+        trainer(folder).train(batches(8), validation(), steps=STEPS, evaluate_every=EVERY)
+
+
+def test_a_run_killed_between_the_saves_of_one_validation_repeats_its_window(tmp_path, monkeypatch, capsys):
+    whole, killed = tmp_path / "whole", tmp_path / "killed"
+    go(whole, kill_at=10)
+    cut_the_rate_twice(whole)
+    shutil.copytree(whole, killed)
+    go(whole)
+
+    go_until_a_save_is_missed(killed, 12, monkeypatch)
+    assert (checkpoint_step(str(killed)), checkpoint_step(str(killed / LAST_TRACK))) == (12, 8)
+    assert last_state_step(str(killed)) == 8
+    assert run_setup.seed_of_examples(str(killed), TrainSettings(), 7) == stream_seed(7, 8)
     capsys.readouterr()
-    before = run.checkpoints.best_full_loss
-    run.train(batches(8), validation(shift=5.0), steps=8, evaluate_every=EVERY)
+    run = go(killed)
+    assert "killed while it saved" in capsys.readouterr().out
+    assert run.parts.learning_rate.scale == 0.25
+    assert json.loads(state(killed)["guards"])["spikes"]["halvings"] == 2
+
+    one, other = state(whole), state(killed)
+    assert one.keys() == other.keys()
+    for name in one.keys() - {"saved"}:                                 # the number of the next file, not its content
+        assert np.array_equal(one[name], other[name]), name
+    assert checkpoint_step(str(whole)) == checkpoint_step(str(killed))
+
+
+def test_the_checkpoints_of_a_missed_save_are_never_written_over(tmp_path, monkeypatch):
+    go(tmp_path, kill_at=10)
+    go_until_a_save_is_missed(tmp_path, 12, monkeypatch)
+    newest = tf.train.latest_checkpoint(str(tmp_path))
+    run = trainer(tmp_path)
+    run.checkpoints.best.save()
+    assert tf.train.latest_checkpoint(str(tmp_path)) != newest
+
+
+def scores_of(folder: Path, data: tf.data.Dataset) -> tuple[float, float]:
+    """The full loss of the best checkpoint and the mean absolute error of that in ``loss_best/``."""
+    run, found = trainer(folder), []
+    for track in (run.checkpoints.best, run.checkpoints.loss_best):
+        run.checkpoint.restore(track.latest_checkpoint).expect_partial()
+        found.append(run._validate(data, 10))
+    assert found[0].full_loss is not None
+    return found[0].full_loss.total, found[1].combined_loss
+
+
+def spoil_the_best(folder: Path, factor: float) -> None:
+    """Replace the checkpoints of the best tracks by a network of step 4 whose weights are ``factor`` times those."""
+    run = trainer(folder)
+    run.model.set_weights([factor * weights for weights in run.model.get_weights()])
+    run.checkpoint.step.assign(4)
+    run.checkpoints.best.save()
+    run.checkpoints.loss_best.save()
+
+
+@pytest.mark.parametrize("full", [True, False], ids=["another validation set", "another metric"])
+def test_the_best_checkpoint_is_the_one_that_set_the_bar(tmp_path, capsys, full):
+    """The restored network beats the best one on the new scores, so it has to take its place."""
+    go(tmp_path, kill_at=14, full=full)
+    spoil_the_best(tmp_path, 1.5)
+    data = validation(shift=5.0 if full else 0.0)
+    run = trainer(tmp_path)
+    run.train(batches(12), data, steps=12, evaluate_every=EVERY)
     assert "the validation has changed" in capsys.readouterr().out
-    assert run.checkpoints.best_full_loss != pytest.approx(before, rel=1e-3)
-    assert run.checkpoints.step == 8
+    assert [checkpoint_step(str(tmp_path / track)) for track in ("", "loss_best")] == [12, 12]
+    assert (run.checkpoints.best_full_loss, run.checkpoints.best_loss) == pytest.approx(
+        scores_of(tmp_path, data), rel=1e-5)
+
+
+def test_a_better_best_checkpoint_stays_and_gives_the_bar(tmp_path):
+    go(tmp_path, kill_at=6)
+    spoil_the_best(tmp_path, 1.0)
+    good = tmp_path / "good"
+    shutil.copytree(tmp_path, good)
+    run = trainer(tmp_path)                                             # now ``last/`` gets the worse network
+    run.model.set_weights([1.5 * weights for weights in run.model.get_weights()])
+    run.checkpoints.save_last(run.checkpoints.guards.values)
+    data = validation(shift=5.0)
+    expected = scores_of(tmp_path, data)
+    run = trainer(tmp_path)
+    run.train(batches(4), data, steps=4, evaluate_every=EVERY)
+    assert scores_of(tmp_path, data) == expected
+    assert (run.checkpoints.best_full_loss, run.checkpoints.best_loss) == pytest.approx(expected, rel=1e-5)
+
+
+def test_a_run_goes_on_from_the_older_checkpoint_if_the_newest_is_damaged(tmp_path, capsys):
+    """A job that is killed while it writes a rollback leaves new data beside the index of the old ones."""
+    go(tmp_path, kill_at=10)
+    index = tmp_path / LAST_TRACK / "ckpt-8.index"
+    before = index.read_bytes()
+    run = trainer(tmp_path)
+    run.checkpoints.save_last({**run.checkpoints.guards.values, "note": "a longer state" * 20})
+    index.write_bytes(before)
+    capsys.readouterr()
+
+    assert last_state_step(str(tmp_path)) == 4
+    run = trainer(tmp_path)
+    assert "ckpt-8 cannot be read" in capsys.readouterr().out
+    assert (run.checkpoints.step, run.checkpoints.resumed_complete) == (4, True)
+    run.checkpoints.go_back()                                           # a spike before the next validation
+    assert run.checkpoints.step == 4
+    go(tmp_path)
+    assert last_state_step(str(tmp_path)) == STEPS
+
+
+def test_a_run_restored_from_a_collapse_resumes_with_the_score_of_that_checkpoint(tmp_path):
+    init = {**PLATEAU, "schedule": True}
+    first = run_scripted(tmp_path / "run", tmp_path, norms=[1.0] * 15, ends=True, init=init,
+                         scores=[(30, 0.5), (29, 0.49), (28, 0.45)], train={"steps": 30, "evaluate_every": 5})
+    assert any("degenerate plateau" in line for line in first["printed"]) and first["step"] == 5
+    second = run_scripted(tmp_path / "run", tmp_path, norms=[1.0], init=init, scores=[(30, 0.5)],
+                          train={"steps": 5, "evaluate_every": 5})
+    assert not any("the validation has changed" in line for line in second["printed"])
+    assert second["best"] == first["best"] == ["30", "0.45"]
 
 
 def test_forgetting_the_scores_forgets_the_full_loss_too(tmp_path):

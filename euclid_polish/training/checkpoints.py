@@ -21,19 +21,44 @@ LAST_TRACK = "last"
 #: Relative difference up to which two scores of one checkpoint count as equal. Another kind of GPU rounds
 #: differently; another validation set moves the score by far more.
 _SAME_SCORE = 1e-4
+#: Name of the step counter in a checkpoint.
+_STEP_KEY = "step/.ATTRIBUTES/VARIABLE_VALUE"
+#: Name, beside the state of the guards, of the steps of the best checkpoints at that time.
+_BEST_STEPS = "best_steps"
+
+
+def _is_readable(path: str) -> bool:
+    """Whether every tensor of a checkpoint can be read."""
+    try:
+        reader = tf.train.load_checkpoint(path)
+        for name in reader.get_variable_to_shape_map():
+            reader.get_tensor(name)
+    except (tf.errors.OpError, RuntimeError, IndexError, ValueError):
+        return False
+    return True
+
+
+def last_state_path(folder: str) -> str | None:
+    """Return the checkpoint in ``last/`` of a checkpoint folder that a resumed run goes on from.
+
+    It is the newest one that can be read. A rollback writes the checkpoint of its step again, and a run
+    that is killed then can leave a new data file with the index of the old one. None without such a
+    checkpoint.
+    """
+    state = tf.train.get_checkpoint_state(os.path.join(folder, LAST_TRACK))
+    paths = [] if state is None else list(state.all_model_checkpoint_paths)
+    return next((path for path in reversed(paths) if _is_readable(path)), None)
 
 
 def last_state_step(folder: str) -> int | None:
     """Return the step at which a resumed run goes on from ``last/`` of its checkpoint folder.
 
-    None if there is no such checkpoint, as in runs of older versions, or if the best checkpoint is newer,
-    because the run was killed between the two saves. The run then goes on from the tracks of the best ones.
+    None if there is no such checkpoint, as in runs of older versions. The best checkpoint can be newer, if
+    the run was killed between the saves of one validation. The run still goes on from ``last/``, because
+    only that has the state of the guards; it repeats the window.
     """
-    last = checkpoint_step(os.path.join(folder, LAST_TRACK))
-    if last is None:
-        return None
-    best = checkpoint_step(folder)
-    return None if best is not None and best > last else last
+    path = last_state_path(folder)
+    return None if path is None else int(tf.train.load_variable(path, _STEP_KEY))
 
 
 def prune_orphaned_checkpoints(ckpt_dir: str) -> int:
@@ -83,7 +108,7 @@ class SavedGuards(tf.train.experimental.PythonState):
     Attributes
     ----------
     values : dict
-        What :meth:`RunCheckpoints.save_last` got, or what the restored checkpoint holds.
+        What :meth:`RunCheckpoints.save_last` saved, or what the restored checkpoint holds.
     """
 
     def __init__(self) -> None:
@@ -105,8 +130,8 @@ class RunCheckpoints:
     The names of the objects in the checkpoint (``step``, ``psnr``, ``best_loss``, ``optimizer``, ``model``,
     ``isotropy``) are the format of the files on disk. ``psnr`` and ``best_loss`` are the scores that a new
     checkpoint has to beat. A run that selects by its full loss only keeps its highest PSNR in ``psnr``. The
-    checkpoints of ``last/`` also hold the lowest full loss, their own score, the state of the guards and the
-    number of saved checkpoints.
+    checkpoints of ``last/`` also hold the lowest full loss, their own score, the state of the guards, the
+    steps of the best checkpoints and the number of saved ones.
 
     Parameters
     ----------
@@ -153,8 +178,9 @@ class RunCheckpoints:
             saved=self.state.save_counter)
         self.last = tf.train.CheckpointManager(
             self._complete, directory=os.path.join(folder, LAST_TRACK), max_to_keep=2)
-        # Whether ``last`` holds this run: not if it resumed from another track, until it saves there.
-        self._last_is_mine = False
+        # The checkpoint in ``last/`` that the run goes back to. None if it resumed from another track, until
+        # it saves there.
+        self._last_path: str | None = None
         self.best = tf.train.CheckpointManager(self.state, directory=folder, max_to_keep=3)
         self.loss_best = tf.train.CheckpointManager(
             self.state, directory=os.path.join(folder, "loss_best"), max_to_keep=3)
@@ -184,7 +210,20 @@ class RunCheckpoints:
     @property
     def resumed_complete(self) -> bool:
         """Whether the run goes on from ``last/``, with the state of the guards and the scores to beat."""
-        return self._last_is_mine
+        return self._last_path is not None
+
+    @property
+    def missed_a_save(self) -> bool:
+        """Whether the best checkpoints are not those that ``last/`` was saved with.
+
+        A run that was killed between the saves of one validation resumes like this. The scores to beat in
+        ``last/`` are then older than the best checkpoints.
+        """
+        return self.guards.values.get(_BEST_STEPS) != self._best_steps()
+
+    def _best_steps(self) -> list[int | None]:
+        """The steps of the checkpoints of the best tracks."""
+        return [checkpoint_step(track.directory) for track in (self.best, self.loss_best)]
 
     def set_bars(self, *, psnr: float, loss: float | None, full_loss: float | None = None) -> None:
         """Set the scores that a new checkpoint has to beat. ``loss`` or ``full_loss`` None keeps the one it
@@ -194,6 +233,11 @@ class RunCheckpoints:
             self.state.best_loss.assign(loss)
         if full_loss is not None:
             self._best_full_loss.assign(full_loss)
+
+    @property
+    def score_to_beat(self) -> float:
+        """The score of the best checkpoint, in the metric that decides which one that is."""
+        return self.best_full_loss if self.by_full_loss else self.best_psnr
 
     def score_of(self, scores: Scores) -> float:
         """Return the score that decides which checkpoint is the best one."""
@@ -228,11 +272,10 @@ class RunCheckpoints:
         score : float, optional
             The score of this state. None keeps that of the restored checkpoint.
         """
-        self.guards.values = dict(guards)
+        self.guards.values = {**guards, _BEST_STEPS: self._best_steps()}
         if score is not None:
             self._score.assign(score)
-        self.last.save(checkpoint_number=self.step)
-        self._last_is_mine = True
+        self._last_path = self.last.save(checkpoint_number=self.step)
 
     def save_best_loss(self, loss: float) -> None:
         """Save the state as the one with the lowest mean absolute error."""
@@ -263,7 +306,7 @@ class RunCheckpoints:
     @property
     def can_go_back(self) -> bool:
         """Whether :meth:`go_back` has a checkpoint to restore."""
-        return self._last_is_mine or self.best.latest_checkpoint is not None
+        return self._last_path is not None or self.best.latest_checkpoint is not None
 
     def go_back(self) -> None:
         """Restore the last healthy validation, if there is one.
@@ -271,17 +314,24 @@ class RunCheckpoints:
         A run that resumed from the best checkpoint has none before its first validation, and restores that
         one. The scores to beat stay as they are.
         """
-        if not self._last_is_mine:
-            self.go_back_to_best()
+        if self._last_path is None:
+            self._restore_best()
             return
         bars = (self.state.psnr, self.state.best_loss, self._best_full_loss)
         values = [bar.numpy() for bar in bars]
-        self._complete.restore(self.last.latest_checkpoint).expect_partial()
+        self._complete.restore(self._last_path).expect_partial()
         for bar, value in zip(bars, values, strict=True):
             bar.assign(value)
 
     def go_back_to_best(self) -> None:
-        """Restore the best checkpoint, if there is one."""
+        """Restore the best checkpoint, if there is one. The score to beat stays as it is."""
+        psnr = self.best_psnr
+        self._restore_best()
+        if not self.by_full_loss:
+            # The file has the score on the validation images of its time.
+            self.state.psnr.assign(psnr)
+
+    def _restore_best(self) -> None:
         if self.best.latest_checkpoint:
             restore_keeping_loss_bar(self.state, self.best.latest_checkpoint)
 
@@ -293,11 +343,11 @@ class RunCheckpoints:
         return math.isclose(self.score_of(scores), float(self._score.numpy()), rel_tol=_SAME_SCORE)
 
     @contextmanager
-    def best_weights(self) -> Iterator[None]:
-        """Give the network the weights of the best checkpoint for a while."""
+    def weights_of(self, track: tf.train.CheckpointManager) -> Iterator[None]:
+        """Give the network the weights of the newest checkpoint of ``track`` for a while."""
         model = self.state.model
         weights = model.get_weights()
-        tf.train.Checkpoint(model=model).restore(self.best.latest_checkpoint).expect_partial()
+        tf.train.Checkpoint(model=model).restore(track.latest_checkpoint).expect_partial()
         try:
             yield
         finally:
@@ -309,14 +359,11 @@ class RunCheckpoints:
         Parameters
         ----------
         track : {"latest", "psnr"}
-            ``"latest"`` takes the last healthy validation in ``last/``. A folder without it, or whose best
-            checkpoint is newer, gives the newest checkpoint of the two best tracks. ``"psnr"`` takes the best
-            checkpoint: after a collapse, the newest ones can hold the collapsed network.
+            ``"latest"`` takes the last healthy validation in ``last/``. A folder without it gives the newest
+            checkpoint of the two best tracks. ``"psnr"`` takes the best checkpoint: after a collapse, the
+            newest ones can hold the collapsed network.
         """
-        if track != "psnr" and last_state_step(self.best.directory) is not None:
-            self._complete.restore(self.last.latest_checkpoint).expect_partial()
-            self._last_is_mine = True
-            print(f"Model restored from checkpoint at step {self.step}.")
+        if track != "psnr" and self._resume_last():
             return
         managers = (self.best,) if track == "psnr" else (self.best, self.loss_best)
         candidates = [m.latest_checkpoint for m in managers if m.latest_checkpoint]
@@ -330,3 +377,22 @@ class RunCheckpoints:
         if newest != candidates[-1]:
             self.state.restore(newest).expect_partial()
         print(f"Model restored from checkpoint at step {self.step}.")
+
+    def _resume_last(self) -> bool:
+        """Continue from ``last/``. Return False if it has no checkpoint that can be read."""
+        path = last_state_path(self.best.directory)
+        newest, found = (os.path.basename(name or "") for name in (self.last.latest_checkpoint, path))
+        if found != newest:
+            print(f"  {LAST_TRACK}/{newest} cannot be read, so the run goes on from "
+                  + (f"{LAST_TRACK}/{found}" if found else "the best checkpoints"))
+        if path is None:
+            return False
+        self._complete.restore(path).expect_partial()
+        self._last_path = path
+        if self.missed_a_save:
+            # The counter in ``last/`` is behind the files of the best tracks, and would name them again.
+            numbers = [int(str(track.latest_checkpoint).rpartition("-")[2])
+                       for track in (self.best, self.loss_best) if track.latest_checkpoint]
+            self.state.save_counter.assign(max(int(self.state.save_counter.numpy()), *numbers))
+        print(f"Model restored from checkpoint at step {self.step}.")
+        return True
