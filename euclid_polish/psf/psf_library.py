@@ -26,12 +26,14 @@ from __future__ import annotations
 
 import math
 import os
+from collections.abc import Mapping
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import PSF
 from euclid_polish.psf.core import PSF_HALF_SUPPORT_FWHM_FACTOR, PSF_MIN_HALF_PIXELS
 from euclid_polish.psf.psf_set import PSFSet
+from euclid_polish.psf.wings import HaloLaw
 from euclid_polish.settings import get_settings, variable_of
 
 #: Environment switch that re-allows the PSF fallbacks (a Gaussian for a band
@@ -99,6 +101,11 @@ def psf_side_pixels_for_band(
 # Loading
 # ---------------------------------------------------------------------------
 
+def _halo_law(band: BandConfig, wing_laws: Mapping[str, HaloLaw]) -> HaloLaw:
+    if band.name not in wing_laws:
+        raise ValueError(f"no halo law for band {band.name} (given: {', '.join(wing_laws) or 'none'})")
+    return wing_laws[band.name]
+
 
 def make_gaussian_psf(
     fwhm_arcsec: float, pixel_scale: float, *, size: int | None = None,
@@ -113,6 +120,7 @@ def load_band_psf(
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
+    wing_laws: Mapping[str, HaloLaw] | None = None,
 ) -> PSF:
     """Return the best available PSF for ``band`` at ``target_pixel_scale``.
 
@@ -124,12 +132,18 @@ def load_band_psf(
          allowed (``require_empirical=False``, or ``None`` with
          :func:`psf_fallback_allowed`): then a Gaussian PSF at
          ``band.psf_fwhm_arcsec``.
+
+    ``wing_laws``, the halo of real stars by band name, removes the flat pedestal of a measured kernel
+    (:meth:`PSF.halo_matched`). By default the kernel keeps it. The choice ``halo_matched`` of
+    :func:`euclid_polish.sky.observation.psf_wings.psf_wing_laws` gives the measured laws.
     """
     path = psf_path_for_band(band, psf_dir)
     if os.path.isfile(path):
         # Use whatever size was produced at extraction time — the extractor
         # is the single source of truth for empirical-PSF dimensions.
         psf = PSF.from_fits(path)
+        if wing_laws is not None:
+            psf = psf.halo_matched(_halo_law(band, wing_laws))
         psf = psf.background_cleaned()
         return psf.resampled_to(target_pixel_scale)
 
@@ -152,11 +166,13 @@ def load_all_band_psfs(
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
+    wing_laws: Mapping[str, HaloLaw] | None = None,
 ) -> dict[str, PSF]:
     """Load PSFs for every band in :attr:`Config.BANDS`.
 
     Returned dict is keyed by band name (``'VIS'`` etc.) and is ready to
     pass to :class:`euclid_polish.sky.observation.observation_simulator.ObservationSimulator`.
+    ``wing_laws`` as in :func:`load_band_psf`.
     """
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return {
@@ -165,6 +181,7 @@ def load_all_band_psfs(
             target_pixel_scale=target_pixel_scale,
             psf_dir=psf_dir,
             require_empirical=require_empirical,
+            wing_laws=wing_laws,
         )
         for band in Config.BANDS
     }
@@ -180,6 +197,7 @@ def load_band_psf_set(
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
+    wing_laws: Mapping[str, HaloLaw] | None = None,
 ) -> PSFSet:
     """Return the position-dependent :class:`PSFSet` for ``band``.
 
@@ -195,14 +213,16 @@ def load_band_psf_set(
     A 1-element set always yields its single PSF (the cluster pick in
     :meth:`PSFSet.draw_sample` is deterministic; only the shared roll / warp
     vary), so callers can always treat a band uniformly as a set.
+    ``wing_laws`` as in :func:`load_band_psf`.
     """
     path = psf_path_for_band(band, psf_dir)
     if os.path.isfile(path):
         # background_cleaned applies the radial cosine edge taper while
         # preserving faint wings; the Gaussian fallback is analytically clean.
-        return (PSFSet.from_fits(path)
-                .background_cleaned()
-                .resampled_to(target_pixel_scale))
+        psf_set = PSFSet.from_fits(path)
+        if wing_laws is not None:
+            psf_set = psf_set.halo_matched(_halo_law(band, wing_laws))
+        return psf_set.background_cleaned().resampled_to(target_pixel_scale)
 
     if _strict(require_empirical):
         raise FileNotFoundError(
@@ -221,12 +241,13 @@ def load_all_band_psf_sets(
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
     psf_dir: str | os.PathLike[str] | None = None,
     require_empirical: bool | None = None,
+    wing_laws: Mapping[str, HaloLaw] | None = None,
 ) -> dict[str, PSFSet]:
     """Load a :class:`PSFSet` for every band in :attr:`Config.BANDS`.
 
     Ready to pass to :class:`euclid_polish.sky.observation.observation_simulator.ObservationSimulator`
     as ``psf_sets_by_band`` so generation draws one random cluster PSF per scene
-    (optionally roll-rotated; no blending).
+    (optionally roll-rotated; no blending). ``wing_laws`` as in :func:`load_band_psf`.
     """
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return {
@@ -235,6 +256,7 @@ def load_all_band_psf_sets(
             target_pixel_scale=target_pixel_scale,
             psf_dir=psf_dir,
             require_empirical=require_empirical,
+            wing_laws=wing_laws,
         )
         for band in Config.BANDS
     }
