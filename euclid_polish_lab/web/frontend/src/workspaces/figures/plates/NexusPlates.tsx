@@ -105,6 +105,8 @@ export function NexusPlates() {
   const tooMany = tokens.length > maxTiles;
   const unknown = tilesLoaded ? coverage.unknown : [];
   const missing = tilesLoaded ? coverage.missing : [];
+  // Why nothing can be rendered while the tile list is not in: said in the form and on Render.
+  const noTiles = tilesLoaded ? null : nexus.error ? `Could not load the NEXUS tiles (${nexus.error.message})` : "Loading the tiles…";
   const canRender = tilesLoaded && !!tokens.length && !tooMany && !unknown.length && !missing.length && !job.busy;
   const nexusSelection = selectedTiles.filter((r) => r.startsWith("nexus/")).map((r) => r.slice("nexus/".length));
   const nameOf = (s: string) => {
@@ -231,7 +233,15 @@ export function NexusPlates() {
           {!isProduction && tilesLoaded && coverage.stale.length > 0 && !missing.length && (
             <p className="fig-note"><Badge size="sm" tone="warn" dot>stale</Badge> {coverage.stale.length} tile output(s) predate the current {chosenName}.</p>
           )}
-          <Button variant="primary" icon="image" loading={job.busy} disabled={!canRender} onClick={() => void submit()}>Render</Button>
+          {noTiles && (
+            <div id="fig-nexus-tiles-why">
+              {nexus.error
+                ? <Callout tone="bad" title={noTiles} action={<Button size="sm" onClick={() => void nexus.reload()}>Retry</Button>} />
+                : <p className="fig-note">{noTiles}</p>}
+            </div>
+          )}
+          <Button variant="primary" icon="image" loading={job.busy} disabled={!canRender} title={noTiles ?? undefined}
+            aria-describedby={noTiles ? "fig-nexus-tiles-why" : undefined} onClick={() => void submit()}>Render</Button>
           <JobProgress job={job.job} error={job.error} />
         </section>
 

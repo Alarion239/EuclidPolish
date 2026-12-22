@@ -501,6 +501,32 @@ describe("Plates tab", () => {
     routes["GET /api/real/nexus"] = reply;
   });
 
+  it("says the NEXUS tiles are loading or did not load, beside Render, and retries", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    let fail = true;
+    routes["GET /api/real/nexus"] = () => (fail ? { status: 500, body: { ok: false, error: "tile index unreadable" } } : { body: NEXUS });
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = String(input);
+      if (url === "/api/real/nexus") await gate;
+      const r = routes[`${init.method ?? "GET"} ${url}`]?.(bodyOf(init.body)) ?? { status: 404, body: { ok: false, error: "no route" } };
+      return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });
+    });
+    show(<Plates />, "/figures/plates?plate=nexus");
+    const render = () => screen.getByRole("button", { name: "Render" });
+    const why = () => document.getElementById(render().getAttribute("aria-describedby") ?? "")?.textContent;
+    await screen.findByText("Loading the tiles…");
+    expect(why()).toBe("Loading the tiles…");
+    act(() => release());
+    await screen.findByText("Could not load the NEXUS tiles (tile index unreadable)");
+    expect(render().hasAttribute("disabled")).toBe(true);
+    expect(why()).toContain("Could not load the NEXUS tiles (tile index unreadable)");
+    fail = false;
+    fireEvent.click(within(document.getElementById(render().getAttribute("aria-describedby")!)!).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/has not run on 1 tile/)).toBeTruthy();
+    expect(screen.queryByText(/Could not load the NEXUS tiles/)).toBeNull();
+  });
+
   it("names the model that made the production SRs the plates would draw", async () => {
     const made257 = { production: { state: "stale", label: "Production · Universal 257" } };
     routes["GET /api/real/nexus"] = () => ({ body: { tiles: [
