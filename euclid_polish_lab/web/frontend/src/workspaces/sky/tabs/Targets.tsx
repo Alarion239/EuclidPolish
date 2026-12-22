@@ -53,8 +53,8 @@ const STATE_WORD: Record<string, string> = { all: "All", current: "Current", sta
 function PickingFor({ models, selected, onBack, onCancel }: {
   models: readonly string[]; selected: number; onBack: () => void; onCancel: () => void;
 }) {
-  const catalog = useModels();
-  const production = currentProductionName(catalog.data?.models);
+  const catalogue = useModels();
+  const production = currentProductionName(catalogue.data?.models);
   const words = models.map((s) => (s !== "production" ? specWords(s) : production ? `${production} (production)` : "the production model"));
   const names = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0] ?? "no model yet";
   return (

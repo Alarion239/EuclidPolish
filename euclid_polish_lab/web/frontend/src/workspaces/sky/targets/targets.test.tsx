@@ -88,7 +88,7 @@ describe("Sky › Targets", () => {
     expect(within(grid()).queryByRole("columnheader", { name: /Holes/ })).toBeNull();
     expect(within(grid()).getAllByText("mean of 22 networks")).toHaveLength(2);
     // the failed cutout: a caption, shown on request as "missing" with its error
-    expect(screen.getByText(/1 catalogue cutout failed to download/)).toBeTruthy();
+    expect(screen.getByText(/1 catalog cutout failed to download/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show them" }));
     await waitFor(() => expect(targetIds()).toContain("bad"));
     expect(screen.getByTestId("loc").textContent).toContain("failed=1");
@@ -122,7 +122,7 @@ describe("Sky › Targets", () => {
     await waitFor(() => expect(targetIds()).toEqual(["lensB"]));
     expect(screen.getByRole("button", { name: "Grade B" })).toBeTruthy();
     // the failed grade-A cutout is not counted under a grade-B filter
-    expect(screen.queryByText(/catalogue cutouts? failed to download/)).toBeNull();
+    expect(screen.queryByText(/catalog cutouts? failed to download/)).toBeNull();
   });
 
   it("keeps an old link's comma-list filters: store ids in ?set=, the old group list ?g=, the old ?st=", async () => {
@@ -249,11 +249,11 @@ describe("Sky › Targets › Sources", () => {
     await waitFor(() => expect(posts).toEqual([{ url: "/api/evaluation/sync", form: { confirm: "1" } }]));
   });
 
-  it("fetches the Q1 lens catalogue only after a confirm", async () => {
+  it("fetches the Q1 lens catalog only after a confirm", async () => {
     routes["POST /api/evaluation/fetch-catalog"] = () => ({ body: { ok: true, rows: 500 } });
     show(<Targets />);
-    await openSources(/Fetch the Q1 lens catalogue/);
-    await answer("Fetch the Q1 strong-lens catalogue?", "Fetch");
+    await openSources(/Fetch the Q1 lens catalog/);
+    await answer("Fetch the Q1 strong-lens catalog?", "Fetch");
     await waitFor(() => expect(posts.map((p) => p.url)).toEqual(["/api/evaluation/fetch-catalog"]));
   });
 
