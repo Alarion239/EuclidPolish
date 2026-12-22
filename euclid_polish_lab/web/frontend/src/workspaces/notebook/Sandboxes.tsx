@@ -42,9 +42,12 @@ export function SandboxTable({ sandboxes }: { sandboxes: Sandbox[] }) {
         </span>
       ) },
   ], [busy]);
+  // Outside the table: a table's one empty cell is cut off on a narrow screen.
+  if (!sandboxes.length) {
+    return <p className="nb-note">No sandbox yet: time-travel a backup or a campaign (⏱ in Backups) to create one.</p>;
+  }
   return (
     <DataTable rows={sandboxes} columns={columns} rowKey={(s) => s.short} aria-label="Time-travel sandboxes"
-      height="auto" dense hideToolbar={sandboxes.length < 8}
-      empty="No sandbox yet: time-travel a backup or a campaign (⏱ in Backups) to create one." />
+      height="auto" dense hideToolbar={sandboxes.length < 8} />
   );
 }

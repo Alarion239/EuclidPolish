@@ -13,6 +13,7 @@ import { BackupDialog } from "./Backups";
 import Backups from "./tabs/Backups";
 import Log from "./tabs/Log";
 import Sandboxes from "./tabs/Sandboxes";
+import { SandboxTable } from "./Sandboxes";
 
 type Reply = { status?: number; body: unknown };
 type Call = { url: string; method: string; form: Record<string, string> };
@@ -209,6 +210,12 @@ describe("Notebook › Backups", () => {
 });
 
 describe("Notebook › Sandboxes", () => {
+  it("says there is none in a sentence that wraps, not in an empty table", () => {
+    render(<SandboxTable sandboxes={[]} />);
+    expect(screen.getByText(/^No sandbox yet:/).closest("table")).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
   it("renders the sandbox source_label (source is an object) and confirms removal", async () => {
     show(<Sandboxes />, "/notebook/sandboxes");
     expect(await screen.findByText("campaign old-run")).toBeTruthy();

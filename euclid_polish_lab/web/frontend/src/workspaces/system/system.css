@@ -44,6 +44,8 @@
 .sys-editor textarea { font-family: var(--font-mono); font-size: var(--fs-xs); }
 
 /* ── storage ───────────────────────────────────────────────────────────── */
+/* A long data path wraps inside its card head instead of running under the badge. */
+.sys-page .ui-card__heading code { overflow-wrap: anywhere; }
 .sys-disk { display: flex; flex-direction: column; gap: 6px; }
 .sys-disk__nums { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s3); }
 .sys-disk__free { font-size: var(--fs-lg); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; color: var(--text); }
