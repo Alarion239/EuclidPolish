@@ -1,11 +1,14 @@
 /* Models › Train: the form on the left, what will be submitted beside it
    (under it on a narrow page). Scoped by the trn- prefix. */
 .trn-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: var(--s4); align-items: start; }
-.trn-side { position: sticky; top: var(--s2); min-width: 0; }
-.trn-submit { display: flex; flex-direction: column; max-height: calc(100vh - 170px); }
-.trn-submit__body { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--s3); }
-.trn-submit__foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); border-top: 1px solid var(--border); padding-top: var(--s3); margin-top: var(--s3); }
-.trn-submit > .ui-card__body { display: flex; flex-direction: column; min-height: 0; }
+.trn-side { min-width: 0; }
+/* The card is as long as what it says (nothing is cut off inside it); only the
+   button and its reasons stay in view. */
+.trn-submit__body { display: flex; flex-direction: column; gap: var(--s3); }
+.trn-submit__foot {
+  position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
+  background: var(--surface-1); border-top: 1px solid var(--border); padding: var(--s3) 0; margin-top: var(--s3);
+}
 .trn-estimate { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .trn-partition { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .trn-partition__label { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
@@ -22,10 +25,8 @@
 .ui-picker[aria-label="Clone a past job"] .ui-picker__item { white-space: normal; }
 @container (max-width: 759px) {
   .trn-grid { grid-template-columns: minmax(0, 1fr); }
-  .trn-side { position: static; }
-  .trn-submit { max-height: none; }
-  .trn-submit__body { overflow: visible; }
 }
 .trn-resources { align-items: start; }
 .ui-select.trn-clone { max-width: 260px; }
 .ui-picker[aria-label="Clone a past job"] .ui-picker__label { white-space: normal; overflow: visible; }
+.trn-page .mdl-pick > .ui-badge { align-self: flex-start; }

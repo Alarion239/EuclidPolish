@@ -33,6 +33,10 @@ export type AdviceBasis = {
   /** The partition asked about, and how many runs the time comes from. */
   partition?: string | null;
   time_runs?: number | null;
+  /** How alike the timed runs are ("exact", "similar" or "step"). */
+  time_level?: string | null;
+  /** The longest run of the same plan that hit its time limit. */
+  lower_bound?: { jobid: string; seconds: number } | null;
 };
 
 export type Recommendation = {

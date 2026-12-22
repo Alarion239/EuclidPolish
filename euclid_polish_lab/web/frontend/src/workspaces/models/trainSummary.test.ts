@@ -14,6 +14,10 @@ const VALUES = {
 };
 
 describe("names", () => {
+  it("says that the number of a model that does not exist yet is a forecast", () => {
+    expect(namesOf(["member_280"], "EuclidPOLISH", true)).toBe("EuclidPOLISH, next free number, probably 280");
+    expect(namesOf(["member_280", "member_281", "member_282"], "POLISH", true)).toBe("POLISH, next free numbers, probably 280–282");
+  });
   it("shortens a row of numbers and keeps a gap visible", () => {
     expect(namesOf(["member_280"], "EuclidPOLISH")).toBe("EuclidPOLISH 280");
     expect(namesOf(["member_280", "member_281", "member_282"], "EuclidPOLISH")).toBe("EuclidPOLISH 280–282");
@@ -29,9 +33,14 @@ describe("a model in words", () => {
     expect(String(facts.Penalties)).toContain("0.5");
     expect(String(facts.Steps)).toContain("batch 4");
   });
+  it("puts the length first and takes a fork's output knee from its source", () => {
+    const facts = modelFacts(model("member_1", VALUES), TRAIN_FIELDS, null, "source");
+    expect(facts[0].label).toBe("Steps");
+    expect(facts[1].value).toContain("learned output knee, from the source");
+  });
   it("says when nothing records how a continued model was trained, and claims no penalties", () => {
     const facts = modelFacts(model("member_1", {}, { known: false, network: null }), TRAIN_FIELDS, "20k more steps");
-    expect(facts.map((f) => f.label)).toEqual(["Settings", "Steps"]);
+    expect(facts.map((f) => f.label)).toEqual(["Steps", "Settings"]);
   });
   it("puts models with the same settings together", () => {
     expect(groupModels([model("member_1", VALUES), model("member_2", VALUES), model("member_3", { ...VALUES, loss: "l1" })])
@@ -76,9 +85,33 @@ describe("where and how long", () => {
   });
   it("estimates from the measured rate and warns past the time limit, else says it did not", () => {
     const rec = { basis: { rate_s_per_unit: 0.02, units: 900_000 } } as never;
+    expect(estimate(rec, { count: 1, billed: false, timeLimit: "" }).line)
+      .toBe("About 5.0 h per model, 1 model, 5.0 GPU-slice hours, free");
     const out = estimate(rec, { count: 2, billed: true, timeLimit: "1:00:00" });
     expect(out.line).toBe("About 5.0 h per model, 2 models, 10.0 GPU-hours, billed");
     expect(out.over).toContain("1:00:00");
     expect(estimate(null, { count: 1, billed: false, timeLimit: "" }).line).toBe("Duration not estimated, 1 model, free");
+  });
+  it("says which runs the rate comes from", () => {
+    const rec = (time_level: string) => ({ basis: { rate_s_per_unit: 0.02, units: 900_000, time_runs: 3, time_level } }) as never;
+    const run = { count: 1, billed: true, timeLimit: "" };
+    expect(estimate(rec("similar"), run).line).toContain("(from 3 runs with the same settings)");
+    expect(estimate(rec("step"), run).line).toContain("(rough: from 3 runs with other settings too)");
+    expect(estimate(rec("step"), { ...run, measuredOn: "gpu_test" }).line).toContain("rate measured on gpu_test");
+  });
+  it("never estimates below a run of the same plan that hit its limit", () => {
+    const rec = { basis: { rate_s_per_unit: 0.031, units: 250_000, lower_bound: { jobid: "52", seconds: 25200 } } } as never;
+    const out = estimate(rec, { count: 1, billed: false, timeLimit: "2:45:00" });
+    expect(out.line).toBe("More than 7.0 h per model, 1 model, more than 7.0 GPU-slice hours, free (job 52 hit its time limit on this plan)");
+    expect(out.over).toContain("job 52");
+    const cloned = estimate(null, { count: 1, billed: true, timeLimit: "12:00:00", clone: { jobid: "7", seconds: 25200, timeout: true } });
+    expect(cloned.line).toContain("More than 7.0 h per model");
+    const took = estimate(rec && ({ basis: { rate_s_per_unit: 0.001, units: 250_000 } } as never),
+      { count: 1, billed: true, timeLimit: "", clone: { jobid: "8", seconds: 3600, timeout: false } });
+    expect(took.line).toBe("About 1.0 h per model, 1 model, 1.0 GPU-hours, billed (as job 8 took)");
+  });
+  it("gives no number while the length is not stated", () => {
+    expect(estimate(null, { count: 1, billed: false, timeLimit: "", waiting: "Duration shown once the steps are given" }).line)
+      .toBe("Duration shown once the steps are given, 1 model, free");
   });
 });

@@ -35,14 +35,25 @@ export type Preview = {
 
 export const nameOf = (name: string, kind: string | null): string => modelName(name, "long", { polish: kind === "POLISH" });
 
-/** "EuclidPOLISH 280", "EuclidPOLISH 280, 281" or "EuclidPOLISH 280–283". */
-export function namesOf(names: readonly string[], kind: string | null): string {
-  if (names.length === 1) return nameOf(names[0], kind);
+/** "280", "280, 281" or "280–283"; null when a name has no number. */
+function numbersText(names: readonly string[]): string | null {
   const numbers = names.map((n) => modelOfSpec(n)?.number);
-  if (numbers.some((n) => n == null)) return names.join(", ");
-  const first = numbers[0]!, range = numbers.every((n, i) => n === first + i);
-  const rest = range && names.length > 2 ? `–${numbers[numbers.length - 1]}` : `, ${numbers.slice(1).join(", ")}`;
-  return `${nameOf(names[0], kind)}${rest}`;
+  if (numbers.some((n) => n == null)) return null;
+  const first = numbers[0]!, range = numbers.length > 2 && numbers.every((n, i) => n === first + i);
+  return range ? `${first}–${numbers[numbers.length - 1]}` : numbers.join(", ");
+}
+
+/** "EuclidPOLISH 280", "EuclidPOLISH 280, 281" or "EuclidPOLISH 280–283".
+ *  `forecast`: the models do not exist yet and their numbers are not certain,
+ *  "EuclidPOLISH, next free number, probably 280". */
+export function namesOf(names: readonly string[], kind: string | null, forecast = false): string {
+  const numbers = numbersText(names);
+  if (numbers == null) return names.join(", ");
+  if (forecast) {
+    return `${kind ?? "New model"}, next free number${names.length === 1 ? "" : "s"}, probably ${numbers}`;
+  }
+  if (names.length === 1) return nameOf(names[0], kind);
+  return `${nameOf(names[0], kind)}${numbers.slice(String(modelOfSpec(names[0])!.number).length)}`;
 }
 
 /* ── values in words ───────────────────────────────────────────────────── */
@@ -60,31 +71,39 @@ export function valueWords(name: string, text: string, fields: readonly SettingF
 
 const off = (v: string | undefined) => v === undefined || v === "" || v === "off" || Number(v) === 0;
 
-function kneeWords(v: Record<string, string>): string | null {
+/** Where a model's weights come from: a continued or forked model takes its
+ *  output knee from a checkpoint, not from a starting value. */
+export type WeightsFrom = "source" | "own" | null;
+
+function kneeWords(v: Record<string, string>, weights: WeightsFrom): string | null {
   const knees = (v.asinh_knees ?? "").split(",").filter(Boolean).map(Number);
   if (knees.length > 1) {
-    const learned = v.learn_output_knee === "1" ? `, learned output knee from ${v.output_knee || "the default"}` : "";
+    const from = weights === "source" ? ", from the source" : weights === "own" ? ", its own"
+      : ` from ${v.output_knee || "the default"}`;
+    const learned = v.learn_output_knee === "1" ? `, learned output knee${from}` : "";
     return `${knees.length} knees from ${Math.min(...knees)} to ${Math.max(...knees)} e⁻${learned}`;
   }
   return v.asinh_knee ? `knee ${v.asinh_knee} e⁻` : null;
 }
 
-/** The settings of one model, one row each. `run` says how long (continue). */
-export function modelFacts(model: PreviewModel, fields: readonly SettingField[], length: string | null): Fact[] {
+/** The settings of one model, one row each, how long it trains first. `length`
+ *  says that of a continued run. */
+export function modelFacts(model: PreviewModel, fields: readonly SettingField[], length: string | null,
+  from: WeightsFrom = null): Fact[] {
   const v = model.values;
   const weights = fields.filter((f) => f.group === "penalties" && f.unset === "0");
   const penalties = weights.filter((f) => !off(v[f.name])).map((f) => `${settingLabel(f.name).toLowerCase()} ${v[f.name]}`);
-  const network = [model.network, v.num_res_blocks && `${v.num_res_blocks} blocks`, kneeWords(v),
+  const network = [model.network, v.num_res_blocks && `${v.num_res_blocks} blocks`, kneeWords(v, from),
     v.icnr !== undefined && `ICNR ${v.icnr === "1" ? "on" : "off"}`].filter(Boolean).join(", ");
   const loss = v.loss ? `${v.loss.toUpperCase()}${off(v.loss_floor) ? "" : `, floor ${v.loss_floor}`}` : "";
   const steps = [length ?? (v.steps && `${valueWords("steps", v.steps, fields)} steps`),
     v.batch_size && `batch ${v.batch_size}`].filter(Boolean).join(", ");
   return [
+    steps && { label: "Steps", value: steps },
     !model.known && { label: "Settings", value: "No record of how this model was trained: it keeps its own." },
     network && { label: "Network", value: network },
     loss && { label: "Loss", value: loss },
     model.known && weights.length > 0 && { label: "Penalties", value: penalties.join(", ") || "none" },
-    steps && { label: "Steps", value: steps },
   ].filter(Boolean) as Fact[];
 }
 
@@ -139,10 +158,11 @@ export const sameAs = (c: Pick<Comparison, "against" | "job">): string =>
 
 /** One row per difference, "label: before → after", naming the models when
  *  not all of them differ. */
-export function diffFacts(c: Comparison, models: readonly PreviewModel[], fields: readonly SettingField[]): Fact[] {
+export function diffFacts(c: Comparison, models: readonly PreviewModel[], fields: readonly SettingField[],
+  forecast = false): Fact[] {
   return c.rows.map((row) => {
     const some = row.models.length < models.length
-      ? namesOf(row.models.map((i) => models[i].name), models[row.models[0]]?.network ?? null) : "";
+      ? namesOf(row.models.map((i) => models[i].name), models[row.models[0]]?.network ?? null, forecast) : "";
     const notes = [row.config && "from System › Config", some].filter(Boolean).join(", ");
     const before = row.before === null ? "not recorded" : valueWords(row.setting, row.before, fields);
     return { label: settingLabel(row.setting), value: `${before} → ${valueWords(row.setting, row.after, fields)}${notes ? ` (${notes})` : ""}` };
@@ -196,24 +216,63 @@ const hours = (h: number): string => (h >= 10 ? String(Math.round(h)) : h >= 1 ?
 const hoursText = (h: number): string => (h >= 1 ? `${hours(h)} h` : hours(h));
 
 export type Estimate = {
-  /** "About 4.7 h per model, 2 models, 9.4 GPU-hours, billed". */
+  /** "About 4.7 h per model, 2 models, 9.4 GPU-hours, billed (…)". */
   line: string;
   /** Set when the run would not fit in the time limit. */
   over: string | null;
 };
 
-/** The expected duration and GPU-hours, from the advisor's measured rate. */
-export function estimate(rec: Recommendation | null, run: { count: number; billed: boolean; timeLimit: string; measuredOn?: string | null }): Estimate {
-  const models = `${run.count} model${run.count === 1 ? "" : "s"}`;
+/** What the cloned job took for the same plan. `timeout`: it was stopped, so
+ *  the plan needs longer than that. */
+export type CloneRun = { jobid: string; seconds: number; timeout: boolean };
+
+/** Which past runs a rate comes from. */
+function provenance(rec: Recommendation, measuredOn: string | null | undefined): string {
+  const basis = rec.basis, n = basis?.time_runs ?? 0;
+  const runs = `${n} run${n === 1 ? "" : "s"}`;
+  const from = !n || !basis?.time_level ? ""
+    : basis.time_level === "step" ? `rough: from ${runs} with other settings too` : `from ${runs} with the same settings`;
+  const where = measuredOn ? `rate measured on ${measuredOn}` : "";
+  const text = [from, where].filter(Boolean).join(", ");
+  return text ? ` (${text})` : "";
+}
+
+/** The expected duration and GPU-hours, from the advisor's measured rate and
+ *  never below a run of the same plan that hit its time limit. `waiting` says
+ *  what is still missing: without a stated length there is no estimate. */
+export function estimate(rec: Recommendation | null, run: {
+  count: number; billed: boolean; timeLimit: string; measuredOn?: string | null;
+  waiting?: string | null; clone?: CloneRun | null;
+}): Estimate {
   const cost = run.billed ? "billed" : "free";
-  const rate = rec?.basis?.rate_s_per_unit, units = rec?.basis?.units;
-  if (!rate || !units) return { line: `Duration not estimated, ${models}, ${cost}`, over: null };
-  const each = (rate * units) / 3600;
-  const elsewhere = run.measuredOn ? ` (rate measured on ${run.measuredOn})` : "";
+  const models = run.count ? `${run.count} model${run.count === 1 ? "" : "s"}, ` : "";
+  if (run.waiting) return { line: `${run.waiting}, ${models}${cost}`, over: null };
+  // A slice of the test GPU is not a GPU.
+  const unit = run.billed ? "GPU-hours" : "GPU-slice hours";
   const limit = durationSeconds(run.timeLimit);
+  const rate = rec?.basis?.rate_s_per_unit, units = rec?.basis?.units;
+  const rated = rate && units ? rate * units : null;
+  const stops = [rec?.basis?.lower_bound, run.clone?.timeout ? run.clone : null]
+    .filter((s): s is { jobid: string; seconds: number } => !!s && s.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds);
+  const stopped = stops[0];
+  if (stopped && (rated === null || stopped.seconds >= rated)) {
+    const each = stopped.seconds / 3600;
+    return {
+      line: `More than ${hoursText(each)} per model, ${models}more than ${(each * run.count).toFixed(1)} ${unit}, ${cost}`
+        + ` (job ${stopped.jobid} hit its time limit on this plan)`,
+      over: limit !== null && limit <= stopped.seconds
+        ? `The limit of ${run.timeLimit} is not longer than what job ${stopped.jobid} ran before it was stopped.` : null,
+    };
+  }
+  if (rated === null) return { line: `Duration not estimated, ${models}${cost}`, over: null };
+  const took = run.clone && run.clone.seconds > rated ? run.clone : null;
+  const seconds = took ? took.seconds : rated;
+  const each = seconds / 3600;
+  const source = took ? ` (as job ${took.jobid} took)` : provenance(rec!, run.measuredOn);
   return {
-    line: `About ${hoursText(each)} per model, ${models}, ${(each * run.count).toFixed(1)} GPU-hours, ${cost}${elsewhere}`,
-    over: limit !== null && each * 3600 > limit
+    line: `About ${hoursText(each)} per model, ${models}${(each * run.count).toFixed(1)} ${unit}, ${cost}${source}`,
+    over: limit !== null && seconds > limit
       ? `Longer than the time limit of ${run.timeLimit}: the run would stop there and could be continued.` : null,
   };
 }

@@ -11,10 +11,15 @@
    The preview (POST /ensemble/train/preview) is built locally: nothing
    reaches FASRC before Submit. The fields and the recipes come from the
    server (trainModel.ts).
+   A new model's number is a forecast ("next free number, probably 280") while
+   FASRC is offline or the job log is old or lacks the newest model, which the
+   missing-runs callout also says. No duration is shown before the run's length
+   is stated; the advisor is told a continue run's network from the model list.
    URL: ?mode=, ?members= (continue), ?member= (fork), ?from=<jobid> (clone),
-   ?cpus=, ?mem=, ?time= (resources a link asks for). */
+   ?cpus=, ?memory=, ?time_limit= (resources a link asks for; ?mem=, ?time=
+   too). */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, apiPost } from "../../../api/client";
 import { useResource } from "../../../api/query";
 import { openInspector } from "../../../app/inspector";
@@ -28,16 +33,19 @@ import {
 } from "../../../ui";
 import { Term } from "../../../ui/Term";
 import { url, useMembers, useModelCatalog, useTrainingJobs, useUniversal, type TrainingJob } from "../api";
+import { historyUrl, type HistoryResp } from "../../runs/api";
+import { missingRuns } from "../../runs/historyModel";
+import { MissingRunsCallout, useImportRuns } from "../../runs/ImportRuns";
 import { CONFIG_FORWARD_KEYS, changedConfigKnobs, forwardModelFacts, isTruthy, lrScheduleText, memberName, submitLabel } from "../model";
 import {
   MODEL_KINDS, buildParams, continueTarget, defaultForm, formFromJob, lastBatch, missing, newRow,
-  recipeSummary, recordedKind, runFields, runValues, setKind, settingFields, settingLabel, settingText, shownField, startModels,
+  pickedNetwork, recipeSummary, recordedKind, runFields, runValues, setKind, settingFields, settingLabel, settingText, shownField, startModels,
   stepResources, withMode,
   type ModelKind, type ModelRow, type StartModel, type TrainForm, type TrainMode, type TrainSchema, type Values,
 } from "../trainModel";
 import { ContinuePicker, ModelRowEditor, RunningBatch, SettingFields } from "../trainParts";
 import { ConfirmBody, DiffCard, SubmitCard, whereFacts } from "../trainReview";
-import { estimate, nameOf, resourceDiffs, type Preview } from "../trainSummary";
+import { estimate, nameOf, resourceDiffs, type CloneRun, type Preview } from "../trainSummary";
 import { stepText } from "../../shared/modelName";
 import { WhereCard, useTrainResources, type TrainStep } from "../trainWhere";
 import { useStepsStatus } from "../../runs/steps/StepCard";
@@ -46,6 +54,8 @@ import "../models.css";
 import "../train.css";
 
 const NO_JOBS: TrainingJob[] = [];
+/** A job log older than this says nothing about the newest model numbers (as Home reads it). */
+const LOG_OLD_MS = 2 * 86_400_000;
 
 type ConfigPayload = { config?: Record<string, unknown>; defaults?: Record<string, unknown>; used_by?: Record<string, string[]> };
 
@@ -68,8 +78,12 @@ export default function Train() {
   const steps = useStepsStatus();
   const recipes = useResource<{ recipes: TrainSchema["recipes"] }>(url.trainRecipes(), [], { ttl: Infinity });
   // Both lists, so that a target is never read from half of the models.
-  const starts = useMemo(() => (members.loading || universal.loading ? null : startModels(members.data?.members ?? [], universal.data?.models ?? [])),
-    [members.loading, members.data, universal.loading, universal.data]);
+  const knees = recipes.data?.recipes.EuclidPOLISH?.values.asinh_knees;
+  const starts = useMemo(() => (members.loading || universal.loading
+    ? null : startModels(members.data?.members ?? [], universal.data?.models ?? [], knees || undefined)),
+  [members.loading, members.data, universal.loading, universal.data, knees]);
+  const names = useMemo(() => [...(members.data?.members ?? []), ...(universal.data?.models ?? [])].map((m) => m.name),
+    [members.data, universal.data]);
   const step = steps.data?.steps.find((s) => s.step_id === "ensemble_train");
   const schema = useMemo(() => (step && recipes.data ? { fields: settingFields(step.task_params), recipes: recipes.data.recipes } : null), [step, recipes.data]);
   const error = steps.error ?? recipes.error;
@@ -77,7 +91,8 @@ export default function Train() {
     <Page className="mdl-page trn-page">
       <RunningBatch />
       {schema && step && starts && !jobs.loading
-        ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} jobs={recorded} reloadJobs={jobs.reload} urlMembers={urlMembers} urlMember={urlMember} />
+        ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} names={names} jobs={recorded}
+            reloadJobs={jobs.reload} urlMembers={urlMembers} urlMember={urlMember} />
         : error ? <Callout tone="bad" title="The training form cannot be read">{String(error)}</Callout> : <Skeleton height={240} />}
     </Page>
   );
@@ -105,12 +120,16 @@ function urlForm(schema: TrainSchema, starts: readonly StartModel[], jobs: reado
   return mode === "fork" && kind ? setKind(schema, form, kind) : form;
 }
 
-function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMember }: {
-  schema: TrainSchema; step: TrainStep; starts: StartModel[]; jobs: TrainingJob[]; reloadJobs: () => void; urlMembers: string; urlMember: string;
+function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, urlMember }: {
+  schema: TrainSchema; step: TrainStep; starts: StartModel[]; names: string[]; jobs: TrainingJob[];
+  reloadJobs: () => void; urlMembers: string; urlMember: string;
 }) {
   const config = useResource<ConfigPayload>(url.config(), [], { ttl: 60_000 });
   const fasrc = useFasrcStatus().data;
   const production = useModelCatalog().data?.production?.name ?? null;
+  const history = useResource<HistoryResp>(historyUrl(), [], { ttl: 30_000 });
+  const importing = useImportRuns();
+  const [, setSearch] = useSearchParams();
   const [urlMode, setUrlMode] = useUrlState<TrainMode>("mode", "add");
   const [from, setFrom] = useUrlState("from", "");
   const [form, setForm] = useState<TrainForm>(() => urlForm(schema, starts, jobs, urlMode, urlMembers, urlMember));
@@ -132,6 +151,14 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
   const setRun = (p: Values) => setForm((f) => ({ ...f, run: { ...f.run, ...p } }));
   const setRow = (i: number, p: Partial<ModelRow>) => setForm((f) => ({ ...f, rows: f.rows.map((r, j) => (j === i ? { ...r, ...p } : r)) }));
   const forkKind = sourceKind(starts, jobs, form.forkFrom);
+  /** From Continue to a fork of one of its models: the address names it, so a reload keeps it. */
+  const forkInstead = (name: string) => setSearch((old) => {
+    const next = new URLSearchParams(old);
+    next.delete("members");
+    next.set("mode", "fork");
+    next.set("member", name);
+    return next;
+  });
   const setMode = (m: TrainMode) => {
     setForm((f) => (m === "fork" && forkKind ? setKind(schema, withMode(schema, f, m), forkKind) : withMode(schema, f, m)));
     setUrlMode(m);
@@ -193,18 +220,26 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
   }, [request, toPick]);
 
   // A continue request names no network: the advisor is told the picked models' one.
-  const advised = useMemo(() => {
-    const seen = new Set((preview?.models ?? []).map((m) => JSON.stringify([m.values.num_res_blocks, m.values.asinh_knees])));
-    if (form.mode !== "continue" || seen.size !== 1) return params;
-    const { num_res_blocks: depth, asinh_knees: knees } = preview!.models![0].values;
-    return { ...params, ...(depth ? { num_res_blocks: depth } : {}), ...(knees ? { asinh_knees: knees } : {}) };
-  }, [params, preview, form.mode]);
+  const network = form.mode === "continue" ? pickedNetwork(starts, form.members) : {};
+  const advised = useMemo(() => ({ ...params, ...network }), [params, JSON.stringify(network)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const noAdvice = toPick ? "Advice from past runs appears once the run is complete."
+    : network ? null : "No advice from past runs: the picked models do not share one network.";
+
+  const missed = useMemo(() => (history.data ? missingRuns(history.data.rows, names) : null), [history.data, names]);
+  const logTime = Date.parse(history.data?.log_updated_at ?? "");
+  // A number can be trusted only when the cluster answers and the log knows the newest model.
+  const unsure = !fasrc?.ssh_connected || !!missed || !(Date.now() - logTime < LOG_OLD_MS);
 
   const offline = fasrc ? !fasrc.ssh_connected : true;
   const count = form.mode === "continue" ? form.members.length : form.rows.length;
   const label = submitLabel(form.mode, count);
   const invalid = Object.keys(resources.errors).length > 0;
-  const expected = estimate(advice, { count, billed: !onTest, timeLimit: res?.time_limit ?? "", measuredOn: advice?.measured_on });
+  const waiting = !toPick ? null : toPick === "say how many steps to train" ? "Duration shown once the steps are given"
+    : form.mode === "continue" ? "Duration shown once models are picked" : "Duration shown once the run is complete";
+  const expected = estimate(noAdvice ? null : advice, {
+    count, billed: !onTest, timeLimit: res?.time_limit ?? "", measuredOn: advice?.measured_on, waiting,
+    clone: cloneRun(fromJob, preview, partition, step.defaults.partition),
+  });
   const where = whereFacts(preview, {
     partition, billed: !onTest, count, resources: res ? `${res.n_cpus} CPUs, ${res.memory}, ${res.time_limit}` : "",
   });
@@ -213,7 +248,7 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
     if (!preview || !res || invalid) return;
     const ok = await confirm({
       title: `${label}?`, confirmLabel: "Submit",
-      message: <ConfirmBody preview={preview} fields={schema.fields} estimate={expected} where={where} />,
+      message: <ConfirmBody preview={preview} fields={schema.fields} estimate={expected} where={where} unsure={unsure} />,
     });
     if (!ok) return;
     setSubmitting(true);
@@ -241,6 +276,7 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
     { id: "train-submit", label: `Train: ${label}`, group: "Train", disabled: offline || !preview || invalid, run: () => void submit() },
   ]);
 
+  const lastHint = last ? `${last.summary ?? recipeSummary(last)}${last.submitted_at ? `, submitted ${last.submitted_at.slice(0, 10)}` : ""}` : "";
   const jobOptions = jobs.slice(0, 40).map((j) => ({
     value: j.jobid, label: `${j.summary ?? recipeSummary(j)} · ${j.submitted_at?.slice(0, 10) ?? ""} · #${j.jobid}`, hint: j.state ?? "",
   }));
@@ -272,13 +308,16 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
   return (
     <>
       <WorkspaceActions>
-        <Tooltip content={last ? last.summary ?? recipeSummary(last) : "No past batch in the job log"}>
+        <Tooltip content={last ? lastHint : "No past batch in the job log"}>
           <span><Button size="sm" disabled={!last} onClick={() => last && pickClone(last)}>Repeat last batch</Button></span>
         </Tooltip>
         <Select searchable size="sm" className="trn-clone" aria-label="Clone a past job" value={from} placeholder="Clone a past job…"
           onChange={(id) => { const j = jobs.find((x) => x.jobid === id); if (j) pickClone(j); }} options={jobOptions} />
         <Button size="sm" variant="ghost" icon="reset" onClick={reset}>Reset to recipe</Button>
       </WorkspaceActions>
+      {missed && (
+        <MissingRunsCallout missing={missed} connected={!offline} busy={importing.job.busy} onImport={() => void importing.run()} />
+      )}
       {from && !fromJob && (
         <Callout tone="warn" title={`Job ${from} cannot be cloned`} onDismiss={() => setFrom("")}>
           It is not in the job log with its settings: the form shows the recipe.
@@ -296,7 +335,7 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
             <CardBody>
               {form.mode === "continue" ? (
                 <>
-                  <FinishedNote starts={starts} jobs={jobs} picked={form.members} onFork={() => { setMode("fork"); setForkFrom(form.members[0]); }} />
+                  <FinishedNote starts={starts} jobs={jobs} picked={form.members} onFork={() => forkInstead(form.members[0])} />
                   <div className="mdl-form mdl-form--gap">
                     <Field label="Continue by"><Select value={form.continueBasis} onChange={(v) => patch({ continueBasis: v as TrainForm["continueBasis"] })}
                       options={[{ value: "extra", label: "extra steps" }, { value: "target", label: "up to step N" }]} /></Field>
@@ -364,15 +403,17 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
               </Details>
             </CardBody>
           </Card>
-          <DiffCard preview={preview} fields={schema.fields}
+          <DiffCard preview={preview} fields={schema.fields} unsure={unsure}
             resources={fromJob && res ? resourceDiffs(fromJob, res, partition) : []}
             note={gone && <Callout tone="warn" title={`Job ${gone.jobid} used settings that are gone`}>
               The clone leaves them out: <span className="mdl-mono">{gone.settings.join(", ")}</span>
             </Callout>} />
-          <WhereCard step={step} resources={resources} mode={form.mode} params={advised} limits={preview?.test_limits} onAdvice={setAdvice} />
+          <WhereCard step={step} resources={resources} mode={form.mode} params={advised} noAdvice={noAdvice}
+            limits={preview?.test_limits} onAdvice={setAdvice} />
         </div>
         <div className="trn-side">
           <SubmitCard preview={preview} error={previewError} fields={schema.fields} estimate={expected} where={where} production={production}
+            unsure={unsure}
             foot={<>
               <Button variant="primary" icon="server" loading={submitting} disabled={offline || !preview || !res || invalid}
                 onClick={() => void submit()}>{label}</Button>
@@ -386,6 +427,17 @@ function TrainPage({ schema, step, starts, jobs, reloadJobs, urlMembers, urlMemb
       </div>
     </>
   );
+}
+
+/** What the cloned job took, when the run has its plan (same length and
+ *  batch). A finished job's time counts where the planned GPU is no faster. */
+function cloneRun(job: TrainingJob | null, preview: Preview | null, partition: string, billed: string): CloneRun | null {
+  if (!job?.elapsed_seconds || !preview?.params || preview.mode !== job.mode) return null;
+  const keys = preview.mode === "continue" ? ["continue_basis", "extra_steps", "target_steps", "batch_size"] : ["steps", "batch_size"];
+  if (keys.some((k) => String(preview.params![k] ?? "") !== String(job.params[k] ?? ""))) return null;
+  const timeout = job.state === "TIMEOUT";
+  const counts = timeout || (job.state === "COMPLETED" && (job.partition === billed || job.partition === partition));
+  return counts ? { jobid: job.jobid, seconds: job.elapsed_seconds, timeout } : null;
 }
 
 /** Continuing finished runs restarts the learning-rate cosine: say so, and offer a fork. */

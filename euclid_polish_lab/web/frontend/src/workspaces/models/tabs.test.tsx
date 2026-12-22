@@ -393,7 +393,7 @@ describe("train", () => {
 
   it("previews names + command, repeats the last batch, names the count on the submit and needs FASRC", async () => {
     show(<Train />, "/models/train");
-    expect(await screen.findByTitle("member_199")).toBeTruthy();
+    expect(await screen.findByTitle("member_199, member_200")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Repeat last batch" }));
     await waitFor(() => {
       const spec = JSON.parse(posts("/ensemble/train/preview").at(-1)!.form.member_spec);
@@ -498,7 +498,7 @@ describe("train", () => {
     const group = await screen.findByRole("group", { name: "Models to continue" });
     expect((await within(group).findByRole("checkbox", { name: "Continue EuclidPOLISH 258" }) as HTMLInputElement).checked).toBe(true);
     expect(within(group).getByRole("checkbox", { name: "Continue EuclidPOLISH 211" })).toBeTruthy();
-    expect(within(group).getByText("620k / 1M · depth 16 · learned knee")).toBeTruthy();
+    expect(within(group).getByText("620k / 1M · 16 blocks · learned knee")).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("spinbutton", { name: "Up to step" }) as HTMLInputElement).value).toBe("1000000"));
     // the one that stopped short of its target
     fireEvent.click(screen.getByRole("button", { name: "all" }));
@@ -617,7 +617,7 @@ describe("train", () => {
 
   it("starts no job and submits nothing when the page opens", async () => {
     show(<Train />, "/models/train");
-    expect(await screen.findByTitle("member_199")).toBeTruthy();
+    expect(await screen.findByTitle("member_199, member_200")).toBeTruthy();
     expect(calls.filter((c) => c.method === "POST").map((c) => c.url).filter((u) => u !== "/ensemble/train/preview"))
       .toEqual(calls.filter((c) => c.url === "/api/fasrc/resources/ensemble_train/recommend").map((c) => c.url));
   });

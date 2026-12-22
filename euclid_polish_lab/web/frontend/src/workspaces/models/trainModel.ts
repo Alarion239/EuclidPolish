@@ -10,7 +10,8 @@
 import type { TaskParam } from "../runs/steps/stepForm";
 import { FIELD_BY_NAME } from "../system/configFields";
 import type { KneeInfo, MemberRow, TrainingJob, UniversalRow } from "./api";
-import { isTruthy, kneeText, memberName, stepsText } from "./model";
+import { stepText } from "../shared/modelName";
+import { isTruthy, kneeText, memberName } from "./model";
 import { kneeWords } from "./universal";
 
 export type TrainMode = "add" | "continue" | "fork";
@@ -320,6 +321,10 @@ export type StartModel = {
   timeout: boolean;
   /** Its loss, when the source of the row records one. */
   loss: string | null;
+  /** Its network as the advisor is asked about it: residual blocks and, for
+   *  several knees, their list. */
+  blocks: number | null;
+  knees: string | null;
   /** Steps (Continue only) and recipe, in a few words. */
   steps: string; recipe: string;
 };
@@ -331,24 +336,41 @@ function networkOf(m: KneeInfo): ModelKind | null {
   return POLISH;
 }
 
+/** "620k / 1M" steps done of the target. */
+const progressText = (step: number | null | undefined, target: number | null | undefined): string =>
+  (step == null ? "—" : target ? `${stepText(step)} / ${stepText(target)}` : stepText(step));
+
 /** The networks here that a run can start from, newest first: the universal
  *  models and the active networks that are not universal. */
-export function startModels(rows: readonly MemberRow[], universal: readonly UniversalRow[]): StartModel[] {
+export function startModels(rows: readonly MemberRow[], universal: readonly UniversalRow[],
+  knees = "multi"): StartModel[] {
   const fromRow = (m: MemberRow): StartModel[] => {
     const kind = networkOf(m);
     return kind ? [{
       name: m.name, kind, target_steps: m.target_steps ?? null, timeout: m.timeout, loss: m.loss,
-      steps: stepsText(m.step, m.target_steps), recipe: `${kind} · ${kneeText(m).text}`,
+      blocks: m.blocks ?? null, knees: kind === EUCLID_POLISH ? m.asinh_knees!.join(",") : null,
+      steps: progressText(m.step, m.target_steps), recipe: `${kind} · ${kneeText(m).text}`,
     }] : [];
   };
   const fromUniversal = (u: UniversalRow): StartModel => ({
     name: u.name, kind: EUCLID_POLISH, target_steps: u.target_steps ?? null, loss: null,
     timeout: u.steps != null && u.target_steps != null && u.steps < u.target_steps,
-    steps: stepsText(u.steps, u.target_steps),
-    recipe: [u.num_res_blocks != null && `depth ${u.num_res_blocks}`, `${kneeWords(u)} knee`].filter(Boolean).join(" · "),
+    steps: progressText(u.steps, u.target_steps), blocks: u.num_res_blocks ?? null, knees: knees,
+    recipe: [u.num_res_blocks != null && `${u.num_res_blocks} blocks`, `${kneeWords(u)} knee`].filter(Boolean).join(" · "),
   });
   return [...universal.filter((u) => u.fingerprint != null && u.knee === "learned").map(fromUniversal), ...rows.flatMap(fromRow)]
     .sort((a, b) => Number(b.name.replace(/\D/g, "")) - Number(a.name.replace(/\D/g, "")));
+}
+
+/** The network the picked models share, as params for the advisor; null when
+ *  they differ or one does not say its depth. */
+export function pickedNetwork(starts: readonly StartModel[], picked: readonly string[]): Record<string, string> | null {
+  const models = picked.map((n) => starts.find((m) => m.name === n));
+  if (!models.length || !models.every((m) => m && m.blocks != null)) return null;
+  const seen = new Set(models.map((m) => `${m!.blocks}|${m!.knees ? "multi" : "single"}`));
+  if (seen.size !== 1) return null;
+  const { blocks, knees } = models[0]!;
+  return { num_res_blocks: String(blocks), ...(knees ? { asinh_knees: knees } : {}) };
 }
 
 /** Continue TIMEOUT models: run the picked ones up to their
