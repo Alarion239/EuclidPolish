@@ -316,5 +316,3 @@ def test_scene_descriptions_name_no_folder_of_this_machine(tmp_path):
                                                     {"generation": {}})
     assert described != description.describe_scenes(SkySimulatorConfig(star_prior_payload={"a": 2}),
                                                     {"generation": {}})
-
-

@@ -14,4 +14,3 @@ def with_old_flags(argv: list[str]) -> list[str]:
     """``argv`` of ``scripts/train_ensemble.py`` with a flag for each of these settings that it does not name."""
     flags = {"--" + name.replace("_", "-"): f"{value:g}" for name, value in OLD_DEFAULTS.items()}
     return [*argv, *(word for flag, value in flags.items() if flag not in argv for word in (flag, value))]
-
