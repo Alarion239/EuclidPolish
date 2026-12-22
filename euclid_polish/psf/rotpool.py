@@ -37,15 +37,20 @@ from typing import Any, cast
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish._psf_wing_names import AS_MEASURED
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
-from euclid_polish.psf.core import PSF
+from euclid_polish.psf.core import CONTAINS_PIXEL_CARD, PSF, SIGNED_CARD
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.settings import get_settings
 
 #: Default random roll draws per cluster kernel (the unrotated original is
 #: always included as well, so a pool holds ``n_clusters × (rotations + 1)``).
 DEFAULT_ROTATIONS = 12
+
+
+#: Header card with the wings of the kernels. A pool without it is :data:`AS_MEASURED`.
+WINGS_CARD = "WINGS"
 
 
 def rotpool_path(band: BandConfig, psf_dir: str | os.PathLike[str] | None = None) -> str:
@@ -71,14 +76,15 @@ def draw_angle_table(n_clusters: int, rotations: int, *, seed: int,
 
 def _rotate_one(args) -> tuple[int, float, np.ndarray]:
     """Worker: rotate one kernel; returns ``(cluster_idx, angle, data)``."""
-    idx, angle, data, pixel_scale = args
-    psf = PSF(data=data, pixel_scale=pixel_scale)
+    idx, angle, data, pixel_scale, signed = args
+    psf = PSF(data=data, pixel_scale=pixel_scale, signed=signed)
     out = psf.rotated(float(angle), order=3).with_unit_sum().data
     return idx, float(angle), out.astype(np.float32)
 
 
 def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
-                   n_stars: int | None, name: str) -> fits.Header:
+                   n_stars: int | None, name: str, signed: bool,
+                   contains_pixel: bool | None) -> fits.Header:
     hdr = fits.Header()
     hdr["EXTNAME"] = name
     hdr["PXSCALE"] = (float(pixel_scale), "Pixel scale (arcsec/pixel)")
@@ -87,6 +93,10 @@ def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
     if n_stars is not None:
         hdr["NSTARS"] = (int(n_stars),
                          "Stars the SOURCE ePSF was built from")
+    if signed:
+        hdr["SIGNED"] = SIGNED_CARD
+    if contains_pixel is not None:
+        hdr[CONTAINS_PIXEL_CARD[0]] = (contains_pixel, CONTAINS_PIXEL_CARD[1])
     return hdr
 
 
@@ -98,10 +108,12 @@ def build_band_rotation_pool(
     psf_dir: str | os.PathLike[str] | None = None,
     crop_to: int | None = None,
     workers: int = 1,
+    wings: str = AS_MEASURED,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> str:
     """Rotate every kernel of ``pset`` by its ``angle_table`` row and write
-    the pool FITS for ``band``. Returns the written path.
+    the pool FITS for ``band``. Returns the written path. ``wings`` names
+    what was done to the wings of ``pset`` and goes into the header.
 
     The file is streamed HDU by HDU (a 356-cluster × 13-slot × 511² pool is
     ~4.8 GB — never all in memory). Ordering is deterministic: for each
@@ -132,6 +144,9 @@ def build_band_rotation_pool(
     primary.header["NSRCCLU"] = (int(pset.n), "Source cluster kernels")
     primary.header["NROT"] = (int(rotations), "Random rotations per cluster")
     primary.header["CLEANED"] = (True, "Members background-cleaned pre-build")
+    primary.header[WINGS_CARD] = (wings, "What was done to the wings")
+    if pset.signed:
+        primary.header["SIGNED"] = SIGNED_CARD
     primary.header["COMMENT"] = (
         "HDU0=mean of source set; HDU1..N = (cluster, roll) kernels, "
         "per cluster: unrotated first, then its random rolls.")
@@ -145,7 +160,7 @@ def build_band_rotation_pool(
                        if pset.n_stars is not None and i < len(pset.n_stars)
                        else None)
             unit = psf.with_unit_sum()
-            jobs = [(i, angle, unit.data, pset.pixel_scale)
+            jobs = [(i, angle, unit.data, pset.pixel_scale, unit.signed)
                     for angle in angle_table[min(i, len(angle_table) - 1)]]
             # One cluster's slots: the unrotated original + its rolls, held
             # in memory only for this batch, appended in ONE append-mode
@@ -160,13 +175,52 @@ def build_band_rotation_pool(
                         data=_crop(data),
                         header=_kernel_header(
                             pixel_scale=pset.pixel_scale, src_idx=i,
-                            angle=angle, n_stars=n_stars,
+                            angle=angle, n_stars=n_stars, signed=unit.signed,
+                            contains_pixel=unit.contains_pixel,
                             name=f"P{i:03d}R{k:03d}")))
             done += len(batch)
             if on_progress is not None:
                 on_progress(done, total, f"{band.name} cluster {i}")
     os.replace(tmp, path)
     return path
+
+
+def _refuse_other_pools(psf_sets: dict[str, PSFSet], psf_dir: str | os.PathLike[str], wings: str) -> None:
+    """Raise FileExistsError if ``psf_dir`` has a pool with other wings or another treatment of negatives."""
+    for band in Config.BANDS:
+        path = rotpool_path(band, psf_dir)
+        if band.name not in psf_sets or not os.path.isfile(path):
+            continue
+        header = _pool_header(path)
+        found = (str(header.get(WINGS_CARD, AS_MEASURED)), bool(header.get("SIGNED", False)))
+        if found != (wings, psf_sets[band.name].signed):
+            negative = "kept" if found[1] else "clipped"
+            raise FileExistsError(
+                f"{path} is a pool with wings {found[0]!r} and negative pixels {negative}, which a run may "
+                "still use. Write to another folder, or overwrite it on purpose (--overwrite)")
+
+
+def _pool_header(path: str) -> fits.Header:
+    with fits.open(path, memmap=True) as hdul:
+        return cast(fits.PrimaryHDU, hdul[0]).header
+
+
+def pool_wings(psf_dir: str | os.PathLike[str] | None = None) -> str:
+    """The wings of the kernels of the pools in ``psf_dir``, as given to :func:`build_rotation_pool`.
+
+    Raises
+    ------
+    FileNotFoundError
+        If a band has no pool.
+    ValueError
+        If the pools of the bands differ.
+    """
+    found = {band.name: str(_pool_header(rotpool_path(band, psf_dir)).get(WINGS_CARD, AS_MEASURED))
+             for band in Config.BANDS}
+    if len(set(found.values())) > 1:
+        raise ValueError("the rotation pools were built with different wings: "
+                         + ", ".join(f"{name} {wings}" for name, wings in found.items()))
+    return found[Config.BANDS[0].name]
 
 
 def build_rotation_pool(
@@ -179,12 +233,21 @@ def build_rotation_pool(
     angle_max: float = 359.0,
     crop_to: int | None = None,
     workers: int = 1,
+    wings: str = AS_MEASURED,
+    overwrite: bool = False,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, str]:
     """Build the per-band pools from already-loaded (cleaned, resampled)
     ``psf_sets``. One shared angle table (see :func:`draw_angle_table`) keeps
-    pool indices aligned across bands. Returns ``{band: path}``."""
+    pool indices aligned across bands. Returns ``{band: path}``.
+
+    ``wings`` names what was done to the wings of the kernels. The rolls clip
+    negative pixels unless the sets are signed (:meth:`PSFSet.as_signed`). A
+    pool that differs in either is replaced only with ``overwrite``, else
+    :class:`FileExistsError` is raised before anything is written."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
+    if not overwrite:
+        _refuse_other_pools(psf_sets, psf_dir, wings)
     n_clusters = max(p.n for p in psf_sets.values())
     table = draw_angle_table(n_clusters, rotations, seed=seed,
                              angle_min=angle_min, angle_max=angle_max)
@@ -194,7 +257,7 @@ def build_rotation_pool(
             continue
         out[band.name] = build_band_rotation_pool(
             band, psf_sets[band.name], table, psf_dir=psf_dir,
-            crop_to=crop_to, workers=workers, on_progress=on_progress)
+            crop_to=crop_to, workers=workers, wings=wings, on_progress=on_progress)
     return out
 
 
@@ -251,7 +314,10 @@ def load_band_rotpool(
                 if s > 0:
                     data = (data / s).astype(np.float32)
             psfs.append(PSF(data=data.copy(),
-                            pixel_scale=float(cast(Any, h.header["PXSCALE"]))))
+                            pixel_scale=float(cast(Any, h.header["PXSCALE"])),
+                            signed=bool(h.header.get("SIGNED", False)),
+                            # A pool without the card is made of measured kernels.
+                            contains_pixel=bool(h.header.get(CONTAINS_PIXEL_CARD[0], True))))
             counts.append(int(cast(Any, h.header.get("NSTARS", 0))))
     pset = PSFSet.from_psfs(psfs, n_stars=counts if any(counts) else None)
     if abs(pset.pixel_scale - target_pixel_scale) > 1e-6:
@@ -266,13 +332,20 @@ def load_all_band_rotpools(
     subset_seed: int | None = None,
     crop_to: int | None = None,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
+    wings: str | None = None,
 ) -> dict[str, PSFSet] | None:
     """All four band pools with a SHARED bagging subset, or ``None`` when any
     band's pool file is missing (caller falls back to the unrotated cluster
-    sets)."""
+    sets). With ``wings`` a ValueError says that the pools were built with
+    others."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     if not all(os.path.isfile(rotpool_path(b, psf_dir)) for b in Config.BANDS):
         return None
+    found = None if wings is None else pool_wings(psf_dir)
+    if found != wings:
+        raise ValueError(
+            f"the rotation pools in {psf_dir} have the wings {found!r}, but the run asks for {wings!r}. "
+            f"Build others with scripts/pregenerate_psf_rotations.py --wings {wings} --out-dir <folder>")
     return {b.name: load_band_rotpool(
                 b, psf_dir=psf_dir, subset_clusters=subset_clusters,
                 subset_seed=subset_seed, crop_to=crop_to,

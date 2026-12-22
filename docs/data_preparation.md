@@ -143,14 +143,41 @@ The Euclid PSF varies over the field of view, so each band has a `PSFSet` of reg
   `FastEPSFBuilder`, a faster version of the photutils `EPSFBuilder` with the same result
   ([Anderson & King 2000](https://ui.adsabs.harvard.edu/abs/2000PASP..112.1360A)). Saturated cores are
   rejected. A job that hits its time limit resumes.
+- **Extraction recipe.** `--recipe legacy`, the default, does not smooth the kernel between iterations and
+  divides every cutout by its sum. The NISP kernels then have a checkerboard of 22% of their peak and are 6 to 9%
+  narrower than real stars, and in every band 6 to 10% of the light lies beyond 5.5″, where a bright star has 1.3
+  to 2.8%. `--recipe corrected` smooths NISP with the `quadratic` kernel of photutils, subtracts a sky measured
+  between 16 and 24″ (minus the star's own halo there) and masks neighbors. The header of the file says so
+  (`SMOOTHK`, `LOCALSKY`). The script does not replace kernels of another recipe unless `--overwrite` is
+  given: write them to a folder of their own with `--psf-dir`.
+- **The wings of the `corrected` recipe are not confirmed.** A test kernel of 62 stars passes the check below in
+  width and ripple, but fails it on the wings in VIS, Y and H:
+
+  | Median of the kernel over the halo of bright stars | VIS | Y | J | H |
+  |---|---|---|---|---|
+  | 8 to 12″ | 1.57 | 1.69 | 2.09 | 1.75 |
+  | 12 to 16″ | 2.76 | 2.68 | 2.59 | 1.70 |
+
+  The light beyond 10″ is 5.29 times that of the halo law in VIS and 3.84 times in Y. The four bands show the same
+  62 stars, so they do not confirm each other. Before a full rebuild, build one region of about 400 stars and
+  check it: if the excess is noise, it falls as 1/√N, to 0.4 times. Until then take the wings from `halo_matched`.
 - **Loading.** A taper takes each kernel to zero between 0.82 and 0.98 of its half side, then the sum is set
   to 1.
+- **Wings of existing kernels.** `--psf-wings halo_matched` of `run_pipeline.py` subtracts the flat pedestal of
+  each kernel when it is loaded, and records it in the provenance (`psf_wings`). Live training reads the pools, so
+  they must be built with `pregenerate_psf_rotations.py --wings halo_matched --out-dir <folder>`. The width and the checkerboard stay
+  as they are. The default is `as_measured`.
+- **Check.** `scripts/check_psf_kernels.py --psf-dir <folder> --stars <held-out stars>` compares the width, the
+  ripple and the wings of a set with real stars, and fails with the reasons.
 - **A missing band is an error.** `run_pipeline.py --allow-gaussian-psf` uses a Gaussian of the nominal width
   instead and records it in the provenance (`psf_kinds`).
 - **Rotation pools.** `scripts/pregenerate_psf_rotations.py` writes `euclid_psf_rotpool_<BAND>.fits`: each
   regional kernel and 12 random rolls of it. Live training draws from a subset of the regions
   (`--psf-subset`), chosen by the seed of the network. Without pools it stops, unless
-  `EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`. Extracting the PSFs again deletes the pools, so rebuild them.
+  `EUCLID_POLISH_ALLOW_PSF_FALLBACK=1`. Extracting the PSFs again deletes the pools, so rebuild them. A roll
+  sets negative pixels to zero; `--keep-negative-pixels` keeps them, and kernels with corrected wings always
+  do. The header of a pool says both (`WINGS`, `SIGNED`), live training refuses a pool that does not fit its
+  settings, and the script does not replace a pool of another kind unless `--overwrite` is given.
 
 ## Observation
 

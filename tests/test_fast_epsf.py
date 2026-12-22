@@ -13,6 +13,7 @@ subsystem.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from photutils.psf import EPSFBuilder, EPSFStar, EPSFStars
 
 from euclid_polish_lab.psf.fast_epsf import FastEPSFBuilder, evaluate_on_grid
@@ -31,7 +32,7 @@ def _moffat(side, cy, cx, fwhm=2.5, beta=3.5):
     return (1.0 + ((x - cx) ** 2 + (y - cy) ** 2) / alpha ** 2) ** (-beta)
 
 
-def _make_stars(n, *, nan_star=False, seed=7):
+def _make_stars(n, *, nan_star=False, masked_blocks=False, seed=7):
     rng = np.random.default_rng(seed)
     half = PSF_SIZE // 2
     stars = []
@@ -41,17 +42,20 @@ def _make_stars(n, *, nan_star=False, seed=7):
         img = img / img.sum()
         if nan_star and i == n - 1:
             # one star with an off-centre bad pixel -> EPSFStar masks it,
-            # so its sample points are NOT a full grid -> fallback path.
+            # so its sample points are NOT a full grid.
             img = img.copy()
             img[2, 3] = np.nan
-        stars.append(EPSFStar(data=img, cutout_center=(half, half)))
+        weights = np.ones_like(img)
+        if masked_blocks:
+            weights[1 + i % 3:5 + i % 3, 12:17] = 0.0      # a neighbor
+        stars.append(EPSFStar(data=img, weights=weights, cutout_center=(half, half)))
     return EPSFStars(stars)
 
 
-def _build(builder_cls, stars):
+def _build(builder_cls, stars, smoothing_kernel=None):
     builder = builder_cls(
         oversampling=OVS, maxiters=MAXITERS, progress_bar=False,
-        center_accuracy=0.001, smoothing_kernel=None,
+        center_accuracy=0.001, smoothing_kernel=smoothing_kernel,
     )
     epsf, _ = builder(stars)
     return epsf
@@ -113,10 +117,20 @@ def test_fast_builder_matches_stock_unmasked():
 
 
 def test_fast_builder_matches_stock_with_masked_star():
-    """A masked star exercises the fallback path; output still matches."""
+    """The model is evaluated on the whole grid and read at the unmasked pixels."""
     stock = _build(EPSFBuilder, _make_stars(8, nan_star=True))
     fast = _build(FastEPSFBuilder, _make_stars(8, nan_star=True))
     np.testing.assert_allclose(fast.data, stock.data, rtol=1e-9, atol=1e-12)
+
+
+@pytest.mark.parametrize("smoothing_kernel", ["quadratic", "quartic"])
+@pytest.mark.parametrize("masked_blocks", [False, True])
+def test_fast_builder_matches_stock_with_smoothing(smoothing_kernel, masked_blocks):
+    stock = _build(EPSFBuilder, _make_stars(8, masked_blocks=masked_blocks), smoothing_kernel)
+    fast = _build(FastEPSFBuilder, _make_stars(8, masked_blocks=masked_blocks), smoothing_kernel)
+    np.testing.assert_allclose(fast.data, stock.data, rtol=1e-9, atol=1e-12)
+    plain = _build(FastEPSFBuilder, _make_stars(8, masked_blocks=masked_blocks))
+    assert np.abs(fast.data - plain.data).max() > 1e-4 * plain.data.max()
 
 
 # ---- wiring: config flag selects the builder ------------------------------

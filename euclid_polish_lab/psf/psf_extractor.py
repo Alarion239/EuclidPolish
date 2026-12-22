@@ -25,6 +25,10 @@ from euclid_polish.instrument import EUCLID
 from euclid_polish.psf import PSF
 from euclid_polish_lab.image.saturation_hole import CORE_SIDE_PX, core_is_saturated
 from euclid_polish_lab.psf.fast_epsf import FastEPSFBuilder
+from euclid_polish_lab.psf.local_background import LocalBackground, NoLocalBackground
+
+#: The smoothing kernels of photutils' ``EPSFBuilder``; None switches the smoothing off.
+SMOOTHING_KERNELS = (None, "quartic", "quadratic")
 
 
 class Rejection(Enum):
@@ -33,6 +37,7 @@ class Rejection(Enum):
     SATURATED = "clipped, saturated core"
     TOO_SMALL = "cutout smaller than the stamp"
     NO_FLUX = "flux sum not positive"
+    NO_BACKGROUND = "sky annulus too crowded or outside the cutout"
     UNREADABLE = "FITS load error"
 
 
@@ -42,6 +47,17 @@ class StarRejected(Exception):
     def __init__(self, reason: Rejection) -> None:
         super().__init__(reason.value)
         self.reason = reason
+
+
+class _NormalizedStar(EPSFStar):
+    """A star whose light is already divided by its flux.
+
+    Photutils estimates the flux as the sum of the stamp, with the masked pixels interpolated over a
+    triangulation of all others. That takes seconds per star, and the flux is known.
+    """
+
+    def estimate_flux(self) -> float:
+        return 1.0
 
 
 class _EPSFImageModel(Protocol):
@@ -73,8 +89,21 @@ class PSFExtractionConfig:
                       output PSF is ``output_size × output_size``, with an
                       even value bumped down to the nearest odd
                       (``1024 → 1023``; see :func:`odd_output_size`).
+    ``smoothing_kernel``  smooths the ePSF after every iteration: ``"quadratic"``,
+                      ``"quartic"`` or None. Without it the NISP kernels gain
+                      a checkerboard of a fifth of their peak in 10
+                      iterations and come out 6 to 9% too narrow;
+                      ``"quadratic"`` makes VIS 15% too wide.
+    ``local_background``  subtracts the sky around each star and masks its
+                      neighbors. None divides each stamp by its sum, which
+                      leaves a flat pedestal of 4 to 7% of the light beyond
+                      10 arcsec.
     ``fwhm``, ``threshold``  have no effect on the PSF: the stars come from the
                       catalog, and nothing is detected here.
+
+    ``smoothing_kernel`` and ``local_background`` change the kernel and are off
+    by default; the sets of values that belong together are in
+    :mod:`euclid_polish_lab.sky.observation.psf_extraction`.
     """
     psf_size: int = 255                 # pixels
     fwhm: float = 3.0                   # without effect on the PSF
@@ -90,6 +119,8 @@ class PSFExtractionConfig:
     # A star is rejected when the central square of this side says that it is
     # saturated (image/saturation_hole.py). 0 disables.
     saturation_core_size: int = CORE_SIDE_PX
+    smoothing_kernel: str | None = None
+    local_background: LocalBackground | None = None
 
     def validate(self) -> tuple[bool, str | None]:
         """Validate configuration."""
@@ -105,6 +136,9 @@ class PSFExtractionConfig:
             return False, "Accuracy must be positive"
         if self.output_size is not None and self.output_size <= 0:
             return False, "output_size must be positive when set"
+        if self.smoothing_kernel not in SMOOTHING_KERNELS:
+            return False, f"smoothing_kernel must be one of {SMOOTHING_KERNELS}, " \
+                          f"got {self.smoothing_kernel!r}"
         return True, None
 
     @property
@@ -236,12 +270,15 @@ class PSFExtractor:
         raise ValueError("the file has no image")
 
     def extract_psf_star_from_cutout(self, image_data: np.ndarray) -> EPSFStar:
-        """The star in the middle of a cutout, on a stamp of ``psf_size`` pixels with unit sum.
+        """The star in the middle of a cutout, on a stamp of ``psf_size`` pixels.
+
+        The stamp has unit sum or, with a local background, the sky subtracted and the star's flux set to 1.
 
         Raises
         ------
         StarRejected
-            If the star is saturated, the cutout is smaller than the stamp, or the stamp has no flux.
+            If the star is saturated, the cutout is smaller than the stamp, the stamp has no flux, or the sky
+            around the star cannot be measured.
         """
         psf_size = self.config.psf_size
         ny, nx = image_data.shape
@@ -251,7 +288,18 @@ class PSFExtractor:
         y_min, x_min = ny // 2 - half_size, nx // 2 - half_size
         if y_min < 0 or y_min + psf_size > ny or x_min < 0 or x_min + psf_size > nx:
             raise StarRejected(Rejection.TOO_SMALL)
-        cutout = image_data[y_min:y_min + psf_size, x_min:x_min + psf_size]
+        stamp = np.s_[y_min:y_min + psf_size, x_min:x_min + psf_size]
+        cutout = image_data[stamp]
+        if self.config.local_background is not None:
+            try:
+                star = self.config.local_background.measure(image_data)
+            except NoLocalBackground as exc:
+                raise StarRejected(Rejection.NO_BACKGROUND) from exc
+            if not star.flux > 0:
+                raise StarRejected(Rejection.NO_FLUX)
+            return _NormalizedStar(
+                data=(cutout - star.sky) / star.flux, weights=star.free[stamp].astype(float),
+                cutout_center=(half_size, half_size))
         cutout_sum = np.sum(cutout)
         if not cutout_sum > 0:
             raise StarRejected(Rejection.NO_FLUX)
@@ -349,7 +397,7 @@ class PSFExtractor:
             "maxiters": self.config.max_iters,
             "progress_bar": self.config.progress_bar,
             "center_accuracy": self.config.accuracy,
-            "smoothing_kernel": None,
+            "smoothing_kernel": self.config.smoothing_kernel,
         }
         out_side = self.config.effective_output_size
         if out_side is not None:
@@ -384,11 +432,19 @@ class PSFExtractor:
         )
         return dataclasses.replace(psf, fwhm_arcsec=psf.fwhm_pixels() * pixel_scale)
 
+    def cluster_psf(self, epsf: _EPSFImageModel, pixel_scale: float) -> PSF:
+        """:meth:`psf_from_epsf`, marked as signed if the sky was subtracted from the stars.
+
+        Without its pedestal a kernel scatters around zero in the far wings.
+        """
+        psf = self.psf_from_epsf(epsf, pixel_scale)
+        return psf if self.config.local_background is None else dataclasses.replace(psf, signed=True)
+
     def to_psf(self, pixel_scale: float) -> PSF:
         """Wrap the most-recently-built ePSF (``self.epsf``) in a PSF."""
         if self.epsf is None:
             raise ValueError("No PSF has been built yet. Call build_epsf() first.")
-        return self.psf_from_epsf(self.epsf, pixel_scale)
+        return self.cluster_psf(self.epsf, pixel_scale)
 
     def get_summary(self) -> dict:
         """

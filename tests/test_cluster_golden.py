@@ -32,6 +32,12 @@ NEW_HISTORY_KEYS = ("log_updated_at", "unknown_end")
 NEW_ROW_KEYS = ("summary", "failure", "source", "saved_logs", "settings_recorded")
 #: What each step says on top of the recorded one.
 NEW_STEP_KEY = "test_cpus_per_gpu"
+#: Fields that a step's form has gained, with the values that leave its job as it was recorded.
+NEW_STEP_FIELDS = {
+    "extract_euclid_psf": {"recipe": "legacy", "output_dir": None},
+    "psf_rotation_pool": {"wings": "as_measured", "keep_negative_pixels": False, "psf_dir": None,
+                          "output_dir": None},
+}
 #: A route that the gate no longer refuses: offline it serves the kept end of a failed run's error log.
 NOW_UNGATED = "GET /api/fasrc/runs/log"
 #: What a form of the training step holds for a switch that nobody touched.
@@ -64,6 +70,25 @@ def _without_training_fields(answers: dict[str, Any]) -> dict[str, Any]:
     return answers
 
 
+def _without_new_fields(described: dict[str, Any]) -> dict[str, Any]:
+    """The description of today without :data:`NEW_STEP_FIELDS`, which must hold the recorded behavior."""
+    for key, script in described["scripts"].items():
+        if (step := key.partition(" ")[0]) in NEW_STEP_FIELDS:
+            for param in STEPS.get(step).task_params:
+                if param.name in NEW_STEP_FIELDS[step] and param.default is not None:
+                    assert script["params"].pop(param.name) == param.form_value(param.default)
+    for group in (described["answers"][part] for part in ("offline", "online")):
+        for request, answer in group.items():
+            if "/api/fasrc/steps/status" in request:
+                for step in answer["json"]["steps"]:
+                    if step["step_id"] in NEW_STEP_FIELDS:
+                        expected = NEW_STEP_FIELDS[step["step_id"]]
+                        added = step["task_params"][-len(expected):]
+                        del step["task_params"][-len(expected):]
+                        assert {field["name"]: field["default"] for field in added} == expected
+    return described
+
+
 def _without_history_additions(answers: dict[str, Any]) -> dict[str, Any]:
     """The answers without what the history of runs says on top of the recorded one."""
     for group in (answers["answers"][part] for part in ("offline", "online")):
@@ -88,7 +113,7 @@ def both(tmp_path, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, Any], dic
         del described["routes"][route]
     assert reference["routes"][NOW_UNGATED][1] and not described["routes"][NOW_UNGATED][1]
     reference["routes"][NOW_UNGATED] = described["routes"][NOW_UNGATED]
-    return (_without_history_additions(_without_training_fields(described)),
+    return (_without_history_additions(_without_training_fields(_without_new_fields(described))),
             _without_history_additions(_without_training_fields(reference)))
 
 

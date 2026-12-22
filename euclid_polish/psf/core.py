@@ -38,6 +38,7 @@ from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format
 from euclid_polish.psf import measurements as _meas
 from euclid_polish.psf.fast_ops import bilinear_warp_reflect, same_convolve
+from euclid_polish.psf.wings import HaloLaw, flat_level
 
 #: Pixel scale in arcsec of the high-resolution grid, on which every Euclid scene is convolved.
 DEFAULT_HR_PIXEL_SCALE: float = EUCLID.hr_scale_arcsec
@@ -58,6 +59,12 @@ PSF_MIN_HALF_PIXELS = 16
 
 #: File name of :meth:`PSF.save` when none is given.
 DEFAULT_PSF_FITS_FILENAME = "euclid_psf.fits"
+
+#: Value and comment of the header card ``SIGNED`` of a :attr:`PSF.signed` kernel. Other kernels have no card.
+SIGNED_CARD = (True, "Wings keep negative noise: do not clip")
+#: Name and comment of the header card of :attr:`PSF.contains_pixel`. A kernel whose card ``OVERSAMP`` already
+#: says it has none.
+CONTAINS_PIXEL_CARD = ("HASPIXEL", "Values include the detector pixel")
 
 #: Pixel scales in arcsec closer than this are the same grid.
 _SCALE_ATOL = 1e-6
@@ -116,6 +123,20 @@ def _usable_sum(data: np.ndarray, name: str) -> float:
     return total
 
 
+def read_contains_pixel(header: fits.Header) -> bool | None:
+    """The :attr:`PSF.contains_pixel` that the card of a header states, or None without the card."""
+    value = header.get(CONTAINS_PIXEL_CARD[0])
+    return None if value is None else bool(value)
+
+
+def write_contains_pixel(header: fits.Header, psf: PSF) -> None:
+    """Write :attr:`PSF.contains_pixel` into ``header``, unless it is unknown or ``OVERSAMP`` implies it."""
+    implied = None if psf.oversampling is None else psf.oversampling != 1
+    if psf.contains_pixel is not None and psf.contains_pixel != implied:
+        name, comment = CONTAINS_PIXEL_CARD
+        header[name] = (psf.contains_pixel, comment)
+
+
 @dataclass(eq=False, repr=False)
 class PSF(StampCarrier):
     """A PSF kernel and its pixel scale.
@@ -134,15 +155,30 @@ class PSF(StampCarrier):
     fwhm_arcsec : float, optional
         FWHM in arcsec, as given by the source of the kernel.
     oversampling : int, optional
-        Oversampling of the kernel relative to the detector, as used to build it. Information only.
+        Oversampling of the kernel relative to the detector, as used to build it. 1 for a kernel that was
+        not built from the pixels of an image.
+    signed : bool, optional
+        The kernel keeps negative pixels: its far wings are noise around a small true level. :meth:`rotated`
+        and :meth:`elastic_warp` then do not set them to zero. Clipping such wings leaves only the positive
+        half of the noise, which puts 3 to 4% of the light back into a false halo.
+    contains_pixel : bool, optional
+        True: the values are light in a detector pixel at that offset, as in a kernel measured on images.
+        False: they are the PSF of the optics alone. By default ``oversampling`` decides, 1 for False and
+        more for True; without it the answer is None, not known.
     """
 
     data: np.ndarray
     pixel_scale: float
     fwhm_arcsec: float | None = None
     oversampling: int | None = None
+    signed: bool = False
+    contains_pixel: bool | None = None
 
     PROV_FORMAT: ClassVar[Format] = Format.FITS
+
+    def __post_init__(self) -> None:
+        if self.contains_pixel is None and self.oversampling is not None:
+            self.contains_pixel = self.oversampling != 1
 
     # The dataclass comparison would compare arrays, and the one inherited from StampCarrier only stamps.
     def __eq__(self, other: object) -> bool:
@@ -207,7 +243,7 @@ class PSF(StampCarrier):
         )
 
     @classmethod
-    def from_array(cls, data: np.ndarray, pixel_scale: float) -> PSF:
+    def from_array(cls, data: np.ndarray, pixel_scale: float, *, contains_pixel: bool | None = None) -> PSF:
         """A PSF from an image of it, scaled to unit sum.
 
         Parameters
@@ -216,6 +252,8 @@ class PSF(StampCarrier):
             The PSF in any unit, background subtracted, centered in the stamp (see :meth:`recentred`).
         pixel_scale : float
             Pixel scale of ``data`` in arcsec.
+        contains_pixel : bool, optional
+            Whether the values already include the detector pixel, see :class:`PSF`.
 
         Returns
         -------
@@ -230,11 +268,13 @@ class PSF(StampCarrier):
         values = np.asarray(data, dtype=np.float64)
         if values.ndim != 2 or values.size == 0:
             raise ValueError(f"a PSF must be a 2-D image, got shape {values.shape}")
-        return cls(data=(values / _usable_sum(values, "the PSF")).astype(np.float32), pixel_scale=scale)
+        return cls(data=(values / _usable_sum(values, "the PSF")).astype(np.float32), pixel_scale=scale,
+                   contains_pixel=contains_pixel)
 
     @classmethod
     def from_function(
         cls, function: Callable[[np.ndarray, np.ndarray], np.ndarray], pixel_scale: float, size: int,
+        *, contains_pixel: bool | None = None,
     ) -> PSF:
         """A PSF from a formula, scaled to unit sum.
 
@@ -250,6 +290,9 @@ class PSF(StampCarrier):
             Pixel scale of the kernel in arcsec.
         size : int
             Side of the kernel in pixels. Must be odd, so that the center is a pixel.
+        contains_pixel : bool, optional
+            Whether the formula already includes the detector pixel, see :class:`PSF`. False for the optics
+            alone.
 
         Returns
         -------
@@ -262,7 +305,7 @@ class PSF(StampCarrier):
         values = np.asarray(function(x, y))
         if values.shape != (size, size):
             raise ValueError(f"function must return shape {(size, size)}, got {values.shape}")
-        return cls.from_array(values, scale)
+        return cls.from_array(values, scale, contains_pixel=contains_pixel)
 
     # ------------------------------------------------------------------
     # Properties
@@ -396,6 +439,33 @@ class PSF(StampCarrier):
         if s > 0:
             data /= s
         return replace(self, data=data.astype(self.data.dtype, copy=False))
+
+    def halo_matched(self, law: HaloLaw) -> PSF:
+        """Subtract the flat pedestal under the wings, scaled to unit sum.
+
+        The level is what remains of the wings after the halo of real stars
+        (:func:`~euclid_polish.psf.wings.flat_level`). The result is :attr:`signed`. Apply it before
+        :meth:`background_cleaned`, whose taper would bend the level.
+
+        Parameters
+        ----------
+        law : HaloLaw
+            The halo of real stars in the band of the kernel. Only its shape is used.
+
+        Returns
+        -------
+        PSF
+
+        Raises
+        ------
+        ValueError
+            If the kernel is too small, or its wings do not contain the halo.
+        """
+        data = np.asarray(self.data, dtype=np.float64)
+        usable = PSF_TAPER_INNER_FRAC * min(data.shape) / 2.0 * self.pixel_scale
+        data = data - flat_level(data, self.pixel_scale, law, usable_arcsec=usable).level
+        data = data / _usable_sum(data, "the kernel without its pedestal")
+        return replace(self, data=data.astype(self.data.dtype, copy=False), signed=True)
 
     def resampled_to(self, target_pixel_scale: float) -> PSF:
         """Return the kernel on a grid with another pixel scale.
@@ -571,7 +641,7 @@ class PSF(StampCarrier):
         angle_deg: float,
         *,
         order: int = 3,
-        clip_negative: bool = True,
+        clip_negative: bool | None = None,
     ) -> PSF:
         """Rotate the kernel ``angle_deg`` degrees about its center.
 
@@ -593,8 +663,9 @@ class PSF(StampCarrier):
         centered, so rotation is about the true center pixel and the peak
         stays put.
 
-        ``clip_negative`` (default True) zeroes the small negative pixels a
-        cubic spline rings into the sharp spikes; the result is then
+        ``clip_negative`` zeroes the small negative pixels a
+        cubic spline rings into the sharp spikes. By default it is on, except
+        for a :attr:`signed` kernel. The result is then
         renormalized to sum=1 (interpolation does not conserve flux
         exactly). ``mode="constant"`` fills the rotated-in corners with 0
         (sky); rotation preserves radius-from-centre, so all energy within
@@ -602,6 +673,7 @@ class PSF(StampCarrier):
         wing flux (typically <~1% at our kernel sizes) is absorbed by the
         renormalisation.
         """
+        clip_negative = not self.signed if clip_negative is None else clip_negative
         angle = float(angle_deg) % 360.0
         if angle == 0.0:
             return self
@@ -633,7 +705,7 @@ class PSF(StampCarrier):
         *,
         seed: int | None = None,
         order: int = 1,
-        clip_negative: bool = True,
+        clip_negative: bool | None = None,
         displacement: tuple[np.ndarray, np.ndarray] | None = None,
     ) -> PSF:
         """Return a smoothly, randomly warped PSF kernel.
@@ -649,10 +721,12 @@ class PSF(StampCarrier):
         The operation is intended for forward-model augmentation, not for
         deforming an HR target.  Bilinear interpolation (``order=1``) matches
         the reference implementation, reflected boundaries avoid artificial
-        zero seams, negative interpolation values are clipped, and the result
+        zero seams, negative interpolation values are clipped (by default, except
+        for a :attr:`signed` kernel), and the result
         is renormalized to unit sum so a warp cannot change source flux.
         ``alpha=0`` is an exact no-op.
         """
+        clip_negative = not self.signed if clip_negative is None else clip_negative
         alpha = float(alpha)
         sigma = float(sigma)
         if alpha < 0.0:
@@ -803,6 +877,9 @@ class PSF(StampCarrier):
             hdu.header["FWHM"] = (
                 float(unit.fwhm_arcsec), "Measured FWHM (arcsec)",
             )
+        if unit.signed:
+            hdu.header["SIGNED"] = SIGNED_CARD
+        write_contains_pixel(hdu.header, unit)
         # FITS header values are strict 7-bit ASCII — no em-dashes, no
         # smart quotes. Stick to plain ASCII text.
         hdu.header["COMMENT"] = (
@@ -863,6 +940,8 @@ class PSF(StampCarrier):
             pixel_scale=scale,
             fwhm_arcsec=float(cast(Any, header["FWHM"])) if "FWHM" in header else None,
             oversampling=int(cast(Any, header["OVERSAMP"])) if "OVERSAMP" in header else None,
+            signed=bool(header.get("SIGNED", False)),
+            contains_pixel=read_contains_pixel(header),
         )
         if normalise:
             psf = psf.with_unit_sum(f"the PSF of {fits_path}")

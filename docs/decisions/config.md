@@ -27,6 +27,13 @@ comparison with it.
 Kernels were once cut at their 90th percentile. The cut removed real stellar wings along with the noise floor,
 so it was turned off, and the radial taper alone removes the square edge of the stamp.
 
+## ePSF extraction recipe
+
+`EXTRACTION_RECIPES`
+
+The recipe `legacy` made the kernels of all networks up to December 2026. It stays the default, so that those
+kernels can be made again.
+
 ## Stars per PSF cluster
 
 `PSF_STARS_PER_CLUSTER`, `PSF_MIN_STARS_PER_CLUSTER`

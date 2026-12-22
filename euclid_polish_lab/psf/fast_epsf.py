@@ -9,9 +9,9 @@ same value (matches to floating-point round-off, ~1e-12).
 
 ``FastEPSFBuilder`` overrides only ``_resample_residual`` (the ~57%-of-runtime
 hot path); everything else — sigma-clipping, stacking, recentering,
-convergence, the ``_LegacyEPSFModel`` plumbing — is inherited unchanged. Any
-star whose sample points are not a complete grid (e.g. masked/NaN pixels)
-transparently falls back to stock photutils behavior.
+convergence, the smoothing, the ``_LegacyEPSFModel`` plumbing — is inherited
+unchanged. For a star with masked pixels the model is evaluated on the whole
+grid of its cutout and read at the unmasked pixels.
 
 See docs/superpowers/specs/2026-06-29-fast-epsf-builder-design.md.
 """
@@ -73,17 +73,16 @@ class FastEPSFBuilder(EPSFBuilder):
     """``EPSFBuilder`` with a gridded-spline residual resampling hot path."""
 
     def _resample_residual(self, star, epsf):
-        # Identical to photutils' implementation except the model evaluation
-        # uses the gridded spline path when the star's sample points form a
-        # complete separable grid (the common, fully-unmasked case).
-        x = star._xidx_centered
-        y = star._yidx_centered
-
+        # Identical to photutils' implementation except that the model is
+        # evaluated with the gridded spline path.
+        rows, columns = np.indices(star._data.shape)
         model = evaluate_on_grid(
-            epsf, x, y, x_0=0.0, y_0=0.0, shape=star._data.shape
+            epsf, columns - star.cutout_center[0], rows - star.cutout_center[1],
+            x_0=0.0, y_0=0.0, shape=star._data.shape,
         )
         if model is None:
-            model = epsf.evaluate(x=x, y=y, flux=1.0, x_0=0.0, y_0=0.0)
+            raise RuntimeError("the pixels of a star cutout do not form a grid")
+        model = model[~star.mask.ravel()]
 
         stardata = star._data_values_normalized - model
 

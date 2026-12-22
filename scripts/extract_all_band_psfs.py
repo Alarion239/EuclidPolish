@@ -28,6 +28,7 @@ Usage:
     python scripts/extract_all_band_psfs.py --stars-per-psf 100 --vis-pixels 256
     python scripts/extract_all_band_psfs.py --num-stars 100 --cutout-size 256
     python scripts/extract_all_band_psfs.py --bands VIS,Y_E
+    python scripts/extract_all_band_psfs.py --recipe corrected --psf-dir data/euclid_psf_corrected
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 import numpy as np
+from astropy.io import fits
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.io.tolerant import read_json
@@ -70,6 +72,7 @@ from euclid_polish_lab.psf.star_clusters import (
     cluster_star_indices,
     load_star_positions,
 )
+from euclid_polish_lab.sky.observation.psf_extraction import EXTRACTION_RECIPES, LEGACY
 
 
 @dataclass(frozen=True)
@@ -187,6 +190,15 @@ def parse_args() -> argparse.Namespace:
                     help="Output directory for the band-keyed PSF FITS files")
     ap.add_argument("--bands", default=",".join(b.name for b in Config.BANDS),
                     help="Comma-separated list of bands to process")
+    ap.add_argument("--recipe", choices=tuple(EXTRACTION_RECIPES), default=LEGACY,
+                    help="How the stars are stacked. 'legacy': no smoothing, every "
+                         "cutout divided by its sum. 'corrected': NISP smoothed "
+                         "('quadratic'), a local sky subtracted from every star and "
+                         "its neighbors masked. Default %(default)s.")
+    ap.add_argument("--overwrite", action="store_true",
+                    help="Replace kernels in --psf-dir that were made with another "
+                         "--recipe. Without it the script stops, because records "
+                         "and rotation pools are made from those kernels.")
     ap.add_argument("--max-procs", type=int, default=4,
                     help="Parallel ePSF (cluster) builds — set to the number "
                          "of allocated CPUs. Every pending (band, cluster) "
@@ -250,6 +262,7 @@ def load_accepted_band(
         psf_size=psf_size,
         output_size=args.output_size,
         oversampling=band.epsf_oversampling,
+        **EXTRACTION_RECIPES[args.recipe].settings(band.name),
     )
     print(f"  psf-size:    {psf_size} px (native centred crop from each star)")
     extractor = PSFExtractor(cfg)
@@ -285,6 +298,7 @@ def _print_settings(args: argparse.Namespace, bands: list[BandConfig], n_workers
           + (f"  (from {args.output_size}, bumped to odd)"
              if out_side != args.output_size else ""))
     print(f"  psf-dir      = {args.psf_dir}")
+    print(f"  recipe       = {args.recipe}")
     print(f"  workers      = {n_workers} parallel ePSF builds\n")
 
 
@@ -354,7 +368,7 @@ def _build_cluster_psf(payload: tuple[PSFExtractionConfig, float, list[tuple[int
     extractor = PSFExtractor(cfg)
     stars = extractor.extract_psf_stars_from_files(cutout_files)
     epsf, fitted_stars = extractor.build_epsf_from_stars(stars)
-    psf = extractor.psf_from_epsf(epsf, scale)
+    psf = extractor.cluster_psf(epsf, scale)
     del fitted_stars, epsf, stars
     return psf
 
@@ -433,9 +447,34 @@ class EpsfBuilds:
                 return
 
 
-def _save_band(band: str, filename: str, psf_set: PSFSet, psf_dir: str) -> None:
+def _write_recipe_cards(path: str, cfg: PSFExtractionConfig) -> None:
+    """Write the choices of the recipe into a kernel file. Files without the cards are legacy ones."""
+    if cfg.smoothing_kernel is not None:
+        fits.setval(path, "SMOOTHK", value=cfg.smoothing_kernel,
+                    comment="EPSFBuilder smoothing kernel")
+    if cfg.local_background is not None:
+        fits.setval(path, "LOCALSKY", value=True, comment="Local sky subtracted, neighbors masked")
+
+
+def kernels_of_another_recipe(bands: list[BandConfig], recipe: str, psf_dir: str) -> list[str]:
+    """The kernel files in ``psf_dir`` that a run with ``recipe`` would replace by kernels of another kind."""
+    others = []
+    for band in bands:
+        path = os.path.join(psf_dir, band.psf_fits_filename)
+        if not os.path.isfile(path):
+            continue
+        header = fits.getheader(path)
+        wanted = EXTRACTION_RECIPES[recipe].settings(band.name)
+        found = (header.get("SMOOTHK"), bool(header.get("LOCALSKY", False)))
+        if found != (wanted["smoothing_kernel"], wanted["local_background"] is not None):
+            others.append(path)
+    return others
+
+
+def _save_band(band: str, stars: BandStars, psf_set: PSFSet, psf_dir: str) -> None:
     os.makedirs(psf_dir, exist_ok=True)
-    saved = psf_set.save(psf_dir, filename=filename)
+    saved = psf_set.save(psf_dir, filename=stars.filename)
+    _write_recipe_cards(saved, stars.cfg)
     # A rotation pool made from the former kernels would silently stay in use for training.
     stale_pool = os.path.join(psf_dir, f"euclid_psf_rotpool_{band}.fits")
     if os.path.isfile(stale_pool):
@@ -473,7 +512,7 @@ def merge_bands(
             [PSF.from_fits(cache.path(band, i)) for i in built],
             centroids=[clusters.centroids[i] for i in built] if clusters.centroids else None,
             n_stars=[clusters.star_counts[i] for i in built])
-        _save_band(band, stars_by_band[band].filename, psf_set, psf_dir)
+        _save_band(band, stars_by_band[band], psf_set, psf_dir)
     return written
 
 
@@ -487,6 +526,11 @@ def main() -> int:
         print(f"✗ --output-size must be positive, got {args.output_size}.")
         return 1
     bands = [Config.get_band(name.strip()) for name in args.bands.split(",") if name.strip()]
+    others = kernels_of_another_recipe(bands, args.recipe, args.psf_dir)
+    if others and not args.overwrite:
+        print(f"✗ {', '.join(others)} was not made with --recipe {args.recipe}. Write to another folder with "
+              "--psf-dir, or replace the kernels on purpose with --overwrite.")
+        return 1
     n_workers = max(1, int(args.max_procs))
     _print_settings(args, bands, n_workers)
 
@@ -499,7 +543,7 @@ def main() -> int:
         return 0
 
     cache = EpsfCache(args.cache_dir or os.path.join(args.psf_dir, ".epsf_cache"))
-    cache.prepare({
+    signature = {
         "version": 1,
         "bands": list(stars_by_band),
         "output_size": odd_output_size(args.output_size),
@@ -507,7 +551,11 @@ def main() -> int:
         "min_stars_per_psf": int(args.min_stars_per_psf),
         "clusters": [sorted(stars) for stars in clusters.members],
         "accepted_per_band": {band: len(stars.accepted) for band, stars in stars_by_band.items()},
-    })
+    }
+    if args.recipe != LEGACY:
+        # A cache from before the recipes has no key, and its kernels are legacy ones.
+        signature["recipe"] = EXTRACTION_RECIPES[args.recipe].record(list(stars_by_band))
+    cache.prepare(signature)
     EpsfBuilds(stars_by_band, clusters, cache, reporter).run(n_workers)
     written = merge_bands(bands, stars_by_band, clusters, cache, args.psf_dir, reporter)
 

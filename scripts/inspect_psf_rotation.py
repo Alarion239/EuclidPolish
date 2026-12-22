@@ -48,7 +48,8 @@ def _load_psf(path: str, hdu: int) -> PSF:
                 f"image HDU(s); 0 = primary/mean)")
         data, header = planes[hdu]
         pixel_scale = number(header, "PXSCALE", number(header, "PIXSCALE", 0.0))
-    return PSF(data=np.asarray(data, np.float32), pixel_scale=pixel_scale).with_unit_sum()
+    return PSF(data=np.asarray(data, np.float32), pixel_scale=pixel_scale,
+               signed=bool(header.get("SIGNED", False))).with_unit_sum()
 
 
 def _maybe_crop(psf: PSF, crop: int) -> PSF:

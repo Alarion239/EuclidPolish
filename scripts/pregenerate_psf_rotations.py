@@ -21,7 +21,10 @@ Sized for a FASRC login node — CPU-only, parallel across --workers:
     python scripts/pregenerate_psf_rotations.py --rotations 16 --workers 16
     python scripts/pregenerate_psf_rotations.py --crop 257      # 4x smaller
 
-Re-running overwrites (build is deterministic for a fixed --seed).
+Re-running overwrites (build is deterministic for a fixed --seed). A pool
+whose kernels had other wings, or another treatment of negative pixels, is
+replaced only with --overwrite: a run may still read it. Write the second
+pool of such a pair to its own folder with --out-dir.
 """
 
 from __future__ import annotations
@@ -43,6 +46,11 @@ from euclid_polish.psf.rotpool import (  # noqa: E402
     DEFAULT_ROTATIONS,
     build_rotation_pool,
 )
+from euclid_polish.sky.observation.psf_wings import (  # noqa: E402
+    AS_MEASURED,
+    PSF_WINGS,
+    psf_wing_laws,
+)
 
 
 def parse_args(argv=None):
@@ -50,7 +58,8 @@ def parse_args(argv=None):
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--psf-dir", default=Config.EUCLID_PSF_DIR,
                    help="Dir with the extracted band ePSF FITS files; the "
-                        "pools are written next to them.")
+                        "pools are written next to them unless --out-dir "
+                        "says otherwise.")
     p.add_argument("--rotations", type=int, default=DEFAULT_ROTATIONS,
                    help="Random roll angles per cluster kernel (the "
                         "unrotated original is always included as well). "
@@ -64,6 +73,19 @@ def parse_args(argv=None):
                         "VIS flux at 4x less disk/RAM — enough for the "
                         "crop-local on-the-fly forward; keep full size if "
                         "the pool must also serve full-field generation.")
+    p.add_argument("--wings", choices=PSF_WINGS, default=AS_MEASURED,
+                   help="Wings of the kernels. 'halo_matched' subtracts the "
+                        "flat pedestal of the star cutouts; the pool then "
+                        "holds the corrected kernels. Default %(default)s.")
+    p.add_argument("--keep-negative-pixels", action="store_true",
+                   help="Do not set negative pixels to zero after a roll. Live "
+                        "training with psf_negative_pixels='keep' needs such a "
+                        "pool. Kernels with corrected wings always keep them.")
+    p.add_argument("--out-dir", default=None,
+                   help="Folder of the pools. Default: the folder of the kernels.")
+    p.add_argument("--overwrite", action="store_true",
+                   help="Replace a pool that was built with other --wings or "
+                        "another choice of --keep-negative-pixels.")
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) // 2),
                    help="Parallel rotation workers (default: half the cores "
                         "— polite on a login node).")
@@ -78,7 +100,10 @@ def main() -> int:
           "these, so the loader never re-cleans)…")
     t0 = time.perf_counter()
     psf_sets = load_all_band_psf_sets(psf_dir=args.psf_dir,
-                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
+                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE,
+                                      wing_laws=psf_wing_laws(args.wings))
+    if args.keep_negative_pixels:
+        psf_sets = {name: pset.as_signed() for name, pset in psf_sets.items()}
     print(f"  loaded in {time.perf_counter() - t0:.1f} s")
 
     n_kernels = sum(p.n for p in psf_sets.values())
@@ -100,10 +125,14 @@ def main() -> int:
             print(f"  … {label}: {done}/{band_total} "
                   f"({time.perf_counter() - t0:.0f} s elapsed)", flush=True)
 
-    paths = build_rotation_pool(
-        psf_sets, psf_dir=args.psf_dir, rotations=int(args.rotations),
-        seed=int(args.seed), crop_to=crop, workers=int(args.workers),
-        on_progress=_prog)
+    try:
+        paths = build_rotation_pool(
+            psf_sets, psf_dir=args.out_dir or args.psf_dir, rotations=int(args.rotations),
+            seed=int(args.seed), crop_to=crop, workers=int(args.workers),
+            wings=args.wings, overwrite=args.overwrite, on_progress=_prog)
+    except FileExistsError as exc:
+        print(f"✗ {exc}")
+        return 2
 
     print(f"\n✓ pools built in {time.perf_counter() - t0:.0f} s:")
     for name, path in paths.items():

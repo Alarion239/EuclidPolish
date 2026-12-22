@@ -2,14 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
+from euclid_polish.sky.observation.psf_wings import AS_MEASURED, PSF_WINGS
 from euclid_polish_lab.psf.star_clusters import PSF_MIN_STARS_PER_CLUSTER, PSF_STARS_PER_CLUSTER
+from euclid_polish_lab.sky.observation.psf_extraction import EXTRACTION_RECIPES, LEGACY
 from euclid_polish_lab.web.steps.base import FASRCPipelineStep
 from euclid_polish_lab.web.steps.resources import (
     StepResources,
 )
-from euclid_polish_lab.web.steps.task_params import TaskParam, given_options, is_blank, is_on
+from euclid_polish_lab.web.steps.task_params import (
+    TaskParam,
+    TaskParamError,
+    given_options,
+    is_blank,
+    is_on,
+)
+
+
+def _require_own_folder(params: Mapping[str, Any], correction: str) -> None:
+    """Raise :class:`TaskParamError` if a job with ``correction`` would write to the folder in use."""
+    if is_blank(params.get("output_dir")):
+        raise TaskParamError(f"output_dir: is required with {correction}, because the default folder holds "
+                             "the files that records and training use")
 
 
 class VISNoiseSampleStep(FASRCPipelineStep):
@@ -208,6 +224,11 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
         TaskParam("num_stars", "int", 0,
                   "Cap on stars considered per band (0 = every good cutout).",
                   min=0),
+        TaskParam("recipe", "choice", LEGACY,
+                  "'corrected' smooths NISP, subtracts a local sky and masks neighbors.",
+                  choices=tuple(EXTRACTION_RECIPES)),
+        TaskParam("output_dir", "str", None,
+                  "Folder of the kernels (blank = the one in use). Required with 'corrected'."),
     )
 
     def __init__(self):
@@ -225,6 +246,13 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
             needs_gpu=False,
         )
 
+    def fill_task_params(self, form: Mapping[str, Any]) -> dict[str, Any]:
+        params = super().fill_task_params(form)
+        recipe = self.setting(params, "recipe")
+        if recipe != LEGACY:
+            _require_own_folder(params, f"the recipe {recipe!r}")
+        return params
+
     def build_command(self, params: dict[str, Any]) -> list[str]:
         command = [
             "scripts/extract_all_band_psfs.py",
@@ -240,6 +268,10 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
         output_size = int(params.get("output_size", 0) or 0)
         if output_size > 0:
             command += ["--output-size", str(output_size)]
+        command += given_options(params, {"output_dir": "--psf-dir"})
+        recipe = self.setting(params, "recipe")
+        if recipe != LEGACY:
+            command += ["--recipe", recipe]
         return command
 
 
@@ -262,6 +294,15 @@ class PSFRotationPoolStep(FASRCPipelineStep):
         TaskParam("seed", "int", None, "Angle-table seed (blank = random).",
                   prefill=False),
         TaskParam("crop", "int", 0, "Crop kernels to this side (0 = full).", min=0),
+        TaskParam("wings", "choice", AS_MEASURED,
+                  "'halo_matched' subtracts the flat pedestal of the star cutouts.",
+                  choices=PSF_WINGS),
+        TaskParam("keep_negative_pixels", "bool", False,
+                  "Do not clip negative pixels when a kernel is rolled."),
+        TaskParam("psf_dir", "str", None, "Folder of the kernels (blank = the one in use)."),
+        TaskParam("output_dir", "str", None,
+                  "Folder of the pools (blank = that of the kernels). Required with other wings or kept "
+                  "negative pixels."),
     )
 
     def __init__(self):
@@ -279,6 +320,15 @@ class PSFRotationPoolStep(FASRCPipelineStep):
             needs_gpu=False,
         )
 
+    def fill_task_params(self, form: Mapping[str, Any]) -> dict[str, Any]:
+        params = super().fill_task_params(form)
+        wings = self.setting(params, "wings")
+        if wings != AS_MEASURED:
+            _require_own_folder(params, f"the wings {wings!r}")
+        if self.setting(params, "keep_negative_pixels"):
+            _require_own_folder(params, "kept negative pixels")
+        return params
+
     def build_command(self, params: dict[str, Any]) -> list[str]:
         command = [
             "scripts/pregenerate_psf_rotations.py",
@@ -291,4 +341,10 @@ class PSFRotationPoolStep(FASRCPipelineStep):
         crop = self.setting(params, "crop")
         if crop > 0:
             command += ["--crop", str(crop)]
+        command += given_options(params, {"psf_dir": "--psf-dir", "output_dir": "--out-dir"})
+        wings = self.setting(params, "wings")
+        if wings != AS_MEASURED:
+            command += ["--wings", wings]
+        if self.setting(params, "keep_negative_pixels"):
+            command.append("--keep-negative-pixels")
         return command

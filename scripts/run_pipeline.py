@@ -58,6 +58,7 @@ from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
+from euclid_polish.sky.observation.psf_wings import AS_MEASURED, PSF_WINGS
 from euclid_polish.tng import box_face
 from euclid_polish.tng.radius_manifest import ensure_manifest
 from euclid_polish_lab.observability.stage_timer import StageTimer
@@ -111,6 +112,9 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
                     help="Directory containing per-band ePSF FITS files. A "
                          "missing band is an error unless "
                          "--allow-gaussian-psf is given.")
+    ap.add_argument("--psf-wings", choices=PSF_WINGS, default=AS_MEASURED,
+                    help="'halo_matched' subtracts the flat pedestal of the "
+                         "measured kernels when they are loaded. Default %(default)s.")
     ap.add_argument("--psf-warp-prob", type=float,
                     default=RECIPES["training"]["psf_warp_prob"],
                     help="Probability that each generated dirty exposure "
@@ -387,7 +391,8 @@ def _record_run(args: argparse.Namespace) -> RecordRun:
             observation=_observation_config_from_args(args),
             population=_population_payload(args) if with_galaxies else None,
             psf_dir=args.psf_dir,
-            require_empirical_psf=args.require_empirical_psf),
+            require_empirical_psf=args.require_empirical_psf,
+            psf_wings=args.psf_wings),
         seed=resolve_seed(args.seed),
         log=_log,
     )
