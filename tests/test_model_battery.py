@@ -192,20 +192,20 @@ def test_grid_outskirt_masks():
 
 
 def test_grid_stats_row_reads_the_protocol_windows():
-    U, N = 2, 4
-    s = {"pz32": np.zeros((U, 6, 6, 4)), "pz0": np.zeros((U, 7, 7, 4)), "z_e": np.zeros((U, N, 4)),
-         "amp_e": np.ones((U, N, 4)), "valid": np.ones((U, N), bool), "pvalid32": np.ones((U, 6, 6), bool)}
-    s["pz32"][0, 0, 0, :] = 4.0
-    s["pz0"][1, 0, 0, 0] = 7.0
-    s["z_e"][0, 1, :] = 3.5
+    origins = np.array(grid.stride_origins(grid.TILE, grid.TILE))
+    U, N = 2, len(origins)
+    s = {"z_e": np.zeros((U, N, 4)), "amp_e": np.ones((U, N, 4)), "valid": np.ones((U, N), bool)}
+    at = {tuple(o): i for i, o in enumerate(origins)}
+    s["z_e"][0, at[32, 32], :] = 4.0            # a real-sky protocol window
+    s["z_e"][1, at[0, 0], 0] = 7.0              # a synthetic one
     masks = {"real": np.ones((U, N), bool), "syn": np.ones((U, N), bool)}
     refs = {"lr_real": {"mean": np.full((U, N, 4), 2.0)}, "lr_syn": {"mean": np.full((U, N, 4), 2.0)}}
     meta = {"sigma_lr_real": [4.0] * 4, "sigma_lr_syn": [4.0] * 4}
-    row = grid.stats_row(s, s, masks, refs, meta)
+    row = grid.stats_row(s, s, masks, refs, meta, origins)
     assert row["real3"] == pytest.approx(4 / (2 * 36 * 4))
     assert row["syn3"] == pytest.approx(1 / (2 * 49 * 4)) and row["syn6"] == pytest.approx(1 / (2 * 49 * 4))
-    assert row["real_out3"] == pytest.approx(4 / (U * N * 4))
-    assert row["real_vis_and_h"] == 1.0
+    assert row["real_out3"] == pytest.approx(5 / (U * N * 4))
+    assert row["real_vis_and_h"] == pytest.approx(0.5)
     assert row["real_amp_hit"] == pytest.approx(0.5)
 
 

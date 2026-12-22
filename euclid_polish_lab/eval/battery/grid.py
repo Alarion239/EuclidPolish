@@ -14,6 +14,14 @@ pooled, on three samples:
 Reference rows (no model): the Euclid input (cubic ×2), JWST F200W, the truth
 and white noise. Shares are pooled over windows and bands; CIs and the paired
 differences resample tiles / fields.
+
+Every row is read from the stored per-window z-scores (:func:`protocol_windows`
+picks the non-overlapping ones), so there is one code path from image to number.
+A second path, the detector run on a whole cropped image, returned garbage in
+the runs made on the cluster: the contraction over the ring masks read the power
+spectra at wrong offsets after the first 16 windows (:mod:`.grid_selfcheck`). Because a failure of that
+kind is silent, :func:`reference_faults` compares the rows that involve no network
+with their known values and the report withholds the grid rows when they differ.
 """
 from __future__ import annotations
 
@@ -45,9 +53,18 @@ from euclid_polish_lab.training.grid_penalty import AxisExcess, default_detector
 
 W = 64
 BORDER = 32
+TILE = 510                      # side of the SR images of the real tiles and test fields
 SMOOTH = 2.0                    # Gaussian σ of the LR VIS smoothing (LR px)
 KNEE_FRAC = 0.2                 # asinh knee of the "a" statistics, × the per-SR-pixel noise
 NAMED = ("f200w-0141", "f200w-0038", "f200w-0106", "f200w-0362")
+#: ``(reference, row, words)`` of the rows that involve no network.
+KNOWN_ROWS = (("lr", "real3", "Euclid input, real sky"), ("lr", "syn3", "Euclid input, synthetic"),
+              ("truth", "syn3", "truth, synthetic"))
+#: Their share of windows at z >= 3: 1.6% to 2.1% in every sound battery run.
+KNOWN_SHARE = (0.01, 0.035)
+#: A capped run has too few windows for that range; only a gross failure shows.
+KNOWN_WINDOWS = 5000
+SMALL_SAMPLE_SHARE = (0.0, 0.1)
 #: The real tiles and synthetic fields of the figures.
 FIGURE_TILES = ("f200w-0141", "f200w-0038", "f200w-0106", "f200w-0362", "f200w-0205", "f200w-0415")
 
@@ -92,11 +109,13 @@ def window_stats(img: np.ndarray, origins) -> dict[str, np.ndarray]:
     return detector().statistics(tf.constant(np.transpose(wins, (0, 3, 1, 2))))
 
 
-def protocol_z(img: np.ndarray, border: int) -> np.ndarray:
-    """``border`` px dropped, then the detector's own non-overlapping windows."""
-    h, w = img.shape[:2]
-    crop = img[border:h - border, border:w - border] if border else img
-    return detector().zscore(tf.constant(crop[None].astype(np.float32))).numpy()[0]
+def protocol_windows(origins, border: int) -> np.ndarray:
+    """Indices of the ``origins`` that are the detector's non-overlapping windows
+    of an image with ``border`` px dropped on each side."""
+    last = TILE - border - W
+    return np.array([i for i, (y, x) in enumerate(origins)
+                     if border <= y <= last and border <= x <= last
+                     and (y - border) % W == 0 and (x - border) % W == 0], dtype=int)
 
 
 def lr_up(lr: np.ndarray) -> np.ndarray:
@@ -109,12 +128,9 @@ def image_stats(img: np.ndarray, knees, origins, nan_mask: np.ndarray | None = N
     """Every statistic of one ``(H, W, C)`` image."""
     out = {}
     valid = np.ones(len(origins), bool)
-    pvalid = np.ones((6, 6), bool)
     if nan_mask is not None:
         dil = ndimage.binary_dilation(nan_mask, structure=np.ones((27, 27), bool))
         valid = np.array([not dil[y:y + W, x:x + W].any() for y, x in origins])
-        pvalid = np.array([[not dil[32 + 64 * i:96 + 64 * i, 32 + 64 * k:96 + 64 * k].any() for k in range(6)]
-                           for i in range(6)])
         img = np.where(np.isfinite(img), img, 0.0).astype(np.float32)
     e = window_stats(img, origins)
     a = window_stats(np.arcsinh(img / np.asarray(knees, np.float32)).astype(np.float32), origins)
@@ -125,10 +141,7 @@ def image_stats(img: np.ndarray, knees, origins, nan_mask: np.ndarray | None = N
     hp = highpass(img)
     out["mean"] = np.stack([img[y:y + W, x:x + W].mean(axis=(0, 1)) for y, x in origins])
     out["hprms"] = np.stack([hp[y:y + W, x:x + W].std(axis=(0, 1)) for y, x in origins])
-    out["pz32"] = protocol_z(img, 32)
-    out["pz0"] = protocol_z(img, 0)
     out["valid"] = valid
-    out["pvalid32"] = pvalid
     return out
 
 
@@ -185,7 +198,7 @@ def prep(bt: Battery) -> tuple[dict, dict]:
         sm = np.concatenate([ndimage.gaussian_filter(lrs[t][..., 0].astype(np.float64), SMOOTH).ravel()[::7]
                              for t in tiles])
         sigs_r = noise_sigma(sm)
-        origins = stride_origins(510, 510, lo=0)
+        origins = stride_origins(TILE, TILE)
         cls_r = np.stack([window_classes(lrs[t][..., 0], sigs_r, origins) for t in tiles])
         syn_lr, fields = [], []
         for idx, lr, _rec in bt.records.fields(bt.limits.fields):
@@ -197,7 +210,7 @@ def prep(bt: Battery) -> tuple[dict, dict]:
                              for x in syn_lr])
         sigs_s = noise_sigma(sm)
         cls_s = np.stack([window_classes(x[..., 0], sigs_s, origins) for x in syn_lr])
-        inner = np.array([(32 <= y <= 510 - 32 - W) and (32 <= x <= 510 - 32 - W) for y, x in origins])
+        inner = np.array([(32 <= y <= TILE - 32 - W) and (32 <= x <= TILE - 32 - W) for y, x in origins])
         out_r = (cls_r[..., 0] >= 0.5) & (cls_r[..., 1] <= 30) & inner[None]
         out_s = (cls_s[..., 0] >= 0.5) & (cls_s[..., 1] <= 30) & inner[None]
         order = np.argsort(-out_r.sum(1), kind="stable")
@@ -378,21 +391,19 @@ def outskirt_masks(arrays: dict, catalogue: dict, refs: dict) -> dict[str, np.nd
 
 
 def stats_row(s_real: dict | None, s_syn: dict | None, masks: dict, refs: dict, meta: dict,
-              jwst: bool = False, outskirts: bool = True) -> dict:
-    """One row of the grid table, plus per-unit hits for the paired bootstraps."""
+              origins, outskirts: bool = True) -> dict:
+    """One row of the grid table, plus per-unit hits for the paired bootstraps.
+    ``origins`` are the windows that the statistics' second axis runs over."""
     r: dict = {}
     for dom, s in (("real", s_real), ("syn", s_syn)):
         if s is None:
             continue
-        if dom == "real":
-            valid = s["pvalid32"] if jwst else np.ones(s["pz32"].shape[:-1], bool)
-            units = per_unit(s["pz32"], valid)
-            r["real3"], r["real3_ci"], r["real_units"] = pooled(units), share_ci(units), units
-        else:
-            v = np.ones(s["pz0"].shape[:-1], bool)
-            units = per_unit(s["pz0"], v)
-            r["syn3"], r["syn6"] = pooled(units), pooled(per_unit(s["pz0"], v, 6.0))
-            r["syn3_ci"], r["syn_units"] = share_ci(units), units
+        at = protocol_windows(origins, BORDER if dom == "real" else 0)
+        z, valid = s["z_e"][:, at], s["valid"][:, at]
+        units = per_unit(z, valid)
+        r[f"{dom}3"], r[f"{dom}3_ci"], r[f"{dom}_units"] = pooled(units), share_ci(units), units
+        if dom == "syn":
+            r["syn6"] = pooled(per_unit(z, valid, 6.0))
         if not outskirts:
             continue
         m = masks[dom] & s["valid"]
@@ -412,39 +423,71 @@ def stats_row(s_real: dict | None, s_syn: dict | None, masks: dict, refs: dict, 
     return r
 
 
-def summary(bt: Battery, infos: list[ModelInfo]) -> dict:
-    meta, arrays = prep(bt)
-    catalogue = catalogue_masks(bt, meta, arrays)
-    refs = references(bt, meta, arrays)
-    masks = outskirt_masks(arrays, catalogue, refs)
-    rows = {}
-    for info in infos:
-        if bt.store.read(info, "grid") is None:
+def reference_faults(rows: dict) -> list[str]:
+    """What is wrong with the rows that involve no network, one line per row
+    that is away from its known value (empty when all are as expected)."""
+    faults = []
+    for name, key, label in KNOWN_ROWS:
+        row = rows.get(name) or {}
+        share = row.get(key)
+        if share is None:
             continue
-        s = model_stats(bt, info)
-        rows[info.spec] = stats_row(s["real"], s["syn"], masks, refs, meta)
-    ref_rows = {"jwst": stats_row(refs["jwst_real"], None, masks, refs, meta, jwst=True),
-                "lr": stats_row(refs["lr_real"], refs["lr_syn"], masks, refs, meta),
-                "truth": stats_row(None, refs["truth_syn"], masks, refs, meta),
-                "white": stats_row(refs["white_real"], refs["white_syn"], masks, refs, meta, outskirts=False)}
+        hits, n = row[f"{key.removesuffix('3')}_units"]
+        low, high = KNOWN_SHARE if n.sum() >= KNOWN_WINDOWS else SMALL_SAMPLE_SHARE
+        if not low <= share <= high:
+            faults.append(f"{label}: {100 * share:.1f}% of windows at z >= 3, expected "
+                          f"{100 * low:g}% to {100 * high:g}%")
+    return faults
+
+
+def summarize(meta: dict, arrays: dict, catalogue: dict, refs: dict, stats: dict, specs: list[str]) -> dict:
+    """The grid tables from stored statistics only (no model, no image).
+
+    ``stats`` maps a model spec to ``{"real", "syn"}`` statistics; ``specs`` is
+    the order of the run, the first one the baseline. When a reference row is
+    not as expected, ``refused`` says which and no grid row is given.
+    """
+    origins = arrays["origins"]
+    masks = outskirt_masks(arrays, catalogue, refs)
+    rows = {spec: stats_row(stats[spec]["real"], stats[spec]["syn"], masks, refs, meta, origins)
+            for spec in specs if spec in stats}
+    ref_rows = {"jwst": stats_row(refs["jwst_real"], None, masks, refs, meta, origins),
+                "lr": stats_row(refs["lr_real"], refs["lr_syn"], masks, refs, meta, origins),
+                "truth": stats_row(None, refs["truth_syn"], masks, refs, meta, origins),
+                "white": stats_row(refs["white_real"], refs["white_syn"], masks, refs, meta, origins,
+                                   outskirts=False)}
+    refused = reference_faults(ref_rows)
+    if refused:
+        rows, ref_rows = {}, {}
     vs = {}
-    if infos and infos[0].spec in rows:
-        base = rows[infos[0].spec]
-        for info in infos[1:]:
-            cur = rows.get(info.spec)
+    if specs and specs[0] in rows:
+        base = rows[specs[0]]
+        for spec in specs[1:]:
+            cur = rows.get(spec)
             if cur is None:
                 continue
-            vs[info.spec] = {key.removesuffix("_units"): paired(cur[key], base[key])
-                             for key in ("real_units", "syn_units", "real_out_units", "syn_out_units")
-                             if key in cur and key in base}
+            vs[spec] = {key.removesuffix("_units"): paired(cur[key], base[key])
+                        for key in ("real_units", "syn_units", "real_out_units", "syn_out_units")
+                        if key in cur and key in base}
 
     def public(r):
         return {k: v for k, v in r.items() if not k.endswith("_units")}
 
     return {"models": {k: public(v) for k, v in rows.items()},
-            "references": {k: public(v) for k, v in ref_rows.items()}, "vs_baseline": vs,
+            "references": {k: public(v) for k, v in ref_rows.items()}, "vs_baseline": vs, "refused": refused,
             "n_tiles": len(meta["tiles"]), "n_fields": len(meta["fields"]),
             "n_outskirt_windows": {"real": int(masks["real"].sum()), "syn": int(masks["syn"].sum())}}
+
+
+def summary(bt: Battery, infos: list[ModelInfo]) -> dict:
+    meta, arrays = prep(bt)
+    catalogue = catalogue_masks(bt, meta, arrays)
+    refs = references(bt, meta, arrays)
+    stats = {info.spec: model_stats(bt, info) for info in infos if bt.store.read(info, "grid") is not None}
+    out = summarize(meta, arrays, catalogue, refs, stats, [info.spec for info in infos])
+    for fault in out["refused"]:
+        bt.log(f"  ! grid rows withheld: {fault}")
+    return out
 
 
 def figure_keys(bt: Battery) -> set[str]:

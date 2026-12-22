@@ -674,8 +674,11 @@ def keep_keys(bt: Battery, tests) -> set[str]:
 def jobs(bt: Battery, infos: list[ModelInfo], summaries: dict, out_dir: str,
          tests) -> list[tuple[str, Callable[[], list[str | None]]]]:
     """``(name, job)`` per figure of the tests that ran; a job returns the
-    paths it wrote (``None`` entries for a figure with nothing to draw)."""
+    paths it wrote (``None`` entries for a figure with nothing to draw). The
+    grid figures show the same window statistics as the grid rows, so they are
+    left out where the summary withholds the rows."""
     fig_dir = os.path.join(out_dir, "figures")
+    withheld = {"grid"} if (summaries.get("grid") or {}).get("refused") else set()
 
     def path(name):
         return os.path.join(fig_dir, name)
@@ -694,7 +697,7 @@ def jobs(bt: Battery, infos: list[ModelInfo], summaries: dict, out_dir: str,
         ("synthetic", "synthetic fields", lambda: field_figures(bt, infos, path("fields_synthetic"))),
         ("growth", "curve of growth", lambda: [growth_figure(bt, infos, path("curve_of_growth.png"))]),
     ]
-    out = [(name, job) for test, name, job in out if test in tests]
+    out = [(name, job) for test, name, job in out if test in tests and test not in withheld]
     if any(t in tests for t in REAL_SKY_TESTS):
         out.append(("real sky", lambda: [real_sky_figure(bt, infos, path("fields_real_sky.png"))]))
     return out
