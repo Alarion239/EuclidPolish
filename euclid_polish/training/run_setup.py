@@ -457,7 +457,9 @@ def loss_floor_e(fraction: float, scale: int = 2, bands: Sequence[Band] = EUCLID
 
 
 def print_loss(settings: TrainSettings, *, bands: Sequence[Band], scale: int) -> None:
-    """Print the floor of the loss, if there is one."""
+    """Print the floor of the loss and the knees it scores, if they are set."""
+    if settings.scored_knees:
+        print("  loss scores the knees (e⁻): " + ", ".join(f"{knee:g}" for knee in settings.scored_knees))
     if settings.loss_floor:
         floor = loss_floor_e(settings.loss_floor, scale, bands)
         print("  loss floor (e⁻/HR px): "

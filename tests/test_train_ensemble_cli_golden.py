@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from tests.golden.added import without_added
 from tests.golden.make_train_ensemble_cli_golden import COMMAND_LINES, REFERENCE, describe
 from tests.golden.retired import without_retired
 
@@ -16,6 +17,7 @@ OTHER_FLAGS = {
     "output_knee": ("_StoreAction", None, None),
     "learn_output_knee": ("_StoreTrueAction", False, None),
     "loss_floor": ("_StoreAction", None, None),
+    "scored_knees": ("_StoreAction", None, None),
     "isotropy_penalty": ("_StoreAction", 0.0, None),
     "real_equivariance": ("_StoreAction", 0.0, None),
     "member_spec": ("_StoreAction", "", None),
@@ -45,4 +47,4 @@ def test_a_flag_keeps_its_type_and_default(name: str, expected: tuple, both: tup
 @pytest.mark.parametrize("line", COMMAND_LINES)
 def test_a_command_line_parses_as_before(line: str, both: tuple[dict, dict]) -> None:
     now, reference = both
-    assert now["parsed"][line] == without_retired(reference["parsed"][line])
+    assert without_added(now["parsed"][line]) == without_retired(reference["parsed"][line])

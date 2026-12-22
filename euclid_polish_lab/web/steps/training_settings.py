@@ -192,6 +192,7 @@ _FIXED: dict[str, dict[str, Any]] = {
 #: The settings that only one of the two networks has.
 _ONLY = {POLISH: {"asinh_knee", "loss"},
          EUCLID_POLISH: {"asinh_knees", "output_knee", "learn_output_knee", "loss_floor",
+                         "scored_knees",
                          *(name for name in FLAG_SETTINGS if GROUP_OF[name] == "penalties")}}
 
 

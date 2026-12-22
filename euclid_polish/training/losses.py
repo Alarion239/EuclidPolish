@@ -102,8 +102,24 @@ def knee_stretched_loss(loss: LossFunction, knees: Sequence[float]) -> LossFunct
     return _loss
 
 
+def _at_knees(loss: LossFunction, knees: Sequence[float], scored: Sequence[float],
+              n_bands: int) -> LossFunction:
+    """Return ``loss`` of the channels of the ``scored`` knees only, out of two images at all ``knees``."""
+    unknown = sorted(set(scored) - set(knees))
+    if unknown:
+        raise ValueError(f"scored_knees {unknown} are not among the input knees {list(knees)}")
+    if set(scored) == set(knees):
+        return loss
+    channels = [j * n_bands + c for j, q in enumerate(knees) if q in scored for c in range(n_bands)]
+
+    def _loss(sr, hr):
+        return loss(tf.gather(sr, channels, axis=-1), tf.gather(hr, channels, axis=-1))
+    return _loss
+
+
 def reconstruction_loss(name: str = "l1", *, n_bands: int, knees: Sequence[float] | None = None,
-                        floor_e: Sequence[float] | None = None) -> LossFunction:
+                        floor_e: Sequence[float] | None = None,
+                        scored_knees: Sequence[float] | None = None) -> LossFunction:
     """Build the loss of a network, which compares its output with the target as the network is stretched.
 
     Parameters
@@ -117,6 +133,8 @@ def reconstruction_loss(name: str = "l1", *, n_bands: int, knees: Sequence[float
     floor_e : sequence of float, optional
         Electrons per HR pixel, one value per band: the floor inside the stretch of EuclidPOLISH
         (:func:`knee_floored_loss`).
+    scored_knees : sequence of float, optional
+        Electrons. The knees among ``knees`` at which EuclidPOLISH is scored. None: all.
 
     Returns
     -------
@@ -126,13 +144,15 @@ def reconstruction_loss(name: str = "l1", *, n_bands: int, knees: Sequence[float
     Raises
     ------
     ValueError
-        If the network has no such loss.
+        If the network has no such loss, or if a knee of ``scored_knees`` is not one of ``knees``.
     """
     name = loss_for(EUCLID_POLISH if knees else POLISH, name)
     if not knees:
-        if floor_e:
-            raise ValueError("floor_e needs the knees of a network that outputs electrons")
+        if floor_e or scored_knees:
+            raise ValueError("floor_e and scored_knees need the knees of a network that outputs electrons")
         return _LOSSES[name]
+    balanced = (_at_knees(channel_balanced_loss, knees, scored_knees, n_bands) if scored_knees
+                else channel_balanced_loss)
     if floor_e:
-        return knee_floored_loss(channel_balanced_loss, knees, floor_e, n_bands)
-    return knee_stretched_loss(channel_balanced_loss, knees)
+        return knee_floored_loss(balanced, knees, floor_e, n_bands)
+    return knee_stretched_loss(balanced, knees)

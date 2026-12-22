@@ -110,7 +110,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
         values = {item.name: getattr(self, item.name) for item in fields(self)
                   if item.name in FACTS and item.name not in NETWORK_SETTINGS}
         if network.kind == POLISH:
-            values["loss_floor"] = None     # a run may set it for all its members, for those that have knees
+            # A run may set these for all its members, for those that have knees.
+            values["loss_floor"] = values["scored_knees"] = None
         recipe = TrainingRecipe(network=network).replace(**values, steps=int(self.target_steps), **run)
         recipe.check_electrons_in(self.forward_onthefly)
         return recipe
@@ -132,6 +133,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
         yield f"knee_loss={RETIRED['knee_loss']}"
         if self.loss_floor:
             yield f"loss_floor={self.loss_floor:g}σ"
+        if self.scored_knees:
+            yield f"scored_knees={_joined(self.scored_knees)}e"
         yield f"output_knee={self.output_knee:g}e (learned)"
 
     def _data_words(self) -> Iterable[str]:

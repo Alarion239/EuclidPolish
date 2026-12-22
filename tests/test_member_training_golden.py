@@ -14,6 +14,7 @@ from euclid_polish.training.recipe import MODEL_SETTINGS
 from euclid_polish.training.run_setup import TrainSettings
 from euclid_polish.training.settings import FACTS
 from euclid_polish.training.trainer import Trainer
+from tests.golden.added import without_added
 from tests.golden.make_member_training_golden import CASES, REFERENCE, run_case
 from tests.golden.retired import without_retired
 
@@ -36,6 +37,7 @@ def _effective(call: dict) -> dict:
     for facts in FACTS.values():
         if filled["train"].get(facts.keyword, ...) is None:
             filled["train"][facts.keyword] = facts.stands_for
+    filled["train"] = without_added(filled["train"])
     texts = {name: json.dumps(values, default=str) for name, values in filled.items()}
     # The folder of the copied records has a random name.
     return {"member": call["member"],
@@ -50,7 +52,7 @@ def test_a_run_is_unchanged(name):
     # One line per kept setting, in any order among themselves.
     assert [line for line in found["stdout"] if KEPT not in line] == [line for line in lines if KEPT not in line]
     assert sorted(found["stdout"]) == sorted(lines)
-    assert found["specs"] == [without_retired(spec) for spec in expected["specs"]]
+    assert [without_added(spec) for spec in found["specs"]] == [without_retired(spec) for spec in expected["specs"]]
     assert found["exit"] == expected["exit"]
     # The order of the keys is part of the file format.
     assert json.dumps(found["origins"]) == json.dumps(expected["origins"])

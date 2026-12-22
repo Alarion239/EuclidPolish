@@ -31,7 +31,7 @@ _PARAMS = {param.name: param for param in SETTING_PARAMS}
 WORDS = {
     "num_res_blocks": "depth", "batch_size": "batch", "asinh_knee": "knee", "asinh_knees": "knees",
     "output_knee": "output knee",
-    "icnr": "ICNR", "loss_floor": "loss floor", "galaxy_blur_prob": "blur",
+    "icnr": "ICNR", "loss_floor": "loss floor", "scored_knees": "scored knees", "galaxy_blur_prob": "blur",
     "galaxy_blur_fwhm_max": "blur FWHM",
     "galaxy_flux_scale_prob": "flux scaling", "smooth_light_prob": "smooth light",
     "isotropy_penalty": "isotropy", "real_equivariance": "equivariance", "psf_warp_prob": "PSF warp",

@@ -302,11 +302,19 @@ class LossSettings(Settings):
     loss_floor : float or None
         Floor inside the stretch of the loss, as a fraction of each band's noise per pixel. Detail below it
         earns nothing. ``None`` or 0: no floor. For EuclidPOLISH only.
+    scored_knees : tuple of float or None
+        Electrons. The input knees at which the loss compares output and target. The network still reads every
+        knee of ``asinh_knees``, and validation still scores every one. ``None``: all of them. With
+        ``loss_floor`` 1 the knees 0.001, 0.01 and 0.1 e- give almost the same error image (correlation above
+        0.99999999 in VIS, above 0.9999 in NISP, whose floor is nearer to 0.1 e-), so the eight knees of the
+        lab's recipe count light below the noise three times; naming 0.1, 1, 10, 100, 1000 and 10000 counts it
+        once. For EuclidPOLISH only.
     """
 
     loss: str | None = _setting(None, _loss_name, choices=LOSSES[POLISH], keyword="loss_norm",
                                 origin_key="loss_norm", recorded=Recorded.ALWAYS)
     loss_floor: float | None = _setting(None, Optional(NON_NEGATIVE))
+    scored_knees: tuple[float, ...] | None = _setting(None, Optional(distinct_knees))
 
     def _check_together(self) -> None:
         if self.loss_floor == 0:

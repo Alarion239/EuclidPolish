@@ -100,6 +100,7 @@ object decides these things, and says so when you change one.
 | `icnr` | network | `False` | Start the upsampling layer without a checkerboard |
 | `loss` | loss | `None` (`l1`; EuclidPOLISH `l2`) | `"l1"` or `"l2"`, on stretched images. EuclidPOLISH has only `"l2"`, the geometric mean over bands and knees |
 | `loss_floor` | loss | `None` | Ignore detail below this fraction of the pixel noise |
+| `scored_knees` | loss | `None` | Input knees that the loss scores; unset, all of them |
 | `isotropy_penalty` | penalties | `0.0` | Weight of the penalty on errors that prefer a direction, such as a pixel grid |
 | `isotropy_knee` | penalties | `None` (0.01 e⁻) | Knee at which that error is measured |
 | `isotropy_scales` | penalties | `None` (2 to 42 px) | Entries of window, shortest period, longest period, weight; HR pixels |

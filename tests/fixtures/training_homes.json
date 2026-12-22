@@ -8,6 +8,7 @@
   "icnr": false,
   "loss": null,
   "loss_floor": null,
+  "scored_knees": null,
   "isotropy_penalty": 0.0,
   "isotropy_knee": null,
   "isotropy_scales": null,
@@ -297,6 +298,37 @@
       [
        "min",
        0
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "scored_knees",
+    {
+     "dict": [
+      [
+       "type",
+       "list"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
       ],
       [
        "above_min",
@@ -1975,6 +2007,24 @@
    ]
   },
   "loss_floor": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
+  "scored_knees": {
    "dict": [
     [
      "recorded_with",
@@ -4013,6 +4063,7 @@
   "real_equivariance_mask": null,
   "loss": null,
   "loss_floor": null,
+  "scored_knees": null,
   "resume_track": "latest",
   "star_prior_payload": null
  },
