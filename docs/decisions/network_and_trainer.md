@@ -101,7 +101,13 @@ light.
   43 px. Long periods have 128 px windows.
 - Scales: the first members (233 to 235) had the one scale of 64 px and 3 to 21 px (`LEGACY_SCALES`). The
   largest anisotropy left, 2.6 to 3.5 times on the axes in every member, was at 2 to 3 px. That band has
-  about 400 times the gradient per unit of anisotropy (measured on member 235), so its weight is 0.003.
+  about 400 times the gradient per unit of anisotropy (measured on member 235), so its weight in
+  `DEFAULT_ISOTROPY_SCALES` is 0.003.
+- Weight of 2 to 3 px in the recipes (measured 2026-12-21): `euclid_polish()`, `production()` and members 257,
+  279, 285 and 291 use weight 1.0, not 0.003. In the finished networks the 2 to 3 px term then has 1.6 times
+  (291) and 3.6 times (279) the gradient of the loss (median over 10 batches of 4 test crops). Every scale from
+  3 to 48 px pushes at most 0.0002, against 0.06 for the loss, because its excess is below the tolerance. The
+  effect of the weight on image quality is not measured.
 - Tolerance 0.05 was not derived. It covers the scatter of the moving average and a bias of the reference of
   up to 3%. Members 263 (0.05) and 264 (0) were to compare it with 0 (2026-11-18), but their runs lost
   learning rate to the spike guard, so the comparison is not conclusive.

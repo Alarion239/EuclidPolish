@@ -54,6 +54,7 @@ def _differences(found: Any, expected: Any, path: tuple[str, ...], ordered: bool
     where = "/".join(path)
     if isinstance(expected, dict) and isinstance(found, dict):
         ordered = ordered or _is_ordered(path)
+        found = without_added(found)
         for key in sorted(expected.keys() - found.keys()):
             yield f"{where}/{key}: missing, expected {_short(expected[key])}"
         for key in sorted(found.keys() - expected.keys()):

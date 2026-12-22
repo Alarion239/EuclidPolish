@@ -53,7 +53,8 @@ _ORIGIN_ORDER = (
     "loss_norm", "noise_aug", "bootstrap", "forward_onthefly", "batch_size", "psf_subset", "crops_per_field",
     "hr_crop_size", "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "icnr",
     "starless", "jit_compile", "mixed_precision", "created_at", "commit", "noise_model", "asinh_knees",
-    "knee_loss", "loss_floor", "learned_output_knee", "noise_texture_jitter", "galaxy_blur_prob",
+    "knee_loss", "loss_floor", "scored_knees", "learned_output_knee", "noise_texture_jitter",
+    "galaxy_blur_prob",
     "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob", "galaxy_flux_scale_range", "smooth_light_prob",
     "smooth_light_re_arcsec", "smooth_light_level_sigma", "nisp_artefacts", "nisp_artefacts_input_version",
     "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
@@ -174,9 +175,11 @@ class TrainingRecipe:
     def _check_kind(self) -> None:
         kind = self.network.kind
         loss_for(kind, self.loss.loss)
-        for name in ("loss_floor", "isotropy_penalty", "real_equivariance"):
+        for name in ("loss_floor", "scored_knees", "isotropy_penalty", "real_equivariance"):
             need(kind == EUCLID_POLISH or not self._value(name),
                   f"{name}={self._value(name)!r} needs a learned output knee (learn_output_knee)")
+        need(self.loss.loss_floor or not self.loss.scored_knees,
+             f"scored_knees={self.loss.scored_knees!r} needs a noise floor of the loss (loss_floor)")
 
     def _check_live(self) -> None:
         for name in ("galaxy_blur_prob", "galaxy_flux_scale_prob", "smooth_light_prob"):

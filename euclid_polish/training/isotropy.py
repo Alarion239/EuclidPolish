@@ -30,8 +30,11 @@ imperfect one improves first.
 
 :class:`MultiScaleIsotropy` judges several scales, because one window size does not fit all periods: a 64 px
 window has too few bins at long periods to tell directions apart. Periods of 2 to 3 px have far more gradient
-per unit of anisotropy than longer ones, since one weight of the last layer moves every other pixel at once,
-and so get a small weight.
+per unit of anisotropy than longer ones, since one weight of the last layer moves every other pixel at once.
+The default scales therefore give them the weight 0.003. The recipes of ``TrainingRecipe`` give them the
+weight 1, and then this one scale is most of the penalty: in two trained networks its gradient is 1.6 and 3.6
+times that of the loss (median over batches), while each scale from 3 to 48 px pushes at most 0.0002 against
+the loss's 0.06.
 """
 
 from __future__ import annotations

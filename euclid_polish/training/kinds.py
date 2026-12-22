@@ -19,6 +19,9 @@ EUCLID_POLISH = "EuclidPOLISH"
 #: every knee, and the results are combined with equal weight.
 LOSSES = {POLISH: ("l1", "l2"), EUCLID_POLISH: ("l2",)}
 
+#: The value of ``scored_knees`` for which the loss scores, in every band, one of the knees below the floor.
+ONE_BELOW_FLOOR = "one_below_floor"
+
 #: The last commit with the networks and settings that are gone.
 LAST_COMMIT = "e9d992d4"
 

@@ -40,7 +40,7 @@ from euclid_polish.sky.observation.kernel_choices import (
 )
 from euclid_polish.sky.observation.noise import SOURCE_NOISE
 from euclid_polish.training import smooth_light, target_blur
-from euclid_polish.training.kinds import LOSSES, POLISH, loss_for, network_kind
+from euclid_polish.training.kinds import LOSSES, ONE_BELOW_FLOOR, POLISH, loss_for, network_kind
 from euclid_polish.training.setting_checks import (
     NON_NEGATIVE,
     POSITIVE,
@@ -74,8 +74,10 @@ DEFAULT_ISOTROPY_KNEE_E = 0.01
 #: ``(window, shortest period, longest period, weight)`` in HR pixels, of the members whose ``origin.json``
 #: has an isotropy penalty but no scales.
 LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
-#: The scales of a new network. The weight of the 2 to 3 px band gives it the same gradient per unit of
-#: anisotropy as the others.
+#: The scales of a network that names none. The 2 to 3 px band has the weight 0.003 here, because a unit of
+#: anisotropy there has about 400 times the gradient of one in the longer periods. The recipes
+#: (``TrainingRecipe.euclid_polish`` and ``production``) name their own scales, all of weight 1; at that
+#: weight the gradient of the 2 to 3 px band is 1.6 to 3.6 times that of the loss in a trained network.
 DEFAULT_ISOTROPY_SCALES: Scales = (*LEGACY_ISOTROPY_SCALES, (64.0, 2.0, 3.0, 0.003), (128.0, 21.0, 42.0, 1.0))
 #: Relative excess of one direction over its ring that costs nothing. It covers the scatter of the moving
 #: average and the small bias of the isotropic expectation.
@@ -309,11 +311,27 @@ class LossSettings(Settings):
     loss_floor : float or None
         Floor inside the stretch of the loss, as a fraction of each band's noise per pixel. Detail below it
         earns nothing. ``None`` or 0: no floor. For EuclidPOLISH only.
+    scored_knees : {"one_below_floor"} or None
+        Knees at which the loss compares output and target. The network still reads every knee of
+        ``asinh_knees``, and validation still scores every one. ``None``: all of them. ``"one_below_floor"``:
+        in every band, every knee above the floor of ``loss_floor`` and the largest one below it. All knees
+        below the floor have the same error image but for a factor. With ``loss_floor`` 1 and the knees 0.001,
+        0.01, ..., 10000 e- there are four of them in VIS (floor 5.1 e- per HR pixel) and three in NISP (floor
+        about 0.5), so the loss counts light below the noise four and three times; this setting counts it
+        once.
+
+        The loss is a geometric mean, so scoring fewer knees also lowers its gradient: to 0.25
+        times in VIS and 0.30 times in NISP where a pixel holds 0.3 sigma of the noise, and to 0.6 times at
+        30 sigma (a trained network on 8 test fields). The penalties on direction and rotation
+        (``isotropy_penalty``, ``real_equivariance``) then weigh more against the loss, by about 3 times
+        over a whole field. Their weights are not changed to make up for it. For EuclidPOLISH only.
     """
 
     loss: str | None = _setting(None, _loss_name, choices=LOSSES[POLISH], keyword="loss_norm",
                                 origin_key="loss_norm", recorded=Recorded.ALWAYS)
     loss_floor: float | None = _setting(None, Optional(NON_NEGATIVE))
+    scored_knees: str | None = _setting(None, Optional(one_of((ONE_BELOW_FLOOR,))),
+                                        choices=(ONE_BELOW_FLOOR,))
 
     def _check_together(self) -> None:
         if self.loss_floor == 0:

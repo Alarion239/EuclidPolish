@@ -375,8 +375,9 @@ class Model:
         recipe, bands = settings.recipe(self._network), self._instrument.bands
         loss = reconstruction_loss(
             recipe.loss_name, n_bands=len(bands), knees=self._network.asinh_knees,
-            floor_e=loss_floor_e(settings.loss_floor, self._scale, bands) if settings.loss_floor else None)
-        run_setup.print_loss(settings, bands=bands, scale=self._scale)
+            floor_e=loss_floor_e(settings.loss_floor, self._scale, bands) if settings.loss_floor else None,
+            scored=settings.scored_knees)
+        run_setup.print_loss(settings, bands=bands, scale=self._scale, knees=self._network.asinh_knees or ())
         network = (self._training_network(mixed_precision=settings.bf16)
                    if settings.xla or settings.bf16 else self._tf_model)
         run_setup.print_step(settings)

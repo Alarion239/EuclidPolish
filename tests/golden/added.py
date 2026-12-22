@@ -12,6 +12,7 @@ from euclid_polish.training.settings import FACTS, OBSERVATION_CORRECTIONS
 
 _OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS
         for spelling in (name, "--" + name.replace("_", "-"))}
+_OFF["scored_knees"] = FACTS["scored_knees"].absent
 #: A space, and in a job script the end of its line.
 _GAP = r" (?:\\\n *)?"
 _FLAGS = re.compile(f"{_GAP}(?:" + "|".join(f"{flag}{_GAP}{value}" for flag, value in _OFF.items()
