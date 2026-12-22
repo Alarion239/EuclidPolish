@@ -112,9 +112,9 @@ object decides these things, and says so when you change one.
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
 | `psf_warp_prob` | observation | `1.0` | Share of exposures with a warped PSF |
-| `psf_warp_alpha_max` | observation | `20.0` | Strongest warp, HR pixels |
+| `psf_warp_alpha_max` | observation | `5.0` | Strongest warp, HR pixels |
 | `psf_warp_sigma` | observation | `3.0` | Smoothness of the warp, HR pixels |
-| `saturation_mask_prob` | observation | `0.2` | Share of saturated sources with a blank core, if `blank_pixels` is off |
+| `saturation_mask_prob` | observation | `0.5` | Share of saturated sources with a blank core, if `blank_pixels` is off |
 | `noise_texture_jitter` | observation | `False` | Vary the number of dithered exposures |
 | `nisp_artefacts` | observation | `"off"` | `"real"`: paste and mask real NISP artifacts; `"mask"`: the mask alone |
 | `blank_pixels` | observation | `"dr1_light2"` | Blank the pixels no exposure measured, as in this release; `"off"`: none |

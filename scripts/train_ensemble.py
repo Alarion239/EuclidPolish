@@ -233,7 +233,7 @@ def _add_data_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--psf-warp-alpha-max",
              help="On-the-fly mode: upper bound for observation-PSF "
                   "elastic-warp alpha, sampled uniformly from [0,max] "
-                  f"per exposure. Default {_default('psf_warp_alpha_max')}, matching polish-pub.")
+                  f"per exposure. Default {_default('psf_warp_alpha_max')}; the original POLISH took 20.")
     _setting(p, "--psf-warp-sigma",
              help="On-the-fly mode: Gaussian smoothing scale of the "
                   "warp displacement field in HR pixels. "

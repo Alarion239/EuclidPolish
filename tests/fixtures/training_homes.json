@@ -20,9 +20,9 @@
   "forward_onthefly": false,
   "psf_subset": null,
   "psf_warp_prob": 1.0,
-  "psf_warp_alpha_max": 20.0,
+  "psf_warp_alpha_max": 5.0,
   "psf_warp_sigma": 3.0,
-  "saturation_mask_prob": 0.2,
+  "saturation_mask_prob": 0.5,
   "noise_texture_jitter": false,
   "nisp_artefacts": "off",
   "blank_pixels": "dr1_light2",
@@ -2981,7 +2981,7 @@
       ],
       [
        "psf_warp_alpha_max",
-       20.0
+       5.0
       ],
       [
        "psf_warp_sigma",
@@ -2989,7 +2989,7 @@
       ],
       [
        "saturation_mask_prob",
-       0.2
+       0.5
       ],
       [
        "blank_pixels",
@@ -3055,9 +3055,9 @@
   "star_prior_payload": null,
   "pixel_scale_arcsec": 0.05,
   "psf_warp_prob": 1.0,
-  "psf_warp_alpha_max": 20.0,
+  "psf_warp_alpha_max": 5.0,
   "psf_warp_sigma": 3.0,
-  "saturation_mask_prob": 0.2,
+  "saturation_mask_prob": 0.5,
   "target_fwhm_arcsec": 0.066,
   "noise_texture_jitter": false,
   "galaxy_blur_prob": 0.0,
@@ -3083,9 +3083,9 @@
   "add_saturation": true,
   "pixel_scale_arcsec": 0.05,
   "psf_warp_prob": 1.0,
-  "psf_warp_alpha_max": 20.0,
+  "psf_warp_alpha_max": 5.0,
   "psf_warp_sigma": 3.0,
-  "saturation_mask_prob": 0.2,
+  "saturation_mask_prob": 0.5,
   "noise_texture_jitter": false,
   "blank_pixels": "dr1_light2",
   "bright_star_far_field": false,
@@ -3995,9 +3995,9 @@
   "forward_onthefly": false,
   "psf_subset": null,
   "psf_warp_prob": 1.0,
-  "psf_warp_alpha_max": 20.0,
+  "psf_warp_alpha_max": 5.0,
   "psf_warp_sigma": 3.0,
-  "saturation_mask_prob": 0.2,
+  "saturation_mask_prob": 0.5,
   "noise_texture_jitter": false,
   "nisp_artefacts": "off",
   "blank_pixels": "dr1_light2",
@@ -4132,16 +4132,16 @@
    "Probability that each generated dirty exposure receives an elastic deformation of its shared empirical PSF. Default 1; 0 disables it."
   ],
   "psf_warp_alpha_max": [
-   20.0,
-   "Maximum observation-PSF elastic displacement in HR pixels; alpha is drawn uniformly from [0, max] for each exposure (default 20)."
+   5.0,
+   "Maximum observation-PSF elastic displacement in HR pixels; alpha is drawn uniformly from [0, max] for each exposure (default 5)."
   ],
   "psf_warp_sigma": [
    3.0,
    "Gaussian smoothing scale of the elastic displacement field in HR pixels (default 3)."
   ],
   "saturation_mask_prob": [
-   0.2,
-   "Only with --blank-pixels off: probability that an above-well source receives a dark rectangular core in generated train, validate, and test data. Default 0.2; capped at 0.5 so intact bright cores remain common."
+   0.5,
+   "Only with --blank-pixels off: probability that an above-well source receives a dark rectangular core in generated train, validate, and test data. Default 0.5, the largest value allowed, so that intact bright cores remain common."
   ],
   "blank_pixels": [
    "dr1_light2",

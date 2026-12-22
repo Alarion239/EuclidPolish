@@ -120,7 +120,7 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
                     default=RECIPES["training"]["psf_warp_alpha_max"],
                     help="Maximum observation-PSF elastic displacement in HR "
                          "pixels; alpha is drawn uniformly from [0, max] "
-                         "for each exposure (default 20).")
+                         "for each exposure (default 5).")
     ap.add_argument("--psf-warp-sigma", type=float,
                     default=RECIPES["training"]["psf_warp_sigma"],
                     help="Gaussian smoothing scale of the elastic "
@@ -130,8 +130,8 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
                     help="Only with --blank-pixels off: probability that an "
                          "above-well source receives a dark rectangular core "
                          "in generated train, validate, and test data. "
-                         "Default 0.2; capped at 0.5 so intact bright cores "
-                         "remain common.")
+                         "Default 0.5, the largest value allowed, so that "
+                         "intact bright cores remain common.")
     ap.add_argument("--blank-pixels", default=RECIPES["training"]["blank_pixels"],
                     choices=blank_pixel_releases() + ("off",),
                     help="Blank (zero) the pixels no exposure of the stack "

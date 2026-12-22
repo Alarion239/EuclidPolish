@@ -190,6 +190,8 @@ def live_crops(seed: int, *, side: int = SMALL_FIELD_SIDE, crop: int = 64, visit
     Each call makes its own generator from a child of the seed; its state after
     the call is the one stored.
     """
+    # The warp and the blackout of these references, which no change of the training defaults moves.
+    knobs = {"psf_warp_alpha_max": 20.0, "saturation_mask_prob": 0.2, **knobs}
     if inject_stars:
         knobs = {"star_prior_payload": star_prior(), "star_density_arcmin2": 1200.0, **knobs}
     forward = OnTheFlyForward(psf_sets(), seed=seed, crops_per_field=2, hr_crop_size=crop,

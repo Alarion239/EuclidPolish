@@ -29,11 +29,14 @@ NUM_RES_BLOCKS = 32
 
 # Elastic warp of the PSF: displacement amplitude ~ Uniform(0, alpha_max) HR pixels, smoothed over
 # sigma HR pixels. One warped PSF serves all sources of an exposure; the target is never deformed.
+# Up to 5, it moves the core of the VIS kernel by 8 mas and squeezes it by 5%; up to 20, as in the original
+# POLISH, by 28 mas and 17% (docs/decisions/config.md#psf-warp).
 PSF_WARP_PROB = 1.0
-PSF_WARP_ALPHA_MAX = 20.0
+PSF_WARP_ALPHA_MAX = 5.0
 PSF_WARP_SIGMA = 3.0
-# Real fields keep most cores just above the well, so training shows both cases.
-SATURATION_MASK_PROB = 0.2
+# Training shows intact and dark cores of stars just above the well equally often. It acts only without
+# blank pixels, which have their own model of the cores.
+SATURATION_MASK_PROB = 0.5
 # The blank pixels of the DR1 mosaics with the refitted persistence light (a tenth of the faint
 # halo, a quarter more bright neighbors), see sky/observation/blank_pixels.py. A continued member
 # keeps the release its origin.json names.
