@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from flask import Flask, abort, jsonify, request
 
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
+    COLOR_SFR_FAINT_COLORS,
+    COLOR_SFR_NOISE_REMOVALS,
+    DEEPEST_ROWS,
+    ONE_GAUSSIAN,
+)
 from euclid_polish_lab.catalog.client import EuclidCatalog
 from euclid_polish_lab.population.calibration.galaxy_fit import fit_euclid_joint_galaxy_candidate
 from euclid_polish_lab.population.census.collect import refresh_cached_euclid_population_multi
@@ -134,12 +141,39 @@ def api_query_q1_galaxy_counts():
 
     The star counts and colors have their own action on Synthetic › Stars.
     """
-    catalog = archive_catalog()
+    catalog, color_method = archive_catalog(), _requested_color_method()
     return start_job(
-        "galaxy distributions: MER + PHZ queries and fits", lambda cap: _query_and_fit(cap, catalog))
+        "galaxy distributions: MER + PHZ queries and fits",
+        lambda cap: _query_and_fit(cap, catalog, color_method))
 
 
-def _query_and_fit(cap: Any, catalog: EuclidCatalog) -> dict[str, Any]:
+def _requested_color_method() -> dict[str, str]:
+    """How the fit treats the colors: ``color_noise_removal`` and ``faint_colors`` of the form.
+
+    What the form leaves out stays as in the active calibration, so that a refit never changes it unasked.
+    """
+    model = (joint_galaxy_state().get("active") or {}).get("color_sfr_model") or {}
+    active = {
+        "color_noise_removal": model.get("noise_removal", ONE_GAUSSIAN),
+        "faint_colors": model.get("faint_colors", DEEPEST_ROWS),
+    }
+    choices = {"color_noise_removal": COLOR_SFR_NOISE_REMOVALS, "faint_colors": COLOR_SFR_FAINT_COLORS}
+    method = {name: request.form.get(name) or value for name, value in active.items()}
+    for name, known in choices.items():
+        if method[name] not in known:
+            raise Refused(f"{name} cannot be {method[name]!r}; use one of {', '.join(known)}.")
+    return method
+
+
+def _fit_candidate(cap: Any, color_method: dict[str, str]) -> dict[str, Any]:
+    """Fit the candidate and write to the log how its colors were treated."""
+    candidate = fit_euclid_joint_galaxy_candidate(**color_method)
+    cap.write(f"colors: noise removal {color_method['color_noise_removal']}, "
+              f"faint colors {color_method['faint_colors']}\n")
+    return candidate
+
+
+def _query_and_fit(cap: Any, catalog: EuclidCatalog, color_method: dict[str, str]) -> dict[str, Any]:
     queries = _APERTURE_QUERIES + Q1_GALAXY_RADIUS_TOTAL_QUERIES
     total = queries + 3
     counts = query_q1_galaxy_aperture_counts(
@@ -152,7 +186,7 @@ def _query_and_fit(cap: Any, catalog: EuclidCatalog) -> dict[str, Any]:
     cap.tick(queries, total, "fit Q1 VIS 2FWHM straight line")
     brightness_fit = fit_q1_galaxy_aperture_counts()
     cap.tick(queries + 1, total, "fit aggregate Sersic R_e and MER FWHM relations")
-    joint_fit = fit_euclid_joint_galaxy_candidate()
+    joint_fit = _fit_candidate(cap, color_method)
     cap.tick(queries + 2, total, "rebuild galaxy-distribution plots")
     plots = build_galaxy_distributions()
     cap.tick(total, total, "MER + PHZ galaxy population ready")
@@ -234,18 +268,21 @@ def api_fit_galaxy_prior():
     cached Q1 brackets — the VIS 2FWHM line, the joint size + colour/SFR
     candidate, then the plots. Nothing is queried, so no login is needed;
     400 until every aperture checkpoint and Rₑ bracket is cached (the
-    query job, How this is produced, fills them)."""
+    query job, How this is produced, fills them). The form may name the
+    treatment of the colors (:func:`_requested_color_method`)."""
     missing = galaxy_fit_missing(_q1_counts_state(), _q1_radius_state())
     if missing:
         raise Refused(missing)
-    return start_job("galaxy distributions: fit the prior from cached Q1 data", _fit_from_cache)
+    return start_job(
+        "galaxy distributions: fit the prior from cached Q1 data",
+        partial(_fit_from_cache, color_method=_requested_color_method()))
 
 
-def _fit_from_cache(cap: Any) -> dict[str, Any]:
+def _fit_from_cache(cap: Any, color_method: dict[str, str]) -> dict[str, Any]:
     cap.tick(0, 3, "fit Q1 VIS 2FWHM straight line")
     fit_q1_galaxy_aperture_counts()
     cap.tick(1, 3, "fit aggregate Sersic R_e, MER FWHM and the color forest")
-    joint_fit = fit_euclid_joint_galaxy_candidate()
+    joint_fit = _fit_candidate(cap, color_method)
     cap.tick(2, 3, "rebuild galaxy-distribution plots")
     plots = build_galaxy_distributions()
     cap.tick(3, 3, "galaxy prior candidate ready")
