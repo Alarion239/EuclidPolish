@@ -44,14 +44,14 @@ move for rare point sources. L2 gives erased stars a high loss, so there the gua
 and its stall detector cut the learning rate during slow genuine climbs. It therefore acts on L1 only, and
 it is off by default since 2026-09-25.
 
-A plateau cut is taken back at a new best PSNR. The stall counter restarts with it: at the end of job
+A plateau cut is taken back at a new best checkpoint. The stall counter restarts with it: at the end of job
 27315806 the loss watcher cut the rate again in the same evaluation, and the rate went up and down.
 
 ## Gradient-spike guard
 
 `spike_guard.spike_threshold`, `spike_guard.resume_peak_seeds`
 
-A spike restores the last checkpoint instead of skipping the step: skipping freezes a network that has
+A spike restores the last healthy validation instead of skipping the step: skipping freezes a network that has
 already diverged. The bar was a flat 50 at first. Networks with low knees or a tilted loss have larger
 ordinary gradients, and each of these runs was rolled back for them until its learning rate was halved away:
 
@@ -127,6 +127,43 @@ The penalty asks for equivariance during training, on the sky that has no truth.
   and the penalty left a rim of +0.03 e- on the outer 3 SR px. Both places are no longer charged. Member 279
   with the mask has no empty patch and is otherwise equal to 278. Members without a recorded mask ran
   unmasked.
+
+## What selects the best checkpoint
+
+`full_loss.FullLoss`, `settings.ScheduleSettings.checkpoint_metric`
+
+Until 2026-12-21 the highest PSNR of the validation images marked the best checkpoint. The PSNR does not see
+the penalties, and the real-sky term ramps in: the best checkpoint of member 279 by PSNR is from step 185k, before
+its term started at 201k. The full loss counts every term at its final weight on fixed images, so it can compare a
+checkpoint from before the ramp with one from after it.
+
+Checked on 30 synthetic test fields and 48 real Q1 crops of EDF-F and EDF-S, with the weights of 279 (isotropy
+0.5, equivariance 0.3). Parts include their weights, in units of 0.001; errors are delete-one jackknife over fields
+and crops.
+
+| Member 279 at step | Full loss | Accuracy | Isotropy | Equivariance | PSNR, dB |
+|---|---|---|---|---|---|
+| 100k | 29.6 ± 2.3 | 10.9 | 7.9 | 10.7 | 54.33 |
+| 185k (best by PSNR) | 32.0 ± 2.4 | 11.0 | 8.6 | 12.4 | 54.34 |
+| 250k | 21.0 ± 1.6 | 10.9 | 8.1 | 2.0 | 54.08 |
+| 500k | 19.8 ± 1.4 | 11.1 | 8.2 | 0.6 | 53.91 |
+| 900k | 19.7 ± 1.5 | 11.0 | 8.2 | 0.6 | 54.05 |
+
+Step 900k is lower than step 185k by 12.3 ± 1.6, almost all of it equivariance; the PSNR prefers 185k by
+0.30 ± 0.06 dB. Members 278 and 285 show the same drop where their terms start. Two limits:
+
+- After the ramp the differences are small: 500k and 900k differ by 0.09 ± 0.15.
+- Most of the isotropy part is noise of a finite set. It falls from 23 with 5 fields to 8 with 30, so it compares
+  checkpoints on the same images only, and tells these apart no better than ± 0.8.
+
+## The last validation
+
+`checkpoints.RunCheckpoints.last`
+
+A resume took the newest of the best checkpoints. A run whose score had not improved for a while lost all
+steps since then at every time limit, its learning-rate halvings and gradient peaks were lost too, and the stream
+of examples started from its beginning. `last/` holds the complete state of the last two validations that no guard
+objected to. A spike goes back there as well: the best checkpoint can be far older than the spike.
 
 ## Checkpoints kept at the end
 
