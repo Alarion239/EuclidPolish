@@ -25,6 +25,7 @@ from euclid_polish_lab.visualization.population_plates import (
 )
 from euclid_polish_lab.web import errors, euclid_session
 from euclid_polish_lab.web.errors import Refused, flag_arg, refusing
+from euclid_polish_lab.web.helpers.american import american
 from euclid_polish_lab.web.helpers.figure_download import requested_format, send_figure
 from euclid_polish_lab.web.helpers.galaxy_distributions import (
     build_galaxy_distributions,
@@ -117,7 +118,7 @@ def api_galaxy_distributions():
         "authenticated": euclid_session.is_authenticated(),
         "q1_counts": _q1_counts_state(),
         "q1_radius": _q1_radius_state(),
-        "calibration": joint_galaxy_state_summary(),
+        "calibration": american(joint_galaxy_state_summary()),
     })
 
 

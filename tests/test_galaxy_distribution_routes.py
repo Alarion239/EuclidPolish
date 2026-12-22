@@ -37,6 +37,22 @@ def test_status_route_returns_plot_payload(monkeypatch):
     assert "stellar_colors" not in payload
 
 
+def test_the_calibration_text_is_served_in_american_spelling(monkeypatch):
+    app = Flask(__name__)
+    monkeypatch.setattr(routes, "read_galaxy_distributions", lambda **_kwargs: {})
+    monkeypatch.setattr(routes, "availability", dict)
+    monkeypatch.setattr(routes, "_q1_counts_state", lambda: None)
+    monkeypatch.setattr(routes, "_q1_radius_state", lambda: None)
+    monkeypatch.setattr(routes.euclid_session, "is_authenticated", lambda: False)
+    stored = {"active": {"provenance": {"colors": "neighbourhood colours", "path": "/data/catalogue.json"}}}
+    monkeypatch.setattr(routes, "joint_galaxy_state_summary", lambda: stored)
+    routes.register(app)
+
+    calibration = app.test_client().get("/api/galaxy-distributions").get_json()["calibration"]
+
+    assert calibration["active"]["provenance"] == {"colors": "neighborhood colors", "path": "/data/catalogue.json"}
+
+
 def test_galaxy_distribution_plate_route_serves_inline_svg(monkeypatch):
     app = Flask(__name__)
     monkeypatch.setattr(
