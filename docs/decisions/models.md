@@ -6,8 +6,8 @@ fields of the time; scores on different test fields cannot be compared.
 
 ## Member 279, since 2026-11-25
 
-A fork of member 257 with the real-sky penalty, its mask and blank pixels; its recipe is
-`TrainingRecipe.production()` ([training.md](training.md#the-production-recipe)).
+A fork of member 257 with the real-sky penalty, its mask and blank pixels. It is not one-shot; the recipe of a
+new network is [another](training.md#the-euclidpolish-recipe).
 
 ## Member 257
 

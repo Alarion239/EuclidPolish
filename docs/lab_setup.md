@@ -81,7 +81,7 @@ python scripts/timetravel.py list
 ```
 
 The commands to generate data, train and evaluate are on the [data](data_preparation.md#records),
-[training](production_training.md#the-production-command) and [evaluation](evaluation.md) pages.
+[training](production_training.md#the-recipe) and [evaluation](evaluation.md) pages.
 `python main.py` opens the interactive menu of the lab, in a terminal; the `euclid-polish-lab` command of the
 installed lab does the same. The [lab's README](../euclid-polish-lab/README.md) lists its commands.
 

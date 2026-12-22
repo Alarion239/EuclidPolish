@@ -161,7 +161,7 @@ model = ep.train(data, "runs/mine", recipe=ep.TrainingRecipe.small(steps=2_000))
 
 `TrainingRecipe` is a frozen dataclass with one field per setting, grouped as `network`, `loss`,
 `penalties`, `observation`, `scene`, `schedule` and `execution`. It validates itself, converts to and from
-`MemberTrainSpec`, `origin.json` and plain dicts, and offers `production()` and `small()`.
+`MemberTrainSpec`, `origin.json` and plain dicts, and offers `small()`.
 `Model.train(recipe=..., data=...)` accepts it; the old keywords stay. Every training run writes
 `origin.json` and `polish.json`, so any trained folder reloads.
 

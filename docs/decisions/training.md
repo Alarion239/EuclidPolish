@@ -55,14 +55,33 @@ the diverged ones and exits with 1.
 Read from the shared file system, 1000 steps took between 48 and 100 s depending on what other jobs did. The
 records are copied to the node first.
 
-## The production recipe
+## The EuclidPOLISH recipe
 
-`TrainingRecipe.production`
+`TrainingRecipe.euclid_polish`
 
-The settings are those that `origin.json` of member 279 records, the production model since 2026-11-25. It is a
-fork of member 257, which had trained for 15 million steps without blank pixels and without the
-equivariance penalty, so a run from scratch with this recipe is not a copy of it. `evaluate_every` is not
-recorded; 5000 is the spacing of the validations in its training log.
+One recipe, one run. A network that is reached through forks and continued runs is hard to train again, so the
+recipe starts from random weights and fixes every setting at the start (owner's decision, 2026-12-21).
+
+The settings are those that the `origin.json` of member 285 (3,000,000 steps from random weights,
+2026-11-29) and of member 291 (its fork for 1,000,000 more steps, with smooth light, 2026-12-07) share.
+`tests/test_one_shot_recipe.py` holds those of 291 and names each difference:
+
+- **Steps:** 4,000,000, as many as the two runs had together.
+- **Learning rate:** 5·10⁻⁴ to 2·10⁻⁵. The files do not record it; the job script of 285 names 5·10⁻⁴, the
+  peak of a run from random weights. The fork that made 291 started at 10⁻⁴.
+- **Real-sky ramp:** from 0.223333 to 0.446667 of the run, as in 285. 291 ramped in within 1% of its steps,
+  because its source already had the term.
+- **Smooth light:** probability 0.2 from the first step, not only in the last million.
+- **Selection:** the lowest [full loss](training.md), not the highest validation PSNR.
+- **Blank pixels:** `dr1`, which both used, although a new run's default is `dr1_light2`. A control run
+  (member 290) found that release does not close the holes on real sky.
+- **ICNR** is off, as in both. The Train page takes every such choice from the recipe.
+
+No network has been trained with this recipe yet. 285 also had its learning rate halved twice by the spike
+guard after a restart, which a resumed run no longer does.
+
+There is no recipe of the earlier production network, member 279: it was a fork of member 257, which had
+trained for 15 million steps without blank pixels and without the equivariance penalty.
 
 ## The small recipe
 

@@ -31,8 +31,14 @@ crops of `hr_crop_size`, 96 pixels in the small recipe.
 There are no other kinds, and a recipe that mixes the two raises an error.
 
 ```python
-recipe = ep.TrainingRecipe.euclid_polish(steps=200_000)      # the name of the model is all it takes
+recipe = ep.TrainingRecipe.euclid_polish()                   # the paper's network, 4 000 000 steps
+shorter = ep.TrainingRecipe.euclid_polish(steps=200_000)     # the schedule and the ramp follow the steps
 ```
+
+Both recipes are **one-shot**: the network trains from random weights in one run, and no setting is changed on
+the way. `origin.json` of a run records `one_shot`: true for such a network, false for a fork, and false once a
+resumed run changes what the network learns or for how long. A run of EuclidPOLISH without real cutouts
+(`real_equivariance_tiles`) says at its start that this term is off and records `real_sky_term`.
 
 ## Data
 
@@ -76,9 +82,10 @@ recipe.network.num_res_blocks                          # 8
   percent, but bright stars came out up to twice too bright.
 - `polish()` and `euclid_polish()` are the [two models](#the-two-models) at full size. They need a GPU, and
   `euclid_polish()` needs crops of at least 128 HR pixels.
-- `production()` is the recipe of this group's Euclid network ([production training](production_training.md)):
-  `euclid_polish()` with its data options and the 900,000 steps of member_279. It trains for hours on a GPU
-  and needs the calibrated scenes.
+- `euclid_polish()` is also the recipe of this group's Euclid network, complete: the live forward model, the
+  changes of the scenes and 4,000,000 steps ([production training](production_training.md)). With data of
+  your own the data decides the observation, and the settings of the observation and of the scenes do
+  nothing.
 - `TrainingRecipe()` has the defaults of the table below: POLISH for 1,000,000 steps of 4 crops, as long as
   the lab's latest runs.
 - `recipe.to_dict()` and `TrainingRecipe.from_dict()` store a recipe as JSON.
@@ -169,7 +176,9 @@ model = ep.train(data, "runs/mine", recipe=longer, resume=True)
 ```
 
 Resuming needs the same network settings as before. It continues up to `steps`, which counts from the start of
-the network, and starts a new run if the folder has no checkpoint. To train longer, resume with more `steps`.
+the network, and starts a new run if the folder has no checkpoint. A resume with the same settings finishes a
+run that was cut off, and it stays one-shot. A resume with more `steps` trains a finished network further, which
+is no longer one-shot.
 The recipe that a resume is given decides every setting; to go on with the settings of the run, read them from
 its file: `ep.TrainingRecipe.from_origin(read_origin(folder)).replace(steps=8000)` (`read_origin` is in
 `euclid_polish.training.origin`). `Model.train` with keywords instead of a recipe takes each setting of the
