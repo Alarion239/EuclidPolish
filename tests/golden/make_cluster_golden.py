@@ -49,6 +49,7 @@ from euclid_polish_lab.web.helpers import population_calibration
 from euclid_polish_lab.web.jobs import REGISTRY as JOBS
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
 from euclid_polish_lab.web.steps.resources import StepResources
+from tests.golden.old_defaults import OLD_DEFAULTS
 
 REFERENCE = Path(__file__).with_name("cluster.json")
 NOW = 1_790_000_000.0
@@ -110,6 +111,7 @@ def isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(fasrc_config, "CONFIG_DIR", str(root))
     monkeypatch.setattr(job_config, "CONFIG_PATH", str(root / "job_config.json"))
     monkeypatch.setattr(job_config, "CONFIG_DIR", str(root))
+    job_config.save(job_config.JobConfig(**OLD_DEFAULTS))
     fasrc_config.save(fasrc_config.FasrcConfig(
         ssh_user="t", repo_path="/n/repo", conda_env_path="/n/conda env", data_dir="/n/scratch/data",
         ckpt_dir="/n/scratch/ckpt/wdsr", local_ckpt_mirror=str(root / "mirror")))

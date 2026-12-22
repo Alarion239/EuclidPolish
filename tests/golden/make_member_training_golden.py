@@ -30,6 +30,7 @@ from euclid_polish_lab import ensemble
 from euclid_polish_lab.training import members
 from euclid_polish_lab.training.members import CHANGED_PREFIX, MemberTrainSpec
 from scripts import train_ensemble
+from tests.golden.old_defaults import with_old_flags
 
 #: The record files of the runs are empty. This is what they would say about themselves.
 RECORDED_AS_TRAINED = RecordedObservation({}, "shared", complete=True)
@@ -182,7 +183,7 @@ def run_case(argv: list[str]) -> dict[str, Any]:
             folder.mkdir(parents=True)
             (folder / "origin.json").write_text(json.dumps(origin))
             tf.train.Checkpoint(step=tf.Variable(STEP)).save(str(folder / "ckpt"))
-        full = ["--base-dir", str(base), "--records-dir", str(records), *argv]
+        full = ["--base-dir", str(base), "--records-dir", str(records), *with_old_flags(argv)]
         if "--forward-onthefly" in argv or any("forward_onthefly" in item for item in argv):
             full += ["--star-prior-file", str(root / "stars.json")]
         specs: list[Any] = []

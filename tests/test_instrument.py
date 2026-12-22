@@ -21,6 +21,8 @@ from euclid_polish.instrument import EUCLID, Band, Instrument
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT = Path(__file__).with_name("config_snapshot.json")
+#: Defaults that were changed on purpose since the snapshot, as ``(then, now)``.
+CHANGED_DEFAULTS = {"TRAIN_PSF_WARP_ALPHA_MAX": (20.0, 5.0), "TRAIN_SATURATION_MASK_PROB": (0.2, 0.5)}
 
 
 def _band(name: str = "r", scale: float = 0.2) -> Band:
@@ -181,7 +183,7 @@ def test_config_names_and_values_are_unchanged(monkeypatch):
     assert sorted(set(expected) - set(actual)) == []
     different = {k: (v, actual[k]) for k, v in expected.items()
                  if json.dumps(v, sort_keys=True) != json.dumps(actual[k], sort_keys=True)}
-    assert different == {}
+    assert different == CHANGED_DEFAULTS
 
 
 def test_a_band_name_with_a_comma_is_refused():

@@ -14,23 +14,23 @@
    0.25154
   ],
   "printed": [
-   "  on-the-fly forward: pre-rotated pool, bagged to 2 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 5, sigma=3px · dark-core p=0.5",
+   "  on-the-fly forward: pre-rotated pool, bagged to 2 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 20, sigma=3px · dark-core p=0.2",
    "  blank pixels: pixels no exposure measured and bright star cores, DR1_LIGHT2 rates",
    "  on-the-fly stars: 5.091 per arcmin²"
   ],
   "train_batch": [
    {
     "abs_mean": [
-     322.19,
-     48.212,
-     66.285,
-     70.35
+     318.98,
+     47.921,
+     65.91,
+     69.967
     ],
     "first": [
-     -16.243,
-     -3.2911,
-     -1.5276,
-     -0.91859
+     -16.455,
+     -3.296,
+     -1.5317,
+     -0.92184
     ],
     "shape": [
      2,
@@ -209,7 +209,7 @@
    0.25154
   ],
   "printed": [
-   "  on-the-fly forward: pre-rotated pool, bagged to 64 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 5, sigma=3px · dark-core p=0.5",
+   "  on-the-fly forward: pre-rotated pool, bagged to 64 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 20, sigma=3px · dark-core p=0.2",
    "  bright stars: on (sky/observation/bright_stars.py)",
    "  blank pixels: pixels no exposure measured and bright star cores, DR1_LIGHT2 rates",
    "  galaxy pre-blur: p=0.5, FWHM ~ U(0, 0.3)\" (stars stay sharp)",
@@ -225,16 +225,16 @@
   "train_batch": [
    {
     "abs_mean": [
-     10296.0,
-     1453.7,
-     1958.4,
-     2065.8
+     10309.0,
+     1456.0,
+     1960.2,
+     2067.0
     ],
     "first": [
-     41.047,
-     15.139,
-     10.967,
-     17.516
+     44.335,
+     15.867,
+     11.93,
+     18.566
     ],
     "shape": [
      2,
@@ -584,7 +584,7 @@
    0.25154
   ],
   "printed": [
-   "  on-the-fly forward: pre-rotated pool, bagged to 64 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 5, sigma=3px · dark-core p=0.5",
+   "  on-the-fly forward: pre-rotated pool, bagged to 64 clusters (2 kernels/band, seed=7) · 2 × 64px HR crops/field · PSF warp p=1, alpha<= 20, sigma=3px · dark-core p=0.2",
    "  blank pixels: off (legacy rectangular saturation blackout)",
    "  NISP artefacts: mask (the viewer's single-band mask; sky/observation/nisp_artefacts.py)",
    "  on-the-fly stars: 5.091 per arcmin²",
@@ -594,16 +594,16 @@
   "train_batch": [
    {
     "abs_mean": [
-     72.176,
-     9.438,
-     12.714,
-     13.569
+     71.33,
+     9.3737,
+     12.606,
+     13.445
     ],
     "first": [
-     1.5079,
-     0.41816,
-     2.7349,
-     1.6459
+     1.4441,
+     0.42629,
+     2.7429,
+     1.6526
     ],
     "shape": [
      2,

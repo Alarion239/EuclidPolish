@@ -125,7 +125,9 @@ def test_a_change_is_named_against_the_recipe_and_a_config_value_says_so(env):
     job_config.update({"saturation_mask_prob": "0.4"})
     body = recipe_body("POLISH", hr_crop_size="384")
     out = training_jobs.train_command_preview(body)
-    assert rows(out) == {"saturation_mask_prob": ("0.5", "0.4"), "hr_crop_size": ("256", "384")}
+    # The recipe of POLISH has the warp and the blackout of the original; System > Config gives both.
+    assert rows(out) == {"psf_warp_alpha_max": ("20", "5"), "saturation_mask_prob": ("0.2", "0.4"),
+                         "hr_crop_size": ("256", "384")}
     by = {row["setting"]: row for row in out["comparison"]["rows"]}
     assert by["saturation_mask_prob"]["config"] and not by["hr_crop_size"]["config"]
 

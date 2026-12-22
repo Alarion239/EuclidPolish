@@ -6,7 +6,9 @@ import json
 
 import pytest
 
+from euclid_polish.training.settings import setting_default
 from tests.golden.make_train_ensemble_cli_golden import COMMAND_LINES, REFERENCE, describe
+from tests.golden.old_defaults import OLD_DEFAULTS
 from tests.golden.retired import without_retired
 
 #: Flags whose help names the two networks: ``(action, default, choices)``.
@@ -23,9 +25,30 @@ OTHER_FLAGS = {
 }
 
 
+#: What the help says about the changed defaults, then and now.
+HELP = {"psf_warp_alpha_max": ("Default 20, matching polish-pub.", "Default 5; the original POLISH took 20."),
+        "saturation_mask_prob": ("Default 0.2;", "Default 0.5;")}
+
+
+def _with_todays_defaults(reference: dict) -> dict:
+    """The reference with today's default of a flag, also where a command line does not name the flag."""
+    for name, old in OLD_DEFAULTS.items():
+        flag, = (flag for flag in reference["flags"] if flag["name"] == name)
+        assert flag["default"] == old
+        flag["default"] = setting_default(name)
+        then, now = HELP[name]
+        assert then in flag["help"]
+        flag["help"] = flag["help"].replace(then, now)
+        for line, values in reference["parsed"].items():
+            if name in values and flag["flags"][0] not in line:
+                assert values[name] == old
+                values[name] = setting_default(name)
+    return reference
+
+
 @pytest.fixture(scope="module")
 def both() -> tuple[dict, dict]:
-    return describe(), json.loads(REFERENCE.read_text(encoding="utf-8"))
+    return describe(), _with_todays_defaults(json.loads(REFERENCE.read_text(encoding="utf-8")))
 
 
 def test_the_flags_and_their_help_are_unchanged(both: tuple[dict, dict]) -> None:
