@@ -18,6 +18,8 @@ export type PreviewModel = {
   network: string | null;
   values: Record<string, string>;
   recorded: string[];
+  /** A continued model: the step of its checkpoint, where it resumes. */
+  from_step?: number | null;
 };
 export type DiffRow = { setting: string; before: string | null; after: string; config: boolean; models: number[] };
 export type Comparison = { against: "recipe" | "own" | "job"; job: string | null; rows: DiffRow[]; unknown: number[] };
@@ -243,8 +245,13 @@ function provenance(rec: Recommendation, measuredOn: string | null | undefined):
 export function estimate(rec: Recommendation | null, run: {
   count: number; billed: boolean; timeLimit: string; measuredOn?: string | null;
   waiting?: string | null; clone?: CloneRun | null;
+  /** The steps of each model when they differ ("up to step N"): the advice is
+   *  for the longest of them, the total for their sum. */
+  work?: readonly number[] | null;
 }): Estimate {
   const cost = run.billed ? "billed" : "free";
+  const longest = Math.max(0, ...(run.work ?? []));
+  const share = longest ? run.work!.reduce((a, b) => a + b, 0) / longest : run.count;
   const models = run.count ? `${run.count} model${run.count === 1 ? "" : "s"}, ` : "";
   if (run.waiting) return { line: `${run.waiting}, ${models}${cost}`, over: null };
   // A slice of the test GPU is not a GPU.
@@ -259,7 +266,7 @@ export function estimate(rec: Recommendation | null, run: {
   if (stopped && (rated === null || stopped.seconds >= rated)) {
     const each = stopped.seconds / 3600;
     return {
-      line: `More than ${hoursText(each)} per model, ${models}more than ${(each * run.count).toFixed(1)} ${unit}, ${cost}`
+      line: `More than ${hoursText(each)} per model, ${models}more than ${(each * share).toFixed(1)} ${unit}, ${cost}`
         + ` (job ${stopped.jobid} hit its time limit on this plan)`,
       over: limit !== null && limit <= stopped.seconds
         ? `The limit of ${run.timeLimit} is not longer than what job ${stopped.jobid} ran before it was stopped.` : null,
@@ -271,7 +278,7 @@ export function estimate(rec: Recommendation | null, run: {
   const each = seconds / 3600;
   const source = took ? ` (as job ${took.jobid} took)` : provenance(rec!, run.measuredOn);
   return {
-    line: `About ${hoursText(each)} per model, ${models}${(each * run.count).toFixed(1)} ${unit}, ${cost}${source}`,
+    line: `About ${hoursText(each)} per model, ${models}${(each * share).toFixed(1)} ${unit}, ${cost}${source}`,
     over: limit !== null && seconds > limit
       ? `Longer than the time limit of ${run.timeLimit}: the run would stop there and could be continued.` : null,
   };

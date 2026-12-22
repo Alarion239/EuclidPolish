@@ -14,7 +14,9 @@ import {
   MODEL_KINDS, rowFields, settingLabel, settingText,
   type ModelKind, type ModelRow, type SettingField, type StartModel, type TrainMode, type TrainSchema, type Values,
 } from "./trainModel";
-import { nameOf } from "./trainSummary";
+import { resumeStep } from "./trainContinue";
+import { nameOf, type Preview } from "./trainSummary";
+import { stepText } from "../shared/modelName";
 
 /** The controls of some settings; one that differs from the recipe is marked. */
 export function SettingFields({ fields, values, recipe, onChange }: {
@@ -73,8 +75,15 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, baseline, onKi
   );
 }
 
-export function ContinuePicker({ rows, picked, production, onChange }: {
-  rows: StartModel[]; picked: string[]; production?: string | null; onChange: (v: string[]) => void;
+/** A model's steps on its card; a best checkpoint before the last step is where a continue run starts. */
+function stepsLine(model: StartModel, preview: Preview | null): string {
+  const from = resumeStep(model, preview);
+  return from != null && model.trained != null && from < model.trained
+    ? `${stepText(model.trained)} trained, continues from its best checkpoint at ${stepText(from)}` : model.steps;
+}
+
+export function ContinuePicker({ rows, picked, production, preview, onChange }: {
+  rows: StartModel[]; picked: string[]; production?: string | null; preview: Preview | null; onChange: (v: string[]) => void;
 }) {
   const set = new Set(picked);
   const timeouts = rows.filter((m) => m.timeout).map((m) => m.name);
@@ -94,7 +103,7 @@ export function ContinuePicker({ rows, picked, production, onChange }: {
               <Checkbox checked={set.has(m.name)} aria-label={`Continue ${nameOf(m.name, m.kind)}`}
                 onChange={(on) => onChange(on ? [...picked, m.name] : picked.filter((x) => x !== m.name))} />
             </span>
-            <span className="mdl-pick__meta">{m.steps} · {m.recipe}</span>
+            <span className="mdl-pick__meta">{stepsLine(m, preview)} · {m.recipe}</span>
             {m.name === production && <Badge size="sm" tone="info">production</Badge>}
           </label>
         ))}

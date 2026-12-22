@@ -498,7 +498,7 @@ describe("train", () => {
     const group = await screen.findByRole("group", { name: "Models to continue" });
     expect((await within(group).findByRole("checkbox", { name: "Continue EuclidPOLISH 258" }) as HTMLInputElement).checked).toBe(true);
     expect(within(group).getByRole("checkbox", { name: "Continue EuclidPOLISH 211" })).toBeTruthy();
-    expect(within(group).getByText("620k / 1M · 16 blocks · learned knee")).toBeTruthy();
+    expect(within(group).getByText("620k trained, continues from its best checkpoint at 198k · 16 blocks · learned knee")).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("spinbutton", { name: "Up to step" }) as HTMLInputElement).value).toBe("1000000"));
     // the one that stopped short of its target
     fireEvent.click(screen.getByRole("button", { name: "all" }));

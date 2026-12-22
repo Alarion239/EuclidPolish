@@ -31,3 +31,6 @@
 .ui-picker[aria-label="Clone a past job"] .ui-picker__label { white-space: normal; overflow: visible; }
 .trn-page .mdl-pick > .ui-badge { align-self: flex-start; }
 .trn-page .ui-callout + .mdl-form { margin-top: var(--s3); }
+
+/* What each continued model trains up to the typed step. */
+.trn-trains { margin: 0; padding: 0; list-style: none; }

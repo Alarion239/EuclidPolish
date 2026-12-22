@@ -12,6 +12,7 @@ from euclid_polish_lab.web.fasrc_config import FasrcConfig
 from euclid_polish_lab.web.fasrc_mirror import remote_ensemble_dir
 from euclid_polish_lab.web.remote import STATE, SSHError, SSHRunner
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
+from euclid_polish_lab.web.steps.resources import GPU_TEST_MAX_CPUS_PER_GPU, GPU_TEST_PARTITION
 
 #: Results of the steps on the cluster. ``ckpt`` is the directory whose ``member_NN/`` hold the models.
 _ARTIFACT_PATHS: dict[str, Callable[[FasrcConfig], str]] = {
@@ -48,6 +49,8 @@ def steps_status() -> dict[str, Any]:
             "fixed_cpus":     step.fixed_cpus,
             "fixed_gpus":     step.fixed_gpus,
             "test_partition": step.test_partition,
+            "test_cpus_per_gpu": (GPU_TEST_MAX_CPUS_PER_GPU
+                                  if step.test_partition == GPU_TEST_PARTITION else None),
             "defaults":       step.defaults.to_dict(),
             "task_params":    step.task_param_schema(),
             "last_params":    step.last_task_params(history.get(step.step_id, [])),

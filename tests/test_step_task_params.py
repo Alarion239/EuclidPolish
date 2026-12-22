@@ -456,8 +456,10 @@ def test_training_takes_no_partition_but_its_own_or_its_test_one(
     assert "--xla" not in captured["built"]["body"]
     steps = {s["step_id"]: s for s in client.get("/api/fasrc/steps/status").get_json()["steps"]}
     assert steps["ensemble_train"]["test_partition"] == "gpu_test"
+    assert steps["ensemble_train"]["test_cpus_per_gpu"] == 7
     assert steps["ensemble_train"]["defaults"]["n_cpus"] == 16
     assert steps["euclid_query"]["test_partition"] is None
+    assert steps["euclid_query"]["test_cpus_per_gpu"] is None
 
 
 class _Squeue(_Up):

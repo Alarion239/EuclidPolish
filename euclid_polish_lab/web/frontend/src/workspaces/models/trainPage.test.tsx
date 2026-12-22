@@ -188,3 +188,77 @@ describe("continue", () => {
     await waitFor(() => expect(posts(PREVIEW).at(-1)?.form.fork_from).toBe("member_195"));
   });
 });
+
+/* member_258 trained 950k steps and its best checkpoint is at 380k: a continue run starts there. */
+describe("continuing from the best checkpoint", () => {
+  const best = () => {
+    routes["GET /ensemble/members.json"] = () => ({ body: { members: [], archived: [] } });
+    routes["GET /ensemble/universal.json"] = () => ({ body: universalPayload({ models: [
+      urow(258, { steps: 950_000, served_step: 380_000, target_steps: 950_000 })] }) });
+    routes[`POST ${PREVIEW}`] = (form) => ({ body: {
+      ok: true, mode: form.mode, member_names: ["member_258"], count: 1, array: null, command: [], command_text: "python",
+      base_seed: null, star_prior: true, params: { ...form },
+      models: [{ name: "member_258", known: true, network: "EuclidPOLISH", values: { num_res_blocks: "16" }, recorded: [], from_step: 380_000 }],
+    } });
+  };
+  it("says so on the card and in the finished note", async () => {
+    best();
+    show("/models/train?mode=continue&members=member_258");
+    expect(await screen.findByText(/950k trained, continues from its best checkpoint at 380k/)).toBeTruthy();
+    expect(screen.getByText(/at step 380k/)).toBeTruthy();
+    expect(screen.queryByText(/at step 950k/)).toBeNull();
+  });
+  it("says how many steps 'up to step N' really trains and advises for those", async () => {
+    best();
+    // It stopped short of 1M, so the form fills that in as the target.
+    routes["GET /ensemble/universal.json"] = () => ({ body: universalPayload({ models: [
+      urow(258, { steps: 950_000, served_step: 380_000, target_steps: 1_000_000 })] }) });
+    show("/models/train?mode=continue&members=member_258");
+    expect(await screen.findByText(/EuclidPOLISH 258 trains 620k steps, from 380k/)).toBeTruthy();
+    await waitFor(() => expect((posts(ADVICE).at(-1)?.json as { params: unknown } | undefined)?.params)
+      .toMatchObject({ continue_basis: "extra", extra_steps: "620000" }));
+  });
+});
+
+describe("a list that cannot be read", () => {
+  it("does not blame the job for a clone link, offers Retry and holds the submit", async () => {
+    routes["GET /ensemble/training-jobs.json"] = () => ({ status: 404, body: { ok: false, error: "log unreadable" } });
+    show("/models/train?from=48107719");
+    expect(await screen.findByText("Could not read the past jobs")).toBeTruthy();
+    expect(screen.queryByText(/cannot be cloned/)).toBeNull();
+    const submit = await screen.findByRole("button", { name: /^Submit 1 model/ });
+    await waitFor(() => expect(posts(PREVIEW).length).toBeGreaterThan(0));
+    await screen.findByText("EuclidPOLISH 199");
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    routes["GET /ensemble/training-jobs.json"] = () => ({ body: { jobs: [JOB] } });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("As the cloned job 48107719")).toBeTruthy();
+  });
+  it.each(["continue", "fork"])("says the models could not be loaded in %s", async (mode) => {
+    routes["GET /ensemble/universal.json"] = () => ({ status: 404, body: { ok: false, error: "scores unreadable" } });
+    show(`/models/train?mode=${mode}`);
+    expect(await screen.findByText("Could not load the models")).toBeTruthy();
+    expect(screen.getByText(/scores unreadable/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(screen.queryByText(/TIMEOUT models/)).toBeNull();
+  });
+});
+
+describe("the booked GPU slices", () => {
+  it("are counted from the step definition before any preview answers", async () => {
+    routes["GET /api/fasrc/steps/status"] = () => ({ body: { ssh_connected: true, steps: [{ step_id: "ensemble_train",
+      defaults: { partition: "gpu", n_cpus: 24, n_gpus: 1, memory: "32G", time_limit: "8:00:00" }, fixed_gpus: 1,
+      test_partition: "gpu_test", test_cpus_per_gpu: 7, task_params: TRAIN_FIELDS }] } });
+    routes[`POST ${PREVIEW}`] = () => ({ status: 503, body: { ok: false, error: "no preview" } });
+    show("/models/train");
+    expect(await screen.findByText(/4 GPU slices of an A100 booked/)).toBeTruthy();
+  });
+});
+
+describe("the advice of a clone", () => {
+  it("is told which job it repeats", async () => {
+    show("/models/train?from=48107719");
+    await waitFor(() => expect((posts(ADVICE).at(-1)?.json as { params: unknown } | undefined)?.params)
+      .toMatchObject({ cloned_job: "48107719" }));
+  });
+});

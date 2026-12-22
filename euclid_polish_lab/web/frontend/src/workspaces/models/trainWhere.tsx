@@ -22,7 +22,7 @@ import { TEST_LIMIT_S, TEST_LIMIT_TEXT, durationSeconds, fitTime, resourceErrors
 /** The resources this form edits (the GPU count is fixed per model). */
 const ADVICE_FIELDS: readonly AdviceField[] = ["n_cpus", "memory", "time_limit"];
 
-export type TrainStep = Step & { test_partition?: string | null };
+export type TrainStep = Step & { test_partition?: string | null; test_cpus_per_gpu?: number | null };
 
 type Seeded = {
   values: Resources;
@@ -94,7 +94,9 @@ export function WhereCard({ step, resources, mode, params, noAdvice, limits, onA
 }) {
   const { res, errors, partition, onTest, from, cloned, moved, linked, cut, own } = resources;
   if (!res) return null;
-  const slices = onTest && limits ? Math.ceil((Number(res.n_cpus) || 1) / limits.cpus_per_gpu) : 1;
+  // Not known: no number is stated.
+  const perSlice = limits?.cpus_per_gpu ?? step.test_cpus_per_gpu;
+  const slices = perSlice ? Math.ceil((Number(res.n_cpus) || 1) / perSlice) : null;
   const kind = mode === "continue" ? "continue job" : "new batch";
   const source = !from ? "The defaults of the step" : cloned ? `As the cloned job ${from}` : `As job ${from} (the last finished ${kind})`;
   const link = "Set by the link that opened this page";
@@ -112,7 +114,7 @@ export function WhereCard({ step, resources, mode, params, noAdvice, limits, onA
                   { value: step.defaults.partition, label: `${step.defaults.partition} · billed` },
                 ]} />
               <span className="trn-partition__note">
-                {!onTest ? "1 whole GPU" : slices === 1 ? "1 GPU slice of an A100"
+                {!onTest ? "1 whole GPU" : slices === null ? "GPU slices of an A100" : slices === 1 ? "1 GPU slice of an A100"
                   : `${slices} GPU slices of an A100 booked (for ${res.n_cpus} CPUs); training uses one`}
               </span>
             </div>

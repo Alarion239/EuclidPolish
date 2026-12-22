@@ -3,6 +3,7 @@ import {
   comparedWith, continueLength, diffFacts, durationSeconds, estimate, fitTime, groupModels, modelFacts, namesOf,
   resourceDiffs, resourceErrors, sameAs, type PreviewModel,
 } from "./trainSummary";
+import type { Recommendation } from "../shared/resourceAdviceModel";
 import { TRAIN_FIELDS } from "./testing/trainFixture";
 
 const model = (name: string, values: Record<string, string>, p: Partial<PreviewModel> = {}): PreviewModel =>
@@ -113,5 +114,13 @@ describe("where and how long", () => {
   it("gives no number while the length is not stated", () => {
     expect(estimate(null, { count: 1, billed: false, timeLimit: "", waiting: "Duration shown once the steps are given" }).line)
       .toBe("Duration shown once the steps are given, 1 model, free");
+  });
+});
+
+describe("an estimate of models that train different lengths", () => {
+  it("is per model for the longest and counts the total over all", () => {
+    const rec = { basis: { rate_s_per_unit: 0.036, units: 600_000 } } as unknown as Recommendation;
+    const out = estimate(rec, { count: 2, billed: true, timeLimit: "12:00:00", work: [600_000, 300_000] });
+    expect(out.line).toContain("About 6.0 h per model, 2 models, 9.0 GPU-hours");
   });
 });

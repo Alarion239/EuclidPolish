@@ -43,10 +43,10 @@ import {
   stepResources, withMode,
   type ModelKind, type ModelRow, type StartModel, type TrainForm, type TrainMode, type TrainSchema, type Values,
 } from "../trainModel";
+import { FinishedNote, TrainsNote, stepsToTarget } from "../trainContinue";
 import { ContinuePicker, ModelRowEditor, RunningBatch, SettingFields } from "../trainParts";
 import { ConfirmBody, DiffCard, SubmitCard, whereFacts } from "../trainReview";
 import { estimate, nameOf, resourceDiffs, type CloneRun, type Preview } from "../trainSummary";
-import { stepText } from "../../shared/modelName";
 import { WhereCard, useTrainResources, type TrainStep } from "../trainWhere";
 import { useStepsStatus } from "../../runs/steps/StepCard";
 import type { Recommendation } from "../../shared/resourceAdviceModel";
@@ -87,11 +87,15 @@ export default function Train() {
   const step = steps.data?.steps.find((s) => s.step_id === "ensemble_train");
   const schema = useMemo(() => (step && recipes.data ? { fields: settingFields(step.task_params), recipes: recipes.data.recipes } : null), [step, recipes.data]);
   const error = steps.error ?? recipes.error;
+  // Without one of the two lists there are no models to start from.
+  const modelsError = (members.data ? null : members.error) ?? (universal.data ? null : universal.error);
+  const reloadModels = () => { members.reload(); universal.reload(); };
   return (
     <Page className="mdl-page trn-page">
       <RunningBatch />
       {schema && step && starts && !jobs.loading
         ? <TrainPage key={`${urlMembers}|${urlMember}`} schema={schema} step={step} starts={starts} names={names} jobs={recorded}
+            jobsError={jobs.data ? null : jobs.error} modelsError={modelsError} reloadModels={reloadModels}
             reloadJobs={jobs.reload} urlMembers={urlMembers} urlMember={urlMember} />
         : error ? <Callout tone="bad" title="The training form cannot be read">{String(error)}</Callout> : <Skeleton height={240} />}
     </Page>
@@ -120,9 +124,10 @@ function urlForm(schema: TrainSchema, starts: readonly StartModel[], jobs: reado
   return mode === "fork" && kind ? setKind(schema, form, kind) : form;
 }
 
-function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, urlMember }: {
+function TrainPage({ schema, step, starts, names, jobs, reloadJobs, jobsError, modelsError, reloadModels, urlMembers, urlMember }: {
   schema: TrainSchema; step: TrainStep; starts: StartModel[]; names: string[]; jobs: TrainingJob[];
   reloadJobs: () => void; urlMembers: string; urlMember: string;
+  jobsError: ApiError | null; modelsError: ApiError | null; reloadModels: () => void;
 }) {
   const config = useResource<ConfigPayload>(url.config(), [], { ttl: 60_000 });
   const fasrc = useFasrcStatus().data;
@@ -221,7 +226,13 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
 
   // A continue request names no network: the advisor is told the picked models' one.
   const network = form.mode === "continue" ? pickedNetwork(starts, form.members) : {};
-  const advised = useMemo(() => ({ ...params, ...network }), [params, JSON.stringify(network)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Up to step N" says no length: each model trains from its own checkpoint.
+  const target = form.mode === "continue" && form.continueBasis === "target" ? Number(form.targetSteps) || 0 : 0;
+  const trains = target ? stepsToTarget(starts, form.members, target, preview) : [];
+  const work = trains.length && trains.every((n) => n != null) ? (trains as number[]).filter((n) => n > 0) : null;
+  const { target_steps: _target, ...untargeted } = params;
+  const planned = work?.length ? { ...untargeted, continue_basis: "extra", extra_steps: String(Math.max(...work)) } : params;
+  const advised = { ...planned, ...network, ...(fromJob ? { cloned_job: fromJob.jobid } : {}) };
   const noAdvice = toPick ? "Advice from past runs appears once the run is complete."
     : network ? null : "No advice from past runs: the picked models do not share one network.";
 
@@ -234,10 +245,12 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
   const count = form.mode === "continue" ? form.members.length : form.rows.length;
   const label = submitLabel(form.mode, count);
   const invalid = Object.keys(resources.errors).length > 0;
-  const waiting = !toPick ? null : toPick === "say how many steps to train" ? "Duration shown once the steps are given"
+  /** The job the address clones could not be read: what stands is the recipe, not that job. */
+  const unread = !!from && !fromJob && !!jobsError;
+  const waiting = work && !work.length ? "Nothing to train: every picked model is past that step" : !toPick ? null : toPick === "say how many steps to train" ? "Duration shown once the steps are given"
     : form.mode === "continue" ? "Duration shown once models are picked" : "Duration shown once the run is complete";
   const expected = estimate(noAdvice ? null : advice, {
-    count, billed: !onTest, timeLimit: res?.time_limit ?? "", measuredOn: advice?.measured_on, waiting,
+    count: work ? work.length : count, work, billed: !onTest, timeLimit: res?.time_limit ?? "", measuredOn: advice?.measured_on, waiting,
     clone: cloneRun(fromJob, preview, partition, step.defaults.partition),
   });
   const where = whereFacts(preview, {
@@ -245,7 +258,7 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
   });
   const fields = runFields(schema, form.mode);
   async function submit() {
-    if (!preview || !res || invalid) return;
+    if (!preview || !res || invalid || unread) return;
     const ok = await confirm({
       title: `${label}?`, confirmLabel: "Submit",
       message: <ConfirmBody preview={preview} fields={schema.fields} estimate={expected} where={where} unsure={unsure} />,
@@ -273,7 +286,7 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
     { id: "train-last", label: "Train: repeat the last batch recipe", group: "Train", disabled: !last, run: () => last && pickClone(last) },
     { id: "train-recipe", label: "Train: reset to the recipe", group: "Train", run: reset },
     ...MODEL_KINDS.map((kind) => ({ id: `train-add-${kind}`, label: `Train: add a model, ${kind}`, group: "Train", disabled: form.mode !== "add", run: () => addRow(kind) })),
-    { id: "train-submit", label: `Train: ${label}`, group: "Train", disabled: offline || !preview || invalid, run: () => void submit() },
+    { id: "train-submit", label: `Train: ${label}`, group: "Train", disabled: offline || !preview || invalid || unread, run: () => void submit() },
   ]);
 
   const lastHint = last ? `${last.summary ?? recipeSummary(last)}${last.submitted_at ? `, submitted ${last.submitted_at.slice(0, 10)}` : ""}` : "";
@@ -308,7 +321,7 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
   return (
     <>
       <WorkspaceActions>
-        <Tooltip content={last ? lastHint : "No past batch in the job log"}>
+        <Tooltip content={last ? lastHint : jobsError ? "Could not read the past jobs" : "No past batch in the job log"}>
           <span><Button size="sm" disabled={!last} onClick={() => last && pickClone(last)}>Repeat last batch</Button></span>
         </Tooltip>
         <Select searchable size="sm" className="trn-clone" aria-label="Clone a past job" value={from} placeholder="Clone a past job…"
@@ -318,7 +331,12 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
       {missed && (
         <MissingRunsCallout missing={missed} connected={!offline} busy={importing.job.busy} onImport={() => void importing.run()} />
       )}
-      {from && !fromJob && (
+      {jobsError && (
+        <Callout tone="bad" title="Could not read the past jobs" action={<Button size="sm" onClick={reloadJobs}>Retry</Button>}>
+          {jobsError.message}{from ? ` The form shows the recipe, not job ${from}, so it cannot be submitted.` : ""}
+        </Callout>
+      )}
+      {from && !fromJob && !jobsError && (
         <Callout tone="warn" title={`Job ${from} cannot be cloned`} onDismiss={() => setFrom("")}>
           It is not in the job log with its settings: the form shows the recipe.
         </Callout>
@@ -333,22 +351,28 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
             </>} right={<Segmented<TrainMode> size="sm" aria-label="Train mode" value={form.mode} onChange={setMode}
               options={[{ value: "add", label: "Add" }, { value: "continue", label: "Continue" }, { value: "fork", label: "Fork" }]} />} />
             <CardBody>
-              {form.mode === "continue" ? (
+              {form.mode !== "add" && modelsError ? (
+                <Callout tone="bad" title="Could not load the models" action={<Button size="sm" onClick={reloadModels}>Retry</Button>}>
+                  {modelsError.message}
+                </Callout>
+              ) : null}
+              {form.mode === "continue" ? !modelsError && (
                 <>
-                  <FinishedNote starts={starts} jobs={jobs} picked={form.members} onFork={() => forkInstead(form.members[0])} />
+                  <FinishedNote starts={starts} jobs={jobs} picked={form.members} preview={preview} onFork={() => forkInstead(form.members[0])} />
                   <div className="mdl-form mdl-form--gap">
                     <Field label="Continue by"><Select value={form.continueBasis} onChange={(v) => patch({ continueBasis: v as TrainForm["continueBasis"] })}
                       options={[{ value: "extra", label: "extra steps" }, { value: "target", label: "up to step N" }]} /></Field>
                     {form.continueBasis === "target"
                       ? <NumberField label="Up to step" value={form.targetSteps} onChange={(v) => patch({ targetSteps: v })} min={1000} step={1000}
-                          hint="models already at N are skipped" />
+                          hint="models whose checkpoint is at N or later are skipped" />
                       : <NumberField label="Extra steps" value={form.extraSteps} onChange={(v) => patch({ extraSteps: v })} min={1000} step={1000} />}
                   </div>
-                  <ContinuePicker rows={starts} picked={form.members} production={production} onChange={pickMembers} />
+                  {target > 0 && <TrainsNote starts={starts} picked={form.members} target={target} preview={preview} />}
+                  <ContinuePicker rows={starts} picked={form.members} production={production} preview={preview} onChange={pickMembers} />
                 </>
               ) : (
                 <>
-                  {form.mode === "fork" && (
+                  {form.mode === "fork" && !modelsError && (
                     <div className="mdl-form mdl-form--gap">
                       <Field label="Fork from">
                         <Select searchable value={form.forkFrom} onChange={setForkFrom} placeholder="pick a model"
@@ -415,7 +439,7 @@ function TrainPage({ schema, step, starts, names, jobs, reloadJobs, urlMembers, 
           <SubmitCard preview={preview} error={previewError} fields={schema.fields} estimate={expected} where={where} production={production}
             unsure={unsure}
             foot={<>
-              <Button variant="primary" icon="server" loading={submitting} disabled={offline || !preview || !res || invalid}
+              <Button variant="primary" icon="server" loading={submitting} disabled={offline || !preview || !res || invalid || unread}
                 onClick={() => void submit()}>{label}</Button>
               {toPick && <span className="mdl-warn">{toPick}</span>}
               {invalid && <span className="mdl-warn">fix the highlighted resources</span>}
@@ -438,21 +462,4 @@ function cloneRun(job: TrainingJob | null, preview: Preview | null, partition: s
   const timeout = job.state === "TIMEOUT";
   const counts = timeout || (job.state === "COMPLETED" && (job.partition === billed || job.partition === partition));
   return counts ? { jobid: job.jobid, seconds: job.elapsed_seconds, timeout } : null;
-}
-
-/** Continuing finished runs restarts the learning-rate cosine: say so, and offer a fork. */
-function FinishedNote({ starts, jobs, picked, onFork }: {
-  starts: readonly StartModel[]; jobs: readonly TrainingJob[]; picked: readonly string[]; onFork: () => void;
-}) {
-  const models = picked.map((n) => starts.find((m) => m.name === n));
-  if (!models.length || !models.every((m) => m && !m.timeout && m.target_steps)) return null;
-  const made = jobs.find((j) => j.mode !== "continue" && j.member_names.includes(picked[0]))?.params;
-  const reached = Math.max(...models.map((m) => m!.target_steps!));
-  const rates = made?.lr_final && made?.lr_peak ? `from ${String(made.lr_final)} towards ${String(made.lr_peak)}` : "from its floor";
-  return (
-    <Callout tone="warn" title={models.length === 1 ? "This run is finished" : "These runs are finished"}
-      action={<Button size="sm" onClick={onFork}>Fork instead</Button>}>
-      Continuing restarts the cosine: the learning rate rises again, {rates}, at step {stepText(reached)}.
-    </Callout>
-  );
 }

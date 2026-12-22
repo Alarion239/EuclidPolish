@@ -325,6 +325,9 @@ export type StartModel = {
    *  several knees, their list. */
   blocks: number | null;
   knees: string | null;
+  /** The last step it trained, and the step of its scored best checkpoint (a
+   *  continue run resumes from there), where they are known. */
+  trained: number | null; served: number | null;
   /** Steps (Continue only) and recipe, in a few words. */
   steps: string; recipe: string;
 };
@@ -349,12 +352,15 @@ export function startModels(rows: readonly MemberRow[], universal: readonly Univ
     return kind ? [{
       name: m.name, kind, target_steps: m.target_steps ?? null, timeout: m.timeout, loss: m.loss,
       blocks: m.blocks ?? null, knees: kind === EUCLID_POLISH ? m.asinh_knees!.join(",") : null,
+      trained: m.step ?? null, served: null,
       steps: progressText(m.step, m.target_steps), recipe: `${kind} · ${kneeText(m).text}`,
     }] : [];
   };
   const fromUniversal = (u: UniversalRow): StartModel => ({
     name: u.name, kind: EUCLID_POLISH, target_steps: u.target_steps ?? null, loss: null,
     timeout: u.steps != null && u.target_steps != null && u.steps < u.target_steps,
+    // A stale score names the checkpoint of its own time.
+    trained: u.steps ?? null, served: u.score && !u.score.stale ? u.served_step ?? null : null,
     steps: progressText(u.steps, u.target_steps), blocks: u.num_res_blocks ?? null, knees: knees,
     recipe: [u.num_res_blocks != null && `${u.num_res_blocks} blocks`, `${kneeWords(u)} knee`].filter(Boolean).join(" · "),
   });
