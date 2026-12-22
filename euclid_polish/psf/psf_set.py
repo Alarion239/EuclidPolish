@@ -31,6 +31,7 @@ from typing import Any, ClassVar, cast
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish.io.holdout import PSF_CLUSTER, in_part
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format
@@ -297,6 +298,26 @@ class PSFSet(StampCarrier):
         if self.stamp is not None:
             result = result.with_stamp(self.stamp)
         return result
+
+    def of_part(self, part: str) -> PSFSet:
+        """The clusters of one part of :mod:`euclid_polish.io.holdout`, by their position in this set.
+
+        Raises
+        ------
+        ValueError
+            If no cluster is in the part, as for a band without measured clusters.
+        """
+        chosen = [index for index in range(self.n) if in_part(PSF_CLUSTER, index, part)]
+        if len(chosen) == self.n:
+            return self
+        if not chosen:
+            raise ValueError(f"none of the {self.n} PSF cluster(s) of this set belongs to the {part} part")
+        result = PSFSet(
+            psfs=[self.psfs[index] for index in chosen], pixel_scale=self.pixel_scale,
+            centroids=None if self.centroids is None else [self.centroids[index] for index in chosen],
+            n_stars=None if self.n_stars is None else [self.n_stars[index] for index in chosen],
+            oversampling=self.oversampling)
+        return result if self.stamp is None else result.with_stamp(self.stamp)
 
     def resampled_to(self, target_pixel_scale: float) -> PSFSet:
         """:meth:`PSF.resampled_to` on every member."""
