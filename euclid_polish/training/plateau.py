@@ -7,6 +7,8 @@ that explode. This module needs no TensorFlow.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
+from typing import Any
 
 
 class PlateauLRReducer:
@@ -99,6 +101,15 @@ class PlateauLRReducer:
         self._best_step = int(step)
         self._last_reduce_step = None
 
+    def state(self) -> dict[str, Any]:
+        """Return what the reducer remembers, as JSON types."""
+        return {"best": self._best, "best_step": self._best_step, "last_reduce_step": self._last_reduce_step}
+
+    def restore(self, state: Mapping[str, Any]) -> None:
+        """Go on from the :meth:`state` of an interrupted run."""
+        self._best, self._best_step = state["best"], int(state["best_step"])
+        self._last_reduce_step = state["last_reduce_step"]
+
 
 def recovery_step(lr_scale: float, factor: float, cuts: int) -> tuple[float, int]:
     """Take back one plateau cut of the learning rate: return the new scale and the cuts that are left.
@@ -131,11 +142,11 @@ class PlateauGuard:
     factor : float
         Factor of one cut.
     rollback_min_gap : float
-        Decibels below the best PSNR at which a stall counts as a collapse.
+        Decibels below the highest PSNR at which a stall counts as a collapse.
     rollback_min_evals : int
         Validations in a row that must be so far below, because one can be low by chance.
     recovery : bool
-        Take back one cut at every new best PSNR.
+        Take back one cut at every new best checkpoint.
 
     Attributes
     ----------
@@ -156,8 +167,19 @@ class PlateauGuard:
         self._best_step = 0
         self._evals_far_below = 0
 
+    def state(self) -> dict[str, Any]:
+        """Return what the guard remembers, as JSON types."""
+        return {"cuts": self.cuts, "best_step": self._best_step, "evals_far_below": self._evals_far_below,
+                "reducer": self._reducer.state()}
+
+    def restore(self, state: Mapping[str, Any]) -> None:
+        """Go on from the :meth:`state` of an interrupted run."""
+        self.cuts, self._best_step = int(state["cuts"]), int(state["best_step"])
+        self._evals_far_below = int(state["evals_far_below"])
+        self._reducer.restore(state["reducer"])
+
     def start(self, step: int) -> None:
-        """Count the steps without a new best PSNR from ``step``.
+        """Count the steps without a new best checkpoint from ``step``.
 
         Counted from 0, a resumed run would look stalled at once.
         """
@@ -165,7 +187,7 @@ class PlateauGuard:
         self._evals_far_below = 0
 
     def new_best(self, step: int) -> None:
-        """Note a new best PSNR at ``step``."""
+        """Note a new best checkpoint at ``step``."""
         self.start(step)
 
     def rolled_back(self, step: int) -> None:
@@ -196,7 +218,7 @@ class PlateauGuard:
         return scale * self._factor
 
     def recover(self, scale: float, step: int) -> float | None:
-        """Take back one cut after a new best PSNR and return the new factor, or None without a cut.
+        """Take back one cut after a new best checkpoint and return the new factor, or None without a cut.
 
         The stall is forgotten too. Otherwise the guard, which may watch the loss, could cut the rate again in
         the same validation.

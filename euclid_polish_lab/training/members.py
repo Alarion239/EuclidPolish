@@ -38,6 +38,7 @@ from euclid_polish.psf.cluster_positions import held_out_clusters
 from euclid_polish.psf.fingerprint import PSF_KERNELS, kernel_differences, kernel_fingerprints
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
+from euclid_polish.training.checkpoints import last_state_step
 from euclid_polish.training.forward_onthefly import (
     describe_live_observation,
     live_infield_stars,
@@ -383,6 +384,15 @@ def _recorded_network(recorded: Mapping[str, Any]) -> NetworkSettings:
     return NetworkSettings(**{name: recorded[name] for name in NETWORK_SETTINGS if name in recorded})
 
 
+def continued_from(folder: str) -> int | None:
+    """Return the step that a continued member goes on from: its last validation (``last/``), or its best
+    checkpoint in the folder of a run of an older version. None without a checkpoint."""
+    if not checkpoint_exists(folder):
+        return None
+    last = last_state_step(folder)
+    return checkpoint_step(folder) if last is None else last
+
+
 def _continue_specs(options: RunOptions, base: str, base_seed: int) -> list[MemberTrainSpec]:
     if not options.members:
         raise ValueError("--mode continue needs --members")
@@ -397,7 +407,7 @@ def _continue_specs(options: RunOptions, base: str, base_seed: int) -> list[Memb
     for i in options.positions(len(options.members)):
         name, override = options.members[i], options.entry(i)
         folder = os.path.join(base, name)
-        step = checkpoint_step(folder) if checkpoint_exists(folder) else None
+        step = continued_from(folder)
         if step is None:
             raise ValueError(f"{name}: no checkpoint to continue from in {folder}")
         if target is not None and step >= target:

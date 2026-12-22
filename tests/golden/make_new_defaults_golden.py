@@ -23,7 +23,7 @@ from tests.golden.old_defaults import OLD_DEFAULTS
 
 REFERENCE = Path(__file__).with_name("new_defaults.json")
 RECIPES = {"defaults": TrainingRecipe, "polish": TrainingRecipe.polish, "small": TrainingRecipe.small,
-           "euclid_polish": TrainingRecipe.euclid_polish, "production": TrainingRecipe.production}
+           "euclid_polish": TrainingRecipe.euclid_polish}
 #: Command lines of ``scripts/train_ensemble.py``: a new network, and one whose ``origin.json`` lacks both.
 RUNS = {"add": ["--mode", "add", "--count", "1", "--steps", "10000", "--base-seed", "7", "--forward-onthefly", "1"],
         "continue": ["--mode", "continue", "--members", "member_31", "--extra-steps", "500", "--base-seed", "7",

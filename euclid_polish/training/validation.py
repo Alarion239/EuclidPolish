@@ -13,6 +13,7 @@ import tensorflow as tf
 from tqdm import tqdm
 
 from euclid_polish.instrument import EUCLID
+from euclid_polish.training.full_loss import FullLossParts
 from euclid_polish.training.models.output_knee import learned_output_knees
 from euclid_polish.training.steps import GRAD_CLIP_NORM
 from euclid_polish.training.window import Window
@@ -31,12 +32,16 @@ TRAINING_LOG_COLUMNS = (
     *PER_BAND_PSNR_COLUMNS,
     "gnorm_avg", "gnorm_max", "clip_norm", "duration_s",
     # The mean absolute error of the stretched validation images, which the checkpoints in ``loss_best/``
-    # follow. The name is part of the file format.
+    # follow. It is not the full loss. The name is part of the file format.
     "combined_loss",
     # "1" on the row that a resumed run writes before its first step: the score of the restored checkpoint on
     # the validation set of this run, which new checkpoints have to beat. Empty on the other rows.
     "is_baseline",
 )
+#: Columns that a run with a full loss has after the others: the full loss, which decides which checkpoint is
+#: the best one, and its parts, multiplied by their final weights, whose sum it is. A part is empty in a run
+#: without that term.
+FULL_LOSS_COLUMNS = ("full_loss", *(f"full_loss_{part}" for part in FullLossParts._fields))
 
 
 class Scores(NamedTuple):
@@ -44,13 +49,14 @@ class Scores(NamedTuple):
 
     ``psnr_stretched`` and ``psnr_raw`` are in dB, of stretched images and of electrons. ``psnr_bands`` holds
     the columns of the log with the PSNR of every band. ``combined_loss`` is the mean absolute error of the
-    stretched images.
+    stretched images. ``full_loss`` is None in a run that selects by PSNR.
     """
 
     psnr_stretched: float
     psnr_raw: float
     psnr_bands: dict[str, float | str]
     combined_loss: float
+    full_loss: FullLossParts | None = None
 
 
 class ScoreReader:
@@ -63,6 +69,8 @@ class ScoreReader:
     band_names : sequence of str
     knees : tuple of float, optional
         Electrons. Input knees of a network that reads several.
+    full_loss : bool
+        The run measures its full loss.
 
     Attributes
     ----------
@@ -71,7 +79,7 @@ class ScoreReader:
     """
 
     def __init__(self, model: tf.keras.Model, band_names: Sequence[str],
-                 knees: tuple[float, ...] | None) -> None:
+                 knees: tuple[float, ...] | None, *, full_loss: bool = False) -> None:
         self._model = model
         self._knees = knees
         self.band_names = tuple(band_names)
@@ -83,11 +91,12 @@ class ScoreReader:
         self._psnr_columns = PER_BAND_PSNR_COLUMNS if euclid else tuple(self._column_of.values())
         first = TRAINING_LOG_COLUMNS.index(PER_BAND_PSNR_COLUMNS[0])
         self.log_columns = (*TRAINING_LOG_COLUMNS[:first], *self._psnr_columns,
-                            *TRAINING_LOG_COLUMNS[first + len(PER_BAND_PSNR_COLUMNS):])
+                            *TRAINING_LOG_COLUMNS[first + len(PER_BAND_PSNR_COLUMNS):],
+                            *(FULL_LOSS_COLUMNS if full_loss else ()))
 
-    def read(self, metrics: Mapping[str, tf.Tensor]) -> Scores:
+    def read(self, metrics: Mapping[str, tf.Tensor], full_loss: FullLossParts | None = None) -> Scores:
         """Return the scores in ``metrics``, the result of
-        :meth:`Trainer.evaluate <euclid_polish.training.trainer.Trainer.evaluate>`."""
+        :meth:`Trainer.evaluate <euclid_polish.training.trainer.Trainer.evaluate>`, and the full loss."""
         psnr_bands: dict[str, float | str] = dict.fromkeys(self._psnr_columns, "")
         per_band = metrics.get("psnr_band_stretched")
         if per_band is not None:
@@ -107,7 +116,8 @@ class ScoreReader:
             psnr_stretched=float(metrics["psnr_stretched"].numpy()),
             psnr_raw=float(metrics["psnr_raw"].numpy()),
             psnr_bands=psnr_bands,
-            combined_loss=float(metrics["mae_stretched"].numpy()))
+            combined_loss=float(metrics["mae_stretched"].numpy()),
+            full_loss=full_loss)
 
 
 def log_row(step: int, scores: Scores, window: Window | None, duration_s: float | None) -> dict[str, Any]:
@@ -123,7 +133,7 @@ def log_row(step: int, scores: Scores, window: Window | None, duration_s: float 
     duration_s : float or None
         Seconds since the last validation.
     """
-    return {
+    row = {
         "step": int(step),
         "wall_time": time.time(),
         "loss": "" if window is None else window.loss,
@@ -137,3 +147,7 @@ def log_row(step: int, scores: Scores, window: Window | None, duration_s: float 
         "combined_loss": scores.combined_loss,
         "is_baseline": "1" if window is None else "",
     }
+    if scores.full_loss is not None:
+        parts = ("" if part is None else part for part in scores.full_loss)
+        row |= zip(FULL_LOSS_COLUMNS, (scores.full_loss.total, *parts), strict=True)
+    return row

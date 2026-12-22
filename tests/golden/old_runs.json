@@ -90,7 +90,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 1234567890,
@@ -129,6 +130,7 @@
       "mixed_precision": false,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "evaluate_every": 1000,
       "milestones": [],
       "lr_peak": 0.0005,
@@ -144,6 +146,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -474,7 +477,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_10\nnetwork       POLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   100 e-\noutput        stretched at 100 e-\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    43,572\ntarget FWHM   unknown\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  loss          \"l1\"\n  blank_pixels  \"off\"\n  steps         200000\n  seed          1234567890"
+     "value": "folder        <folder>/member_10\nnetwork       POLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   100 e-\noutput        stretched at 100 e-\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    43,572\ntarget FWHM   unknown\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  loss               \"l1\"\n  blank_pixels       \"off\"\n  steps              200000\n  checkpoint_metric  \"psnr\"\n  seed               1234567890"
     },
     "checkpoint stamp": {
      "value": null
@@ -639,6 +642,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -757,7 +761,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -838,6 +844,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "blank_pixels": "dr1_light2",
          "bright_stars": "off",
@@ -858,6 +865,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -908,6 +916,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -1121,7 +1130,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 2345678901,
@@ -1160,6 +1170,7 @@
       "mixed_precision": false,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
       "blank_pixels": "off",
       "bright_stars": "off",
@@ -1180,6 +1191,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -1566,7 +1578,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_100\nnetwork       POLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   30 e-\noutput        stretched at 30 e-\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    43,572\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  asinh_knee            30.0\n  loss                  \"l2\"\n  forward_onthefly      true\n  psf_subset            64\n  psf_warp_alpha_max    5.0\n  saturation_mask_prob  0.5\n  blank_pixels          \"off\"\n  steps                 300000\n  seed                  2345678901"
+     "value": "folder        <folder>/member_100\nnetwork       POLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   30 e-\noutput        stretched at 30 e-\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    43,572\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  asinh_knee            30.0\n  loss                  \"l2\"\n  forward_onthefly      true\n  psf_subset            64\n  psf_warp_alpha_max    5.0\n  saturation_mask_prob  0.5\n  blank_pixels          \"off\"\n  steps                 300000\n  checkpoint_metric     \"psnr\"\n  seed                  2345678901"
     },
     "checkpoint stamp": {
      "value": null
@@ -1731,6 +1743,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -1850,7 +1863,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -1931,6 +1946,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "blank_pixels": "dr1_light2",
          "bright_stars": "off",
@@ -1951,6 +1967,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -2001,6 +2018,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -2387,7 +2405,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 2898473870,
@@ -2426,6 +2445,7 @@
       "mixed_precision": true,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
       "asinh_knees": [
        0.001,
@@ -2504,6 +2524,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -3021,7 +3042,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_257\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks        16\n  asinh_knees           [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee           10.0\n  learn_output_knee     true\n  loss                  \"l2\"\n  loss_floor            1.0\n  isotropy_penalty      0.5\n  isotropy_knee         0.01\n  isotropy_scales       [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  forward_onthefly      true\n  psf_subset            64\n  psf_warp_alpha_max    5.0\n  saturation_mask_prob  0.5\n  blank_pixels          \"off\"\n  steps                 15000000\n  seed                  2898473870\n  xla                   true\n  bf16                  true"
+     "value": "folder        <folder>/member_257\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks        16\n  asinh_knees           [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee           10.0\n  learn_output_knee     true\n  loss                  \"l2\"\n  loss_floor            1.0\n  isotropy_penalty      0.5\n  isotropy_knee         0.01\n  isotropy_scales       [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  forward_onthefly      true\n  psf_subset            64\n  psf_warp_alpha_max    5.0\n  saturation_mask_prob  0.5\n  blank_pixels          \"off\"\n  steps                 15000000\n  checkpoint_metric     \"psnr\"\n  seed                  2898473870\n  xla                   true\n  bf16                  true"
     },
     "checkpoint stamp": {
      "value": {
@@ -3274,6 +3295,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -3397,7 +3419,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -3478,6 +3502,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "asinh_knees": [
           0.001,
@@ -3514,6 +3539,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -3564,6 +3590,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -4031,7 +4058,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 2898473870,
@@ -4070,6 +4098,7 @@
       "mixed_precision": true,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
       "asinh_knees": [
        0.001,
@@ -4150,6 +4179,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -4675,7 +4705,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_258\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks        16\n  asinh_knees           [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee           10.0\n  learn_output_knee     true\n  loss                  \"l2\"\n  loss_floor            1.0\n  isotropy_penalty      0.5\n  isotropy_knee         0.01\n  isotropy_scales       [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  forward_onthefly      true\n  psf_subset            64\n  psf_warp_alpha_max    5.0\n  saturation_mask_prob  0.5\n  blank_pixels          \"off\"\n  galaxy_blur_prob      0.5\n  steps                 200000\n  seed                  2898473870\n  xla                   true\n  bf16                  true"
+     "value": "folder        <folder>/member_258\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks        16\n  asinh_knees           [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee           10.0\n  learn_output_knee     true\n  loss                  \"l2\"\n  loss_floor            1.0\n  isotropy_penalty      0.5\n  isotropy_knee         0.01\n  isotropy_scales       [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  forward_onthefly      true\n  psf_subset            64\n  psf_warp_alpha_max    5.0\n  saturation_mask_prob  0.5\n  blank_pixels          \"off\"\n  galaxy_blur_prob      0.5\n  steps                 200000\n  checkpoint_metric     \"psnr\"\n  seed                  2898473870\n  xla                   true\n  bf16                  true"
     },
     "checkpoint stamp": {
      "value": {
@@ -4930,6 +4960,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -5054,7 +5085,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -5135,6 +5168,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "asinh_knees": [
           0.001,
@@ -5171,6 +5205,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -5221,6 +5256,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -5713,7 +5749,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 2898473870,
@@ -5752,6 +5789,7 @@
       "mixed_precision": true,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
       "asinh_knees": [
        0.001,
@@ -5842,6 +5880,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -6383,7 +6422,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_269\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks           16\n  asinh_knees              [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee              10.0\n  learn_output_knee        true\n  icnr                     true\n  loss                     \"l2\"\n  loss_floor               1.0\n  isotropy_penalty         0.5\n  isotropy_knee            0.01\n  isotropy_scales          [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  isotropy_tolerance       0.05\n  real_equivariance        1.0\n  real_equivariance_tiles  \"/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy\"\n  real_equivariance_batch  2\n  real_equivariance_ramp   [0.2, 0.4]\n  real_equivariance_mask   [0, 0]\n  forward_onthefly         true\n  psf_subset               64\n  psf_warp_alpha_max       5.0\n  saturation_mask_prob     0.5\n  blank_pixels             \"off\"\n  steps                    100000\n  seed                     2898473870\n  xla                      true\n  bf16                     true"
+     "value": "folder        <folder>/member_269\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks           16\n  asinh_knees              [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee              10.0\n  learn_output_knee        true\n  icnr                     true\n  loss                     \"l2\"\n  loss_floor               1.0\n  isotropy_penalty         0.5\n  isotropy_knee            0.01\n  isotropy_scales          [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  isotropy_tolerance       0.05\n  real_equivariance        1.0\n  real_equivariance_tiles  \"/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy\"\n  real_equivariance_batch  2\n  real_equivariance_ramp   [0.2, 0.4]\n  real_equivariance_mask   [0, 0]\n  forward_onthefly         true\n  psf_subset               64\n  psf_warp_alpha_max       5.0\n  saturation_mask_prob     0.5\n  blank_pixels             \"off\"\n  steps                    100000\n  checkpoint_metric        \"psnr\"\n  seed                     2898473870\n  xla                      true\n  bf16                     true"
     },
     "checkpoint stamp": {
      "value": {
@@ -6653,6 +6692,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -6782,7 +6822,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -6863,6 +6905,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "asinh_knees": [
           0.001,
@@ -6899,6 +6942,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -6949,6 +6993,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -7453,7 +7498,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 3007438004,
@@ -7492,6 +7538,7 @@
       "mixed_precision": true,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
       "asinh_knees": [
        0.001,
@@ -7582,6 +7629,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -8131,7 +8179,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_279\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks           16\n  asinh_knees              [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee              10.0\n  learn_output_knee        true\n  loss                     \"l2\"\n  loss_floor               1.0\n  isotropy_penalty         0.5\n  isotropy_knee            0.01\n  isotropy_scales          [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  isotropy_tolerance       0.05\n  real_equivariance        0.3\n  real_equivariance_tiles  \"/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy\"\n  real_equivariance_batch  2\n  real_equivariance_ramp   [0.223333, 0.446667]\n  real_equivariance_mask   [4, 4]\n  forward_onthefly         true\n  psf_subset               64\n  psf_warp_alpha_max       5.0\n  saturation_mask_prob     0.5\n  blank_pixels             \"dr1\"\n  steps                    900000\n  seed                     3007438004\n  xla                      true\n  bf16                     true"
+     "value": "folder        <folder>/member_279\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks           16\n  asinh_knees              [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee              10.0\n  learn_output_knee        true\n  loss                     \"l2\"\n  loss_floor               1.0\n  isotropy_penalty         0.5\n  isotropy_knee            0.01\n  isotropy_scales          [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  isotropy_tolerance       0.05\n  real_equivariance        0.3\n  real_equivariance_tiles  \"/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy\"\n  real_equivariance_batch  2\n  real_equivariance_ramp   [0.223333, 0.446667]\n  real_equivariance_mask   [4, 4]\n  forward_onthefly         true\n  psf_subset               64\n  psf_warp_alpha_max       5.0\n  saturation_mask_prob     0.5\n  blank_pixels             \"dr1\"\n  steps                    900000\n  checkpoint_metric        \"psnr\"\n  seed                     3007438004\n  xla                      true\n  bf16                     true"
     },
     "checkpoint stamp": {
      "value": {
@@ -8401,6 +8449,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -8530,7 +8579,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -8611,6 +8662,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "asinh_knees": [
           0.001,
@@ -8647,6 +8699,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -8697,6 +8750,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -9229,7 +9283,8 @@
        "plateau_lr_min_lr": 1e-06,
        "plateau_lr_metric": "combined_loss",
        "plateau_rollback_min_gap": 0.2,
-       "plateau_lr_recovery": true
+       "plateau_lr_recovery": true,
+       "checkpoint_metric": "psnr"
       },
       "execution": {
        "seed": 3007438004,
@@ -9268,6 +9323,7 @@
       "mixed_precision": true,
       "created_at": null,
       "commit": null,
+      "one_shot": false,
       "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
       "asinh_knees": [
        0.001,
@@ -9375,6 +9431,7 @@
       "plateau_lr_metric": "combined_loss",
       "plateau_rollback_min_gap": 0.2,
       "plateau_lr_recovery": true,
+      "checkpoint_metric": "psnr",
       "deterministic": false,
       "steps_per_call": 25,
       "device_prefetch": true
@@ -9960,7 +10017,7 @@
      }
     },
     "cli info": {
-     "value": "folder        <folder>/member_291\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks           16\n  asinh_knees              [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee              10.0\n  learn_output_knee        true\n  loss                     \"l2\"\n  loss_floor               1.0\n  isotropy_penalty         0.5\n  isotropy_knee            0.01\n  isotropy_scales          [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  isotropy_tolerance       0.05\n  real_equivariance        0.3\n  real_equivariance_tiles  \"/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy\"\n  real_equivariance_batch  2\n  real_equivariance_ramp   [0.0, 0.01]\n  real_equivariance_mask   [4, 4]\n  forward_onthefly         true\n  psf_subset               64\n  psf_warp_alpha_max       5.0\n  saturation_mask_prob     0.5\n  noise_texture_jitter     true\n  blank_pixels             \"dr1\"\n  galaxy_blur_prob         0.5\n  galaxy_flux_scale_prob   0.05\n  smooth_light_prob        0.2\n  seed                     3007438004\n  xla                      true\n  bf16                     true"
+     "value": "folder        <folder>/member_291\nnetwork       EuclidPOLISH\nbands in      VIS Y_E J_E H_E\nbands out     VIS Y_E J_E H_E\npixel scale   0.1 -> 0.05 arcsec (x2)\ninput knees   0.001 0.01 0.1 1 10 100 1000 10000 e-\noutput        electrons\nblocks        2 of 32 filters, reach 4 input pixels\nparameters    54,440\ntarget FWHM   0.066 arcsec\nnot recorded  evaluate_every, milestones, lr_peak, lr_final, lr_warmup_steps, plateau_lr_enabled, plateau_lr_factor, plateau_lr_patience, plateau_lr_min_delta, plateau_lr_min_delta_rel, plateau_lr_cooldown, plateau_lr_min_lr, plateau_lr_metric, plateau_rollback_min_gap, plateau_lr_recovery, checkpoint_metric, deterministic, steps_per_call, device_prefetch\nrecipe        the defaults of TrainingRecipe, except\n  num_res_blocks           16\n  asinh_knees              [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0, 10000.0]\n  output_knee              10.0\n  learn_output_knee        true\n  loss                     \"l2\"\n  loss_floor               1.0\n  isotropy_penalty         0.5\n  isotropy_knee            0.01\n  isotropy_scales          [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0], [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1.0]]\n  isotropy_tolerance       0.05\n  real_equivariance        0.3\n  real_equivariance_tiles  \"/data/EuclidPolish/data/real_equivariance/edf_fs_3000.npy\"\n  real_equivariance_batch  2\n  real_equivariance_ramp   [0.0, 0.01]\n  real_equivariance_mask   [4, 4]\n  forward_onthefly         true\n  psf_subset               64\n  psf_warp_alpha_max       5.0\n  saturation_mask_prob     0.5\n  noise_texture_jitter     true\n  blank_pixels             \"dr1\"\n  galaxy_blur_prob         0.5\n  galaxy_flux_scale_prob   0.05\n  smooth_light_prob        0.2\n  checkpoint_metric        \"psnr\"\n  seed                     3007438004\n  xla                      true\n  bf16                     true"
     },
     "checkpoint stamp": {
      "value": null
@@ -10226,6 +10283,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "psnr",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,
@@ -10359,7 +10417,9 @@
       "--plateau-rollback-min-gap",
       "0.2",
       "--plateau-lr-recovery",
-      "1"
+      "1",
+      "--checkpoint-metric",
+      "full_loss"
      ],
      "train_ensemble": {
       "value": {
@@ -10440,6 +10500,7 @@
          "mixed_precision": true,
          "created_at": "<time>",
          "commit": "<commit>",
+         "one_shot": false,
          "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
          "asinh_knees": [
           0.001,
@@ -10476,6 +10537,7 @@
          "plateau_lr_metric": "combined_loss",
          "plateau_rollback_min_gap": 0.2,
          "plateau_lr_recovery": true,
+         "checkpoint_metric": "full_loss",
          "deterministic": false,
          "steps_per_call": 25,
          "device_prefetch": true
@@ -10526,6 +10588,7 @@
           "plateau_lr_metric": "combined_loss",
           "plateau_rollback_min_gap": 0.2,
           "plateau_lr_recovery": true,
+          "checkpoint_metric": "full_loss",
           "jit_compile": true,
           "mixed_precision": true,
           "steps_per_call": 25,

@@ -352,7 +352,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "fork member_279 twice, from its lowest loss": {
@@ -466,7 +468,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "add with the production recipe": {
@@ -578,7 +582,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "add EuclidPOLISH for 15 million steps": {
@@ -693,7 +699,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "add POLISH at two knees": {
@@ -803,7 +811,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "add POLISH with every flag": {
@@ -903,7 +913,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "add POLISH with another schedule": {
@@ -1005,7 +1017,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  },
  "add with the defaults": {
@@ -1086,7 +1100,9 @@
    "--plateau-rollback-min-gap",
    "0.2",
    "--plateau-lr-recovery",
-   "1"
+   "1",
+   "--checkpoint-metric",
+   "full_loss"
   ]
  }
 }

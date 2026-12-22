@@ -12,17 +12,22 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 from euclid_polish.observability.training_log import TrainingLog, is_baseline
-from euclid_polish.training.validation import OTHER_BAND_PSNR_PREFIX, PER_BAND_PSNR_COLUMNS
+from euclid_polish.training.validation import (
+    FULL_LOSS_COLUMNS,
+    OTHER_BAND_PSNR_PREFIX,
+    PER_BAND_PSNR_COLUMNS,
+)
 
 _NUMERIC_LOG_COLS = {
     "step", "wall_time",
     "loss",
     "psnr_stretched", "psnr_raw",
     # Per-band validation PSNRs (psnr_vis / psnr_y_e / psnr_j_e /
-    # psnr_h_e) — monitoring only; save-best stays on the joint PSNR.
+    # psnr_h_e) — monitoring only.
     *PER_BAND_PSNR_COLUMNS,
     "gnorm_avg", "gnorm_max", "clip_norm", "duration_s",
     "combined_loss",
+    *FULL_LOSS_COLUMNS,
 }
 
 # Wavelength-ordered display colors for the per-band panel: VIS (optical)
@@ -140,23 +145,45 @@ def _plot_smoothed(ax: Axes, x: np.ndarray, y: np.ndarray, window: int, *, color
         ax.plot(x[window - 1:], average, color=color, lw=width, label=label)
 
 
-def _plot_psnr(ax: Axes, records: list[dict], window: int) -> None:
-    """Draw the PSNR of every validation and the best one so far, at which a checkpoint is saved."""
+def _plot_full_loss(ax: Axes, records: list[dict]) -> None:
+    """Draw the full loss of every validation, its parts and the lowest one so far, at which a checkpoint is
+    saved."""
+    for i, column in enumerate(FULL_LOSS_COLUMNS):
+        steps, loss = _series(records, column)
+        if not steps.size:
+            continue
+        if i == 0:
+            ax.plot(steps, np.minimum.accumulate(loss), color="black", lw=1.2, ls="--",
+                    drawstyle="steps-post", label="best so far (save threshold)")
+            ax.plot(steps, loss, color="tab:red", lw=1.6, label="Full loss")
+        else:
+            ax.plot(steps, loss, color=f"C{i - 1}", lw=1.2, label=column.removeprefix("full_loss_"))
+    ax.set_yscale("log")
+    ax.set_ylabel("Full loss  ·  lower better (log)")
+    ax.legend(loc="best", framealpha=0.9, fontsize=9)
+    ax.set_title("Full loss of the validation at the final weights (drives checkpoint selection)", fontsize=9,
+                 loc="left")
+
+
+def _plot_psnr(ax: Axes, records: list[dict], window: int, *, selects: bool) -> None:
+    """Draw the PSNR of every validation and the best one so far. If the PSNR ``selects``, a checkpoint is
+    saved there."""
     steps = np.array([record["step"] for record in records])
     psnr = np.array([record["psnr_stretched"] for record in records])
     ax.plot(steps, psnr, color="tab:red", lw=1.6, alpha=0.9, label="Validation PSNR")
     ax.plot(steps, np.maximum.accumulate(psnr), color="black", lw=1.2, ls="--", drawstyle="steps-post",
-            label="best so far (save threshold)")
+            label="best so far (save threshold)" if selects else "best so far")
     _plot_smoothed(ax, steps, psnr, window, color="tab:red", width=2.6, label="Validation PSNR (MA)")
     ax.set_ylabel("PSNR (dB)  ·  higher better")
     baseline = _baseline(records, "psnr_stretched")
     if baseline is not None:
         ax.axhline(baseline, color="tab:red", lw=1.0, ls=":", alpha=0.7, label="Baseline (prev ckpt)")
     ax.legend(loc="best", framealpha=0.9, fontsize=9)
-    ax.set_title("Validation PSNR (drives checkpoint selection)", fontsize=9, loc="left")
+    ax.set_title(f"Validation PSNR ({'drives checkpoint selection' if selects else 'monitoring only'})",
+                 fontsize=9, loc="left")
 
 
-def _plot_bands(ax: Axes, records: list[dict], bands: list[_Band], window: int) -> None:
+def _plot_bands(ax: Axes, records: list[dict], bands: list[_Band], window: int, *, selects: bool) -> None:
     """Draw the PSNR of every band, to see whether VIS and the noisier NISP bands improve by themselves."""
     for band in bands:
         steps, psnr = _series(records, band.column)
@@ -167,30 +194,32 @@ def _plot_bands(ax: Axes, records: list[dict], bands: list[_Band], window: int) 
             ax.axhline(baseline, color=band.color, lw=1.0, ls=":", alpha=0.6)
     ax.set_ylabel("PSNR (dB)  ·  per band")
     ax.legend(loc="best", framealpha=0.9, fontsize=8, ncol=2)
-    ax.set_title("Per-band validation PSNR (monitoring only — save-best uses the joint PSNR)", fontsize=9,
+    metric = "joint PSNR" if selects else "full loss"
+    ax.set_title(f"Per-band validation PSNR (monitoring only — save-best uses the {metric})", fontsize=9,
                  loc="left")
 
 
 def _plot_losses(ax: Axes, records: list[dict], window: int) -> None:
-    """Draw the training loss, and the validation loss with the lowest one so far."""
+    """Draw the training loss, and the mean absolute error of the validation with the lowest one so far."""
     steps, loss = _series(records, "loss")
     if steps.size:
         ax.plot(steps, loss, color="tab:red", lw=1.6, alpha=0.9, label="Training loss")
         _plot_smoothed(ax, steps, loss, window, color="tab:red", width=2.6, label="Training loss (MA)")
     steps, loss = _series(records, "combined_loss")
     if steps.size:
-        ax.plot(steps, loss, color="tab:orange", lw=1.5, label="Validation loss")
+        ax.plot(steps, loss, color="tab:orange", lw=1.5, label="Validation mean absolute error")
         ax.plot(steps, np.minimum.accumulate(loss), color="darkorange", lw=1.2, ls="--",
-                drawstyle="steps-post", label="loss best so far")
-        _plot_smoothed(ax, steps, loss, window, color="tab:orange", width=2.6, label="Validation loss (MA)")
+                drawstyle="steps-post", label="error best so far")
+        _plot_smoothed(ax, steps, loss, window, color="tab:orange", width=2.6,
+                       label="Validation mean absolute error (MA)")
         baseline = _baseline(records, "combined_loss")
         if baseline is not None:
             ax.axhline(baseline, color="chocolate", lw=1.3, ls=":", alpha=0.85,
-                       label="loss baseline (bar to beat)")
+                       label="error baseline (bar to beat)")
     ax.set_yscale("log")
     ax.set_ylabel("Loss  ·  lower better (log)")
     ax.legend(loc="best", framealpha=0.9, fontsize=9)
-    ax.set_title("Training / validation loss", fontsize=9, loc="left")
+    ax.set_title("Training loss / validation mean absolute error", fontsize=9, loc="left")
 
 
 def _make_panels(height_ratios: list[int]) -> tuple[Figure, list[Axes]]:
@@ -210,7 +239,8 @@ def plot_training_records(
     smooth_window: int = 0,
     title_suffix: str = "",
 ) -> tuple[int, int]:
-    """Plot the validations of a run: the PSNR, the PSNR of every band and the losses, if they are logged.
+    """Plot the validations of a run: the full loss, the PSNR, the PSNR of every band and the losses, if they
+    are logged.
 
     Parameters
     ----------
@@ -229,12 +259,15 @@ def plot_training_records(
     """
     if not records:
         raise ValueError("plot_training_records: records is empty")
+    by_psnr = not _series(records, FULL_LOSS_COLUMNS[0])[0].size
     panels: list[tuple[int, Callable[[Axes], None]]] = [
-        (3, lambda ax: _plot_psnr(ax, records, smooth_window))]
+        (3, lambda ax: _plot_psnr(ax, records, smooth_window, selects=by_psnr))]
+    if not by_psnr:
+        panels.insert(0, (3, lambda ax: _plot_full_loss(ax, records)))
     bands = _logged_bands(records)
-    # The PSNR of a single band is the joint one, which the first panel shows.
+    # The PSNR of a single band is the joint one, which has a panel already.
     if len(bands) >= 2:
-        panels.append((2, lambda ax: _plot_bands(ax, records, bands, smooth_window)))
+        panels.append((2, lambda ax: _plot_bands(ax, records, bands, smooth_window, selects=by_psnr)))
     if any(_series(records, column)[0].size for column in ("loss", "combined_loss")):
         panels.append((2, lambda ax: _plot_losses(ax, records, smooth_window)))
 

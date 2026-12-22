@@ -22,7 +22,7 @@ No trained network is distributed with the package. Train one ([training](traini
 
 `load_model(source)` returns a `SuperResolver`. `source` is
 
-- a folder: a training run, its `final/`, `loss_best/` or `milestones/step_<N>/`, or a portable copy;
+- a folder: a training run, its `final/`, `last/`, `loss_best/` or `milestones/step_<N>/`, or a portable copy;
 - the name of a model under `ckpt/ensemble/`, such as `"member_279"`; each folder there holds one network;
 - `"production"`, the default: the model that `ckpt/ensemble_registry.json` names. Its number changes over
   time, so record the folder with your results.

@@ -229,16 +229,14 @@ def _training_recipe(source: str, steps: int | None, changes: Mapping[str, Any])
     if source in scaled:
         recipe = scaled[source]() if steps is None else scaled[source](steps)
         return recipe.replace(**changes)
-    if source == "production":
-        recipe = ep.TrainingRecipe.production()
-    elif Path(source).is_file():
+    if Path(source).is_file():
         try:
             recipe = ep.TrainingRecipe.from_dict(read_json_object(Path(source)))
         except (ValueError, TypeError) as error:
             raise ValueError(f"{source} is not a recipe as TrainingRecipe.to_dict() gives it: "
                              f"{error}") from error
     else:
-        raise ValueError(f"--recipe must be {', '.join(scaled)}, production or a JSON file, got {source!r}")
+        raise ValueError(f"--recipe must be {', '.join(scaled)} or a JSON file, got {source!r}")
     return recipe.replace(**{**({} if steps is None else {"steps": steps}), **changes})
 
 

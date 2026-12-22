@@ -7,6 +7,7 @@ from collections.abc import Iterable
 
 from euclid_polish.io import tolerant
 from euclid_polish.observability.training_log import TrainingLog, is_baseline
+from euclid_polish.training.full_loss import FullLossParts
 from euclid_polish.training.inference import infer_checkpoint_num_res_blocks
 from euclid_polish.training.kinds import POLISH, loss_for
 from euclid_polish_lab import ensemble_registry
@@ -21,7 +22,9 @@ BAND_LOG_COLUMNS = {"VIS": "psnr_vis", "Y_E": "psnr_y_e",
 def series_from_records(records: Iterable[dict]) -> dict | None:
     """One model's rollback-deduped validation history from training-log
     rows (or ``metric`` events, which carry the same columns): joint and
-    per-band PSNR, the combined training loss, the raw loss, the gradient norm
+    per-band PSNR, the mean absolute error of the validation (``loss_series``),
+    the training loss, the full loss that decides the best checkpoint and its
+    parts (empty for a run that selects by PSNR), the gradient norm
     (mean and max) and the wall time per 1000 steps, each ``[[step, value],
     …]``. ``None`` when there is neither a PSNR nor a loss to draw."""
     recs = log_plot.dedupe_latest_per_step([r for r in records if not is_baseline(r)])
@@ -49,6 +52,8 @@ def series_from_records(records: Iterable[dict]) -> dict | None:
         "psnr": col("psnr_stretched"),
         "band_psnr": {band: col(key) for band, key in BAND_LOG_COLUMNS.items()},
         "loss_series": col("combined_loss"),
+        "full_loss": col("full_loss"),
+        "full_loss_parts": {part: col(f"full_loss_{part}") for part in FullLossParts._fields},
         "train_loss": col("loss"),
         "gnorm": col("gnorm_avg"),
         "gnorm_max": col("gnorm_max"),
@@ -77,7 +82,8 @@ def local_training_curves() -> list[dict]:
     machine (an archived network's folder can linger on disk; it never shows).
 
     Each entry: ``{name, label, starless, psnr, band_psnr{VIS,Y_E,J_E,H_E},
-    loss_series, train_loss, gnorm, gnorm_max, step_time}`` — every series
+    loss_series, full_loss, full_loss_parts{accuracy,nonneg,isotropy,
+    equivariance}, train_loss, gnorm, gnorm_max, step_time}`` — every series
     ``[[step, value], …]``; ``step_time`` is seconds per 1000 steps — plus the facets the chart colors by:
     ``loss_norm`` (the reconstruction loss ``l1``/``l2``/…), ``blocks``,
     ``asinh_knee``, ``asinh_knees``, ``output_knee``, ``learned_output_knee``,

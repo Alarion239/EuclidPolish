@@ -17,7 +17,7 @@ FILE = Path(__file__).parent / "fixtures" / "new_run" / "origin.json"
 #: The time and the checkout that ``write_origin`` fills in.
 STAMP = {"created_at": "2026-12-21T00:00:00+00:00", "commit": "0000000"}
 #: EuclidPOLISH with a schedule, validations, a plateau guard and an execution that are not the defaults.
-RECIPE = TrainingRecipe.production("data/real/tiles.npy").replace(
+RECIPE = TrainingRecipe.euclid_polish(real_equivariance_tiles="data/real/tiles.npy").replace(
     seed=7, evaluate_every=5000, milestones=(100_000, 900_000), lr_peak=1e-3, lr_final=1e-5,
     lr_warmup_steps=500, plateau_lr_enabled=True, plateau_lr_metric="psnr_stretched", plateau_lr_recovery=False,
     deterministic=True, steps_per_call=10, device_prefetch=False)

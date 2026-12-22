@@ -107,6 +107,9 @@ TRAIN_GALAXY_FLUX_SCALE_RANGE = (10.0, 100.0)
 #: The validation metrics that the plateau guard can watch.
 _PLATEAU_METRICS = ("combined_loss", "psnr_stretched")
 
+#: What can decide which checkpoint of a run is the best one.
+CHECKPOINT_METRICS = ("full_loss", "psnr")
+
 #: Values of a setting that is off.
 OFF = (None, False, 0, "off")
 
@@ -601,9 +604,14 @@ class ScheduleSettings(Settings):
     plateau_lr_metric : {"combined_loss", "psnr_stretched"}
         The validation metric that is watched.
     plateau_rollback_min_gap : float
-        dB. A stall this far below the best PSNR restores the best checkpoint.
+        dB. A stall this far below the highest PSNR restores the best checkpoint.
     plateau_lr_recovery : bool
-        Undo one cut at each new best PSNR.
+        Undo one cut at each new best checkpoint.
+    checkpoint_metric : {"full_loss", "psnr"}
+        What decides which checkpoint is the best one, which every loader takes. ``"full_loss"``: the lowest
+        full loss, which is the loss plus all penalties of the run at their final weights, measured on fixed
+        images (:mod:`~euclid_polish.training.full_loss`). It holds a few of the real tiles out of training.
+        ``"psnr"``: the highest PSNR of the validation images.
     """
 
     steps: int = _setting(defaults.STEPS, Whole(1), origin_key="target_steps", per_member=False,
@@ -631,6 +639,8 @@ class ScheduleSettings(Settings):
                                                 absent=0.2)
     plateau_lr_recovery: bool = _run_wide(defaults.PLATEAU_LR_RECOVERY, flag, flag_takes_number=True,
                                           absent=True)
+    checkpoint_metric: str = _run_wide("full_loss", one_of(CHECKPOINT_METRICS), choices=CHECKPOINT_METRICS,
+                                       absent="psnr")
 
     def _check_together(self) -> None:
         bad = [step for step in self.milestones if step % self.evaluate_every]

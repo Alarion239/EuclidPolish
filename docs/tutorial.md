@@ -221,8 +221,9 @@ The tiny network of this page is not calibrated. It trains for 1,000 steps of 4 
 default run, on a sky that `SersicScenes` makes up without calibration. Use it to check that your camera,
 forward model and files fit together, not to measure anything.
 
-A real network trains for 1,000,000 steps at batch 4 on a GPU. `TrainingRecipe.euclid_polish()` is
-EuclidPOLISH, the main model: 16 blocks that read the image through eight asinh knees and return electrons.
+A real network trains on a GPU, in one run from random weights. `TrainingRecipe.euclid_polish()` is
+EuclidPOLISH, the main model: 16 blocks that read the image through eight asinh knees and return electrons,
+4,000,000 steps at batch 4.
 `TrainingRecipe()` is the original POLISH network, with 32 blocks. [Training](training.md) gives every
 setting, the two models, resuming a run and what a run folder holds.
 

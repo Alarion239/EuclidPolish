@@ -19,6 +19,8 @@ from euclid_polish_lab.web.remote import SSHError, SSHRunner
 #: other bands.
 _FIELDS = {"step": 0.0, "psnr_stretched": 0.0, "psnr_raw": 0.0, "loss": 0.0,
            "psnr_vis": None, "psnr_y_e": None, "psnr_j_e": None, "psnr_h_e": None}
+#: What decides the best checkpoint of a run that measures it.
+FULL_LOSS = "full_loss"
 _MAX_POINTS = 600
 
 
@@ -71,6 +73,8 @@ def _values(row: dict[str, Any]) -> dict[str, float | int | None]:
     for field, missing in _FIELDS.items():
         number = _number(row.get(field))
         values[field] = missing if number is None else number
+    if FULL_LOSS in row:                # a run that selects by its PSNR has no such column
+        values[FULL_LOSS] = _number(row[FULL_LOSS])
     return {**values, "step": int(values["step"])}
 
 

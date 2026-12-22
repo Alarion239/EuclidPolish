@@ -42,10 +42,12 @@ def _spec_value(name, text):
     return [float(part) for part in text.split(",")] if setting_type(name) is tuple else text
 
 
-def recipe_body(kind, **more):
-    """The body the Train page posts for one new model of ``kind`` with its recipe."""
+def recipe_body(kind, *, tiles="tiles.npy", **more):
+    """The body the Train page posts for one new model of ``kind`` with its recipe and the file it asks for."""
     form = recipe_forms()[kind]
     values = form["values"]
+    if kind == "EuclidPOLISH":
+        values["real_equivariance_tiles"] = tiles
     entry = {**form["fixed"],
              **{name: _spec_value(name, values[name]) for name in form["settings"] if values[name] != ""}}
     run = {name: text for name, text in values.items()
@@ -69,26 +71,31 @@ RECIPE_ARGV = {
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0
         --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06
-        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1""",
-        '[{"num_res_blocks": 32, "icnr": true, "loss": "l1"}]'
+        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1
+        --checkpoint-metric full_loss""",
+        '[{"num_res_blocks": 32, "icnr": false, "loss": "l1"}]'
     ),
     "EuclidPOLISH": (
-        """python scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 1000000
+        """python scripts/train_ensemble.py --mode add --count 1 --member-names member_00 --steps 4000000
         --num-res-blocks 32 --loss l1 --isotropy-penalty 0 --real-equivariance 0 --xla --bf16
-        --star-prior-file logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1
+        --star-prior-file logs/pipeline/<job>.star-population.<sha>.json --forward-onthefly 1 --psf-subset 64
         --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 --saturation-mask-prob 0.5
-        --nisp-artefacts off --blank-pixels dr1_light2 --bright-stars off --star-positions nearest_pixel
-        --test-sources shared --crops-per-field 8 --hr-crop-size 256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0 --galaxy-blur-fwhm-max 0.4
-        --galaxy-flux-scale-prob 0 --smooth-light-prob 0 --member-spec @SPEC --base-seed 7 --batch-size 4
+        --noise-texture-jitter --nisp-artefacts off --blank-pixels dr1 --bright-stars off
+        --star-positions nearest_pixel --test-sources shared --crops-per-field 8
+        --hr-crop-size 256 --target-psf-fwhm-arcsec 0.066 --galaxy-blur-prob 0.5 --galaxy-blur-fwhm-max 0.4
+        --galaxy-flux-scale-prob 0.05 --smooth-light-prob 0.2 --member-spec @SPEC --base-seed 7 --batch-size 4
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0
         --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06
-        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1""",
+        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1
+        --checkpoint-metric full_loss""",
         '[{"learn_output_knee": true, "loss": "l2", "num_res_blocks": 16, "asinh_knees": [0.001, 0.01, 0.1, 1'
-        '.0, 10.0, 100.0, 1000.0, 10000.0], "output_knee": 0.1, "icnr": true, "loss_floor": 1, "isotropy_pena'
+        '.0, 10.0, 100.0, 1000.0, 10000.0], "output_knee": 10, "icnr": false, "loss_floor": 1, "isotropy_pena'
         'lty": 0.5, "isotropy_knee": 0.01, "isotropy_scales": [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0]'
         ', [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1'
-        '.0]], "isotropy_tolerance": 0.05, "real_equivariance": 0}]'
+        '.0]], "isotropy_tolerance": 0.05, "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy", '
+        '"real_equivariance_batch": 2, "real_equivariance_ramp": [0.223333, 0.446667], "real_equivariance_mas'
+        'k": [4.0, 4.0]}]'
     ),
 }
 
@@ -112,14 +119,19 @@ def rows(out):
 
 def test_a_recipe_differs_from_the_recipe_by_nothing(env):
     out = training_jobs.train_command_preview(recipe_body("EuclidPOLISH"))
-    assert out["comparison"] == {"against": "recipe", "job": None, "rows": [], "unknown": []}
+    assert rows(out) == {}              # System > Config owns the warp and the dark cores, with the same defaults
     [model] = out["models"]
     assert model["network"] == "EuclidPOLISH" and model["known"]
     assert model["values"]["loss"] == "l2" and model["values"]["num_res_blocks"] == "16"
-    assert model["values"]["steps"] == "1000000"
+    assert model["values"]["steps"] == "4000000"
     # --loss l1 and --num-res-blocks 32 stand in the command and the model says otherwise
     assert {"--loss", "--num-res-blocks", "--isotropy-penalty"} <= set(out["overridden"])
     assert out["unread"] == []
+
+
+def test_a_recipe_without_its_real_cutouts_is_refused(env):
+    with pytest.raises(ValueError, match="needs real_equivariance_tiles"):
+        training_jobs.train_command_preview(recipe_body("EuclidPOLISH", tiles=""))
 
 
 def test_a_change_is_named_against_the_recipe_and_a_config_value_says_so(env):
@@ -219,7 +231,7 @@ def test_a_setting_the_compared_job_did_not_record_is_not_taken_for_todays_defau
     params = {key: value for key, value in body.items() if key not in ("mode", "blank_pixels", "lr_peak")}
     record("41", ["member_01"], **params)
     out = training_jobs.train_command_preview(body | {"compare_to": "41"})
-    assert rows(out)["blank_pixels"] == ("off", "dr1_light2")
+    assert rows(out)["blank_pixels"] == ("off", "dr1")
 
 
 def test_a_past_value_that_nothing_tells_is_shown_as_not_recorded(env):
@@ -232,7 +244,7 @@ def test_a_past_value_that_nothing_tells_is_shown_as_not_recorded(env):
 
 def test_a_continued_model_says_the_step_its_checkpoint_is_at(env, monkeypatch):
     _origin_only(env, "member_09")
-    monkeypatch.setattr(training_jobs, "checkpoint_exists", lambda folder: True)
-    monkeypatch.setattr(training_jobs, "checkpoint_step", lambda folder: 380_000)
+    monkeypatch.setattr(members, "checkpoint_exists", lambda folder: True)
+    monkeypatch.setattr(members, "checkpoint_step", lambda folder: 380_000)
     out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000"})
     assert out["models"][0]["from_step"] == 380_000

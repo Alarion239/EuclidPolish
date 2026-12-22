@@ -187,17 +187,19 @@ export function SlurmMonitor({ jobid, compact = false }: { jobid: string; compac
 /* ── training curves ─────────────────────────────────────────────────────── */
 
 type CurveResp = { ok: boolean; member?: string; records: CurveRec[] };
-type CurveMetric = "psnr" | "loss";
+type CurveMetric = "full_loss" | "psnr" | "loss";
+const METRIC_LABEL: Record<CurveMetric, string> = { full_loss: "full loss", psnr: "PSNR [dB]", loss: "loss" };
 const BANDS: [keyof CurveRec, string][] = [["psnr_vis", "VIS"], ["psnr_y_e", "Y_E"], ["psnr_j_e", "J_E"], ["psnr_h_e", "H_E"]];
 
-/** Per-step validation PSNR / loss of a run: the Reporter metric events when
+/** Per-step validation full loss (first, where the run has it, because it
+ *  decides the best checkpoint), PSNR and training loss of a run: the Reporter metric events when
  *  present (live), else the run's wall-time window of the training log.
  *  `title` names it (an array task's curve names its model). */
 export function TrainingCurve(
   { startedAt, endedAt, stepId, eventRecords, title = "Training curves" }:
   { startedAt?: number; endedAt?: number; stepId?: string | null; eventRecords?: CurveRec[]; title?: string },
 ) {
-  const [metric, setMetric] = useState<CurveMetric>("psnr");
+  const [picked, setPicked] = useState<CurveMetric | null>(null);
   const theme = useResolvedTheme();
   const live = curveRecords(eventRecords);
   const url = startedAt && !live.length && startedAt > 1
@@ -205,6 +207,8 @@ export function TrainingCurve(
     : null;
   const file = useResource<CurveResp>(url, [startedAt, endedAt, stepId], { ttl: 15_000, poll: endedAt ? undefined : 20_000 });
   const recs = live.length ? live : curveRecords(file.data?.records);
+  const hasFullLoss = recs.some((r) => typeof r.full_loss === "number");
+  const metric = picked ?? (hasFullLoss ? "full_loss" : "psnr");
   const chart = useMemo(() => {
     if (!recs.length) return null;
     const xs = recs.map((r) => r.step);
@@ -219,10 +223,11 @@ export function TrainingCurve(
     if (metric === "psnr") {
       for (const [k, band] of BANDS) push(k, bandColor(band), band);
       push("psnr_stretched", C.main, "joint", 2.4);
-    } else push("loss", C.baseline, "loss", 2.2);
+    } else if (metric === "full_loss") push("full_loss", C.main, "full loss", 2.4);
+    else push("loss", C.baseline, "loss", 2.2);
     if (!series.length) return null;
     const xDomain: [number, number] = [Math.min(...xs), Math.max(Math.max(...xs), Math.min(...xs) + 1)];
-    const yDomain = paddedDomain(ys, { pad: 0.06, minSpan: 0.5 }) as [number, number];
+    const yDomain = paddedDomain(ys, { pad: 0.06, minSpan: metric === "full_loss" ? 0 : 0.5 }) as [number, number];
     return { series, xDomain, yDomain, xTicks: linearTicks(xDomain, { count: 5 }), yTicks: linearTicks(yDomain, { count: 5 }) };
     // theme: token colors are read at build time
   }, [recs, metric, theme]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -233,8 +238,8 @@ export function TrainingCurve(
         <strong>{title}</strong>
         <span className="ops-dim ops-small">{live.length ? "live events" : file.data?.member || ""}</span>
         <span className="ops-spacer" />
-        <Segmented<CurveMetric> size="sm" value={metric} onChange={setMetric} aria-label="Curve metric"
-          options={[{ value: "psnr", label: "PSNR" }, { value: "loss", label: "loss" }]} />
+        <Segmented<CurveMetric> size="sm" value={metric} onChange={setPicked} aria-label="Curve metric"
+          options={[...(hasFullLoss ? [{ value: "full_loss" as const, label: "full loss" }] : []), { value: "psnr", label: "PSNR" }, { value: "loss", label: "loss" }]} />
       </div>
       {!recs.length ? (
         file.loading ? <Skeleton lines={3} />
@@ -243,10 +248,10 @@ export function TrainingCurve(
           </EmptyState>
       ) : chart ? (
         <Plot xDomain={chart.xDomain} yDomain={chart.yDomain} xTicks={chart.xTicks} yTicks={chart.yTicks}
-          xLabel="step" yLabel={metric === "psnr" ? "PSNR [dB]" : "loss"} series={chart.series} aspect={0.42}
+          xLabel="step" yLabel={METRIC_LABEL[metric]} series={chart.series} aspect={0.42}
           legend="auto" syncKey="ops-train" exportName={`training-${metric}`}
-          aria-label={metric === "psnr" ? "Validation PSNR by step" : "Training loss by step"} />
-      ) : <EmptyState compact title={`No ${metric} values`} />}
+          aria-label={metric === "loss" ? "Training loss by step" : metric === "psnr" ? "Validation PSNR by step" : "Validation full loss by step"} />
+      ) : <EmptyState compact title={`No ${metric === "full_loss" ? "full loss" : metric} values`} />}
     </section>
   );
 }

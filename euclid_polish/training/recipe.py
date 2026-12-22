@@ -16,11 +16,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from typing import Any, ClassVar, Self
 
+from euclid_polish import _training_defaults as defaults
 from euclid_polish.instrument import EUCLID
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.training.kinds import EUCLID_POLISH, RETIRED, loss_for, network_kind, without_retired
 from euclid_polish.training.setting_checks import Whole, close_names, need
 from euclid_polish.training.settings import (
+    DEFAULT_EQUIVARIANCE_MASK,
+    DEFAULT_ISOTROPY_KNEE_E,
+    DEFAULT_ISOTROPY_TOLERANCE,
+    DEFAULT_PSF_SUBSET,
     FACTS,
     GROUP_OF,
     GROUPS,
@@ -41,6 +46,13 @@ from euclid_polish.training.settings import (
 #: The settings that :class:`~euclid_polish.model.Model` takes; ``Model.train`` takes all others.
 MODEL_SETTINGS = (*(name for name, group in GROUP_OF.items() if group == "network"), "seed", "deterministic")
 
+#: Optimizer steps of EuclidPOLISH: a run of 3 000 000 steps and the 1 000 000 that added smooth light to it,
+#: which are what its settings were found with (docs/decisions/training.md#the-euclidpolish-recipe).
+EUCLID_POLISH_STEPS = 4_000_000
+#: ``(window, shortest period, longest period, weight)`` in HR pixels of the isotropy penalty of EuclidPOLISH.
+_ISOTROPY_SCALES = tuple((128.0, shortest, longest, 1.0) for shortest, longest in
+                         ((2, 3), (3, 6), (6, 12), (12, 24), (24, 48), (48, 64)))
+
 #: Settings of the schedule and the execution that hold for every member of a run of
 #: ``scripts/train_ensemble.py``. The ``origin.json`` files that runs of the script wrote before 21 December
 #: 2026 do not record them.
@@ -52,11 +64,11 @@ _ORIGIN_ORDER = (
     "op", "forked_from", "seed", "target_steps", "num_res_blocks", "asinh_knee", "target_psf_fwhm_arcsec",
     "loss_norm", "noise_aug", "bootstrap", "forward_onthefly", "batch_size", "psf_subset", "crops_per_field",
     "hr_crop_size", "psf_warp_prob", "psf_warp_alpha_max", "psf_warp_sigma", "saturation_mask_prob", "icnr",
-    "starless", "jit_compile", "mixed_precision", "created_at", "commit", "noise_model", "asinh_knees",
-    "knee_loss", "loss_floor", "scored_knees", "learned_output_knee", "noise_texture_jitter",
-    "galaxy_blur_prob",
-    "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob", "galaxy_flux_scale_range", "smooth_light_prob",
-    "smooth_light_re_arcsec", "smooth_light_level_sigma", "nisp_artefacts", "nisp_artefacts_input_version",
+    "starless", "jit_compile", "mixed_precision", "created_at", "commit", "one_shot", "noise_model",
+    "asinh_knees", "knee_loss", "loss_floor", "scored_knees", "learned_output_knee", "noise_texture_jitter",
+    "galaxy_blur_prob", "galaxy_blur_fwhm_max", "galaxy_flux_scale_prob", "galaxy_flux_scale_range",
+    "smooth_light_prob", "smooth_light_re_arcsec", "smooth_light_level_sigma",
+    "nisp_artefacts", "nisp_artefacts_input_version",
     "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
     "isotropy_tolerance", "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
     "real_equivariance_ramp", "real_equivariance_form", "real_equivariance_mask")
@@ -123,9 +135,9 @@ class TrainingRecipe:
     """All settings of one training run.
 
     There are two models: :meth:`polish` gives the settings of POLISH and :meth:`euclid_polish` those of
-    EuclidPOLISH. Use :meth:`small` for a first run on a laptop, and :meth:`production` for the exact settings
-    behind the lab's model. The defaults are those of ``scripts/train_ensemble.py``: POLISH for the steps and
-    batch size of the lab's latest runs.
+    EuclidPOLISH. Each is one-shot: the network trains from random weights in one run, and no setting is
+    changed on the way. Use :meth:`small` for a first run on a laptop. The defaults are those of
+    ``scripts/train_ensemble.py``: POLISH for the steps and batch size of the lab's latest runs.
 
     Parameters
     ----------
@@ -312,8 +324,9 @@ class TrainingRecipe:
                   learned_knee_bounds: tuple[float, float] = LEARNED_KNEE_BOUNDS_E) -> dict[str, Any]:
         """Return the content of ``origin.json``, in its fixed order.
 
-        A setting that does nothing is left out; a ``None`` that stands for a default value is written as
-        that value. ``created_at`` and ``commit`` are ``None`` until
+        ``one_shot`` says that the network starts from random weights with all its settings fixed; a resumed
+        run that changes them sets it to false. A setting that does nothing is left out; a ``None`` that
+        stands for a default value is written as that value. ``created_at`` and ``commit`` are ``None`` until
         :func:`~euclid_polish.training.origin.write_origin` fills them in.
 
         Parameters
@@ -325,7 +338,8 @@ class TrainingRecipe:
         learned_knee_bounds : (float, float)
             Electrons. Bounds of the learned output knee; a fork keeps those of its source.
         """
-        origin: dict[str, Any] = {"op": op, "forked_from": forked_from, "created_at": None, "commit": None}
+        origin: dict[str, Any] = {"op": op, "forked_from": forked_from, "created_at": None, "commit": None,
+                                  "one_shot": op == "add"}
         for group in GROUPS:
             origin |= getattr(self, group).record()
         origin[FACTS["loss"].origin_key] = self.loss_name
@@ -379,35 +393,53 @@ class TrainingRecipe:
                              saturation_mask_prob=0.2, **_pace(steps))
 
     @classmethod
-    def euclid_polish(cls, steps: int = ScheduleSettings.steps, *,
+    def euclid_polish(cls, steps: int = EUCLID_POLISH_STEPS, *,
                       real_equivariance_tiles: str | None = None) -> Self:
-        """Return the settings of EuclidPOLISH: the network, the loss and the penalties of the lab's model.
+        """Return the complete recipe of EuclidPOLISH, which trains a network from random weights in one run.
 
-        It has eight knees from 0.001 to 10000 e-, a learned output knee per band, 16 residual blocks, the
-        balanced loss with the noise floor and the isotropy penalty. The data options are the defaults.
-        :meth:`production` has those of the lab's model too. Training takes a GPU for hours, and crops of at
-        least 128 high-resolution pixels.
+        It has eight knees from 0.001 to 10000 e-, a learned output knee per band that starts at 10 e-, 16
+        residual blocks, the balanced loss with the noise floor, the isotropy penalty, the live Euclid forward
+        model with its changes of the scenes (smooth light from the first step), 4 000 000 steps, and the
+        full loss to select the best checkpoint. It needs the generated scene records, the rotated PSF pools,
+        the calibrated star prior, crops of at least 128 high-resolution pixels and a GPU for two days.
+
+        The corrections of the simulated observation (``lr_pixels``, ``source_noise``, ``defect_rates``,
+        ``psf_warp_center``, ``psf_negative_pixels``, ``psf_wings``, ``star_positions``) and of the loss
+        (``scored_knees``) are off, and the training galaxies are not kept apart from those of the test
+        (``test_sources``). They stay off until two networks, trained with and without them, have been
+        compared. ``recipe.replace(...)`` switches them on; docs/forward_model.md says which belong together
+        and which records they need.
+
+        With a :class:`~euclid_polish.training.data.TrainingData` of your own, the settings of the observation
+        and of the scenes have no effect: the data makes the examples.
 
         Parameters
         ----------
         steps : int
-            Optimizer steps.
+            Optimizer steps. The schedule, and with it the ramp of the real-sky penalty, follows them.
         real_equivariance_tiles : str, optional
             Path of a ``.npy`` file with real Euclid crops, ``(N, S, S, 4)`` float32 electrons, for the
-            real-sky equivariance penalty. Without it the penalty is off.
+            real-sky equivariance penalty. The file is not distributed; without it the term is off, which the
+            run says at its start and records.
         """
         recipe = cls().replace(
+            # The network and the loss.
             num_res_blocks=16, asinh_knees=(1e-3, 1e-2, 0.1, 1.0, 10.0, 100.0, 1e3, 1e4),
-            learn_output_knee=True, loss="l2", loss_floor=1.0,
-            isotropy_penalty=0.5, isotropy_knee=0.01, isotropy_tolerance=0.05,
-            isotropy_scales=tuple((128.0, shortest, longest, 1.0) for shortest, longest in
-                                  ((2, 3), (3, 6), (6, 12), (12, 24), (24, 48), (48, 64))),
-            xla=True, bf16=True, **_pace(steps))
+            learn_output_knee=True, output_knee=10.0, icnr=False, loss="l2", loss_floor=1.0,
+            isotropy_penalty=0.5, isotropy_knee=DEFAULT_ISOTROPY_KNEE_E,
+            isotropy_tolerance=DEFAULT_ISOTROPY_TOLERANCE, isotropy_scales=_ISOTROPY_SCALES,
+            # The observation and the scenes.
+            forward_onthefly=True, psf_subset=DEFAULT_PSF_SUBSET, blank_pixels="dr1",
+            noise_texture_jitter=True, galaxy_blur_prob=0.5, galaxy_flux_scale_prob=0.05,
+            smooth_light_prob=0.2,
+            # The execution, the selection and the schedule.
+            xla=True, bf16=True, checkpoint_metric="full_loss", batch_size=defaults.BATCH_SIZE,
+            **_pace(steps))
         if real_equivariance_tiles is None:
             return recipe
         return recipe.replace(real_equivariance=0.3, real_equivariance_tiles=real_equivariance_tiles,
                               real_equivariance_batch=2, real_equivariance_ramp=(0.223333, 0.446667),
-                              real_equivariance_mask=(4, 4))
+                              real_equivariance_mask=DEFAULT_EQUIVARIANCE_MASK)
 
     @classmethod
     def small(cls, steps: int = 2_000) -> Self:
@@ -424,27 +456,6 @@ class TrainingRecipe:
         steps = Whole(1)("steps", steps)
         return cls().replace(num_res_blocks=4, loss="l2", hr_crop_size=96, steps=steps,
                              evaluate_every=max(1, steps // 10), lr_peak=1e-3, lr_warmup_steps=steps // 20)
-
-    @classmethod
-    def production(cls, real_equivariance_tiles: str | None = None) -> Self:
-        """Return the settings of the lab's production model: :meth:`euclid_polish` with its data options and
-        the 900 000 steps of member_279.
-
-        Running them takes a GPU for hours, the generated scene records (``clean_train`` and the validation
-        records), the rotated PSF pools and the calibrated star prior. The model itself did not start from
-        scratch: it continues a network that had trained for 15 million steps with the same settings,
-        without blank pixels and without the equivariance penalty.
-
-        Parameters
-        ----------
-        real_equivariance_tiles : str, optional
-            Path of a ``.npy`` file with real Euclid crops, ``(N, S, S, 4)`` float32 electrons, for the
-            real-sky equivariance penalty. The file is not distributed; without it the penalty is off.
-        """
-        return cls.euclid_polish(900_000, real_equivariance_tiles=real_equivariance_tiles).replace(
-            output_knee=10.0, forward_onthefly=True, psf_subset=64,
-            psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
-            saturation_mask_prob=0.5, blank_pixels="dr1", batch_size=4)
 
 
 def check_crop(penalties: PenaltySettings, hr_crop: int, scale: int) -> None:

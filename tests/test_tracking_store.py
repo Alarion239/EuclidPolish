@@ -156,6 +156,8 @@ def test_backup_model_copies_restorable_set(store, tmp_path):
     lb.mkdir()
     (lb / "checkpoint").write_text('model_checkpoint_path: "ckpt-13"\n')
     (lb / "ckpt-13.index").write_bytes(b"idx2")
+    (ck / "last").mkdir()
+    (ck / "last" / "ckpt-7000.index").write_bytes(b"idx3")
 
     rec = store.backup_model(str(ck), comment="best so far", name="anchors-on")
     dest = os.path.join(store.current_dir, "models", "anchors-on")
@@ -163,6 +165,7 @@ def test_backup_model_copies_restorable_set(store, tmp_path):
     assert os.path.isfile(os.path.join(dest, "ckpt-5.data-00000-of-00001"))
     assert os.path.isfile(os.path.join(dest, "training_log.csv"))
     assert os.path.isfile(os.path.join(dest, "loss_best", "ckpt-13.index"))
+    assert os.path.isfile(os.path.join(dest, "last", "ckpt-7000.index"))
     # .bak rotations are not part of a restorable snapshot
     assert not os.path.exists(os.path.join(dest, "training_log.20260101.bak"))
     assert rec["kind"] == "model"

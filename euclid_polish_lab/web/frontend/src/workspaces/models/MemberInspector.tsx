@@ -1,7 +1,7 @@
 /* Inspector kind `member` (`member:member_257`, also `257` / `257·psnr`):
    one model — its score beside production's (per band, real holes, noise
    trained on), "Compare with production" (Sky › Compare), status and recipe
-   (origin.json), its training curves (per-band PSNR, loss, gradient norm,
+   (origin.json), its training curves (per-band PSNR, full loss, loss, gradient norm,
    step time), and in the "…" menu Archive; an archived one restores from its
    zip. The production model (the catalog's `production`, GET /api/models) is
    badged and cannot be archived. GET /ensemble/member/<name>.json. */
@@ -25,7 +25,7 @@ import { ProductionCompare } from "./ProductionCompare";
 import { compareHref } from "./universal";
 import "./models.css";
 
-type CurveMetric = "bands" | "loss" | "gnorm" | "time";
+type CurveMetric = "bands" | "full" | "loss" | "gnorm" | "time";
 const kfmt = (v: number) => (Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(1)}k` : String(Math.round(v)));
 
 function CurvesPlot({ d }: { d: MemberDetail }) {
@@ -40,9 +40,14 @@ function CurvesPlot({ d }: { d: MemberDetail }) {
       { ...xy(c.psnr), color: C.muted, width: 2.2, name: "joint (asinh)" },
       ...BANDS.map((b) => ({ ...xy(c.band_psnr?.[b]), color: bandColor(b), width: 1.3, name: BAND_SHORT[b] })),
     ];
+  } else if (metric === "full") {
+    series = [{ ...xy(c.full_loss), color: C.main, width: 2.2, name: "full loss" },
+      ...Object.entries(c.full_loss_parts ?? {}).filter(([, part]) => part.length)
+        .map(([name, part], i) => ({ ...xy(part), color: categorical(i), width: 1.3, name }))];
+    yLabel = "full loss (selects the checkpoint)"; log = true;
   } else if (metric === "loss") {
-    series = [{ ...xy(c.loss_series), color: C.second, width: 1.8, name: "combined loss" },
-      { ...xy(c.train_loss), color: C.muted, width: 1.2, name: "loss column" }];
+    series = [{ ...xy(c.loss_series), color: C.second, width: 1.8, name: "validation mean absolute error" },
+      { ...xy(c.train_loss), color: C.muted, width: 1.2, name: "training loss" }];
     yLabel = "loss"; log = true;
   } else if (metric === "gnorm") {
     series = [{ ...xy(c.gnorm), color: categorical(3), width: 1.8, name: "mean ‖g‖" },
@@ -59,7 +64,8 @@ function CurvesPlot({ d }: { d: MemberDetail }) {
   return (
     <div className="mdl-stack" style={{ gap: "var(--s2)" }}>
       <Segmented<CurveMetric> size="sm" aria-label="Curve" value={metric} onChange={setMetric}
-        options={[{ value: "bands", label: "PSNR" }, { value: "loss", label: "loss" }, { value: "gnorm", label: "‖g‖" }, { value: "time", label: "time" }]} />
+        options={[{ value: "bands", label: "PSNR" },
+          ...(c.full_loss?.length ? [{ value: "full" as const, label: "full loss" }] : []), { value: "loss", label: "loss" }, { value: "gnorm", label: "‖g‖" }, { value: "time", label: "time" }]} />
       <Plot xDomain={[0, Math.max(1, ...xs)]} yDomain={yDomain} yScale={log ? "log" : "linear"} series={series}
         xLabel="step" yLabel={yLabel} aspect={0.62} legend="auto" xFormat={kfmt} zoomAxes="x"
         exportName={`${d.name}-${metric}`} aria-label={`${d.name} training ${metric}`} />

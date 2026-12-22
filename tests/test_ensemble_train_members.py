@@ -6,12 +6,14 @@ import os
 import sys
 
 import pytest
+import tensorflow as tf
 
 from euclid_polish.config import Config
 from euclid_polish.training.origin import write_origin
 from euclid_polish.training.settings import NetworkSettings
 from euclid_polish_lab import ensemble as ens_mod
 from euclid_polish_lab.ensemble import MemberTrainSpec, TrainingDiverged, train_members
+from euclid_polish_lab.training.members import continued_from
 from scripts import train_ensemble
 
 
@@ -62,10 +64,26 @@ def test_train_members_runs_specs_in_order(tmp_path):
         "icnr": False}
     assert _FakeModel.calls[2]["init_weights_from"] == \
         os.path.join(base, "member_03")
-    # continue resumes from the PSNR-best track (the model eval uses);
-    # add/fork keep max-step resume for crash recovery.
+    # member_03 has no last/, so it goes on from its best checkpoint; add/fork
+    # go on from the newest one after a crash.
     assert [c["resume_track"] for c in _FakeModel.calls] == \
         ["latest", "psnr", "latest"]
+
+
+@pytest.mark.parametrize("best, last, track, step", [
+    (3, 7, "latest", 7),       # goes on from the last validation
+    (3, None, "psnr", 3),      # a folder of an older version
+    (7, 3, "latest", 3),       # killed between the two saves: the guards are in last/
+])
+def test_a_continued_member_goes_on_from_its_last_validation(tmp_path, best, last, track, step):
+    folder = tmp_path / "member_03"
+    for place, at in ((folder, best), (folder / "last", last)):
+        if at is not None:
+            tf.train.CheckpointManager(tf.train.Checkpoint(step=tf.Variable(at)), str(place), 1).save()
+    spec = MemberTrainSpec(name="member_03", seed=3, target_steps=20, op="continue", run_steps=10)
+    train_members(str(tmp_path), "lr", "hr", [spec])
+    assert _FakeModel.calls[0]["resume_track"] == track
+    assert continued_from(str(folder)) == step
 
 
 def test_train_members_spec_depth_overrides_run_default(tmp_path):

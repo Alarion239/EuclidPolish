@@ -116,9 +116,8 @@ def test_the_keywords_of_model_train_have_the_defaults_of_a_recipe():
              if name in names and value != settings[names[name]]}
     assert other == {}
     assert (settings["steps"], settings["batch_size"]) == (Config.DEFAULT_TRAIN_STEPS, Config.DEFAULT_BATCH_SIZE)
-    steps = [recipe.schedule.steps for recipe in (TrainingRecipe.polish(), TrainingRecipe.euclid_polish())]
-    assert steps == [Config.DEFAULT_TRAIN_STEPS] * 2
-    assert TrainingRecipe.production().schedule.steps == 900_000         # the steps of member_279
+    assert TrainingRecipe.polish().schedule.steps == Config.DEFAULT_TRAIN_STEPS
+    assert TrainingRecipe.euclid_polish().schedule.steps == 4_000_000      # one run from random weights
 
 
 def test_the_crop_of_a_recipe_matters_only_for_the_live_forward_model():
@@ -209,7 +208,7 @@ def test_replace_takes_groups_and_leaves_the_original_alone():
 
 
 def test_the_recipe_needs_no_tensorflow():
-    code = ("import sys; from euclid_polish.training import origin, recipe; recipe.TrainingRecipe.production();"
+    code = ("import sys; from euclid_polish.training import origin, recipe; recipe.TrainingRecipe.euclid_polish();"
             "sys.exit('tensorflow' in sys.modules)")
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
@@ -226,12 +225,12 @@ def test_a_member_spec_holds_every_setting_of_the_recipe():
         assert MemberTrainSpec(name="m", target_steps=chosen.schedule.steps, **values).recipe() == chosen
 
 
-def test_production_is_learned_live_and_complete():
-    chosen = TrainingRecipe.production()
+def test_euclid_polish_is_learned_live_and_complete():
+    chosen = TrainingRecipe.euclid_polish()
     assert chosen.network.kind == kinds.EUCLID_POLISH
     assert chosen.observation.forward_onthefly
     assert chosen.penalties.real_equivariance == 0
-    with_tiles = TrainingRecipe.production("tiles.npy")
+    with_tiles = TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy")
     assert with_tiles.penalties.real_equivariance > 0
     assert with_tiles.replace(penalties=chosen.penalties) == chosen
 
@@ -250,10 +249,6 @@ def test_each_model_has_a_recipe():
     polish, euclid_polish = TrainingRecipe.polish(), TrainingRecipe.euclid_polish()
     assert (polish.network.kind, polish.loss_name) == (kinds.POLISH, "l1")
     assert (euclid_polish.network.kind, euclid_polish.loss_name) == (kinds.EUCLID_POLISH, "l2")
-    lab = TrainingRecipe.production()
-    same = ("loss", "penalties", "execution")
-    assert [getattr(euclid_polish, group) for group in same] == [getattr(lab, group) for group in same]
-    assert euclid_polish.network.asinh_knees == lab.network.asinh_knees
     for steps in (1, 30, 5000):
         for chosen in (TrainingRecipe.polish(steps), TrainingRecipe.euclid_polish(steps)):
             assert chosen.schedule.evaluate_every <= chosen.schedule.steps == steps

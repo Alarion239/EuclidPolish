@@ -27,6 +27,7 @@ from euclid_polish.image import Image
 from euclid_polish.image.tfio import tfrecord_path, write_images
 from euclid_polish.model import Model
 from euclid_polish.training import forward_onthefly
+from euclid_polish.training.full_loss import FullLoss
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard
 from tests.golden.make_forward_golden import psf_sets, scene, star_prior
@@ -113,6 +114,8 @@ def _describe(name: str, value: Any, network: Any) -> Any:
         facts = {key: getattr(value, key) for key in ("knee_e", "decay", "tolerance", "rebin", "source")
                  if hasattr(value, key)}
         return {"class": type(value).__name__, "describe": value.describe(), **facts}
+    if isinstance(value, FullLoss):
+        return type(value).__name__
     return asdict(value) if is_dataclass(value) and not isinstance(value, type) else value
 
 
@@ -175,13 +178,13 @@ CASES: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
          "smooth_light_prob": 0.2, "nisp_artefacts": "real", "bright_stars": "on", "isotropy_penalty": 0.1,
          "isotropy_scales": ((32, 3, 12), (64, 2, 3, 0.003)), "real_equivariance": 0.3,
          "real_equivariance_batch": 1, "mixed_precision": True, "jit_compile": True, "milestones": (50,),
-         "evaluate_every": 25}),
+         "evaluate_every": 25, "checkpoint_metric": "psnr"}),
     "live_euclid_polish_without_floor": (
         LEARNED,
         {**LIVE, "knee_loss": "balanced", "loss_norm": "l2", "isotropy_penalty": 0.2, "isotropy_knee": 0.5,
          "isotropy_tolerance": 0.0, "isotropy_scales": ((64, 3, 21),), "nisp_artefacts": "mask",
          "blank_pixels": None, "real_equivariance": 1.0, "real_equivariance_ramp": (0.0, 0.5),
-         "real_equivariance_mask": (0, 0), "jit_compile": True}),
+         "real_equivariance_mask": (0, 0), "jit_compile": True, "checkpoint_metric": "psnr"}),
 }
 
 

@@ -87,6 +87,9 @@ There are two models, and a recipe for each:
 - **EuclidPOLISH** (`ep.TrainingRecipe.euclid_polish()`) reads the image in several stretches at once, so that
   faint light and bright cores count alike, and returns electrons. This group's Euclid network is one of these.
 
+Each of the two recipes is one-shot: the network trains from random weights in one run, with every setting fixed
+at its start.
+
 Continuing from the Simulate example:
 
 ```python
@@ -122,7 +125,7 @@ euclid-polish upsample --model runs/mine --files demo/lr.fits --out demo/sr.fits
 | Instrument | `EUCLID` | an `Instrument` made of `Band`s | `instrument=` |
 | Scenes | `SersicScenes` | a function, an object with `draw`, or an array | `SimulatedPairs(scenes, ...)` |
 | Training data | `SimulatedPairs`, `ArrayPairs`, `RecordPairs` | a `TrainingData` | `train(data, ...)` |
-| Network, loss, schedule | `TrainingRecipe.small`, `.polish`, `.euclid_polish`, `.production` | `recipe.replace(...)` | `train(..., recipe=...)` |
+| Network, loss, schedule | `TrainingRecipe.small`, `.polish`, `.euclid_polish` | `recipe.replace(...)` | `train(..., recipe=...)` |
 
 [docs/extending.md](docs/extending.md) has a complete example of each.
 

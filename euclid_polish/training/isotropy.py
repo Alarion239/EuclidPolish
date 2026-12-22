@@ -214,9 +214,11 @@ class ResidualIsotropy(tf.Module):
 
     def excess(self) -> np.ndarray:
         """Return, per band, how anisotropic the recent error was: the penalty of the average itself."""
-        mean = tf.convert_to_tensor(self.mean)
-        return (tf.reduce_sum(self._excess(mean) * mean, axis=-1)
-                / tf.reduce_sum(mean, axis=-1)).numpy()
+        return self.excess_of(tf.convert_to_tensor(self.mean)).numpy()
+
+    def excess_of(self, mean: tf.Tensor) -> tf.Tensor:
+        """Return, per band, the penalty of a mean of :meth:`normalized_spectra`, shape ``(C, n_bins)``."""
+        return tf.reduce_sum(self._excess(mean) * mean, axis=-1) / tf.reduce_sum(mean, axis=-1)
 
     def describe(self) -> str:
         """Return the scale in words, for the log."""

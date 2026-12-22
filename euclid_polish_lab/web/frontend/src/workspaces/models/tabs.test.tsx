@@ -498,7 +498,7 @@ describe("train", () => {
     const group = await screen.findByRole("group", { name: "Models to continue" });
     expect((await within(group).findByRole("checkbox", { name: "Continue EuclidPOLISH 258" }) as HTMLInputElement).checked).toBe(true);
     expect(within(group).getByRole("checkbox", { name: "Continue EuclidPOLISH 211" })).toBeTruthy();
-    expect(within(group).getByText("620k trained, continues from its best checkpoint at 198k · 16 blocks · learned knee")).toBeTruthy();
+    expect(within(group).getByText("620k trained, continues from its checkpoint at 198k · 16 blocks · learned knee")).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("spinbutton", { name: "Up to step" }) as HTMLInputElement).value).toBe("1000000"));
     // the one that stopped short of its target
     fireEvent.click(screen.getByRole("button", { name: "all" }));
@@ -635,6 +635,8 @@ describe("model inspector", () => {
     routes["GET /ensemble/universal.json"] = () => ({ body: universalPayload() });
     show(<MemberInspector id="member_211" />);
     await screen.findByText("Training curves");
+    expect(screen.queryByRole("radio", { name: "full loss" })).toBeNull();     // this run selects by PSNR
+    expect(screen.getByRole("radio", { name: "loss" })).toBeTruthy();
     expect(screen.getByText("EuclidPOLISH 211")).toBeTruthy();
     expect(screen.queryByText("universal")).toBeNull();
     expect(screen.queryByText("archived")).toBeNull();
@@ -657,6 +659,19 @@ describe("model inspector", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Restore from zip" }));
     const dlg = await screen.findByRole("alertdialog", { name: /Restore member_09/ });
     expect(dlg.textContent).toContain("Unzips the archive and registers the model as active again.");
+  });
+
+  it("draws the full loss and the parts of a run that selects by it", async () => {
+    routes["GET /ensemble/member/member_196.json"] = () => ({ body: { ...DETAIL, curves: { ...DETAIL.curves!,
+      full_loss: [[1000, 0.5], [2000, 0.4]],
+      full_loss_parts: { accuracy: [[1000, 0.3], [2000, 0.2]], nonneg: [], isotropy: [[1000, 0.2], [2000, 0.2]], equivariance: [] } } } });
+    show(<MemberInspector id="member_196" />);
+    fireEvent.click(await screen.findByRole("radio", { name: "full loss" }));
+    expect(await screen.findByText("isotropy")).toBeTruthy();
+    expect(screen.getByText("accuracy")).toBeTruthy();
+    expect(screen.queryByText("nonneg")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "loss" }));
+    expect(await screen.findByText("validation mean absolute error")).toBeTruthy();
   });
 
   it("restores an archived universal model in its own words", async () => {

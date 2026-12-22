@@ -20,6 +20,7 @@ from tqdm import tqdm
 from euclid_polish.instrument import EUCLID
 from euclid_polish.provenance.store import ProvStore
 from euclid_polish.training.checkpoints import RunCheckpoints
+from euclid_polish.training.full_loss import FullLoss
 from euclid_polish.training.inference import infer_checkpoint_asinh_knee
 from euclid_polish.training.learning_rate import LearningRate
 from euclid_polish.training.models.common import evaluate
@@ -66,12 +67,23 @@ def seed_everything(seed: int, *, deterministic: bool = False) -> None:
         tf.config.experimental.enable_op_determinism()
 
 
+def stream_seed(seed: int, step: int) -> int:
+    """Return the seed of the examples of a run that goes on at ``step``.
+
+    It is ``seed`` at step 0. At any other step the examples are new ones, and the same for the same step.
+    """
+    if step == 0:
+        return int(seed)
+    return int(np.random.SeedSequence((int(seed), int(step))).generate_state(1)[0])
+
+
 class Trainer:
     """Train one network on ready batches and keep its checkpoints.
 
-    Three kinds of checkpoints are written: the best by PSNR in ``checkpoint_dir`` itself, the best by
-    validation loss in ``loss_best/``, and the last state in ``final/``. A trainer that finds checkpoints in
-    the folder continues from them.
+    Four kinds of checkpoints are written: the best one in ``checkpoint_dir`` itself, by full loss or by PSNR,
+    the one with the lowest mean absolute error in ``loss_best/``, the last two validations with the complete
+    state of the run in ``last/``, and the end of the run in ``final/``. A trainer that finds checkpoints in
+    the folder continues from them, from ``last/`` if it is there.
 
     Parameters
     ----------
@@ -93,6 +105,9 @@ class Trainer:
         What is added to the loss. The isotropy penalty needs ``batch_stretch`` and ``knees``, because it
         compares electrons, and is saved with the checkpoints. The equivariance penalty needs ``knees``, and
         training batches that have real crops as a third element.
+    full_loss : FullLoss, optional
+        Measures the full loss at every validation; the checkpoint with the lowest one is the best. None: the
+        one with the highest PSNR.
     plateau : PlateauGuard, optional
         Cuts the learning rate when validation stalls.
     resume_track : {"latest", "psnr"}
@@ -128,7 +143,7 @@ class Trainer:
         The parts that a run drives: steps, checkpoints, learning rate, guards, penalties and records.
     checkpoint_dir : str
     checkpoints : RunCheckpoints
-        The three kinds of checkpoints: ``best`` by PSNR, ``loss_best`` and ``final``.
+        The kinds of checkpoints: ``best``, ``loss_best``, ``last`` and ``final``.
 
     Notes
     -----
@@ -148,6 +163,7 @@ class Trainer:
         seed: int | None = None,
         deterministic: bool = False,
         penalties: Penalties = Penalties(),
+        full_loss: FullLoss | None = None,
         plateau: PlateauGuard | None = None,
         resume_track: str = "latest",
         provenance_fields: dict[str, object] | None = None,
@@ -170,7 +186,9 @@ class Trainer:
 
         penalties.check_inputs(raw_batches=batch_stretch is not None, output_electrons=bool(knees))
         rate = LearningRate(learning_rate, min_learning_rate)
-        self.checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy)
+        self._full_loss = full_loss
+        self.checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy,
+                                          by_full_loss=full_loss is not None)
         window = WindowStatistics(SPIKE_LIMITS.warmup_steps)
         self._gradient_step = GradientStep(model, rate.optimizer, loss, penalties, batch_stretch,
                                            jit_compile=jit_compile)
@@ -186,7 +204,7 @@ class Trainer:
         if asinh_knee is None:
             asinh_knee = infer_checkpoint_asinh_knee(checkpoint_dir)
         self._asinh_knee = float(asinh_knee) if asinh_knee is not None else None
-        self._scores = ScoreReader(model, band_names, self._knees)
+        self._scores = ScoreReader(model, band_names, self._knees, full_loss=full_loss is not None)
 
         self.restore(resume_track)
 
@@ -206,8 +224,9 @@ class Trainer:
         Parameters
         ----------
         track : {"latest", "psnr"}
-            ``"latest"`` takes the newest checkpoint of both tracks. ``"psnr"`` takes the one with the best
-            PSNR: after a collapse, the newest one by loss can hold the collapsed network.
+            ``"latest"`` goes on from the last healthy validation in ``last/``, or in an older folder from the
+            newer of the two best checkpoints. ``"psnr"`` takes the best checkpoint: after a collapse, the
+            newest ones can hold the collapsed network.
         """
         self.checkpoints.resume(track)
 
@@ -240,8 +259,8 @@ class Trainer:
         evaluate_every : int
             Steps between validations.
         save_best_only : bool
-            Save only at a new best PSNR (``checkpoint_dir``) or validation loss (``loss_best/``). False:
-            save both at every validation.
+            Save only at a new best full loss or PSNR (``checkpoint_dir``) or mean absolute error
+            (``loss_best/``). False: save both at every validation. ``last/`` is always saved.
         validate_images : int
             Largest number of validation batches.
         step_callback : callable, optional
@@ -252,9 +271,9 @@ class Trainer:
         warn_callback : callable, optional
             Called with a message when a guard acts or a run resumes.
         compute_resume_baseline : bool
-            Score the restored checkpoint first, as the score to beat. False: forget its score, and let the
-            first validation save. This is for an architecture or a validation set that has changed. No
-            effect on a new run.
+            Score the restored checkpoint first. It is the score to beat, unless ``last/`` holds the one of
+            the interrupted run. False: forget the scores, and let the first validation save. This is for an
+            architecture or a validation set that has changed. No effect on a new run.
         milestones : sequence of int
             Steps, multiples of ``evaluate_every``, whose state is kept for good in
             ``milestones/step_<step>/``. Steps beyond ``steps`` are ignored.
@@ -291,7 +310,7 @@ class Trainer:
         log = open_training_log(checkpoints.best.directory, self._scores.log_columns)
         if save_best_only and start_step > 0:
             if compute_resume_baseline:
-                score_restored_checkpoint(checkpoints, validate, log)
+                score_restored_checkpoint(checkpoints, validate, log, self.parts.record)
             else:
                 forget_restored_scores(checkpoints)
         run = TrainingRun(self.parts, plan, callbacks, validate, log)
@@ -301,8 +320,12 @@ class Trainer:
         """Seed the generators and record the run with its seed. Does nothing without a seed."""
         if self._seed is None:
             return
-        seed_everything(self._seed, deterministic=self._deterministic)
+        # A run that goes on from its complete state shall not draw the examples of its first steps again.
+        step = self.checkpoints.step if self.checkpoints.resumed_complete else 0
+        seed = stream_seed(self._seed, step)
+        seed_everything(seed, deterministic=self._deterministic)
         tqdm.write(f"  [reproducibility] seed={self._seed}"
+                   + (f"  (examples from step {step}: seed {seed})" if step else "")
                    + ("  (op-determinism on)" if self._deterministic else ""))
         self.parts.record.begin(seed=self._seed, deterministic=self._deterministic, steps=plan.steps,
                                  evaluate_every=plan.evaluate_every)
@@ -345,4 +368,10 @@ class Trainer:
 
         The baseline of a resumed run and every validation use this, so that their scores can be compared.
         """
-        return self._scores.read(self.evaluate(valid_dataset.take(validate_images)))
+        fields, full_loss = valid_dataset.take(validate_images), self._full_loss
+        if full_loss is None:
+            return self._scores.read(self.evaluate(fields))
+        full_loss.reset()
+        metrics = evaluate(self.model, fields, knees=self._knees, knee=self._asinh_knee,
+                           observe=full_loss.add)
+        return self._scores.read(metrics, full_loss.read())

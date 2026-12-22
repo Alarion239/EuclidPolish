@@ -54,6 +54,9 @@ def test_a_run_is_unchanged(name):
     assert sorted(found["stdout"]) == sorted(lines)
     assert [without_added(spec) for spec in found["specs"]] == [without_retired(spec) for spec in expected["specs"]]
     assert found["exit"] == expected["exit"]
+    # A file written since the reference was made also says whether its network is one-shot.
+    for origin in found["origins"].values():
+        assert origin.pop("one_shot") == (origin["op"] == "add")
     # The order of the keys is part of the file format.
     assert json.dumps(found["origins"]) == json.dumps(expected["origins"])
     assert [_effective(call) for call in found["calls"]] == [_effective(call) for call in expected["calls"]]

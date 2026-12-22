@@ -2,7 +2,7 @@
   "op": "add",
   "forked_from": null,
   "seed": 7,
-  "target_steps": 900000,
+  "target_steps": 4000000,
   "num_res_blocks": 16,
   "asinh_knee": null,
   "target_psf_fwhm_arcsec": 0.066,
@@ -24,6 +24,7 @@
   "mixed_precision": true,
   "created_at": "2026-12-21T00:00:00+00:00",
   "commit": "0000000",
+  "one_shot": true,
   "noise_model": "euclid-q1-mer-noise-levels-dithered-bilinear-median-v6",
   "asinh_knees": [
     0.001,
@@ -42,6 +43,23 @@
     "min_e": 0.01,
     "max_e": 10000.0
   },
+  "noise_texture_jitter": true,
+  "galaxy_blur_prob": 0.5,
+  "galaxy_blur_fwhm_max": 0.4,
+  "galaxy_flux_scale_prob": 0.05,
+  "galaxy_flux_scale_range": [
+    10.0,
+    100.0
+  ],
+  "smooth_light_prob": 0.2,
+  "smooth_light_re_arcsec": [
+    2.0,
+    100.0
+  ],
+  "smooth_light_level_sigma": [
+    0.3,
+    30.0
+  ],
   "blank_pixels": "dr1",
   "bright_stars": "off",
   "isotropy_penalty": 0.5,
@@ -117,6 +135,7 @@
   "plateau_lr_metric": "psnr_stretched",
   "plateau_rollback_min_gap": 0.2,
   "plateau_lr_recovery": false,
+  "checkpoint_metric": "full_loss",
   "deterministic": true,
   "steps_per_call": 10,
   "device_prefetch": false

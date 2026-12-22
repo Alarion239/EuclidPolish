@@ -85,20 +85,81 @@ def open_training_log(folder: str, columns: Sequence[str]) -> TrainingLog:
 
 
 def score_restored_checkpoint(checkpoints: RunCheckpoints, validate: Callable[[], Scores],
-                              log: TrainingLog) -> None:
-    """Make the score of the restored checkpoint the one to beat, and log it."""
+                              log: TrainingLog, record: RunRecord) -> None:
+    """Log the score of the restored checkpoint, and make sure that new ones are compared on the same images.
+
+    The complete state in ``last/`` holds the scores to beat. They stay, unless they are not those of the best
+    checkpoints: because the restored network now scores differently, so that the validation set or the full
+    loss has changed, or because the run was killed between the saves of one validation. The checkpoints are
+    then scored again (:func:`_rank_again`). Without ``last/`` the score of the restored checkpoint is the
+    one to beat; if the full loss decides, another checkpoint can have a lower one, so they are scored too.
+    """
     scores = validate()
-    finite = np.isfinite(scores.combined_loss)
-    checkpoints.set_bars(psnr=scores.psnr_stretched, loss=scores.combined_loss if finite else None)
     step = checkpoints.step
     log.append(log_row(step, scores, None, None))
-    tqdm.write(f"  ▏baseline (restored ckpt @ step {step}): "
-               f"PSNR str={scores.psnr_stretched:.3f} dB — bar to beat, no save")
+    score = (f"PSNR str={scores.psnr_stretched:.3f} dB" if scores.full_loss is None
+             else scores.full_loss.describe())
+    if not checkpoints.resumed_complete and not checkpoints.by_full_loss:
+        checkpoints.set_bars(psnr=scores.psnr_stretched,
+                             loss=scores.combined_loss if np.isfinite(scores.combined_loss) else None)
+        tqdm.write(f"  ▏baseline (restored ckpt @ step {step}): {score} — bar to beat, no save")
+        return
+    tqdm.write(f"  ▏baseline (restored ckpt @ step {step}): {score}")
+    same = checkpoints.resumed_complete and checkpoints.scored_like_restored(scores)
+    if same and not checkpoints.missed_a_save:
+        tqdm.write("  ▏the scores to beat are those of the interrupted run")
+        return
+    if same:
+        reason = "the run was killed while it saved a validation"
+    elif checkpoints.resumed_complete:
+        reason = "the validation has changed since the interrupted run"
+    else:
+        reason = "the full loss decides, and these checkpoints do not hold theirs"
+    tqdm.write(f"  ▏{reason} — the best checkpoints are scored again and give the bars to beat")
+    _rank_again(checkpoints, validate, scores, record, highest_psnr=checkpoints.best_psnr if same else None)
+
+
+def _rank_again(checkpoints: RunCheckpoints, validate: Callable[[], Scores], restored: Scores,
+                record: RunRecord, *, highest_psnr: float | None) -> None:
+    """Score the checkpoints of both best tracks, and save the restored network where it beats them.
+
+    So the scores to beat are always those of the checkpoints on disk. ``highest_psnr`` is that of the run so
+    far, if it still counts.
+    """
+    found = []
+    for track in (checkpoints.best, checkpoints.loss_best):
+        if track.latest_checkpoint is None:
+            found.append(None)
+            continue
+        with checkpoints.weights_of(track):
+            found.append(validate())
+    best, lowest = found
+    psnrs = [scores.psnr_stretched for scores in ((best, restored) if checkpoints.by_full_loss else (best,))
+             if scores is not None]
+    if checkpoints.by_full_loss and highest_psnr is not None:
+        psnrs.append(highest_psnr)
+    full = best.full_loss.total if best is not None and best.full_loss is not None else float("inf")
+    loss = float("inf") if lowest is None else lowest.combined_loss
+    # A checkpoint whose score is not finite loses to any other.
+    checkpoints.set_bars(psnr=max((psnr for psnr in psnrs if np.isfinite(psnr)), default=float("-inf")),
+                         loss=loss if np.isfinite(loss) else float("inf"),
+                         full_loss=full if np.isfinite(full) else float("inf"))
+    improved = checkpoints.is_new_best(restored)
+    loss_improved = restored.combined_loss < checkpoints.best_loss
+    if improved:
+        checkpoints.save_best(restored)
+    if loss_improved:
+        checkpoints.save_best_loss(restored.combined_loss)
+    if improved or loss_improved:
+        record.stamp_checkpoints()
+        places = [*(["the run folder"] if improved else []), *(["loss_best/"] if loss_improved else [])]
+        tqdm.write(f"  ✓ Checkpoint saved: the restored network (step {checkpoints.step}) is now in "
+                   + " and ".join(places))
 
 
 def forget_restored_scores(checkpoints: RunCheckpoints) -> None:
     """Let the first validation save, whatever the restored checkpoint scored."""
-    checkpoints.set_bars(psnr=float("-inf"), loss=float("inf"))
+    checkpoints.set_bars(psnr=float("-inf"), loss=float("inf"), full_loss=float("inf"))
     tqdm.write("  ▏resume baseline disabled — save-best threshold reset; "
                "this run overwrites the previous best on its first eval")
 
@@ -132,10 +193,31 @@ class TrainingRun:
         self._clock = time.perf_counter()
         self._spikes = SpikeGuard(parts.spike_limits,
                                   resume_peak_seeds(log.path, self._start_step, parts.spike_limits))
-        spike_bar = self._spikes.describe()
+        source = "training log"
+        if parts.checkpoints.resumed_complete:
+            self._restore_guards(parts.checkpoints.guards.values)
+            source = "last checkpoint"
+        spike_bar = self._spikes.describe(source)
         if spike_bar is not None:
             tqdm.write(spike_bar)
         parts.window.reset()
+
+    def _guards(self) -> dict[str, Any]:
+        """What the guards remember, for the complete checkpoints of ``last/``."""
+        plateau = self._parts.plateau
+        return {"learning_rate_scale": self._parts.learning_rate.scale, "spikes": self._spikes.state(),
+                "plateau": None if plateau is None else plateau.state()}
+
+    def _restore_guards(self, guards: dict[str, Any]) -> None:
+        """Go on with the guards of the interrupted run."""
+        rate, plateau = self._parts.learning_rate, self._parts.plateau
+        rate.scale = float(guards["learning_rate_scale"])
+        self._spikes.restore(guards["spikes"])
+        if plateau is not None and guards["plateau"] is not None:
+            plateau.restore(guards["plateau"])
+        if rate.scale != 1.0:
+            tqdm.write(f"  learning rate: the guards of the interrupted run cut it to {rate.scale:g} of the "
+                       "schedule")
 
     def run(self, batches: Iterator[Any]) -> int | None:
         """Train on ``batches``; return what :meth:`Trainer.train
@@ -193,16 +275,26 @@ class TrainingRun:
         row = log_row(self._step, scores, window, duration_s)
         self._log.append(row)
         self._save_best(scores, row)
+        restored = False
         if self._parts.plateau is not None:
-            self._answer_collapse(self._parts.plateau, scores)
+            restored = self._answer_collapse(self._parts.plateau, scores)
             self._answer_stall(self._parts.plateau, scores)
+        # Last, so that it holds what this validation decided. A network without a finite score is unhealthy.
+        # After a collapse, the state is no longer the network that was validated, but the best checkpoint.
+        checkpoints = self._parts.checkpoints
+        score = checkpoints.score_to_beat if restored else checkpoints.score_of(scores)
+        if np.isfinite(score):
+            checkpoints.save_last(self._guards(), score)
         self._clock = time.perf_counter()
         return True
 
-    def _go_back(self) -> None:
-        """Restore the best checkpoint, if there is one, and take the run back to its step."""
+    def _go_back(self, *, to_best: bool = False) -> None:
+        """Restore the last healthy validation, or the best checkpoint, and take the run back to its step."""
         parts = self._parts
-        parts.checkpoints.go_back()
+        if to_best:
+            parts.checkpoints.go_back_to_best()
+        else:
+            parts.checkpoints.go_back()
         self._step = parts.checkpoints.step
         parts.learning_rate.apply(self._step)
         self._progress.go_back(self._step)
@@ -212,7 +304,7 @@ class TrainingRun:
         """Roll back, and halve the learning rate if spikes repeat. Return False if that has not helped."""
         parts, limits, spikes = self._parts, self._parts.spike_limits, self._spikes
         spikes.count_rollback()
-        outcome = ("restored last checkpoint" if parts.checkpoints.best.latest_checkpoint
+        outcome = ("restored last checkpoint" if parts.checkpoints.can_go_back
                    else "no checkpoint to restore")
         self._callbacks.announce(
             f"⚠ gradient spike |g|={window.spike_norm:.3g} in steps "
@@ -221,6 +313,15 @@ class TrainingRun:
         self._go_back()
         if parts.plateau is not None:
             parts.plateau.rolled_back(self._step)
+        go_on = self._halve_after_repeated_spikes()
+        # A run that is killed before its next validation must not forget the spike.
+        if parts.checkpoints.resumed_complete:
+            parts.checkpoints.save_last(self._guards())
+        return go_on
+
+    def _halve_after_repeated_spikes(self) -> bool:
+        """Halve the learning rate if spikes repeat. Return False if that has not helped."""
+        parts, limits, spikes = self._parts, self._parts.spike_limits, self._spikes
         if not spikes.halving_is_due():
             return True
         parts.learning_rate.scale *= 0.5
@@ -250,30 +351,36 @@ class TrainingRun:
         rss_mb = read_process_rss_mb()
         if rss_mb is not None:
             status += f", host RSS {rss_mb / 1024:.1f} GB"
-        tqdm.write(status + self._parts.penalties.status(window, self._step, self._parts.band_names))
+        status += self._parts.penalties.status(window, self._step, self._parts.band_names)
+        if scores.full_loss is not None:
+            status += f", {scores.full_loss.describe()} (validation, final weights)"
+        tqdm.write(status)
 
     def _save_best(self, scores: Scores, row: dict[str, Any]) -> None:
         """Save the state on the tracks whose best score it beats, and report the validation."""
         checkpoints, keep_all = self._parts.checkpoints, not self._plan.save_best_only
-        psnr_improved = keep_all or scores.psnr_stretched > checkpoints.best_psnr
+        checkpoints.note_psnr(scores.psnr_stretched)
+        improved = keep_all or checkpoints.is_new_best(scores)
         loss_improved = keep_all or scores.combined_loss < checkpoints.best_loss
         if self._callbacks.validation is not None:
             self._callbacks.validation({**row, "total": self._plan.steps,
-                                        "saved": psnr_improved or loss_improved})
-        if psnr_improved:
-            checkpoints.save_best_psnr(scores.psnr_stretched)
-            tqdm.write(f"  ✓ Checkpoint saved [best PSNR] "
-                       f"(PSNR str={scores.psnr_stretched:.3f}, raw={scores.psnr_raw:.3f} dB)")
-            self._note_best_psnr()
+                                        "saved": improved or loss_improved})
+        if improved:
+            checkpoints.save_best(scores)
+            name, value = "PSNR", f"PSNR str={scores.psnr_stretched:.3f}, raw={scores.psnr_raw:.3f} dB"
+            if scores.full_loss is not None:
+                name, value = "full loss", f"full_loss={scores.full_loss.total:.6g}"
+            tqdm.write(f"  ✓ Checkpoint saved [best {name}] ({value})")
+            self._note_new_best()
         if loss_improved and np.isfinite(scores.combined_loss):
             checkpoints.save_best_loss(scores.combined_loss)
             tqdm.write(f"  ✓ Checkpoint saved [best LOSS] → loss_best/ "
                        f"(combined_loss={scores.combined_loss:.5f})")
-        if psnr_improved or loss_improved:
+        if improved or loss_improved:
             self._parts.record.stamp_checkpoints()
 
-    def _note_best_psnr(self) -> None:
-        """Take back one plateau cut at a new best PSNR, which shows that the stall is over."""
+    def _note_new_best(self) -> None:
+        """Take back one plateau cut at a new best checkpoint, which shows that the stall is over."""
         plateau, rate = self._parts.plateau, self._parts.learning_rate
         if plateau is None:
             return
@@ -291,24 +398,30 @@ class TrainingRun:
             f"↑ new best at reduced LR — raised learning rate back {before:.3g} → {after:.3g} "
             f"({plateau.cuts} plateau cut(s) still applied)")
 
-    def _answer_collapse(self, plateau: PlateauGuard, scores: Scores) -> None:
-        """Restore the best checkpoint and cut the learning rate if the PSNR stays far below the best one."""
+    def _answer_collapse(self, plateau: PlateauGuard, scores: Scores) -> bool:
+        """Restore the best checkpoint and cut the learning rate if the PSNR stays far below the best one.
+
+        Return whether that happened.
+        """
         checkpoints, rate = self._parts.checkpoints, self._parts.learning_rate
         if not self._plan.save_best_only:
-            return
+            return False
         before = rate.apply(self._step)
         best = checkpoints.best_psnr
         collapsed = (plateau.has_collapsed(scores.psnr_stretched, best, self._step)
                      and checkpoints.best.latest_checkpoint is not None)
         if not collapsed or rate.is_floor(before):
-            return
+            return False
         rate.scale = plateau.cut(rate.scale)
-        self._go_back()
+        # The last validation is the collapsed network.
+        self._go_back(to_best=True)
         plateau.restored(self._step)
         self._callbacks.announce(
             f"↺ degenerate plateau (PSNR stalled ≥{plateau.patience} steps at {scores.psnr_stretched:.3f} vs "
-            f"best {best:.3f}) — restored best-PSNR checkpoint @ step {self._step} and reduced "
+            f"best {best:.3f}) — restored best{'' if checkpoints.by_full_loss else '-PSNR'} checkpoint "
+            f"@ step {self._step} and reduced "
             f"learning rate {before:.3g} → {rate.at(self._step):.3g}")
+        return True
 
     def _answer_stall(self, plateau: PlateauGuard, scores: Scores) -> None:
         """Cut the learning rate, down to its minimum, if the watched metric has stalled."""

@@ -40,9 +40,11 @@ from euclid_polish.config import Config
 from euclid_polish.model import Model
 from euclid_polish.training import forward_onthefly
 from euclid_polish.training.recipe import TrainingRecipe
+from euclid_polish.training.settings import setting_default
 from euclid_polish.training.trainer import Trainer
 from tests.golden.make_forward_golden import psf_sets, star_prior
 from tests.golden.make_model_train_golden import write_fields
+from tests.golden.old_defaults import OLD_DEFAULTS
 
 REFERENCE = Path(__file__).with_name("train_weights.json")
 
@@ -56,6 +58,12 @@ REAL_TILE_SIDE = 72
 _STATUS = re.compile(r"Step (?P<step>\d+)/(?P<of>\d+): loss = (?P<loss>\S+), "
                      r"PSNR\(str/raw\) = (?P<psnr_stretched>\S+)/(?P<psnr_raw>\S+) dB, "
                      r"\|g\| avg/max = (?P<gnorm_avg>\S+)/(?P<gnorm_max>\S+) \(")
+#: The simulated observation, the scenes and the start of the knee of the recorded run: the defaults, and the
+#: older ones of the PSF warp and the blackout. The recipe of EuclidPOLISH has others, but this case pins the
+#: training of the network, not that recipe.
+_AS_RECORDED = OLD_DEFAULTS | {name: setting_default(name) for name in (
+    "output_knee", "blank_pixels", "noise_texture_jitter", "galaxy_blur_prob", "galaxy_flux_scale_prob",
+    "smooth_light_prob")}
 _PENALTIES = re.compile(r"(?P<penalty>isotropy|equivariance) penalty (?P<value>[^ ,]+)")
 
 
@@ -75,8 +83,8 @@ def euclid_polish(folder: Path) -> TrainingRecipe:
     rng = np.random.default_rng(5)
     np.save(tiles, rng.normal(0, 5, (3, REAL_TILE_SIDE, REAL_TILE_SIDE, 4)).astype(np.float32))
     return TrainingRecipe.euclid_polish(STEPS, real_equivariance_tiles=str(tiles)).replace(
-        **SMALL, forward_onthefly=True, hr_crop_size=128, psf_subset=2, psf_warp_alpha_max=20.0,
-        saturation_mask_prob=0.2, xla=False, bf16=False)
+        **SMALL, **_AS_RECORDED, forward_onthefly=True, hr_crop_size=128, psf_subset=2, xla=False, bf16=False,
+        checkpoint_metric="psnr")                       # the full loss would hold out one of the three tiles
 
 
 CASES: dict[str, Callable[[Path], TrainingRecipe]] = {"polish": polish, "euclid_polish": euclid_polish}

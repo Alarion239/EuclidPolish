@@ -116,6 +116,7 @@
     0
    ],
    "equivariance_weight": 0.0,
+   "full_loss": "FullLoss",
    "isotropy": null,
    "isotropy_weight": 0.0,
    "jit_compile": false,
@@ -403,6 +404,7 @@
     40
    ],
    "equivariance_weight": 0.3,
+   "full_loss": null,
    "isotropy": {
     "class": "MultiScaleIsotropy",
     "decay": 0.99,
@@ -768,6 +770,7 @@
     50
    ],
    "equivariance_weight": 1.0,
+   "full_loss": null,
    "isotropy": {
     "class": "MultiScaleIsotropy",
     "decay": 0.99,
@@ -1000,6 +1003,7 @@
     0
    ],
    "equivariance_weight": 0.0,
+   "full_loss": "FullLoss",
    "isotropy": null,
    "isotropy_weight": 0.0,
    "jit_compile": false,
@@ -1206,6 +1210,7 @@
     0
    ],
    "equivariance_weight": 0.0,
+   "full_loss": "FullLoss",
    "isotropy": null,
    "isotropy_weight": 0.0,
    "jit_compile": false,
@@ -1419,6 +1424,7 @@
     0
    ],
    "equivariance_weight": 0.0,
+   "full_loss": "FullLoss",
    "isotropy": null,
    "isotropy_weight": 0.0,
    "jit_compile": false,

@@ -40,7 +40,8 @@ validation.
 
 - Gradients are clipped at global norm 5 ([Pascanu+ 2013](https://arxiv.org/abs/1211.5063)).
 - After the warmup, a window between two validations whose largest gradient exceeds 50 and ten times the median
-  of the last five windows sends the network back to its best checkpoint. Two returns halve the learning rate.
+  of the last five windows sends the network back to its last healthy validation. Two returns halve the
+  learning rate.
   More than eight halvings stop the network; the script then names it and exits with status 1, after training
   the other networks of the run.
 - The plateau guard cuts the learning rate when validation stalls. It is off, and works with `l1` only.
@@ -60,34 +61,48 @@ measured on stretched images, against a star of magnitude 17 as the peak, and fo
 over bands and knees. It is therefore **not comparable between networks with different knees**; compare them with
 the [knee-integrated PSNR](evaluation.md#on-synthetic-sky).
 
-## The production command
+## The recipe
 
-This is `TrainingRecipe.production()` as flags. A test keeps the two equal.
+The paper's network is trained from random weights in **one run**, with every setting fixed at its start:
+`TrainingRecipe.euclid_polish()`, 4 000 000 steps. This is it as flags, and a test keeps the two equal.
 
 ```bash
-python -u scripts/train_ensemble.py --mode add --count 1 --steps 900000 --evaluate-every 5000 \
+python -u scripts/train_ensemble.py --mode add --count 1 --steps 4000000 --evaluate-every 5000 \
     --batch-size 4 --num-res-blocks 16 \
     --asinh-knees 0.001,0.01,0.1,1,10,100,1000,10000 --output-knee 10 --learn-output-knee \
     --loss l2 --loss-floor 1 \
     --isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-tolerance 0.05 \
     --isotropy-scales 128:2:3:1,128:3:6:1,128:6:12:1,128:12:24:1,128:24:48:1,128:48:64:1 \
-    --real-equivariance 0.3 --real-equivariance-tiles data/real_equivariance/edf_fs_4000.npy \
+    --real-equivariance 0.3 --real-equivariance-tiles data/real_equivariance/edf_fs_3000.npy \
     --real-equivariance-batch 2 --real-equivariance-ramp 0.223333,0.446667 --real-equivariance-mask 4,4 \
     --forward-onthefly 1 --psf-subset 64 --psf-warp-prob 1 --psf-warp-alpha-max 5 --psf-warp-sigma 3 \
-    --saturation-mask-prob 0.5 --blank-pixels dr1 --xla --bf16 \
+    --saturation-mask-prob 0.5 --blank-pixels dr1 --noise-texture-jitter --galaxy-blur-prob 0.5 \
+    --galaxy-flux-scale-prob 0.05 --smooth-light-prob 0.2 --xla --bf16 \
     --star-prior-file data/population_comparison/calibrations/star_population_active.json
 ```
 
-- Leave out the five `--real-equivariance` flags to train without real cutouts, and set the path to your file
-  otherwise.
-- **This does not reproduce the production network by itself.** That one was forked from a network trained for
-  15 million steps ([details](decisions/training.md#the-production-recipe)).
-- It takes a GPU, 16 CPUs and 32 GB of memory. `--xla` compiles the step and `--bf16` runs the residual blocks
-  in bfloat16, both for training only. `scripts/benchmark_train_step.py` and
-  `scripts/benchmark_forward_onthefly.py` time the network and the simulation.
+**Models › Train** fills the form of a new EuclidPOLISH model with this recipe, the real-sky term included, and
+asks for the path of the file with the real cutouts, which it cannot know. To train without the term, clear its
+five fields. The PSF warp and the dark cores belong to **System › Config**, whose values stand in the command: set them to 5 and 0.5 there, or the run is not
+this recipe. The page names both where they differ.
+
+- The best checkpoint is the one with the lowest [full loss](training.md#the-full-loss).
+- Leave out the five `--real-equivariance` flags to train without real cutouts: the run then says at its
+  start that the term is off and records `real_sky_term` in `origin.json`. Set the path to your own file
+  otherwise; the lab's cutouts are not distributed. Keep the `.json` that
+  `scripts/build_real_equivariance_tiles.py` writes beside it: without the positions the run cannot check that
+  the held-out cutouts are new to it, and says so.
+- It takes a GPU for about two days, 16 CPUs and 32 GB of memory. A run cut off by a time limit goes on with
+  `--mode continue --target-steps 4000000` and the flags of the observation: the same plan, so it stays
+  one-shot. `--xla` compiles the step and `--bf16` runs the residual blocks in bfloat16, both for training
+  only. `scripts/benchmark_train_step.py` and `scripts/benchmark_forward_onthefly.py` time the network and
+  the simulation.
+- `origin.json` records `one_shot`: true for a network from random weights, false for a fork, and false once
+  a resumed run changes what the network learns or for how long.
 - **The defaults of the script are not this recipe.** They train POLISH (`l1`, depth 32, one knee) on stored
-  observations for 1,000,000 steps with batches of 4. EuclidPOLISH needs `--asinh-knees`,
-  `--learn-output-knee` and `--loss l2`.
+  observations for 1,000,000 steps with batches of 4.
+- **No stored network was trained by this command.** The networks that the recipe's settings come from were
+  trained in several runs ([details](decisions/training.md#the-euclidpolish-recipe)).
 
 Other settings are in the [table of settings](training.md#all-settings); every setting is a flag or a key of
 `--member-spec`. `--member-spec` takes a JSON list with one object per network, for runs that compare settings:
@@ -101,6 +116,9 @@ python -u scripts/train_ensemble.py --mode add --count 2 --steps 200000 --loss l
 
 ## Continue and fork
 
+These change a finished or interrupted network. They are not how the paper's network is made: a fork, and a
+continued run with another target, are not one-shot.
+
 ```bash
 python -u scripts/train_ensemble.py --mode continue --members member_NNN --target-steps 1200000 \
     --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
@@ -108,13 +126,14 @@ python -u scripts/train_ensemble.py --mode fork --fork-from member_NNN --count 1
     --forward-onthefly 1 --star-prior-file data/population_comparison/calibrations/star_population_active.json
 ```
 
-- **Continue** goes on from the best checkpoint. What defines the network and what it learns stays as recorded
-  in `origin.json`; batch size, PSF warp, crops and the data path follow the flags, and the script
-  prints each one that changes. The learning rate is that of the new, longer schedule at the current step, so
-  it jumps up. The peak, floor and warmup of that schedule, the validations, the milestones and the plateau guard
-  are those that the member's `origin.json` records, unless a flag names them
+- **Continue** goes on from the last validation, in `last/`, with the state of the guards. The folder of an
+  older run has no `last/` and goes on from the best checkpoint. What defines the network and what it learns
+  stays as recorded in `origin.json`; batch size, PSF warp, crops and the data path follow the flags, and the
+  script prints each one that changes. The learning rate is that of the new, longer schedule at the current
+  step, so it jumps up. The peak, floor and warmup of that schedule, the validations, the milestones and the
+  plateau guard are those that the member's `origin.json` records, unless a flag names them
   ([training](training.md#settings-of-the-whole-run)).
-- **Fork** copies weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
+- **Fork** copies the best weights, depth and knees into a new folder and starts at step 0 with a new schedule. The loss
   and the data follow the flags.
 - Settings are checked before any folder is made.
 

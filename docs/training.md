@@ -8,8 +8,9 @@ data = ep.SimulatedPairs(ep.SersicScenes(size=256), forward, validation=8)
 model = ep.train(data, "runs/mine", recipe=ep.TrainingRecipe.small(steps=2000))
 ```
 
-`train` needs three things: data, a folder and a recipe. It returns the network with the best validation PSNR
-as a `SuperResolver` ([inference](inference.md)). `examples/train_small.py` is the same as a script.
+`train` needs three things: data, a folder and a recipe. It returns the network with the lowest [full
+loss](#the-full-loss) on the validation images as a `SuperResolver` ([inference](inference.md)).
+`examples/train_small.py` is the same as a script.
 
 From a shell, `euclid-polish train --psf gaussian --steps 2000 --out runs/mine` trains on the same kind of
 scenes. They are observed with the full Euclid model (warped PSF, mosaic noise, blank pixels) and cut into
@@ -30,8 +31,14 @@ crops of `hr_crop_size`, 96 pixels in the small recipe.
 There are no other kinds, and a recipe that mixes the two raises an error.
 
 ```python
-recipe = ep.TrainingRecipe.euclid_polish(steps=200_000)      # the name of the model is all it takes
+recipe = ep.TrainingRecipe.euclid_polish()                   # the paper's network, 4 000 000 steps
+shorter = ep.TrainingRecipe.euclid_polish(steps=200_000)     # the schedule and the ramp follow the steps
 ```
+
+Both recipes are **one-shot**: the network trains from random weights in one run, and no setting is changed on
+the way. `origin.json` of a run records `one_shot`: true for such a network, false for a fork, and false once a
+resumed run changes what the network learns or for how long. A run of EuclidPOLISH without real cutouts
+(`real_equivariance_tiles`) says at its start that this term is off and records `real_sky_term`.
 
 ## Data
 
@@ -75,9 +82,10 @@ recipe.network.num_res_blocks                          # 8
   percent, but bright stars came out up to twice too bright.
 - `polish()` and `euclid_polish()` are the [two models](#the-two-models) at full size. They need a GPU, and
   `euclid_polish()` needs crops of at least 128 HR pixels.
-- `production()` is the recipe of this group's Euclid network ([production training](production_training.md)):
-  `euclid_polish()` with its data options and the 900,000 steps of member_279. It trains for hours on a GPU
-  and needs the calibrated scenes.
+- `euclid_polish()` is also the recipe of this group's Euclid network, complete: the live forward model, the
+  changes of the scenes and 4,000,000 steps ([production training](production_training.md)). With data of
+  your own the data decides the observation, and the settings of the observation and of the scenes do
+  nothing.
 - `TrainingRecipe()` has the defaults of the table below: POLISH for 1,000,000 steps of 4 crops, as long as
   the lab's latest runs.
 - `recipe.to_dict()` and `TrainingRecipe.from_dict()` store a recipe as JSON.
@@ -106,7 +114,7 @@ object decides these things, and says so when you change one.
 | `isotropy_scales` | penalties | `None` (2 to 42 px) | Entries of window, shortest period, longest period, weight; HR pixels |
 | `isotropy_tolerance` | penalties | `None` (0.05) | Directional excess that costs nothing |
 | `real_equivariance` | penalties | `0.0` | Weight of the penalty on real sky: a turned input must give the turned output |
-| `real_equivariance_tiles` | penalties | `None` | The `.npy` file with the real crops |
+| `real_equivariance_tiles` | penalties | `None` | The `.npy` file with the real crops; the last ones only validate if the full loss selects |
 | `real_equivariance_batch` | penalties | `None` (`batch_size`) | Real crops per step |
 | `real_equivariance_ramp` | penalties | `None` (0.2, 0.4) | Fractions of the run where the weight starts and is full |
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
@@ -150,8 +158,9 @@ object decides these things, and says so when you change one.
 | `plateau_lr_cooldown` | schedule | `2000` | Steps after a cut before the next |
 | `plateau_lr_min_lr` | schedule | `1e-06` | Lowest learning rate of every step, with or without cuts. A lower `lr_final` is not reached |
 | `plateau_lr_metric` | schedule | `"combined_loss"` | The metric that is watched; the other is `"psnr_stretched"` |
-| `plateau_rollback_min_gap` | schedule | `0.2` | dB below the best PSNR at which a stall restores the best network |
-| `plateau_lr_recovery` | schedule | `True` | Undo one cut at each new best PSNR |
+| `plateau_rollback_min_gap` | schedule | `0.2` | dB below the highest PSNR at which a stall restores the best network |
+| `plateau_lr_recovery` | schedule | `True` | Undo one cut at each new best checkpoint |
+| `checkpoint_metric` | schedule | `"full_loss"` | What decides the best checkpoint: the lowest [full loss](#the-full-loss), or `"psnr"`, the highest PSNR |
 | `seed` | execution | `None` (random) | Initial weights, data order, simulated observations |
 | `deterministic` | execution | `False` | Slower operations that repeat exactly on a GPU |
 | `xla` | execution | `False` | Compile the training step |
@@ -179,14 +188,24 @@ model = ep.train(data, "runs/mine", recipe=longer, resume=True)
 ```
 
 Resuming needs the same network settings as before. It continues up to `steps`, which counts from the start of
-the network, and starts a new run if the folder has no checkpoint. To train longer, resume with more `steps`.
+the network, and starts a new run if the folder has no checkpoint. A resume with the same settings finishes a
+run that was cut off, and it stays one-shot. A resume with more `steps` trains a finished network further, which
+is no longer one-shot.
 The recipe that a resume is given decides every setting; to go on with the settings of the run, read them from
 its file: `ep.TrainingRecipe.from_origin(read_origin(folder)).replace(steps=8000)` (`read_origin` is in
 `euclid_polish.training.origin`). `Model.train` with keywords instead of a recipe takes each setting of the
 whole run that the keywords leave out from the folder's `origin.json`. The milestones of the folder must then
 be multiples of a new `evaluate_every` keyword; pass `milestones=()` to drop them.
-The learning rate is then that of the longer schedule at the current step, so it jumps up. The stream of
-examples starts again from its beginning.
+The learning rate is then that of the longer schedule at the current step, so it jumps up.
+
+A resumed run goes on from its last validation, in `last/`, not from its best one: with the optimizer, the
+moving averages, the scores to beat, and the learning-rate halvings and gradient peaks of the guards. The
+examples are drawn from the seed and the step together, so they are not those of the start again. The weights
+are therefore not those of an uninterrupted run, unless the data gives the same batches. A folder without
+`last/`, from a version before 21 December 2026, goes on from its newest best checkpoint. If the validation images
+or the metric changed, the best checkpoints are scored again, and the restored network takes their place where it
+is better, so the best checkpoint on disk is always the one to beat. A run that was killed while it saved a
+validation repeats the steps since the one before.
 
 If the zeropoints or the target FWHM of the data changed, a warning gives the old and new values.
 `polish.json` has the new ones at once, although the weights stay the old ones until a better checkpoint is
@@ -194,15 +213,41 @@ saved.
 
 Without `resume`, a folder that is not empty raises an error and stays as it is.
 
+## The full loss
+
+Every validation computes the loss that the run ends with, and the lowest one marks the best checkpoint:
+
+- **accuracy**: the loss of the run, with its knees, its floor and its norm, on the validation images;
+- **isotropy**: `isotropy_penalty` times the penalty of the error spectrum averaged over all validation images.
+  The moving average of the training is not used and not changed;
+- **equivariance**: `real_equivariance` times the penalty on real crops that training never draws, under all
+  eight turns and flips.
+
+A run without a penalty lacks its part. The weights are the final ones at every step, also while the training
+objective still ramps a term in, so the early and the late checkpoints of a run are on one scale. The training
+objective is not changed. The values of two runs compare only if their settings and images are the same.
+
+The real crops held out are the last 32 of `real_equivariance_tiles`, or a twentieth of a small file. If the
+file has the `.json` with its positions beside it, as `scripts/build_real_equivariance_tiles.py` writes, the
+crops that overlap a held-out one are not used for training either. Without the `.json` the run prints that
+overlaps were not checked. `origin.json` records how many crops are held out
+(`real_equivariance_n_held_out`), how many are left for training (`real_equivariance_n_training`) and whether
+overlaps were checked (`real_equivariance_overlap_checked`).
+
+`checkpoint_metric="psnr"` selects by the PSNR of the validation images instead, as every run before
+21 December 2026 did, and holds no crop out. The PSNR does not see the penalties: with a term that ramps in, it can
+prefer a checkpoint from before the term acts.
+
 ## What a run folder holds
 
 | File | Content |
 |---|---|
-| `checkpoint`, `ckpt-*` | The weights with the best validation PSNR. `load_model` reads these |
-| `loss_best/` | The weights with the lowest validation loss |
+| `checkpoint`, `ckpt-*` | The best weights: the lowest full loss, or the highest PSNR with `checkpoint_metric="psnr"`. `load_model` reads these |
+| `loss_best/` | The weights with the lowest mean absolute error of the stretched validation images |
+| `last/` | The complete state of the last two healthy validations. A resume and a rollback go there |
 | `final/` | The weights of the last step |
 | `milestones/step_<N>/` | The states of the steps in `milestones` |
-| `training_log.csv` | One row per validation: step, loss, PSNR in total and per band (`psnr_band_<name>` for bands that are not Euclid's), gradient norms, times |
+| `training_log.csv` | One row per validation: step, loss, PSNR in total and per band (`psnr_band_<name>` for bands that are not Euclid's), gradient norms, times, the full loss and its parts. `combined_loss` is the mean absolute error |
 | `polish.json` | Bands, grids, knees and output of the network, for `load_model` |
 | `origin.json` | The recipe, the seed, the data and the commit at the start of the run; resuming does not change it |
 | `provenance.json` | Identifier of the model and of the run that made it |
@@ -224,20 +269,21 @@ While it trains, `train` prints one line per validation, such as
 
 It gives the time, the training loss since the last validation, the validation PSNR of the stretched images
 and of the images in electrons, the mean and the largest gradient norm since the last validation, the seconds
-since the last validation and the memory of the process; a run with penalties adds their state. The progress
-bar shows the two PSNRs as `PSNRs` and `PSNRr`. The stretched PSNR and the combined validation loss, which
-this line does not print, decide which checkpoints are kept; the PSNR in electrons is on another scale and is
-only for comparing a run with itself. A resumed run first prints the stretched PSNR of the
-restored checkpoint, the bar that a new checkpoint must beat.
+since the last validation and the memory of the process; a run with penalties adds their state. A run that
+selects by its full loss adds it with its parts, such as `full loss 0.0197 = accuracy 0.0110 + isotropy 0.0082 +
+equivariance 0.0006`. The progress bar shows the two PSNRs as `PSNRs` and `PSNRr`. The PSNR in electrons is on
+another scale than the stretched one and is only for comparing a run with itself. The mean absolute error, which
+this line does not print, decides what `loss_best/` keeps. A resumed run first prints the score that a new
+checkpoint must beat.
 
-Two guards watch a run. Gradients are clipped. After a spike in the gradient the trainer goes back to the best
-checkpoint, and after repeated spikes it halves the learning rate. A run that still diverges stops early and
+Two guards watch a run. Gradients are clipped. After a spike in the gradient the trainer goes back to the last
+healthy validation, and after repeated spikes it halves the learning rate. A run that still diverges stops early and
 says so in its output; `train` then returns the best network it had.
 
 ## Settings of the whole run
 
 `scripts/train_ensemble.py` trains every member of a run with the same schedule (`evaluate_every`,
-`milestones`, the learning rate and the plateau guard) and the same execution (`deterministic`,
+`milestones`, the learning rate, the plateau guard and `checkpoint_metric`) and the same execution (`deterministic`,
 `steps_per_call`, `device_prefetch`). `TrainingRecipe.UNRECORDED` lists these settings. Each `origin.json`
 records them after its other keys.
 
@@ -270,6 +316,7 @@ what it trained with, since its command line could name another value:
 | `lr_peak`, `lr_final`, `lr_warmup_steps` | 5e-4, 2e-5, 2000 | these since July 2026, unless named |
 | `plateau_lr_enabled` | off | on in the code until 25 September 2026 (938d300b), and System > Config still sent on for member_257; the guard acts only with the L1 loss, so no EuclidPOLISH member used it, but L1 POLISH members of July to September, such as member_10, trained with it on |
 | the other plateau settings | 0.5, 5000, 0, 0.01, 2000, 1e-6, `combined_loss`, 0.2, on | these since July 2026 |
+| `checkpoint_metric` | `psnr` | `psnr`; there was no other metric before 21 December 2026 |
 | `deterministic` | off | off; the script has no flag for it |
 | `steps_per_call`, `device_prefetch` | 25, on | 1 and off before 15 October 2026 (703e5ff2), 25 and on since |
 

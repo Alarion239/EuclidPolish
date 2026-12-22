@@ -62,6 +62,7 @@
   "plateau_lr_metric": "combined_loss",
   "plateau_rollback_min_gap": 0.2,
   "plateau_lr_recovery": true,
+  "checkpoint_metric": "full_loss",
   "seed": null,
   "deterministic": false,
   "xla": false,
@@ -1975,6 +1976,40 @@
     }
    ],
    [
+    "checkpoint_metric",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "full_loss",
+        "psnr"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
     "seed",
     {
      "dict": [
@@ -3337,6 +3372,24 @@
     ]
    ]
   },
+  "checkpoint_metric": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "psnr"
+    ]
+   ]
+  },
   "seed": {
    "dict": [
     [
@@ -4382,6 +4435,7 @@
     ]
    }
   },
+  "full_loss": null,
   "plateau": null,
   "resume_track": "latest",
   "provenance_fields": null,
@@ -4417,7 +4471,7 @@
   "steps": 1000000
  },
  "euclid_polish": {
-  "steps": 1000000,
+  "steps": 4000000,
   "real_equivariance_tiles": null
  },
  "Model.__init__": {
@@ -4477,6 +4531,7 @@
   "plateau_lr_metric": "combined_loss",
   "plateau_rollback_min_gap": 0.2,
   "plateau_lr_recovery": true,
+  "checkpoint_metric": "full_loss",
   "crops_per_field": 8,
   "hr_crop_size": 256,
   "target_psf_fwhm_arcsec": 0.066,

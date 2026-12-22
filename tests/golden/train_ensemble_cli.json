@@ -800,6 +800,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -882,6 +883,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -964,6 +966,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1046,6 +1049,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1128,6 +1132,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1210,6 +1215,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1292,6 +1298,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1374,6 +1381,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1456,6 +1464,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1538,6 +1547,7 @@
    "plateau_lr_metric": "psnr_stretched",
    "plateau_rollback_min_gap": 0.3,
    "plateau_lr_recovery": 0,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"
@@ -1620,6 +1630,7 @@
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
    "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss",
    "allow_observation_mismatch": false,
    "star_positions": "nearest_pixel",
    "test_sources": "shared"

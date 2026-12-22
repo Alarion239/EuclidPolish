@@ -45,4 +45,12 @@ def test_the_hand_over_to_the_trainer_is_unchanged(case, tmp_path):
                            for line in expected["printed"]]
     # The reference has these only where the case names them; else they have these defaults.
     expected["train_call"] = {"evaluate_every": 1000, "milestones": [], **expected["train_call"]}
-    assert _differences(run(case, tmp_path), expected) == []
+    found = run(case, tmp_path)
+    # A EuclidPOLISH run without real tiles says that the term of its recipe is off.
+    said = [line for line in found["printed"] if line.startswith("  real-sky equivariance: OFF")]
+    assert len(said) == (case == "records_euclid_polish")
+    found["printed"] = [line for line in found["printed"] if line not in said]
+    # It records that with its origin.
+    fields = found["trainer"]["provenance_fields"]
+    assert fields.pop("real_sky_term", None) == ("off" if said else None)
+    assert _differences(found, expected) == []

@@ -11,7 +11,7 @@ import { ParamField } from "../runs/steps/ParamField";
 import { useTrainingJobs } from "./api";
 import { runningBatches } from "./model";
 import {
-  MODEL_KINDS, rowFields, settingLabel, settingText,
+  lacksRealCutouts, MODEL_KINDS, rowFields, settingLabel, settingText,
   type ModelKind, type ModelRow, type SettingField, type StartModel, type TrainMode, type TrainSchema, type Values,
 } from "./trainModel";
 import { resumeStep } from "./trainContinue";
@@ -41,7 +41,7 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, baseline, onKi
   baseline?: Values;
   onKind: (k: ModelKind) => void; onChange: (p: Partial<ModelRow>) => void; onRemove: () => void; onDuplicate: () => void; canRemove: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => lacksRealCutouts(row));
   const recipe = baseline ?? (row.kind ? schema.recipes[row.kind].values : row.values);
   const fields = rowFields(schema, row, mode);
   const penalties = fields.filter((f) => f.group === "penalties");
@@ -75,11 +75,11 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, baseline, onKi
   );
 }
 
-/** A model's steps on its card; a best checkpoint before the last step is where a continue run starts. */
+/** A model's steps on its card; a checkpoint before the last step is where a continue run starts. */
 function stepsLine(model: StartModel, preview: Preview | null): string {
   const from = resumeStep(model, preview);
   return from != null && model.trained != null && from < model.trained
-    ? `${stepText(model.trained)} trained, continues from its best checkpoint at ${stepText(from)}` : model.steps;
+    ? `${stepText(model.trained)} trained, continues from its checkpoint at ${stepText(from)}` : model.steps;
 }
 
 export function ContinuePicker({ rows, picked, production, preview, onChange }: {

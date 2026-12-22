@@ -1,6 +1,6 @@
 export type CurveRec = {
   step: number; psnr_stretched?: number | null; psnr_raw?: number | null;
-  loss?: number | null; psnr_vis?: number | null; psnr_y_e?: number | null;
+  loss?: number | null; full_loss?: number | null; psnr_vis?: number | null; psnr_y_e?: number | null;
   psnr_j_e?: number | null; psnr_h_e?: number | null;
   member?: number | string | null;
   total?: number | null;

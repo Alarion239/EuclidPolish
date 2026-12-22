@@ -25,7 +25,8 @@ def train(
     step_callback: Callable[[int, int], None] | None = None,
     eval_callback: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> SuperResolver:
-    """Train a network on ``data`` and return the one with the best validation PSNR.
+    """Train a network on ``data`` and return the one with the lowest full loss on the validation images, or
+    with the highest PSNR if the recipe has ``checkpoint_metric="psnr"``.
 
     The network reads and returns the bands of ``data.instrument`` and magnifies by ``data.scale``. Progress
     is printed, and every validation adds a row to ``training_log.csv`` in ``out_dir``.
@@ -45,7 +46,7 @@ def train(
         observation, such as the crop size, have no effect, because ``data`` decides them.
     resume : bool
         Continue the run in ``out_dir`` up to ``recipe.schedule.steps``, or start it if it has no checkpoint
-        yet. The stream of examples starts from its beginning again.
+        yet. It goes on from the last validation, and draws other examples than at its start.
     step_callback : callable, optional
         Called as ``step_callback(step, steps)`` every 50 steps.
     eval_callback : callable, optional
@@ -64,7 +65,7 @@ def train(
     ValueError
         If the recipe does not fit the data or the run in ``out_dir``, or would never validate.
     RuntimeError
-        If no validation gave a usable PSNR, so that there is no best network.
+        If no validation gave a usable score, so that there is no best network.
 
     Notes
     -----
@@ -100,7 +101,7 @@ def train(
     model = Model(folder, instrument=data.instrument, **recipe.model_kwargs())
     model.train(data=data, recipe=recipe, step_callback=step_callback, eval_callback=eval_callback)
     if tf.train.latest_checkpoint(folder) is None:
-        raise RuntimeError(f"no validation gave a usable PSNR, so {folder} holds no best network; see "
+        raise RuntimeError(f"no validation gave a usable score, so {folder} holds no best network; see "
                            f"{os.path.join(folder, 'training_log.csv')}, and check the data for extreme "
                            "values or lower the learning rate")
     return load_model(folder)

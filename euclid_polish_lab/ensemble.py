@@ -15,6 +15,7 @@ from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.instrument import EUCLID, PSNR_PEAK_STRETCHED
 from euclid_polish.model import Model
+from euclid_polish.training.checkpoints import last_state_step
 from euclid_polish.training.forward_onthefly import live_kernels
 from euclid_polish.training.kinds import check_retired
 from euclid_polish.training.models.output_knee import learned_knee_bounds
@@ -230,9 +231,10 @@ def train_members(
         bounds = learned_knee_bounds(getattr(model, "_tf_model", None)) or LEARNED_KNEE_BOUNDS_E
         origin = None if spec.op == "continue" else recipe.to_origin(
             op=spec.op, forked_from=spec.forked_from, learned_knee_bounds=bounds) | live_kernels(spec)
-        # A continued member resumes from its best checkpoint, the one that evaluation uses. The latest one
-        # may come from a stretch without progress.
-        step = model.train(lr_path, hr_path, resume_track="psnr" if spec.op == "continue" else "latest",
+        # A continued member goes on from its last validation. An older folder does not have that: there the
+        # best checkpoint is taken, because the newest one may come from a stretch without progress.
+        no_last = spec.op == "continue" and last_state_step(folder) is None
+        step = model.train(lr_path, hr_path, resume_track="psnr" if no_last else "latest",
                            origin=origin, **recipe.train_kwargs(), **train_kwargs)
         if step is not None:
             stopped[spec.name] = (step, int(spec.target_steps))

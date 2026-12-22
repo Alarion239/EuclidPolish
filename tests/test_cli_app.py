@@ -281,11 +281,11 @@ def test_the_recipe_also_sets_the_crops_and_the_telescope(training, tmp_path):
 
 def test_recipes_by_name_and_from_a_file(training, pairs, tmp_path):
     crop = ["--set", "hr_crop_size=32"]
-    assert run("train", *pairs, *crop, "--recipe", "production", "--steps", 10_000,
+    assert run("train", *pairs, *crop, "--recipe", "euclid-polish", "--steps", 10_000,
                "--set", "isotropy_scales=[[32,2,3]]", "--out", "run") == 0
-    assert training.recipe.network == TrainingRecipe.production().network
+    assert training.recipe.network == TrainingRecipe.euclid_polish().network
     assert training.recipe.schedule.steps == 10_000
-    assert run("train", *pairs, *crop, "--recipe", "production", "--steps", 10_000, "--set", "steps=5000",
+    assert run("train", *pairs, *crop, "--recipe", "euclid-polish", "--steps", 10_000, "--set", "steps=5000",
                "--set", "isotropy_scales=[[32,2,3]]", "--out", "run") == 0
     assert training.recipe.schedule.steps == 5000       # --set has the last word
     for name, named in (("polish", TrainingRecipe.polish(500)), ("euclid-polish", TrainingRecipe.euclid_polish(500))):
@@ -301,7 +301,7 @@ def test_recipes_by_name_and_from_a_file(training, pairs, tmp_path):
 def test_a_crop_for_large_isotropy_windows(training, tmp_path):
     np.save(tmp_path / "hr.npy", np.ones((2, 512, 512, 4), np.float32))
     np.save(tmp_path / "lr.npy", np.ones((2, 256, 256, 4), np.float32))
-    assert run("train", "--lr", tmp_path / "lr.npy", "--hr", tmp_path / "hr.npy", "--recipe", "production",
+    assert run("train", "--lr", tmp_path / "lr.npy", "--hr", tmp_path / "hr.npy", "--recipe", "euclid-polish",
                "--set", "hr_crop_size=512", "--set", "isotropy_scales=[[512,2,3]]", "--out", "run") == 0
     assert training.recipe.scene.hr_crop_size == training.data.describe()["hr_crop"] == 512
 

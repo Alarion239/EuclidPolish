@@ -282,14 +282,16 @@ describe("SlurmMonitor", () => {
     routes["GET /api/fasrc/jobs/79/status"] = () => ({ body: { ok: true, jobid: "79", state: "RUNNING", status: null,
       array: { count: 2, tasks: [
         { index: 0, member: "member_207", jobid: "79_0", status: { has_events: true, metrics: [metric(1000, 42), metric(2000, 46)] } },
-        { index: 1, member: "member_208", jobid: "79_1", status: { has_events: true, metrics: [metric(1000, 41)] } },
+        { index: 1, member: "member_208", jobid: "79_1", status: { has_events: true, metrics: [{ ...metric(1000, 41), full_loss: 0.02 }] } },
       ] } } });
     routes["GET /api/fasrc/history"] = () => ({ body: { ok: true, total: 0, offset: 0, limit: 20, unresolved: 0,
       facets: { steps: {}, states: {} }, rows: [] } });
     const { unmount } = show(<SlurmMonitor jobid="79" />);
     expect(await screen.findByText("member_207")).toBeTruthy();
     expect(screen.getByRole("region", { name: "Training curves · member_207" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Training curves · member_208" })).toBeTruthy();
+    const selected = screen.getByRole("region", { name: "Training curves · member_208" });
+    expect(within(selected).getByLabelText("Validation full loss by step")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Training curves · member_207" })).queryByText("full loss")).toBeNull();
     unmount();
     show(<SlurmMonitor jobid="79" compact />);
     expect(await screen.findByText("member_208")).toBeTruthy();

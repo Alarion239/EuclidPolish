@@ -29,7 +29,7 @@ from euclid_polish.sky.generation.sersic_scenes import SersicScenes
 from euclid_polish.training import run_setup
 from euclid_polish.training.api import train
 from euclid_polish.training.data import ArrayPairs, SimulatedPairs, TrainingData
-from euclid_polish.training.origin import write_origin
+from euclid_polish.training.origin import read_origin, write_origin
 from euclid_polish.training.recipe import UNRECORDED, TrainingRecipe, check_crop
 from euclid_polish.training.trainer import Trainer
 from euclid_polish_lab.eval.stored_models.training_time import train_time
@@ -177,7 +177,8 @@ def test_other_bands_have_their_own_columns_in_the_log(tmp_path):
     assert log.read_text().splitlines()[0] == (
         "step,wall_time,loss,psnr_stretched,psnr_raw,"
         "psnr_band_raw,psnr_band_vis,psnr_band_b2,psnr_band_b3,psnr_band_b4,"
-        "gnorm_avg,gnorm_max,clip_norm,duration_s,combined_loss,is_baseline")
+        "gnorm_avg,gnorm_max,clip_norm,duration_s,combined_loss,is_baseline,"
+        "full_loss,full_loss_accuracy,full_loss_nonneg,full_loss_isotropy,full_loss_equivariance")
     assert all(np.isfinite(rows[-1][name]) for name in columns)
 
     records = log_plot.read_training_log(str(log))      # every reader takes such a log
@@ -243,10 +244,12 @@ def test_a_used_folder_needs_resume(tmp_path):
 def test_resume_continues_the_run_and_keeps_its_origin(tmp_path):
     folder, rows = tmp_path / "run", []
     train(pairs(CAMERA), folder, recipe=recipe(4))
-    before = (folder / "origin.json").read_text()
+    before = read_origin(folder)
+    assert before["one_shot"] is True
     train(pairs(CAMERA), folder, recipe=recipe(8), resume=True, eval_callback=rows.append)
     assert rows[-1]["step"] == 8 and rows[0]["step"] > 2
-    assert (folder / "origin.json").read_text() == before
+    # A longer schedule than the one the run started with: all it was started with stays, but not one_shot.
+    assert read_origin(folder) == {**before, "one_shot": False}
     with pytest.raises(ValueError, match="num_res_blocks=2.*the model has 1"):
         train(pairs(CAMERA), folder, recipe=recipe(num_res_blocks=2), resume=True)
 

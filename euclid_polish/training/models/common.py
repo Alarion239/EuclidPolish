@@ -1,7 +1,7 @@
 """Validation metrics, and the upsampling step of the network."""
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import tensorflow as tf
 from tf_keras.initializers import GlorotUniform, Initializer
@@ -35,7 +35,8 @@ def _psnr(mse: tf.Tensor, peak: tf.Tensor, smallest_mse: float) -> tf.Tensor:
 
 
 def evaluate(model: tf.keras.Model, dataset: tf.data.Dataset, knees: Sequence[float] | None = None,
-             knee: float | None = None) -> dict[str, tf.Tensor]:
+             knee: float | None = None,
+             observe: Callable[[tf.Tensor, tf.Tensor], object] | None = None) -> dict[str, tf.Tensor]:
     """Return the validation metrics of a network.
 
     Parameters
@@ -48,25 +49,29 @@ def evaluate(model: tf.keras.Model, dataset: tf.data.Dataset, knees: Sequence[fl
         :func:`_evaluate_multi_knee`.
     knee : float, optional
         Electrons. The knee of POLISH. Default: 100 e-.
+    observe : callable, optional
+        Called with the output of the network and the target of every batch, for metrics of the caller.
 
     Returns
     -------
     dict of str to tf.Tensor
         Means over the images, so every image counts once whatever the size of its batch:
 
-        * ``psnr_stretched`` picks the best checkpoint. The mean squared error of all pixels and bands is
-          compared with one peak, whatever ``knee`` is. It thus ranks the checkpoints of one network, not
-          networks with different knees.
+        * ``psnr_stretched`` picks the best checkpoint of a run with ``checkpoint_metric="psnr"``. The mean
+          squared error of all pixels and bands is compared with one peak, whatever ``knee`` is. It thus ranks
+          the checkpoints of one network, not networks with different knees.
         * ``psnr_raw`` is the same in electrons, and does compare networks.
         * ``mae_stretched`` is the mean absolute error.
         * ``psnr_band_stretched`` ``(C,)`` shows the bands by themselves.
     """
     if knees:
-        return _evaluate_multi_knee(model, dataset, knees)
+        return _evaluate_multi_knee(model, dataset, knees, observe)
     knee = EUCLID["VIS"].asinh_stretch_scale_e if knee is None else knee
     stretched, raw, errors, per_band = [], [], [], []
     for lr, hr in dataset:
         sr = model(lr)
+        if observe is not None:
+            observe(sr, hr)
         stretched.append(tf.image.psnr(hr, sr, max_val=_PSNR_PEAK_STRETCHED))
         errors.append(tf.reduce_mean(tf.abs(hr - sr)))
         per_band.append(_psnr(tf.reduce_mean(tf.square(hr - sr), axis=[1, 2]), _PSNR_PEAK_STRETCHED, 1e-12))
@@ -80,15 +85,17 @@ def evaluate(model: tf.keras.Model, dataset: tf.data.Dataset, knees: Sequence[fl
 
 
 def _evaluate_multi_knee(model: tf.keras.Model, dataset: tf.data.Dataset,
-                         knees: Sequence[float]) -> dict[str, tf.Tensor]:
+                         knees: Sequence[float],
+                         observe: Callable[[tf.Tensor, tf.Tensor], object] | None) -> dict[str, tf.Tensor]:
     """Validation metrics of EuclidPOLISH.
 
     The output, in electrons, is stretched at every knee, and every channel (band x knee) is scored on its
     own, against the stretched peak of its knee, ``asinh(PSNR_PEAK_E / knee)``. One shared peak or a pooled
     MSE would let the low knees and VIS, whose stretched errors are largest, decide every comparison.
 
-    * ``psnr_stretched``, which picks the best checkpoint, is the mean PSNR over all channels. The loss
-      maximizes it. With log-spaced knees it is close to the knee-integrated PSNR.
+    * ``psnr_stretched``, which picks the best checkpoint of a run with ``checkpoint_metric="psnr"``, is the
+      mean PSNR over all channels. The loss maximizes it. With log-spaced knees it is close to the
+      knee-integrated PSNR.
     * ``psnr_knee`` ``(K,)`` and ``psnr_band_stretched`` ``(C,)`` average over the bands and over the knees.
     * ``psnr_raw`` is in electrons, which the target has at the knee nearest 100 e-.
     * ``mae_stretched``, which picks the checkpoint of the loss track, is the mean absolute error over all
@@ -99,7 +106,10 @@ def _evaluate_multi_knee(model: tf.keras.Model, dataset: tf.data.Dataset,
     nearest = min(range(n_knees), key=lambda i: abs(math.log(knees[i] / EUCLID["VIS"].asinh_stretch_scale_e)))
     channels, errors, raw = [], [], []
     for lr, hr in dataset:
-        sr = asinh_stretch_multi_knee(model(lr), knees)
+        output = model(lr)
+        if observe is not None:
+            observe(output, hr)
+        sr = asinh_stretch_multi_knee(output, knees)
         n_bands = int(hr.shape[-1]) // n_knees
         batch, height, width, _ = tf.unstack(tf.shape(hr))
         squares = tf.reshape(tf.square(hr - sr), [batch, height, width, n_knees, n_bands])

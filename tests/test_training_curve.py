@@ -37,6 +37,11 @@ def test_the_psnr_of_each_band_is_in_the_curve():
                                "psnr_vis": 23.0, "psnr_y_e": 21.0, "psnr_j_e": None, "psnr_h_e": None}]
 
 
+def test_the_full_loss_is_in_the_curve_of_a_run_that_has_one():
+    text = "step,wall_time,loss,psnr_stretched,psnr_raw,full_loss\n1000,1,4.2,22,19,0.0197\n2000,2,4.1,23,20,\n"
+    assert [record["full_loss"] for record in _records(text)] == [0.0197, None]
+
+
 def test_only_the_evaluations_of_the_run_are_in_the_curve():
     text = "step,wall_time,loss,psnr_stretched,psnr_raw\n1000,100,4.2,22,19\n2000,300,3.6,23,20\n"
     ssh = _LogSSH(text)

@@ -7,7 +7,7 @@ import os
 import shlex
 import shutil
 
-from euclid_polish.training.checkpoints import prune_orphaned_checkpoints
+from euclid_polish.training.checkpoints import LAST_TRACK, prune_orphaned_checkpoints
 from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.ensemble_registry import member_fingerprint
@@ -150,7 +150,8 @@ def job_universal_pull(cap, *, members: list[str]) -> dict:
             why = _pull_one(ssh, base, remote, name)
             pruned = 0 if why is not None else sum(
                 prune_orphaned_checkpoints(track)
-                for track in (local, os.path.join(local, "loss_best")) if os.path.isdir(track))
+                for track in (local, os.path.join(local, "loss_best"), os.path.join(local, LAST_TRACK))
+                if os.path.isdir(track))
         except Exception as exc:  # noqa: BLE001 — one name never stops the others
             why = f"{type(exc).__name__}: {exc}"
         if why is not None:

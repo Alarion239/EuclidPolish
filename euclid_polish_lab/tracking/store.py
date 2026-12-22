@@ -310,7 +310,7 @@ class TrackingStore:
         """Copy a restorable snapshot of a TensorFlow checkpoint directory.
 
         Captures the ``checkpoint`` manifest, every ``ckpt-N.{index,data-*}``,
-        the ``training_log.csv`` history, and the ``loss_best/`` sub-track.
+        the ``training_log.csv`` history, and the ``loss_best/`` and ``last/`` sub-tracks.
         ``.bak`` rotations and stray files are skipped.
         """
         with _LOCK:
@@ -532,8 +532,8 @@ def _copy_checkpoint(ckpt_dir: str, dest_dir: str) -> list[str]:
     for name in sorted(os.listdir(ckpt_dir)):
         src = os.path.join(ckpt_dir, name)
         if os.path.isdir(src):
-            # The loss-best sub-track is a full second CheckpointManager.
-            if name == "loss_best":
+            # Each of these sub-tracks is a full CheckpointManager; a restored run goes on from last/.
+            if name in ("loss_best", "last"):
                 shutil.copytree(src, os.path.join(dest_dir, name))
                 for dp, _d, fs in os.walk(os.path.join(dest_dir, name)):
                     for f in fs:

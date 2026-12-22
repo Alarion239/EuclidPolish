@@ -1,6 +1,6 @@
 /* Models › Train › Continue: where each model really starts. A continued model
-   resumes from its best-PSNR checkpoint, which may lie well before the last
-   step it trained; "up to step N" and the learning-rate restart count from
+   resumes from its last validation, or from its best checkpoint in the folder of
+   an older run, which may lie well before the last step it trained; "up to step N" and the learning-rate restart count from
    there. */
 import { Button, Callout } from "../../ui";
 import { stepText } from "../shared/modelName";
@@ -9,7 +9,7 @@ import type { StartModel } from "./trainModel";
 import { nameOf, type Preview } from "./trainSummary";
 
 /** The step a continued model resumes from: as the preview read its checkpoint,
- *  else the scored best checkpoint, else the last step it trained. */
+ *  else (until the preview answers) the scored best checkpoint, else the last step it trained. */
 export function resumeStep(model: StartModel | undefined, preview: Preview | null): number | null {
   if (!model) return null;
   return preview?.models?.find((m) => m.name === model.name)?.from_step ?? model.served ?? model.trained;

@@ -74,7 +74,7 @@ class SuperResolver:
         ----------
         path : path
             A folder written by :meth:`save_pretrained`, or a TensorFlow checkpoint folder of a training
-            run, including its ``loss_best``, ``final`` and ``milestones/step_*`` folders.
+            run, including its ``loss_best``, ``last``, ``final`` and ``milestones/step_*`` folders.
 
         Returns
         -------
