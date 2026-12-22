@@ -42,6 +42,7 @@ from euclid_polish.training.settings import (
     Settings,
     check_setting,
 )
+from euclid_polish.training.target_blur import check_star_blur
 
 #: The settings that :class:`~euclid_polish.model.Model` takes; ``Model.train`` takes all others.
 MODEL_SETTINGS = (*(name for name, group in GROUP_OF.items() if group == "network"), "seed", "deterministic")
@@ -198,6 +199,7 @@ class TrainingRecipe:
             value = getattr(self.scene, name)
             need(self.observation.forward_onthefly or not value,
                   f"{name}={value:g} needs the live (on-the-fly) forward model: forward_onthefly")
+        check_star_blur(self.observation.star_positions, self.scene.target_psf_fwhm_arcsec)
 
     def _check_crops(self) -> None:
         size, scale = self.scene.hr_crop_size, EUCLID.rebin

@@ -473,3 +473,14 @@ def test_a_fork_is_judged_by_the_network_of_its_source(tmp_path, capsys):
     with pytest.raises(SystemExit):
         build_specs(parse_args([*fork, "--fork-from", "member_04"]), base)
     assert "isotropy_penalty=0.5 needs a learned output knee" in capsys.readouterr().out
+
+
+def test_exact_star_positions_with_another_target_blur_are_refused_before_a_folder(tmp_path, capsys):
+    flags = ["--count", "2", "--steps", "10", "--forward-onthefly", "1", "--star-positions", "exact"]
+    base = tmp_path / "ensemble"
+    with pytest.raises(SystemExit) as stopped:
+        build_specs(parse_args([*flags, "--target-psf-fwhm-arcsec", "0.1"]), base)
+    assert stopped.value.code == 2
+    assert "needs target_fwhm_arcsec=0.066" in capsys.readouterr().out
+    assert not base.exists() or not list(base.iterdir())
+    assert len(build_specs(parse_args(flags), base)) == 2

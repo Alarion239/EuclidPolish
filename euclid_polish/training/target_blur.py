@@ -9,6 +9,7 @@ from scipy.ndimage import gaussian_filter
 
 from euclid_polish import _training_defaults as defaults
 from euclid_polish.instrument import EUCLID
+from euclid_polish.sky.observation.observation_config import EXACT
 
 # Finite support for the otherwise infinite Gaussian. The discrete radius is
 # the nearest whole pixel to 7 sigma (with a one-pixel minimum for non-zero
@@ -33,6 +34,13 @@ def validate_target_fwhm_arcsec(value: float) -> float:
             f"{TARGET_PSF_FWHM_MAX_ARCSEC:g}]"
         )
     return fwhm
+
+
+def check_star_blur(star_positions: str, target_fwhm_arcsec: float) -> None:
+    """Raise a ValueError for stars at their exact position with a target blur other than the default."""
+    if star_positions == EXACT and target_fwhm_arcsec != TARGET_PSF_FWHM_ARCSEC:
+        raise ValueError(f"star_positions={EXACT!r} needs target_fwhm_arcsec={TARGET_PSF_FWHM_ARCSEC:g}, "
+                         f"the blur its star patches are made for, got {target_fwhm_arcsec:g}")
 
 
 def target_sigma_pixels(

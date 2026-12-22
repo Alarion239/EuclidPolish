@@ -572,6 +572,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- `train_ensemble.py` refuses `--star-positions exact` with a target blur other than 0.066 arcsec before it makes
+  a member folder, not when training starts.
 - The description of a training split that stays clean (`--onthefly-train`) no longer names PSF kernels, held-out
   clusters or an observation, so training with other PSFs does not refuse it.
 - `extract_all_band_psfs.py` checks the cutouts in `--max-procs` processes instead of one, with the same

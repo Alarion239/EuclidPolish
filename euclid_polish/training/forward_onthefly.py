@@ -60,7 +60,6 @@ from euclid_polish.sky.observation.bright_star_recipe import (
     bright_star_kwargs,
 )
 from euclid_polish.sky.observation.noise import NoiseTextureJitter
-from euclid_polish.sky.observation.observation_config import EXACT
 from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
@@ -76,8 +75,8 @@ from euclid_polish.training.settings import (
 )
 from euclid_polish.training.smooth_light import field_colour, smooth_light
 from euclid_polish.training.target_blur import (
-    TARGET_PSF_FWHM_ARCSEC,
     blur_target_array,
+    check_star_blur,
     validate_target_fwhm_arcsec,
 )
 
@@ -424,9 +423,7 @@ class OnTheFlyForward:
         self._check_grids()
         self.target_fwhm_arcsec = validate_target_fwhm_arcsec(target_fwhm_arcsec)
         self.star_positions = config.star_positions
-        if self.star_positions == EXACT and self.target_fwhm_arcsec != TARGET_PSF_FWHM_ARCSEC:
-            raise ValueError(f"star_positions={EXACT!r} needs target_fwhm_arcsec={TARGET_PSF_FWHM_ARCSEC:g}, "
-                             f"the blur its star patches are made for, got {self.target_fwhm_arcsec:g}")
+        check_star_blur(self.star_positions, self.target_fwhm_arcsec)
 
         # Changes of the galaxies, before the stars are drawn.
         self.galaxy_blur_prob = check_setting("galaxy_blur_prob", galaxy_blur_prob)
