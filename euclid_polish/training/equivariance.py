@@ -269,16 +269,33 @@ def tile_positions(path: str, n_tiles: int) -> np.ndarray | None:
     Raises
     ------
     ValueError
-        If the ``.json`` describes another number of tiles.
+        If the ``.json`` cannot be read or describes another number of tiles.
     """
     manifest = os.path.splitext(path)[0] + ".json"
     if not os.path.isfile(manifest):
         return None
-    with open(manifest, encoding="utf-8") as handle:
-        tiles = json.load(handle)["tiles"]
-    if len(tiles) != n_tiles:
-        raise ValueError(f"{manifest} describes {len(tiles)} tiles, but {path} holds {n_tiles}")
-    return np.array([(tile["ra"], tile["dec"]) for tile in tiles], np.float64)
+    try:
+        with open(manifest, encoding="utf-8") as handle:
+            positions = [(float(tile["ra"]), float(tile["dec"])) for tile in json.load(handle)["tiles"]]
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"{manifest} does not give the positions of the real tiles as "
+                         "scripts/build_real_equivariance_tiles.py writes them "
+                         f"({type(error).__name__}: {error})") from error
+    if len(positions) != n_tiles:
+        raise ValueError(f"{manifest} describes {len(positions)} tiles, but {path} holds {n_tiles}")
+    return np.array(positions, np.float64)
+
+
+def check_real_tiles(path: str, crop: int) -> None:
+    """Raise what a run on the tiles of ``path`` with crops of ``crop`` LR pixels would, before it starts."""
+    tiles = load_real_tiles(path)
+    _check_crop(crop, int(tiles.shape[1]))
+    tile_positions(path, tiles.shape[0])
+
+
+def _check_crop(crop: int, side: int) -> None:
+    if crop % 2 or crop > side:
+        raise ValueError(f"crop must be even and at most the tile side {side}, got {crop}")
 
 
 def hold_out(n_tiles: int, positions_deg: np.ndarray | None = None,
@@ -353,8 +370,7 @@ def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
     drawn = np.arange(tiles.shape[0]) if indices is None else indices
     n, side = len(drawn), int(tiles.shape[1])
     crop = int(crop)
-    if crop % 2 or crop > side:
-        raise ValueError(f"crop must be even and at most the tile side {side}, got {crop}")
+    _check_crop(crop, side)
     rng = np.random.default_rng(seed)
 
     span = (side - crop) // 2 + 1

@@ -40,7 +40,13 @@ from euclid_polish.psf.psf_library import (
     psf_fallback_allowed,
 )
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.psf.rotpool import load_all_band_rotpools, rotpool_path
+from euclid_polish.psf.rotpool import (
+    clipped_pools,
+    has_all_pools,
+    load_all_band_rotpools,
+    require_pool_wings,
+    rotpool_path,
+)
 from euclid_polish.settings import get_settings
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars, inject_random_stars
@@ -74,6 +80,17 @@ from euclid_polish.training.target_blur import (
     blur_target_array,
     validate_target_fwhm_arcsec,
 )
+
+
+def require_usable_pools(psf_dir: str | os.PathLike[str] | None, *, psf_wings: str,
+                         keep_negative_pixels: bool) -> None:
+    """Raise the errors of :func:`member_psf_sets` about the rotation pools without reading a kernel."""
+    psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
+    if has_all_pools(psf_dir):
+        require_pool_wings(psf_dir, psf_wings)
+        _refuse_clipped(clipped_pools(psf_dir), psf_dir, keep_negative_pixels)
+    else:
+        _require_fallback(psf_dir)
 
 
 def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
@@ -122,18 +139,12 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
     pools = load_all_band_rotpools(psf_dir=psf_dir, subset_clusters=subset,
                                    subset_seed=seed, wings=psf_wings, part=part)
     if pools is not None:
-        _check_pools(pools, psf_dir, keep_negative_pixels)
+        _refuse_clipped([name for name, kernels in pools.items() if not kernels.signed], psf_dir,
+                        keep_negative_pixels)
         n = pools[EUCLID["VIS"].name].n
         return pools, (f"pre-rotated pool, bagged to {subset} clusters{without} "
                        f"({n} kernels/band, seed={seed})")
-    if not psf_fallback_allowed():
-        missing = [rotpool_path(band, psf_dir) for band in EUCLID.bands
-                   if not os.path.isfile(rotpool_path(band, psf_dir))]
-        raise FileNotFoundError(
-            f"no rotation pool for {len(missing)} band(s): {', '.join(missing)}. "
-            "Build them with scripts/pregenerate_psf_rotations.py (seed 0, "
-            f"12 rolls reproduces the production pools); {PSF_FALLBACK_ENV}=1 "
-            "allows training on the unrotated cluster sets.")
+    _require_fallback(psf_dir)
     sets = load_all_band_psf_sets(psf_dir=psf_dir,
                                   target_pixel_scale=EUCLID.hr_scale_arcsec,
                                   wing_laws=psf_wing_laws(psf_wings))
@@ -145,14 +156,27 @@ def member_psf_sets(*, seed: int | None, psf_subset: int | None = None,
                   "for roll diversity + PSF bagging)")
 
 
-def _check_pools(pools: dict[str, PSFSet], psf_dir: str | os.PathLike[str],
-                 keep_negative_pixels: bool) -> None:
-    """Raise ValueError if the pools were clipped although the run keeps negative pixels."""
-    clipped = [name for name, kernels in pools.items() if not kernels.signed]
+def _require_fallback(psf_dir: str | os.PathLike[str]) -> None:
+    """Raise FileNotFoundError for missing pools, unless the unrotated clusters may take their place."""
+    if psf_fallback_allowed():
+        return
+    missing = [rotpool_path(band, psf_dir) for band in EUCLID.bands
+               if not os.path.isfile(rotpool_path(band, psf_dir))]
+    raise FileNotFoundError(
+        f"no rotation pool for {len(missing)} band(s): {', '.join(missing)}. "
+        "Name their folder with --psf-dir (or the setting euclid_psf_dir), or "
+        "build them with scripts/pregenerate_psf_rotations.py (seed 0, "
+        f"12 rolls reproduces the production pools); {PSF_FALLBACK_ENV}=1 "
+        "allows training on the unrotated cluster sets.")
+
+
+def _refuse_clipped(clipped: list[str], psf_dir: str | os.PathLike[str], keep_negative_pixels: bool) -> None:
+    """Raise ValueError if pools were ``clipped`` although the run keeps negative pixels."""
     if keep_negative_pixels and clipped:
         raise ValueError(
             f"the rotation pools in {psf_dir} were clipped when they were rolled ({', '.join(clipped)}), but "
-            "the run keeps negative pixels. Build others with scripts/pregenerate_psf_rotations.py "
+            "the run keeps negative pixels. Name the folder of others with --psf-dir (or the setting "
+            "euclid_psf_dir), or build them with scripts/pregenerate_psf_rotations.py "
             "--keep-negative-pixels --out-dir <folder>")
 
 

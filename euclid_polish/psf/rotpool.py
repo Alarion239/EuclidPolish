@@ -241,6 +241,22 @@ def pool_wings(psf_dir: str | os.PathLike[str] | None = None) -> str:
     return found[Config.BANDS[0].name]
 
 
+def require_pool_wings(psf_dir: str | os.PathLike[str], wings: str | None) -> None:
+    """Raise a ValueError if the pools in ``psf_dir`` were not built with ``wings``."""
+    found = None if wings is None else pool_wings(psf_dir)
+    if found != wings:
+        raise ValueError(
+            f"the rotation pools in {psf_dir} have the wings {found!r}, but the run asks for {wings!r}. "
+            "Name the folder of others with --psf-dir (or the setting euclid_psf_dir), or build them with "
+            f"scripts/pregenerate_psf_rotations.py --wings {wings} --out-dir <folder>")
+
+
+def clipped_pools(psf_dir: str | os.PathLike[str]) -> list[str]:
+    """The bands whose pool in ``psf_dir`` lost the negative pixels of its kernels when they were rolled."""
+    return [band.name for band in EUCLID.bands
+            if not _pool_header(rotpool_path(band, psf_dir)).get("SIGNED", False)]
+
+
 def pool_kernels(psf_dir: str | os.PathLike[str] | None = None) -> dict[str, str] | None:
     """Fingerprint of the kernels that each pool in ``psf_dir`` was built from, by band; None if a pool does
     not say it."""
@@ -379,11 +395,7 @@ def load_all_band_rotpools(
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     if not has_all_pools(psf_dir):
         return None
-    found = None if wings is None else pool_wings(psf_dir)
-    if found != wings:
-        raise ValueError(
-            f"the rotation pools in {psf_dir} have the wings {found!r}, but the run asks for {wings!r}. "
-            f"Build others with scripts/pregenerate_psf_rotations.py --wings {wings} --out-dir <folder>")
+    require_pool_wings(psf_dir, wings)
     return {b.name: load_band_rotpool(
                 b, psf_dir=psf_dir, subset_clusters=subset_clusters,
                 subset_seed=subset_seed, crop_to=crop_to,
