@@ -435,7 +435,7 @@ class TrainingRecipe:
         return cls.euclid_polish(900_000, real_equivariance_tiles=real_equivariance_tiles).replace(
             output_knee=10.0, forward_onthefly=True, psf_subset=64,
             psf_warp_prob=1.0, psf_warp_alpha_max=5.0, psf_warp_sigma=3.0,
-            saturation_mask_prob=0.5, blank_pixels="dr1", batch_size=4)
+            saturation_mask_prob=0.5, blank_pixels="dr1", batch_size=4, checkpoint_metric="psnr")
 
 
 def check_crop(penalties: PenaltySettings, hr_crop: int, scale: int) -> None:

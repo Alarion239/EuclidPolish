@@ -760,7 +760,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--mode add --count 3 --steps 200000": {
    "base_dir": null,
@@ -839,7 +840,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--mode continue --members member_03 --extra-steps 50000": {
    "base_dir": null,
@@ -918,7 +920,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--mode continue --members member_03,member_04 --target-steps 200000 --array-task": {
    "base_dir": null,
@@ -997,7 +1000,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--mode fork --fork-from member_02 --fork-track loss --count 2 --base-seed 7": {
    "base_dir": null,
@@ -1076,7 +1080,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--forward-onthefly 1 --psf-subset 64 --crops-per-field 8 --hr-crop-size 256 --psf-warp-prob 0.5 --psf-warp-alpha-max 5 --psf-warp-sigma 2.5 --saturation-mask-prob 0.5 --star-prior-json {}": {
    "base_dir": null,
@@ -1155,7 +1160,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--loss l2 --asinh-knees 0.1,10 --learn-output-knee --output-knee 10 --knee-loss balanced --loss-floor 1": {
    "base_dir": null,
@@ -1234,7 +1240,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--isotropy-penalty 0.5 --isotropy-knee 0.01 --isotropy-scales 64:3:21:1 --isotropy-tolerance 0 --real-equivariance 1 --real-equivariance-tiles t.npy --real-equivariance-batch 2 --real-equivariance-ramp 0.2,0.4 --real-equivariance-mask 4,4": {
    "base_dir": null,
@@ -1313,7 +1320,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--noise-texture-jitter --galaxy-blur-prob 0.5 --galaxy-blur-fwhm-max 0.4 --galaxy-flux-scale-prob 0.05 --smooth-light-prob 0.2 --nisp-artefacts mask --blank-pixels q1 --bright-stars far,off_field": {
    "base_dir": null,
@@ -1392,7 +1400,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--loss l2 --noise-aug 0 --bootstrap 0 --starless 0 --asinh-knee 10 --target-psf-fwhm-arcsec 0.1 --icnr --xla --bf16 --batch-size 2 --evaluate-every 10 --milestones 10,20 --num-res-blocks 8 --lr-peak 1e-3 --lr-final 1e-6 --lr-warmup-steps 5 --plateau-lr-enabled 1 --plateau-lr-factor 0.25 --plateau-lr-patience 7 --plateau-lr-min-delta 0.1 --plateau-lr-min-delta-rel 0.2 --plateau-lr-cooldown 3 --plateau-lr-min-lr 1e-7 --plateau-lr-metric psnr_stretched --plateau-rollback-min-gap 0.3 --plateau-lr-recovery 0": {
    "base_dir": null,
@@ -1471,7 +1480,8 @@
    "plateau_lr_min_lr": 1e-07,
    "plateau_lr_metric": "psnr_stretched",
    "plateau_rollback_min_gap": 0.3,
-   "plateau_lr_recovery": 0
+   "plateau_lr_recovery": 0,
+   "checkpoint_metric": "full_loss"
   },
   "--member-spec [{\"loss\":\"l2\"},{}] --base-dir ens --records-dir records --member-names member_01,member_02": {
    "base_dir": "ens",
@@ -1550,7 +1560,8 @@
    "plateau_lr_min_lr": 1e-06,
    "plateau_lr_metric": "combined_loss",
    "plateau_rollback_min_gap": 0.2,
-   "plateau_lr_recovery": 1
+   "plateau_lr_recovery": 1,
+   "checkpoint_metric": "full_loss"
   },
   "--blank-pixels dr2": {
    "error": "train_ensemble.py: error: argument --blank-pixels: invalid choice: 'dr2' (choose from dr1, q1, dr1_light, dr1_light2, off)"

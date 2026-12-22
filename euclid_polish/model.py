@@ -30,6 +30,7 @@ from euclid_polish.training import run_setup
 from euclid_polish.training.augmentation import stretch_pair
 from euclid_polish.training.data import TRAIN_PREFETCH_BATCHES, TrainingData, validation_path
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, member_psf_sets
+from euclid_polish.training.full_loss import FullLoss
 from euclid_polish.training.inference import (
     infer_checkpoint_output_knee_start,
     load_model_from_checkpoint,
@@ -41,7 +42,6 @@ from euclid_polish.training.models.output_knee import learned_knee_bounds, middl
 from euclid_polish.training.models.wdsr import initialize_weight_norms
 from euclid_polish.training.models.wdsr import wdsr as _wdsr_build
 from euclid_polish.training.origin import checkpoint_exists
-from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_pipeline
 from euclid_polish.training.recipe import TrainingRecipe, check_crop
 from euclid_polish.training.run_setup import TrainSettings, loss_floor_e
@@ -284,8 +284,9 @@ class Model:
         """Train the network and keep its best weights in the checkpoint folder.
 
         The examples come from TFRecord files (``lr_path`` and ``hr_path``) or from ``data``. The settings
-        come from keywords or from ``recipe``. After training, the model holds the weights with the best
-        validation PSNR, and the folder describes itself for :func:`~euclid_polish.inference.load_model`.
+        come from keywords or from ``recipe``. After training, the model holds the weights of the best
+        checkpoint (the setting ``checkpoint_metric``), and the folder describes itself for
+        :func:`~euclid_polish.inference.load_model`.
 
         Parameters
         ----------
@@ -335,9 +336,6 @@ class Model:
         """
         if (data is None) == (lr_path is None) or (lr_path is None) != (hr_path is None):
             raise ValueError("pass the two files lr_path and hr_path, or data, and not both")
-        # The shuffle and the augmentation draw from the global generators when the datasets are built.
-        if self._seed is not None:
-            seed_everything(self._seed, deterministic=self._deterministic)
         for name, value in (("steps", steps), ("batch_size", batch_size)):
             if value is not None:
                 keywords[name] = value
@@ -349,49 +347,57 @@ class Model:
         if recipe is not None:
             self._check_recipe(recipe)
 
+        # The shuffle and the augmentation draw from the global generators when the datasets are built.
+        seed = run_setup.seed_of_examples(self._checkpoint_dir, settings, self._seed)
+        if seed is not None:
+            seed_everything(seed, deterministic=self._deterministic)
         if data is not None:
-            train, valid, hr_crop = self._open_data(data, settings)
+            train, valid, hr_crop = self._open_data(data, settings, seed)
         else:
             assert lr_path is not None and hr_path is not None      # checked above
-            train, valid = self._open_records(lr_path, hr_path, settings)
+            train, valid = self._open_records(lr_path, hr_path, settings, seed)
             hr_crop = settings.hr_crop_size
-        train, equivariance, crops_record = run_setup.with_real_sky(
-            train, settings, lr_crop=hr_crop // self._scale, stretch=self.batch_stretch(), seed=self._seed)
+        real_sky = run_setup.with_real_sky(
+            train, settings, lr_crop=hr_crop // self._scale, folder=self._checkpoint_dir,
+            pixel_scale_arcsec=self._pixel_scale_arcsec, stretch=self.batch_stretch(), seed=self._seed)
         # Built last: the datasets take their seeds from the global generator in the order they are made.
         valid_dataset = valid()
 
         settings = run_setup.gate_plateau_guard(settings)
-        penalties = run_setup.build_penalties(settings, equivariance, len(self._band_names))
-        trainer = self._build_trainer(settings, penalties, data, crops_record, origin)
-        stopped_at = trainer.train(train, valid_dataset, steps=settings.steps,
+        trainer = self._build_trainer(settings, real_sky, data, origin)
+        stopped_at = trainer.train(real_sky.train, valid_dataset, steps=settings.steps,
                                    evaluate_every=settings.evaluate_every, milestones=settings.milestones,
                                    **loop_keywords)
         self._reload()
         return stopped_at
 
-    def _build_trainer(self, settings: TrainSettings, penalties: Penalties, data: TrainingData | None,
-                       crops_record: dict[str, Any], origin: Mapping[str, Any] | None) -> Trainer:
+    def _build_trainer(self, settings: TrainSettings, real_sky: run_setup.RealSky, data: TrainingData | None,
+                       origin: Mapping[str, Any] | None) -> Trainer:
         """Write the files that describe the run, and return the trainer with everything it needs."""
         recipe, bands = settings.recipe(self._network), self._instrument.bands
         loss = reconstruction_loss(
             recipe.loss_name, n_bands=len(bands), knees=self._network.asinh_knees,
             floor_e=loss_floor_e(settings.loss_floor, self._scale, bands) if settings.loss_floor else None)
+        penalties = run_setup.build_penalties(settings, real_sky.penalty, len(bands))
         run_setup.print_loss(settings, bands=bands, scale=self._scale)
         network = (self._training_network(mixed_precision=settings.bf16)
                    if settings.xla or settings.bf16 else self._tf_model)
         run_setup.print_step(settings)
         run_setup.write_run_files(
             self._checkpoint_dir, recipe, self._instrument, forked_from=self._forked_from,
-            record=crops_record, new=not checkpoint_exists(self._checkpoint_dir),
+            record=real_sky.record, new=not checkpoint_exists(self._checkpoint_dir),
             learned_knee_bounds=learned_knee_bounds(self._tf_model),
             data=None if data is None else data.describe(), origin=origin)
         return Trainer(
             network, loss=loss, learning_rate=run_setup.build_schedule(settings),
             checkpoint_dir=self._checkpoint_dir, min_learning_rate=settings.plateau_lr_min_lr,
             seed=self._seed, deterministic=self._deterministic, penalties=penalties,
+            full_loss=(FullLoss(network, loss, penalties, knees=self._network.asinh_knees,
+                                held_out=real_sky.held_out)
+                       if settings.checkpoint_metric == "full_loss" else None),
             plateau=run_setup.build_plateau_guard(settings), resume_track=settings.resume_track,
             knees=self._network.asinh_knees, asinh_knee=self._network.asinh_knee, band_names=self._band_names,
-            provenance_fields=run_setup.provenance_fields(recipe, crops_record, data),
+            provenance_fields=run_setup.provenance_fields(recipe, real_sky.record, data),
             # A run on files keeps its record in the index of the checkout, the default of the trainer.
             provenance_store=None if data is None else ProvStore(self._checkpoint_dir),
             # Record batches arrive stretched. All others are in electrons, and the device stretches them.
@@ -413,15 +419,16 @@ class Model:
                              "Model(folder, **recipe.model_kwargs())")
 
     def _open_records(
-        self, lr_path: str, hr_path: str, settings: TrainSettings,
+        self, lr_path: str, hr_path: str, settings: TrainSettings, seed: int | None,
     ) -> tuple[tf.data.Dataset, Callable[[], tf.data.Dataset]]:
-        """Return the training batches and a function that opens the validation batches."""
+        """Return the training batches, drawn with ``seed``, and a function that opens the validation
+        batches."""
         train_hr_path, valid_lr_path, valid_hr_path = member_record_paths(
             lr_path, hr_path, forward_onthefly=settings.forward_onthefly)
         target_fwhm = settings.target_psf_fwhm_arcsec
         if settings.forward_onthefly:
             psf_sets, note = member_psf_sets(seed=self._seed, psf_subset=settings.psf_subset)
-            forward = run_setup.live_forward(settings, psf_sets, note, seed=self._seed, scale=self._scale)
+            forward = run_setup.live_forward(settings, psf_sets, note, seed=seed, scale=self._scale)
             train = self._build_onthefly_pipeline(train_hr_path, settings.batch_size, forward)
         else:
             train = self._build_training_pipeline(lr_path, train_hr_path, settings.batch_size,
@@ -434,10 +441,10 @@ class Model:
         return train, valid
 
     def _open_data(
-        self, data: TrainingData, settings: TrainSettings,
+        self, data: TrainingData, settings: TrainSettings, seed: int | None,
     ) -> tuple[tf.data.Dataset, Callable[[], tf.data.Dataset], int]:
-        """Return the training batches in electrons, a function that opens the stretched validation batches,
-        and the side of a training crop in HR pixels."""
+        """Return the training batches in electrons, drawn with ``seed``, a function that opens the stretched
+        validation batches, and the side of a training crop in HR pixels."""
         grid = data.instrument
         if (grid.band_names, data.scale) != (self._band_names, self._scale):
             raise ValueError(f"the data has the bands {grid.band_names} at {data.scale}x, but the model was "
@@ -447,7 +454,7 @@ class Model:
             raise ValueError(f"the data has {grid.lr_scale_arcsec:g} arcsec per LR pixel, but the model was "
                              f"built for {self._pixel_scale_arcsec:g}")
         self._instrument = grid
-        train = data.train_dataset(batch_size=settings.batch_size, seed=self._seed)
+        train = data.train_dataset(batch_size=settings.batch_size, seed=seed)
         hr_crop = run_setup.check_batches(train, grid, f"{type(data).__name__}.train_dataset")
         if hr_crop is None:
             raise ValueError(f"{type(data).__name__}.train_dataset must yield crops of one size, with a "
@@ -460,7 +467,8 @@ class Model:
 
         def valid() -> tf.data.Dataset:
             batches = data.validation_dataset(batch_size=settings.batch_size)
-            run_setup.check_batches(batches, grid, f"{type(data).__name__}.validation_dataset")
+            side = run_setup.check_batches(batches, grid, f"{type(data).__name__}.validation_dataset")
+            run_setup.check_validation_side(settings, side)
             return batches.map(self.batch_stretch(), num_parallel_calls=tf.data.AUTOTUNE).prefetch(
                 TRAIN_PREFETCH_BATCHES)
 

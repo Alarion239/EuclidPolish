@@ -24,7 +24,7 @@ OLD_RUN_WIDE: dict[str, Any] = {
     "plateau_lr_enabled": False, "plateau_lr_factor": 0.5, "plateau_lr_patience": 5000,
     "plateau_lr_min_delta": 0.0, "plateau_lr_min_delta_rel": 0.01, "plateau_lr_cooldown": 2000,
     "plateau_lr_min_lr": 1e-6, "plateau_lr_metric": "combined_loss", "plateau_rollback_min_gap": 0.2,
-    "plateau_lr_recovery": True, "deterministic": False, "steps_per_call": 25, "device_prefetch": True}
+    "plateau_lr_recovery": True, "checkpoint_metric": "psnr", "deterministic": False, "steps_per_call": 25, "device_prefetch": True}
 
 
 #: What a continued old member uses for each setting that it keeps, that its file lacks and that does something.

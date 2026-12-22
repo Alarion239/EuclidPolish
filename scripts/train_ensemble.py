@@ -478,6 +478,7 @@ def _add_schedule_flags(p: argparse.ArgumentParser) -> None:
              help="1/0 — undo one plateau LR cut per NEW best PSNR "
                   "(cuts are provisional; the LR climbs back toward "
                   "the schedule value once training moves again).")
+    _setting(p, "--checkpoint-metric")
 
 
 def _add_other_flags(p: argparse.ArgumentParser) -> None:

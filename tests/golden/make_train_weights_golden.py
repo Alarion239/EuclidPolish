@@ -74,8 +74,8 @@ def euclid_polish(folder: Path) -> TrainingRecipe:
     rng = np.random.default_rng(5)
     np.save(tiles, rng.normal(0, 5, (3, REAL_TILE_SIDE, REAL_TILE_SIDE, 4)).astype(np.float32))
     return TrainingRecipe.euclid_polish(STEPS, real_equivariance_tiles=str(tiles)).replace(
-        **SMALL, forward_onthefly=True, hr_crop_size=128, psf_subset=2, xla=False,
-        bf16=False)
+        **SMALL, forward_onthefly=True, hr_crop_size=128, psf_subset=2, xla=False, bf16=False,
+        checkpoint_metric="psnr")                       # the full loss would hold out one of the three tiles
 
 
 CASES: dict[str, Callable[[Path], TrainingRecipe]] = {"polish": polish, "euclid_polish": euclid_polish}

@@ -1,8 +1,8 @@
 """The guard against divergence: when a gradient counts as a spike, and what follows from repeated ones.
 
-After a spike the trainer restores the last checkpoint. Skipping the step instead would freeze a network that
-has already diverged. Repeated spikes halve the learning rate, and too many halvings end the run. The numbers
-are those of :class:`SpikeLimits`.
+After a spike the trainer restores the last validation before it. Skipping the step instead would freeze a
+network that has already diverged. Repeated spikes halve the learning rate, and too many halvings end the run.
+The numbers are those of :class:`SpikeLimits`.
 """
 
 from __future__ import annotations
@@ -11,8 +11,9 @@ import csv
 import math
 import os
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -139,7 +140,7 @@ class SpikeGuard:
     rollbacks : int
         Rollbacks since the last halving of the learning rate.
     halvings : int
-        Halvings of the learning rate in this run.
+        Halvings of the learning rate in this run, with those from before an interruption.
     """
 
     def __init__(self, limits: SpikeLimits, peaks: Sequence[float] = ()) -> None:
@@ -149,11 +150,22 @@ class SpikeGuard:
         # Largest gradient norms of the last accepted windows: what is ordinary for this network.
         self._peaks: deque[float] = deque(peaks, maxlen=limits.baseline_windows)
 
-    def describe(self) -> str | None:
-        """Say where the bar starts, or None without peaks from before the run."""
+    def state(self) -> dict[str, Any]:
+        """Return what the guard remembers, as JSON types."""
+        return {"rollbacks": self.rollbacks, "halvings": self.halvings, "peaks": list(self._peaks)}
+
+    def restore(self, state: Mapping[str, Any]) -> None:
+        """Go on from the :meth:`state` of an interrupted run."""
+        self.rollbacks, self.halvings = int(state["rollbacks"]), int(state["halvings"])
+        self._peaks.clear()
+        self._peaks.extend(float(peak) for peak in state["peaks"])
+
+    def describe(self, source: str) -> str | None:
+        """Say where the bar starts and which file, ``source``, gave the peaks; None without peaks from before
+        the run."""
         if not self._peaks:
             return None
-        return (f"  spike baseline seeded from the training log: {len(self._peaks)} peaks, bar "
+        return (f"  spike baseline seeded from the {source}: {len(self._peaks)} peaks, bar "
                 f"{spike_threshold(self._peaks, self.limits):.3g}")
 
     def sees_spike(self, window: Window, step: int) -> bool:

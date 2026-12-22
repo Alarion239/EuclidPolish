@@ -10,10 +10,11 @@ import inspect
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import tensorflow as tf
 
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
@@ -21,8 +22,16 @@ from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
+from euclid_polish.training.checkpoints import last_state_step
 from euclid_polish.training.data import TrainingData
-from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
+from euclid_polish.training.equivariance import (
+    RealEquivariance,
+    central_crops,
+    hold_out,
+    load_real_tiles,
+    real_crop_dataset,
+    tile_positions,
+)
 from euclid_polish.training.forward_onthefly import OnTheFlyForward
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
@@ -48,7 +57,7 @@ from euclid_polish.training.settings import (
     check_setting,
 )
 from euclid_polish.training.smooth_light import TRAIN_SMOOTH_LIGHT_RE_ARCSEC
-from euclid_polish.training.trainer import Trainer
+from euclid_polish.training.trainer import Trainer, stream_seed
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +84,7 @@ class TrainSettings(LossSettings, PenaltySettings, ObservationSettings, SceneSet
     Parameters
     ----------
     resume_track : {"latest", "psnr"}
-        Checkpoint to resume from: the newest one, or the one with the best validation PSNR.
+        Checkpoint to resume from: the last validation, or the best checkpoint.
     star_prior_payload : dict, optional
         Magnitudes and colors of the stars that the live forward model adds.
     """
@@ -217,6 +226,43 @@ def _keyword(name: str) -> str:
 # Examples
 # ---------------------------------------------------------------------------
 
+def seed_of_examples(folder: str, settings: TrainSettings, seed: int | None) -> int | None:
+    """Return the seed of the examples of a call of ``Model.train``.
+
+    It is the seed of the run, except for a run that goes on from ``last/`` in its folder: that one draws new
+    examples (:func:`~euclid_polish.training.trainer.stream_seed`), since with the same seed it would see
+    those of its first steps again. A folder without ``last/`` was trained by an older version, and
+    continuing it once more does what it did then.
+
+    Parameters
+    ----------
+    folder : str
+    settings : TrainSettings
+    seed : int or None
+        That of the run. None draws differently every time and stays None.
+    """
+    step = _resumed_step(folder, settings)
+    return seed if seed is None or step is None else stream_seed(seed, step)
+
+
+def _resumed_step(folder: str, settings: TrainSettings) -> int | None:
+    """The step at which the run goes on from ``last/``; None if it does not."""
+    return None if settings.resume_track == "psnr" else last_state_step(folder)
+
+
+def check_validation_side(settings: TrainSettings, side: int | None) -> None:
+    """Raise a ValueError if validation images of ``side`` HR pixels are too small for the full loss.
+
+    None: their size is only known when they are read.
+    """
+    if side is None or settings.checkpoint_metric != "full_loss" or not settings.isotropy_penalty:
+        return
+    largest = max(int(window) for window, *_ in settings.effective("isotropy_scales"))
+    if side < largest:
+        raise ValueError(f"the full loss measures the isotropy penalty in windows of {largest} px, but the "
+                         f"validation images have {side} px; use larger ones, or checkpoint_metric='psnr'")
+
+
 def live_forward(settings: TrainSettings, psf_sets: dict[str, PSFSet], psf_note: str, *, seed: int | None,
                  scale: int) -> OnTheFlyForward:
     """Build the live Euclid forward model and print what it does.
@@ -324,10 +370,32 @@ def check_batches(dataset: tf.data.Dataset, instrument: Instrument, what: str) -
 # Penalties
 # ---------------------------------------------------------------------------
 
+@dataclass(frozen=True)
+class RealSky:
+    """What :func:`with_real_sky` made.
+
+    Attributes
+    ----------
+    train : tf.data.Dataset of (lr, hr, real)
+        ``(lr, hr)`` without the penalty.
+    penalty : RealEquivariance or None
+    held_out : ndarray, shape (N, S, S, C), electrons, or None
+        The crops that the full loss is measured on, one per tile that training never sees. None if the run
+        selects by PSNR; it then trains on all tiles.
+    record : dict
+        What only this step knows of the real crops, for the records of the run.
+    """
+
+    train: tf.data.Dataset
+    penalty: RealEquivariance | None = None
+    held_out: np.ndarray | None = None
+    record: dict[str, Any] = field(default_factory=dict)
+
+
 def with_real_sky(
-    train: tf.data.Dataset, settings: TrainSettings, *, lr_crop: int,
+    train: tf.data.Dataset, settings: TrainSettings, *, lr_crop: int, folder: str, pixel_scale_arcsec: float,
     stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]], seed: int | None,
-) -> tuple[tf.data.Dataset, RealEquivariance | None, dict[str, Any]]:
+) -> RealSky:
     """Add random crops of real sky to every batch, and build the penalty that reads them.
 
     Parameters
@@ -336,28 +404,33 @@ def with_real_sky(
     settings : TrainSettings
     lr_crop : int
         Side of the crops, LR pixels.
+    folder : str
+        Checkpoint folder of the run, which tells whether it goes on.
+    pixel_scale_arcsec : float
+        Of an LR pixel.
     stretch : callable
         ``(lr, hr) -> (lr, hr)``, from electrons to what the network reads.
     seed : int or None
         Seed of the run; None counts as 0.
-
-    Returns
-    -------
-    train : tf.data.Dataset of (lr, hr, real)
-        Unchanged without the penalty.
-    penalty : RealEquivariance or None
-    record : dict
-        What only this step knows of the real crops, for the records of the run.
     """
     if not settings.real_equivariance:
-        return train, None, {}
+        return RealSky(train)
     path = str(settings.real_equivariance_tiles)
     start, full = settings.effective("real_equivariance_ramp")
     mask = settings.effective("real_equivariance_mask")
     first, last = _ramp_steps(settings)
     tiles = load_real_tiles(path)
     batch = settings.real_equivariance_batch or settings.batch_size
-    real = real_crop_dataset(tiles, crop=lr_crop, batch_size=batch, seed=(seed or 0) + _REAL_CROPS_SEED)
+    drawn, held_out = None, None
+    record: dict[str, Any] = {"real_equivariance_n_tiles": int(tiles.shape[0]),
+                              "real_equivariance_batch": batch}
+    if settings.checkpoint_metric == "full_loss":
+        drawn, kept = hold_out(tiles.shape[0], tile_positions(path, tiles.shape[0]),
+                               tiles.shape[1] * pixel_scale_arcsec / 3600.0)
+        held_out = central_crops(tiles, kept, lr_crop)
+        record["real_equivariance_n_held_out"] = len(kept)
+    crops_seed = stream_seed(seed or 0, _resumed_step(folder, settings) or 0) + _REAL_CROPS_SEED
+    real = real_crop_dataset(tiles, crop=lr_crop, batch_size=batch, seed=crops_seed, indices=drawn)
     train = tf.data.Dataset.zip((train, real)).map(
         lambda pair, crops: (pair[0], pair[1], crops)).prefetch(2)
     penalty = RealEquivariance(lambda lr: stretch(lr, lr)[0], source=os.path.basename(path),
@@ -368,8 +441,11 @@ def with_real_sky(
           f"{start * 100:g}–{full * 100:g}% of the run (steps {first}→{last})"
           + (f", masked: {mask[0]} LR px border, {mask[1]} LR px around blank input pixels"
              if any(mask) else ", unmasked"))
-    return train, penalty, {"real_equivariance_n_tiles": int(tiles.shape[0]),
-                            "real_equivariance_batch": batch}
+    if drawn is not None and held_out is not None:
+        near = tiles.shape[0] - len(drawn) - len(held_out)
+        print(f"  real tiles: {len(drawn)} for training, the last {len(held_out)} held out for the full loss"
+              + (f", {near} unused because they can overlap those" if near else ""))
+    return RealSky(train, penalty, held_out, record)
 
 
 def _ramp_steps(settings: TrainSettings) -> tuple[int, int]:

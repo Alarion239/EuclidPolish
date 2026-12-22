@@ -9,7 +9,7 @@ import pytest
 from tests.golden.make_train_ensemble_cli_golden import COMMAND_LINES, REFERENCE, describe
 from tests.golden.retired import without_retired
 
-#: Flags whose help names the two networks: ``(action, default, choices)``.
+#: Flags whose help names the two networks, and those that the reference predates: ``(action, default, choices)``.
 OTHER_FLAGS = {
     "loss": ("_StoreAction", "l1", ["l1", "l2"]),
     "asinh_knees": ("_StoreAction", "", None),
@@ -20,6 +20,7 @@ OTHER_FLAGS = {
     "real_equivariance": ("_StoreAction", 0.0, None),
     "member_spec": ("_StoreAction", "", None),
     "plateau_lr_enabled": ("_StoreAction", 0, None),
+    "checkpoint_metric": ("_StoreAction", "full_loss", ["full_loss", "psnr"]),
 }
 
 

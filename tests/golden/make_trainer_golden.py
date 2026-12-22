@@ -14,6 +14,7 @@ import csv
 import io
 import json
 import re
+import shutil
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -93,11 +94,24 @@ CASES: dict[str, list[dict[str, Any]]] = {
          "train": {"steps": 15, "evaluate_every": 5, "compute_resume_baseline": False}}],
     "resumes_after_the_end": [
         {"norms": [1.0], "scores": [(30, 0.5)], "train": {"steps": 5, "evaluate_every": 5}},
-        {"norms": [1.0], "scores": [(30, NAN)], "train": {"steps": 5, "evaluate_every": 5}}],
+        {"norms": [1.0], "scores": [(30, NAN)], "spoil": "no last", "train": {"steps": 5, "evaluate_every": 5}}],
     "resumes_with_the_peaks_of_the_log": [
         {"norms": [15.0], "scores": [(30, 0.5), (31, 0.4), (32, 0.3)], "train": {"steps": 15, "evaluate_every": 5}},
         {"norms": [100.0] * 5 + [200.0] * 2 + [1.0], "scores": [(32, 0.3), (33, 0.2), (34, 0.1), (35, 0.09)],
-         "train": {"steps": 30, "evaluate_every": 5}}],
+         "spoil": "no last", "train": {"steps": 30, "evaluate_every": 5}}],
+    "goes_on_from_the_last_validation": [
+        {"norms": [1.0], "scores": [(30, 0.5), (29, 0.4), (28, 0.6)], "train": {"steps": 15, "evaluate_every": 5}},
+        {"norms": [1.0], "scores": [(28, 0.6), (29.5, 0.45), (31, 0.3)], "init": {"seed": 3},
+         "train": {"steps": 25, "evaluate_every": 5}}],
+    "goes_on_with_another_validation_set": [
+        {"norms": [1.0], "scores": [(30, 0.5), (28, 0.6)], "train": {"steps": 10, "evaluate_every": 5}},
+        {"norms": [1.0], "scores": [(20, 0.8), (22, 0.7), (21, 0.75), (23, 0.6)],
+         "train": {"steps": 20, "evaluate_every": 5}}],
+    "goes_on_with_the_halved_rate": [
+        {"norms": [1.0] * 5 + [500.0] * 10 + [1.0], "init": {"schedule": True, **PLATEAU},
+         "scores": [(30, 0.5), (29.9, 0.5)], "train": {"steps": 10, "evaluate_every": 5}},
+        {"norms": [1.0], "init": {"schedule": True, **PLATEAU}, "scores": [(29.9, 0.5), (31, 0.4)],
+         "train": {"steps": 15, "evaluate_every": 5}}],
     "a_log_with_other_columns": [{"norms": [1.0], "scores": [(30, 0.5)], "spoil": "old log",
                                   "train": {"steps": 5, "evaluate_every": 5}}],
     "plateau_cuts_down_to_the_floor": [{
@@ -202,6 +216,8 @@ def _batches(norms: Iterable[float], *, ends: bool, real: bool) -> tf.data.Datas
 
 def _spoil(folder: Path, how: str | None) -> None:
     """Leave in the folder what an interrupted or an older run leaves."""
+    if how in ("orphan", "no last"):                # versions before the track last/
+        shutil.rmtree(folder / "last")
     if how == "orphan":
         (folder / "ckpt-77.index").touch()
         (folder / "ckpt-77.data-00000-of-00001").touch()
@@ -232,6 +248,11 @@ def _csv(path: Path) -> dict[str, Any] | None:
          for name, item in zip(header, row, strict=True)] for row in rows]}
 
 
+def _value(stored: Any) -> Any:
+    """What a checkpoint holds under one name: numbers, or the state of the guards as JSON."""
+    return json.loads(stored) if isinstance(stored, bytes) else stored.tolist()
+
+
 def _checkpoints(folder: Path) -> dict[str, Any]:
     """The files of the run, what every checkpoint index lists, and the weight and step of every checkpoint."""
     files = sorted(str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file())
@@ -240,8 +261,8 @@ def _checkpoints(folder: Path) -> dict[str, Any]:
         state = tf.train.get_checkpoint_state(str(index.parent))
         assert state is not None
         states[str(index.parent.relative_to(folder))] = {
-            Path(path).name: {name.removesuffix("/.ATTRIBUTES/VARIABLE_VALUE"):
-                              _rounded(tf.train.load_variable(path, name).tolist())
+            Path(path).name: {re.sub("/.ATTRIBUTES/(VARIABLE_VALUE|PYTHON_STATE)$", "", name):
+                              _rounded(_value(tf.train.load_variable(path, name)))
                               for name, _ in tf.train.list_variables(path) if not name.startswith("_")}
             for path in state.all_model_checkpoint_paths}
     return {"files": [re.sub(r"training_log\..*\.bak", "<backup>", name) for name in files], "states": states}

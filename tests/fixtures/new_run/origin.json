@@ -115,6 +115,7 @@
   "plateau_lr_metric": "psnr_stretched",
   "plateau_rollback_min_gap": 0.2,
   "plateau_lr_recovery": false,
+  "checkpoint_metric": "psnr",
   "deterministic": true,
   "steps_per_call": 10,
   "device_prefetch": false

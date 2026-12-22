@@ -57,7 +57,7 @@ def latest_checkpoint(folder: str | Path) -> str:
 def read_model_spec(folder: str | Path) -> ModelSpec:
     """Describe the model in ``folder``.
 
-    ``polish.json`` is used if the folder, or the member folder above a ``loss_best``, ``final`` or
+    ``polish.json`` is used if the folder, or the member folder above a ``loss_best``, ``last``, ``final`` or
     ``milestones/step_*`` folder, has one. Otherwise the spec is recovered from the checkpoint.
 
     Parameters
@@ -89,7 +89,7 @@ def read_model_spec(folder: str | Path) -> ModelSpec:
 def training_record(folder: str | Path) -> dict[str, Any]:
     """Return what ``origin.json`` records about the training of the model in ``folder``.
 
-    The file is searched in the folder and in the member folder above a ``loss_best``, ``final`` or
+    The file is searched in the folder and in the member folder above a ``loss_best``, ``last``, ``final`` or
     ``milestones/step_*`` folder. :meth:`TrainingRecipe.from_origin
     <euclid_polish.training.recipe.TrainingRecipe.from_origin>` turns the record into settings.
 

@@ -177,7 +177,8 @@ def test_other_bands_have_their_own_columns_in_the_log(tmp_path):
     assert log.read_text().splitlines()[0] == (
         "step,wall_time,loss,psnr_stretched,psnr_raw,"
         "psnr_band_raw,psnr_band_vis,psnr_band_b2,psnr_band_b3,psnr_band_b4,"
-        "gnorm_avg,gnorm_max,clip_norm,duration_s,combined_loss,is_baseline")
+        "gnorm_avg,gnorm_max,clip_norm,duration_s,combined_loss,is_baseline,"
+        "full_loss,full_loss_accuracy,full_loss_nonneg,full_loss_isotropy,full_loss_equivariance")
     assert all(np.isfinite(rows[-1][name]) for name in columns)
 
     records = log_plot.read_training_log(str(log))      # every reader takes such a log

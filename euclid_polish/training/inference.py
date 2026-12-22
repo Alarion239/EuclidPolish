@@ -154,14 +154,15 @@ def infer_checkpoint_learned_knee_bounds(checkpoint_dir: str) -> tuple[float, fl
 
 
 #: Sub-folders of a member that hold further checkpoints of the same model.
-_TRACK_DIR = re.compile(r"loss_best|final|milestones|step_\d+")
+_TRACK_DIR = re.compile(r"loss_best|last|final|milestones|step_\d+")
 
 
 def member_search_dirs(checkpoint_dir: str) -> list[str]:
     """Return the folders that may hold the files describing a checkpoint, nearest first.
 
     A network keeps ``origin.json`` in its root folder, and further checkpoints below it: ``loss_best/``,
-    ``final/``, ``milestones/step_*/``. For a folder of any other name that is the folder and its parent.
+    ``last/``, ``final/``, ``milestones/step_*/``. For a folder of any other name that is the folder and its
+    parent.
     """
     folder = os.path.abspath(checkpoint_dir)
     dirs = [folder]

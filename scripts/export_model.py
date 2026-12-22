@@ -2,10 +2,10 @@
 
     PYTHONPATH=. python scripts/export_model.py <checkpoint_dir> <out_dir>
 
-``<checkpoint_dir>`` is a training checkpoint folder: a member folder, or its ``loss_best``, ``final`` or
-``milestones/step_*`` folder. ``<out_dir>`` gets ``polish.json`` (what the model expects and returns, and the
-checksum of the weights) and ``weights.npz`` (the weights without training state). Load it with
-``euclid_polish.load_model("<out_dir>")``.
+``<checkpoint_dir>`` is a training checkpoint folder: a member folder, or its ``loss_best``, ``last``,
+``final`` or ``milestones/step_*`` folder. ``<out_dir>`` gets ``polish.json`` (what the model expects and
+returns, and the checksum of the weights) and ``weights.npz`` (the weights without training state). Load it
+with ``euclid_polish.load_model("<out_dir>")``.
 """
 
 from __future__ import annotations

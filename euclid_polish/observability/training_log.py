@@ -5,7 +5,8 @@ whole history travels with its weights. One row is written per validation:
 
   * the **training loss**, the mean over the eval window,
   * the **validation PSNRs** (stretched/raw, plus per-band),
-  * gradient norms, and the held-out **validation loss**.
+  * gradient norms, and the held-out **mean absolute error** (``combined_loss``);
+  * the **full loss** of the validation and its parts, in a run that selects by it.
 
 This is the durable, structured record of a run — readable with pandas or
 the dashboard without parsing stdout. It survives resumes (append-only). If
