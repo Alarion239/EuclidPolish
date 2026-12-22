@@ -37,6 +37,7 @@ NEW_STEP_FIELDS = {
     "extract_euclid_psf": {"recipe": "legacy", "output_dir": None},
     "psf_rotation_pool": {"wings": "as_measured", "keep_negative_pixels": False, "psf_dir": None,
                           "output_dir": None},
+    "synthetic_generate": {"blank_pixels": None},
 }
 #: A route that the gate no longer refuses: offline it serves the kept end of a failed run's error log.
 NOW_UNGATED = "GET /api/fasrc/runs/log"

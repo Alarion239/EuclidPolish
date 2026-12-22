@@ -7,11 +7,13 @@ import json
 import pytest
 
 from euclid_polish.config import Config
+from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish_lab.web.steps.euclid import EuclidCutoutDownloadStep
 from euclid_polish_lab.web.steps.registry import REGISTRY
 from euclid_polish_lab.web.steps.resources import StepResources
 from euclid_polish_lab.web.steps.task_params import TaskParamError
 from euclid_polish_lab.web.steps.training import EnsembleTrainStep
+from scripts import run_pipeline
 from scripts.fasrc_poster_cutout import _counts_for_mode, _record_ok
 
 # ---------------------------------------------------------------------------
@@ -459,6 +461,18 @@ class TestRegistry:
             custom.index("--galaxy-density-arcmin2") + 1
         ] == "175"
         assert "--sersic-density-arcmin2" not in argv
+
+    def test_synthetic_generate_can_make_the_records_that_the_recipe_needs(self):
+        """Left blank, the script decides. The recipe reads other blank pixels, which the help names."""
+        step = REGISTRY.get("synthetic_generate")
+        [param] = [param for param in step.task_params if param.name == "blank_pixels"]
+        needed = TrainingRecipe.euclid_polish().observation.blank_pixels
+        assert param.default is None and needed in param.choices and f"{needed!r}" in param.help
+        base = {"galaxy_density_arcmin2": "175"}
+        assert "--blank-pixels" not in step.build_command(step.fill_task_params(base))
+        argv = step.build_command(step.fill_task_params({**base, "blank_pixels": needed}))
+        assert argv[argv.index("--blank-pixels") + 1] == needed
+        assert run_pipeline.parse_args(argv[1:]).blank_pixels == needed
 
     def test_synthetic_generate_preserves_galaxy_density_precision(self):
         """The CLI density must not round above its embedded prior limit."""

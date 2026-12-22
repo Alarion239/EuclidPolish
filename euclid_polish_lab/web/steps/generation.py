@@ -7,7 +7,10 @@ import math
 import shlex
 from typing import Any, ClassVar
 
+from euclid_polish.forward.recipes import RECIPES
 from euclid_polish.io.tolerant import comma_list
+from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
+from euclid_polish.training.recipe import TrainingRecipe
 from euclid_polish_lab.web.helpers import population_calibration
 from euclid_polish_lab.web.steps import populations
 from euclid_polish_lab.web.steps.base import FASRCPipelineStep
@@ -56,6 +59,11 @@ class SyntheticGenerateStep(FASRCPipelineStep):
                   "TNG properties CSV (blank = default)."),
         TaskParam("tng_radius_manifest", "str", None,
                   "TNG radius manifest (blank = default)."),
+        TaskParam("blank_pixels", "choice", None,
+                  "Release whose blank pixels the images get (blank = "
+                  f"{RECIPES['training']['blank_pixels']!r}). A new EuclidPOLISH model trains only on "
+                  f"records made with {TrainingRecipe.euclid_polish().observation.blank_pixels!r}.",
+                  choices=(*blank_pixel_releases(), "off")),
     )
     log_dir_prefix: ClassVar[str] = "logs/jobs"
 
@@ -114,6 +122,7 @@ class SyntheticGenerateStep(FASRCPipelineStep):
         command += _what_to_rebuild(params, extra)
         if is_on(params, "onthefly_train"):
             command.append("--onthefly-train")
+        command += given_options(params, {"blank_pixels": "--blank-pixels"})
         command += extra
         # One worker per CPU. The number of workers decides how a seed is spread over the shards.
         command += ["--gen-workers", str(self.cpus(params))]
