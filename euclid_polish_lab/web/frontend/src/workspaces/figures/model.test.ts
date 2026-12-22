@@ -6,7 +6,7 @@ import {
   missingRecipes, modeTone, moveItem, normalizeIndex, parseTileList, plateCoverage, recipeLabel,
   renderKey, renderTitle, resultRegime, sanitizeColumns, sheetLegend, skyLink, sourceLabel, specsCoveringAll,
   viewerLink, wcsState, type NexusTile,
-  splitRecipe, tierOptions,
+  splitRecipe, tierOptions, fitRows, gridHref, productionOutputs,
 } from "./model";
 import { panelUrl } from "./api";
 
@@ -20,7 +20,7 @@ describe("recipes", () => {
     expect(isRecipeKey("sr:VIS_H")).toBe(true);
     expect(isRecipeKey("sr:F200W")).toBe(false);
     expect(isRecipeKey("sr")).toBe(false);
-    expect(recipeLabel("jwst:native")).toBe("NEXUS F200W");
+    expect(recipeLabel("jwst:native")).toBe("JWST F200W");
     expect(recipeLabel("sr:VIS_H")).toBe("VIS + H_E SR");
     expect(recipeLabel("dirty:H_E")).toBe("H_E Dirty");
     expect(recipeLabel("bhr:VIS")).toBe("VIS BHR");
@@ -277,5 +277,67 @@ describe("the SR of several models", () => {
     expect(tierOptions(["dirty", "sr"], [crop(["sr:VIS"])], "sr").map((o) => o.label)).toEqual(["Dirty / LR", "SR"]);
     expect(tierOptions(["sr"], [crop(["sr:VIS", key, "sr@milestone:member_257@4000000:VIS"])], "sr").map((o) => o.label))
       .toEqual(["SR", "SR · 257 @ 4M", "SR · EuclidPOLISH 279"]);
+  });
+});
+
+describe("the rows of a sheet of real recipe lists", () => {
+  const bands = ["VIS", "Y_E", "J_E", "H_E", "VIS_H"];
+  const of = (tier: string) => bands.map((b) => `${tier}:${b}`);
+  const specs = ["universal:member_257", "milestone:member_257@4000000", "milestone:member_257@8000000"];
+  const oneModel = result({ recipes: [...of("dirty"), ...of("sr"), "jwst:native", ...of(`sr@${specs[0]}`)] as SavedResult["recipes"] });
+  const three = result({ recipes: [...of("dirty"), ...of("sr"), "jwst:native", ...specs.flatMap((s) => of(`sr@${s}`))] as SavedResult["recipes"] });
+
+  it("does not list the SR of a one-model crop twice", () => {
+    expect(commonRecipes([oneModel])).toEqual([...of("dirty"), ...of("sr"), "jwst:native"]);
+  });
+
+  it("lists each model, and not 'SR' again, for a crop that holds several", () => {
+    const rows = commonRecipes([three]);
+    expect(rows.filter((k) => k.startsWith("sr:"))).toEqual([]);
+    expect(rows).toEqual([...of("dirty"), "jwst:native", ...specs.flatMap((s) => of(`sr@${s}`))]);
+    // a column with that one model only shares its row by the model's name
+    expect(commonRecipes([three, oneModel])).toEqual([...of("dirty"), "jwst:native", ...of(`sr@${specs[0]}`)]);
+  });
+
+  it("keeps every product when the sheet cannot hold every row, and says which rows are left out", () => {
+    const { rows, left } = fitRows(commonRecipes([three]), 16);
+    expect(rows).toHaveLength(16);
+    expect(left).toHaveLength(5);
+    for (const spec of specs) for (const band of ["VIS_H", "VIS", "H_E"]) expect(rows).toContain(`sr@${spec}:${band}`);
+    expect(rows).toContain("jwst:native");
+    expect(left.every((k) => /:(Y_E|J_E)$/.test(k))).toBe(true);
+    expect(fitRows(["dirty:VIS"], 16)).toEqual({ rows: ["dirty:VIS"], left: [] });
+  });
+
+  it("opens a crop of several models with one row per model", () => {
+    const href = gridHref(["vr-1"], "real", three.recipes);
+    const q = new URLSearchParams(href.split("?")[1]);
+    expect(q.get("rows")).toBe(["dirty:VIS_H", ...specs.map((s) => `sr@${s}:VIS_H`), "jwst:native"].join(","));
+    expect(q.get("tpl")).toBe("custom");
+    expect(gridHref(["vr-1"], "real", oneModel.recipes)).toBe("/figures/sheet?regime=real&cols=vr-1");
+  });
+
+  it("names the model of a plain SR row when the columns share it, and says when they do not", () => {
+    const crop = (spec?: string) => result({ files: { sr: spec ? { model: { spec, label: spec } } : {} } });
+    const a = crop("universal:member_257");
+    expect(recipeLabel("sr:VIS", [a, a])).toBe("VIS SR · EuclidPOLISH 257");
+    expect(recipeLabel("sr:VIS", [a, crop("universal:member_279")])).toBe("VIS SR · mixed models");
+    expect(recipeLabel("sr:VIS", [a, crop()])).toBe("VIS SR · mixed models");
+    expect(recipeLabel("sr:VIS", [crop()])).toBe("VIS SR");
+    expect(recipeLabel("dirty:VIS", [a])).toBe("VIS Dirty");
+  });
+});
+
+describe("who made the production SR of the picked tiles", () => {
+  const tile = (id: string, state?: string, label?: string): NexusTile =>
+    ({ id, ref: `nexus/${id}`, models: state ? { production: { state, label } } : {} });
+
+  it("counts only current outputs for production, and names the makers of the others", () => {
+    const tiles = [tile("a", "stale", "Production · Universal 257"), tile("b", "stale", "Production · Universal 257"),
+      tile("c", "current", "Production · Universal 279"), tile("d"), tile("e", "unavailable")];
+    expect(productionOutputs(tiles)).toEqual({
+      current: ["c"],
+      old: [{ name: "EuclidPOLISH 257", state: "stale", ids: ["a", "b"] }, { name: null, state: "unavailable", ids: ["e"] }],
+    });
   });
 });

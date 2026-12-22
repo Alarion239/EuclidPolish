@@ -67,15 +67,33 @@ export function splitRecipe(key: RecipeKey): [FigureTier, FigureMode] {
   return [tier as FigureTier, mode as FigureMode];
 }
 
-/** The row title the sheet prints (the backend's `_recipe_label`). */
-export function recipeLabel(key: string): string {
+/** The model a plain "SR" row is of (`sr_row_model` of the backend): the one
+ *  name every column shares, "mixed models" when their first SRs differ or
+ *  only some say which, "" when none says. */
+function srRowModel(crops: readonly SavedResult[]): string {
+  const names = crops.filter((r) => r.files?.sr).map((r) => {
+    const spec = r.files!.sr.model?.spec;
+    return spec ? compactName(spec) : "";
+  });
+  if (!names.some(Boolean)) return "";
+  return new Set(names).size === 1 ? names[0] : "mixed models";
+}
+
+/** The row title the sheet of `crops` prints (the backend's `recipe_label`). */
+export function recipeLabel(key: string, crops: readonly SavedResult[] = []): string {
   if (!isRecipeKey(key)) return key;
   const [tier, mode] = splitRecipe(key);
-  if (tier === "jwst" && mode === "native") return "NEXUS F200W";
+  if (tier === "jwst" && mode === "native") return "JWST F200W";
   const band = mode === "VIS_H" ? "VIS + H_E" : mode === "native" ? "Native" : mode;
   if (tier.startsWith(MODEL_TIER)) return `${band} SR · ${compactName(tier.slice(MODEL_TIER.length))}`;
   const product = tier === "dirty" ? "Dirty" : tier === "bhr" ? "BHR" : tier === "jwst" ? "JWST" : tier.toUpperCase();
-  return `${band} ${product}`;
+  const model = tier === "sr" ? srRowModel(crops) : "";
+  return model ? `${band} ${product} · ${model}` : `${band} ${product}`;
+}
+
+/** The `sr@<spec>` tiers of a recipe list, one per model, in its order. */
+function modelTiers(recipes: readonly string[]): string[] {
+  return [...new Set(recipes.map((k) => parts(k)[0]).filter(isModelTier))];
 }
 
 /** The row products: the fixed tiers, then one "SR · model" per model whose
@@ -232,11 +250,26 @@ export function missingRecipes(r: SavedResult, rows: readonly string[]): string[
   return rows.filter((row) => !r.recipes.includes(row as RecipeKey));
 }
 
-/** The recipes every result supports (the grid rows that can render). */
+/** The recipes every result supports (the grid rows that can render), each SR
+ *  once: a crop of one model has it as "SR"; with a crop of several models each
+ *  is listed by its model, and the plain "SR" (the first of them) is not. */
 export function commonRecipes(results: readonly SavedResult[]): RecipeKey[] {
   if (!results.length) return [];
   const [first, ...rest] = results;
-  return first.recipes.filter((k) => rest.every((r) => r.recipes.includes(k)));
+  const common = first.recipes.filter((k) => rest.every((r) => r.recipes.includes(k)));
+  const byModel = results.some((r) => modelTiers(r.recipes).length > 1) && modelTiers(common).length > 0;
+  return common.filter((k) => (byModel ? parts(k)[0] !== "sr" : !isModelTier(parts(k)[0])));
+}
+
+/** The bands a sheet keeps first when it cannot hold every row. */
+const ROW_PRIORITY: FigureMode[] = ["VIS_H", "native", "VIS", "H_E", "Y_E", "J_E"];
+
+/** At most `max` of the rows, every product before every band (else the last
+ *  models would be cut whole), in their order; `left` are the others. */
+export function fitRows(keys: readonly RecipeKey[], max: number): { rows: RecipeKey[]; left: RecipeKey[] } {
+  const rank = (k: RecipeKey) => ROW_PRIORITY.indexOf(splitRecipe(k)[1]);
+  const kept = new Set([...keys].sort((a, b) => rank(a) - rank(b)).slice(0, max));
+  return { rows: keys.filter((k) => kept.has(k)), left: keys.filter((k) => !kept.has(k)) };
 }
 
 /** The grid's state for the status line and whether it can render.
@@ -284,9 +317,21 @@ export function moveItem<T>(list: readonly T[], index: number, offset: -1 | 1): 
   return next;
 }
 
-/** The sheet tab opened on these columns (`/figures/sheet?regime&cols`). */
-export function gridHref(ids: readonly string[], regime: string): string {
+/** The sheet tab opened on these columns (`/figures/sheet?regime&cols`). When
+ *  the crop's `recipes` hold several models, the rows name one each. */
+export function gridHref(ids: readonly string[], regime: string, recipes: readonly string[] = []): string {
   const q = new URLSearchParams({ regime, cols: ids.join(",") });
+  const models = modelTiers(recipes);
+  if (models.length > 1) {
+    const row = (tier: string) => `${tier}:${recipes.includes(`${tier}:VIS_H`) ? "VIS_H" : "VIS"}`;
+    const rows = [
+      ...(recipes.some((k) => k.startsWith("dirty:")) ? [row("dirty")] : []),
+      ...models.map(row),
+      ...(recipes.includes("jwst:native") ? ["jwst:native"] : []),
+    ];
+    q.set("rows", rows.join(","));
+    q.set("tpl", "custom");
+  }
   return `/figures/sheet?${q.toString()}`;
 }
 
@@ -392,52 +437,7 @@ export function wcsState(r: SavedResult): WcsState {
   return (r.wcs_tiers ?? []).length ? "partial" : "none";
 }
 
-/* ─── NEXUS plates ────────────────────────────────────────────────────────── */
-
-/** Tile references from free text: `40, 42 70` → ["40","42","70"]; ids and
- *  refs (`f200w-0040`, `nexus/f200w-0040`) pass through; duplicates dropped. */
-export function parseTileList(text: string): string[] {
-  const out: string[] = [];
-  for (const raw of text.split(/[\s,;]+/)) {
-    const item = raw.trim().replace(/^nexus\//, "");
-    if (!item) continue;
-    const key = /^\d+$/.test(item) ? String(Number(item)) : item;
-    if (!out.includes(key)) out.push(key);
-  }
-  return out;
-}
-
-export type NexusTile = { id: string; ref: string; models?: Record<string, { state?: string; legacy?: boolean }> };
-
-/** The NEXUS tile a typed token names (number → `…-NNNN`, else the id). */
-export function matchTile(token: string, tiles: readonly NexusTile[]): NexusTile | null {
-  if (/^\d+$/.test(token)) {
-    const n = Number(token);
-    return tiles.find((t) => Number(t.id.match(/(\d+)$/)?.[1]) === n) ?? null;
-  }
-  return tiles.find((t) => t.id === token) ?? null;
-}
-
-export type Coverage = { tiles: NexusTile[]; unknown: string[]; missing: string[]; stale: string[] };
-
-/** Which picked tiles hold an output of `spec` (and whether it is current). */
-export function plateCoverage(tokens: readonly string[], tiles: readonly NexusTile[], spec: string): Coverage {
-  const out: Coverage = { tiles: [], unknown: [], missing: [], stale: [] };
-  for (const token of tokens) {
-    const tile = matchTile(token, tiles);
-    if (!tile) { out.unknown.push(token); continue; }
-    out.tiles.push(tile);
-    const m = tile.models?.[spec];
-    if (!m) out.missing.push(tile.id);
-    else if (m.state && m.state !== "current") out.stale.push(tile.id);
-  }
-  return out;
-}
-
-/** Specs with an output on every picked tile, best first. */
-export function specsCoveringAll(tiles: readonly NexusTile[], specs: readonly string[]): string[] {
-  return specs.filter((s) => tiles.length > 0 && tiles.every((t) => !!t.models?.[s]));
-}
+export * from "./plates/coverage";
 
 /** Human title of one render of a run. */
 export function renderTitle(r: PlateRender): string {

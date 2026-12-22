@@ -23,7 +23,7 @@ import {
 import { ServerImage } from "../common";
 import { namedModel } from "../names";
 import {
-  findRender, parseTileList, plateCoverage, renderKey, renderTitle, specsCoveringAll, type NexusTile,
+  findRender, parseTileList, plateCoverage, productionOutputs, renderKey, renderTitle, specsCoveringAll, type NexusTile, type OldProduction,
 } from "../model";
 import { PlateCaptionLine, PlateHead } from "./PlateHead";
 import { DPI_OPTIONS } from "./StaticPlate";
@@ -53,6 +53,23 @@ function stateTone(state: string | null | undefined): "good" | "warn" | "neutral
   return state === "current" ? "good" : state === "stale" ? "warn" : "neutral";
 }
 
+const tileCountText = (n: number) => `${n} tile${n === 1 ? "" : "s"}`;
+
+/** "EuclidPOLISH 257 (stale)": the model an old production output says made it. */
+function maker(g: OldProduction): string {
+  const why = g.state === "stale" ? "stale" : "cannot be checked";
+  return `${g.name ?? "a model the tile does not record"} (${why})`;
+}
+
+/** Whose SR the plates would draw when the stored production outputs are not
+ *  all today's. `now`: today's production, null when the list did not load. */
+function productionNote(old: readonly OldProduction[], current: number, now: string | null): string {
+  const made = old.map((g) => `${maker(g)} on ${tileCountText(g.ids.length)}`);
+  if (current) made.push(`${now ?? "the current production"} (current) on ${tileCountText(current)}`);
+  return `Production SR on these tiles was made by ${made.join(", ")}; ${
+    now ? `production is now ${now}` : "which model is production now is not known"}.`;
+}
+
 export function NexusPlates() {
   const plates = useResource<PlatesIndex>(URLS.plates, [], { ttl: 30_000 });
   const models = useResource<ModelsPayload>(URLS.models, [], { ttl: 120_000 });
@@ -77,7 +94,11 @@ export function NexusPlates() {
   const tilesLoaded = nexus.data != null;
   const nexusTiles = useMemo(() => nexus.data?.tiles ?? [], [nexus.data]);
   const specs = useMemo(() => (models.data?.models ?? []).map((m) => m.spec), [models.data]);
-  const coverAll = useMemo(() => specsCoveringAll(plateCoverage(tokens, nexusTiles, "").tiles, specs), [tokens, nexusTiles, specs]);
+  const picked = useMemo(() => plateCoverage(tokens, nexusTiles, "").tiles, [tokens, nexusTiles]);
+  // the plates draw the stored `production` outputs, whoever made them
+  const production = useMemo(() => productionOutputs(picked), [picked]);
+  const coverAll = useMemo(() => specsCoveringAll(picked, specs)
+    .filter((s) => s !== DEFAULT_PLATE_MODEL || !production.old.length), [picked, specs, production]);
   const chosen = spec || DEFAULT_PLATE_MODEL;
   const coverage = useMemo(() => plateCoverage(tokens, nexusTiles, chosen), [tokens, nexusTiles, chosen]);
   const maxTiles = defaults?.max_tiles ?? 24;
@@ -93,10 +114,15 @@ export function NexusPlates() {
   const chosenName = nameOf(chosen);
   const isProduction = chosen === DEFAULT_PLATE_MODEL;
   const chosenLabel = isProduction && chosenName !== chosen ? `${chosenName} (production)` : chosenName;
+  const oldProduction = isProduction && tilesLoaded ? production.old : [];
+  const drawnWith = !oldProduction.length ? chosenLabel
+    : oldProduction.length === 1 && !production.current.length ? `the SR of ${maker(oldProduction[0])}`
+      : "production SR of which not all is current";
 
   const modelOptions: SelectOption[] = (models.data?.models ?? []).map((m) => {
     const n = plateCoverage(tokens, nexusTiles, m.spec);
-    const have = n.tiles.length - n.missing.length;
+    // only a current output is today's production; an old one is another model
+    const have = n.tiles.length - n.missing.length - (m.spec === DEFAULT_PLATE_MODEL ? n.stale.length : 0);
     const name = namedModel(m.spec, m.label, m.members);
     return { value: m.spec, label: `${name}${m.spec === DEFAULT_PLATE_MODEL ? " · production" : ""}${tilesLoaded && tokens.length ? ` · ${have}/${n.tiles.length}` : ""}`, hint: m.spec };
   });
@@ -110,7 +136,7 @@ export function NexusPlates() {
     if (!canRender) return;
     const n = coverage.tiles.length;
     const ok = await confirm({
-      title: `Render ${n} NEXUS plate${n === 1 ? "" : "s"} with ${chosenLabel}?`,
+      title: `Render ${n} NEXUS plate${n === 1 ? "" : "s"} with ${drawnWith}?`,
       message: `A local job draws one plate per tile (${BAND_TEXT[band] ?? band}) and a contact sheet into ${plates.data?.root ?? "output/nexus_comparisons"}/${tag.trim() || "<model>-<date>"}. It reads the cached tile outputs; nothing runs on FASRC.`,
       confirmLabel: "Render",
     });
@@ -184,7 +210,7 @@ export function NexusPlates() {
           </Field>
           <Field label="Model" description={models.error ? models.error.message
             : tilesLoaded && specs.length ? <>
-              {isProduction && <>Drawn with the <Term id="production">production</Term> model. </>}
+              {isProduction && !oldProduction.length && <>Drawn with the <Term id="production">production</Term> model. </>}
               {coverAll.length ? `On every tile: ${coverAll.slice(0, 4).map(nameOf).join(", ")}${coverAll.length > 4 ? "…" : ""}` : "No model has run on every tile yet"}
             </> : undefined}>
             <Select searchable value={chosen} onChange={setSpec} options={modelOptions} aria-label="Model" />
@@ -198,8 +224,12 @@ export function NexusPlates() {
               {missing.slice(0, 6).join(", ")}{missing.length > 6 ? "…" : ""}
             </Callout>
           )}
-          {tilesLoaded && coverage.stale.length > 0 && !missing.length && (
-            <p className="fig-note"><Badge size="sm" tone="warn" dot>stale</Badge> {coverage.stale.length} tile output(s) predate the current {isProduction ? "production model" : chosenName}.</p>
+          {oldProduction.length > 0 && (
+            <Callout tone="warn" title={productionNote(oldProduction, production.current.length, models.data ? chosenName : null)}
+              action={<Button asChild size="sm"><Link to="/sky/targets?set=nexus">Re-run in Sky › Targets</Link></Button>} />
+          )}
+          {!isProduction && tilesLoaded && coverage.stale.length > 0 && !missing.length && (
+            <p className="fig-note"><Badge size="sm" tone="warn" dot>stale</Badge> {coverage.stale.length} tile output(s) predate the current {chosenName}.</p>
           )}
           <Button variant="primary" icon="image" loading={job.busy} disabled={!canRender} onClick={() => void submit()}>Render</Button>
           <JobProgress job={job.job} error={job.error} />

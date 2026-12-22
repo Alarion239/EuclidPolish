@@ -22,8 +22,24 @@ describe("an empty crop pool", () => {
           <Where />
         </MemoryRouter>,
       );
-      expect(screen.getByText(/click the image to freeze a region, then press S/)).toBeTruthy();
+      // the lens has to be on, else a click only pans and S refuses
+      expect(screen.getByText(/press L for the lens, click the image to freeze a region, then press S/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: button }));
       expect(screen.getByTestId("where").textContent).toBe(path);
     });
+});
+
+describe("a crop pool whose list did not load", () => {
+  it("does not say that there are no crops", () => {
+    render(
+      <MemoryRouter>
+        <CropPool pool={[]} loading={false} unknown regime="real" view="table" onView={nothing} find="" onFind={nothing}
+          columns={[]} onColumns={nothing} onToggle={nothing} rows={[]} onOpen={nothing} onRename={nothing}
+          onDeleteTicked={nothing} capped={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/No real saved crops/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Sky › Targets" })).toBeNull();
+    expect(screen.getByText("The saved crops are not known until the list loads.")).toBeTruthy();
+  });
 });

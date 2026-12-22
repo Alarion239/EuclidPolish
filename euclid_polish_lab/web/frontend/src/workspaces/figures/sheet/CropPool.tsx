@@ -33,9 +33,9 @@ export const ADD_CROP_HINT = "To add a crop, freeze a region with the lens in an
 
 /** Where the first crop of each kind of sky comes from. */
 const FIRST_CROP: Record<string, { to: string; label: string; step: string }> = {
-  real: { to: "/sky/targets", label: "Open Sky › Targets", step: "Open a real tile, click the image to freeze a region, then press S." },
+  real: { to: "/sky/targets", label: "Open Sky › Targets", step: "Open a real tile, press L for the lens, click the image to freeze a region, then press S." },
   synthetic: { to: "/synthetic/records", label: "Open Synthetic › Records",
-    step: "Open a record, click the image to freeze a region, then press S." },
+    step: "Open a record, press L for the lens, click the image to freeze a region, then press S." },
 };
 
 /** A saved crop's actions (the pool's row menu). */
@@ -64,8 +64,10 @@ const objectText = (r: SavedResult) => {
   return [o?.id, o?.label, sourceLabel(r), r.source?.collection, ...r.logical_tiers].filter(Boolean).join(" ");
 };
 
-export function CropPool({ pool, loading, regime, view, onView, find, onFind, columns, onColumns, onToggle, rows, onOpen, onRename, onDeleteTicked, capped }: {
+export function CropPool({ pool, loading, unknown = false, regime, view, onView, find, onFind, columns, onColumns, onToggle, rows, onOpen, onRename, onDeleteTicked, capped }: {
   pool: readonly SavedResult[]; loading: boolean; regime: string;
+  /** The list could not be read: an empty pool says nothing about the store. */
+  unknown?: boolean;
   view: PoolView; onView: (v: PoolView) => void; find: string; onFind: (q: string) => void;
   /** The sheet's columns (ticked crops), in sheet order. */
   columns: readonly string[]; onColumns: (keys: string[]) => void; onToggle: (id: string, on: boolean) => void;
@@ -94,13 +96,13 @@ export function CropPool({ pool, loading, regime, view, onView, find, onFind, co
           <span className="fig-cell-stack">
             <span className="fig-ellipsis" title={r.label}>{r.label}</span>
             <span className="fig-ellipsis muted">
-              {sourceLabel(r)}{side != null ? ` · ${formatNumber(side, { digits: 2 })}″` : ""}
+              {sourceLabel(r)}{side != null ? ` · ${formatNumber(side, { digits: 2 })}″` : ""} <WcsBadge result={r} />
               {missing ? <span className="fig-warn"> · lacks {missing} row{missing === 1 ? "" : "s"}</span> : null}
             </span>
           </span>
         );
       } },
-    { id: "wcs", header: "WCS", accessor: (r) => (r.wcs_preserved ? "wcs" : (r.wcs_tiers ?? []).length ? "partial" : "none"), width: 92,
+    { id: "wcs", header: "WCS", accessor: (r) => (r.wcs_preserved ? "wcs" : (r.wcs_tiers ?? []).length ? "partial" : "none"), width: 92, hidden: true,
       cell: (r) => <WcsBadge result={r} /> },
     { id: "collection", header: "Source", accessor: (r) => sourceLabel(r), width: 110, hidden: true,
       filterText: (r) => `${sourceLabel(r)} ${r.source?.collection ?? ""}` },
@@ -144,7 +146,9 @@ export function CropPool({ pool, loading, regime, view, onView, find, onFind, co
       </header>
       {pool.length > 0 && <Caption className="fig-pool__hint">{ADD_CROP_HINT} A tick adds the crop to the sheet.</Caption>}
       {capped && <p className="fig-note fig-warn" role="status">The sheet is full: untick a column to add another.</p>}
-      {!loading && !pool.length ? (
+      {!loading && !pool.length && unknown ? (
+        <p className="fig-note muted">The saved crops are not known until the list loads.</p>
+      ) : !loading && !pool.length ? (
         <EmptyState compact icon="image" title={`No ${regime} saved crops yet`}
           action={first && <Button size="sm" onClick={() => navigate(first.to)}>{first.label}</Button>}>
           {first?.step ?? ADD_CROP_HINT}

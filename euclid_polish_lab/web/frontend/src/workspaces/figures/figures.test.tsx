@@ -178,6 +178,13 @@ describe("Sheet tab · the saved-crop pool", () => {
     expect(useInspector.getState().current).toEqual({ kind: "figure", id: REAL2.id });
   });
 
+  it("says only that the crops did not load when the list fails", async () => {
+    routes["GET /viewer/results"] = () => ({ status: 500, body: { ok: false, error: "results store unreadable" } });
+    show(<Sheet />, "/figures/sheet");
+    expect(await screen.findByText("Saved crops did not load")).toBeTruthy();
+    expect(screen.queryByText(/No real saved crops yet/)).toBeNull();
+  });
+
   it("puts a ticked crop in the sheet as a column and previews it", async () => {
     show(<Sheet />, "/figures/sheet?rows=dirty:VIS");
     await screen.findByText("tile 42");
@@ -492,6 +499,23 @@ describe("Plates tab", () => {
     // then production, the default, is missing on tile 40
     expect(await screen.findByText(/EuclidPOLISH 279 \(production\) has not run on 1 tile/)).toBeTruthy();
     routes["GET /api/real/nexus"] = reply;
+  });
+
+  it("names the model that made the production SRs the plates would draw", async () => {
+    const made257 = { production: { state: "stale", label: "Production · Universal 257" } };
+    routes["GET /api/real/nexus"] = () => ({ body: { tiles: [
+      { id: "f200w-0040", ref: "nexus/f200w-0040", models: made257 },
+      { id: "f200w-0042", ref: "nexus/f200w-0042", models: made257 }] } });
+    show(<Plates />, "/figures/plates?plate=nexus");
+    const note = await screen.findByText(
+      "Production SR on these tiles was made by EuclidPOLISH 257 (stale) on 2 tiles; production is now EuclidPOLISH 279.");
+    expect(within(note.closest(".ui-callout") as HTMLElement).getByRole("link", { name: "Re-run in Sky › Targets" })
+      .getAttribute("href")).toBe("/sky/targets?set=nexus");
+    expect(screen.queryByText(/Drawn with the/)).toBeNull();
+    expect(screen.queryByText(/On every tile: EuclidPOLISH 279/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Render" }));
+    const dlg = await screen.findByRole("alertdialog", { name: "Render 2 NEXUS plates with the SR of EuclidPOLISH 257 (stale)?" });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Cancel" }));
   });
 
   it("renders NEXUS plates as a job, validates model coverage and lists runs with a one-line caption", async () => {

@@ -26,7 +26,7 @@ import { ServerImage } from "../common";
 import { Lightbox, ResultLightbox } from "../Lightbox";
 import { canAddGridRow, selectionForPreset } from "../grid/limits";
 import {
-  DEFAULT_PRESET, MODES, PREVIEW, PRESETS, capText, commonRecipes, gridSizeText, gridStatus, isRecipeKey, layoutValue, tierOptions,
+  DEFAULT_PRESET, MODES, PREVIEW, PRESETS, capText, commonRecipes, fitRows, gridSizeText, gridStatus, isRecipeKey, layoutValue, tierOptions,
   missingRecipes, modeTone, moveItem, normalizeIndex, recipeLabel, resultRegime, sanitizeColumns, sheetLegend, splitRecipe,
 } from "../model";
 import { CropPool, type PoolView } from "../sheet/CropPool";
@@ -83,6 +83,8 @@ export default function Sheet() {
     real: norm.results.filter((r) => resultRegime(r) === "real").length,
     synthetic: norm.results.filter((r) => resultRegime(r) === "synthetic").length,
   }), [norm.results]);
+  // without a readable list, nothing says which crops there are
+  const unknownCrops = (!!index.error && !index.data) || norm.malformed || (norm.dropped > 0 && !norm.results.length);
   const colResults = cols.map((id) => byId.get(id)).filter((r): r is SavedResult => !!r);
   const loaded = index.data != null;
   const staleCols = loaded ? cols.filter((id) => !byId.has(id)) : [];
@@ -171,8 +173,13 @@ export default function Sheet() {
   };
   const editRows = (next: string[]) => { setRows(next); custom(); };
   const useCommon = () => {
-    const common = commonRecipes(colResults).slice(0, norm.maxRows);
-    if (common.length) editRows(common);
+    const { rows: common, left } = fitRows(commonRecipes(colResults), norm.maxRows);
+    if (!common.length) { toast.info("No row is in every column"); return; }
+    editRows(common);
+    if (left.length) {
+      toast.warning(`A sheet holds ${norm.maxRows} rows: ${left.length} left out`,
+        { description: left.map((k) => recipeLabel(k, colResults)).join(", "), duration: 10000 });
+    }
   };
 
   /* ─── layouts ─── */
@@ -262,7 +269,7 @@ export default function Sheet() {
         </Popover>
         {activeLayout && <IconButton icon="close" size="sm" label={`Delete layout ${activeLayout.name}`} onClick={() => void removeLayout()} />}
         <Segmented size="sm" value={regime} onChange={switchRegime} aria-label="Regime"
-          options={[{ value: "real", label: loaded ? `Real ${counts.real}` : "Real" }, { value: "synthetic", label: loaded ? `Synthetic ${counts.synthetic}` : "Synthetic" }]} />
+          options={[{ value: "real", label: loaded && !unknownCrops ? `Real ${counts.real}` : "Real" }, { value: "synthetic", label: loaded && !unknownCrops ? `Synthetic ${counts.synthetic}` : "Synthetic" }]} />
       </div>
 
       {index.error && !index.data && (
@@ -277,7 +284,7 @@ export default function Sheet() {
 
       <div className="fig-grid">
         <div className="fig-grid__controls">
-          <CropPool pool={pool} loading={index.loading && !index.data} regime={regime} view={poolView} onView={setPoolView}
+          <CropPool pool={pool} loading={index.loading && !index.data} unknown={unknownCrops} regime={regime} view={poolView} onView={setPoolView}
             find={find} onFind={setFind} columns={colResults.map((r) => r.id)} onColumns={setColumnKeys} onToggle={toggleColumn} onDeleteTicked={() => void deleteTicked()}
             rows={rows} onOpen={setFullCrop} onRename={setRenaming} capped={colsFull} />
 
@@ -325,7 +332,7 @@ export default function Sheet() {
                 return (
                   <li key={`${key}-${i}`} className="fig-row" data-tone={modeTone(mode)} data-missing={missing > 0 || undefined}>
                     <span className="fig-row__n" aria-hidden>{i + 1}</span>
-                    <span className="fig-row__title fig-ellipsis" title={recipeLabel(key)}>{recipeLabel(key)}
+                    <span className="fig-row__title fig-ellipsis" title={recipeLabel(key, colResults)}>{recipeLabel(key, colResults)}
                       {missing > 0 && <span className="fig-warn"> · {missing} missing</span>}</span>
                     <span className="fig-row__fields">
                       <Select size="sm" value={tier} onChange={(t) => patchRow(i, t, mode)} aria-label={`Row ${i + 1} product`}
