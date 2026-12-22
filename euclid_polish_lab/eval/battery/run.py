@@ -8,6 +8,7 @@ import traceback
 from collections.abc import Callable, Sequence
 
 from euclid_polish_lab.eval.battery import (
+    common_width,
     figures,
     flux,
     grid,
@@ -20,6 +21,7 @@ from euclid_polish_lab.eval.battery import (
     synthetic,
 )
 from euclid_polish_lab.eval.battery.common import (
+    COMMON_FWHM_ARCSEC,
     Battery,
     Limits,
     ModelInfo,
@@ -33,6 +35,8 @@ from euclid_polish_lab.eval.battery.records import SyntheticRecords
 
 #: The tests in run order (``--tests`` picks a subset; figures need the others' results).
 TESTS = ("synthetic", "grid", "resolution", "holes", "flux", "synflux", "outskirts", "growth", "figures")
+#: Tests that run only when they are named: they answer the question of one comparison.
+NAMED_TESTS = (common_width.NAME,)
 
 
 def _per_model(test: str) -> list[Callable[[Battery, ModelInfo], dict]]:
@@ -43,7 +47,8 @@ def _per_model(test: str) -> list[Callable[[Battery, ModelInfo], dict]]:
             "flux": [flux.run_kron],
             "synflux": [flux.run_synthetic],
             "outskirts": [outskirts.run_deck, outskirts.run_hosts, outskirt_gain.run_gain],
-            "growth": [growth.run, growth.run_epsf, growth.run_syn]}.get(test, [])
+            "growth": [growth.run, growth.run_epsf, growth.run_syn],
+            common_width.NAME: [common_width.run]}.get(test, [])
 
 
 def summaries(bt: Battery, infos: list[ModelInfo], tests: Sequence[str]) -> dict:
@@ -52,7 +57,8 @@ def summaries(bt: Battery, infos: list[ModelInfo], tests: Sequence[str]) -> dict
     makers = {"synthetic": ("synthetic", synthetic.summary), "grid": ("grid", grid.summary),
               "resolution": ("resolution", resolution.summary), "holes": ("holes", holes.summary),
               "flux": ("kron", flux.kron_summary), "synflux": ("synflux", flux.synthetic_summary),
-              "outskirts": ("outskirts", outskirts.summary), "growth": ("growth", growth.summary)}
+              "outskirts": ("outskirts", outskirts.summary), "growth": ("growth", growth.summary),
+              common_width.NAME: (common_width.NAME, common_width.summary)}
     for test in tests:
         if test in makers:
             key, make = makers[test]
@@ -63,22 +69,28 @@ def summaries(bt: Battery, infos: list[ModelInfo], tests: Sequence[str]) -> dict
 
 def run(specs: Sequence[str], out_dir: str, *, tests: Sequence[str] = TESTS, cache_dir: str | None = None,
         keep_sr: bool = False, limits: Limits | None = None, rescore: bool = False, force: bool = False,
-        records_dir: str | None = None, log: Callable[[str], None] = print) -> dict:
+        records_dir: str | None = None, common_fwhm: float = COMMON_FWHM_ARCSEC,
+        log: Callable[[str], None] = print) -> dict:
     """Run the battery; writes ``<out>/battery.md``, ``battery.json`` and
     ``figures/``; returns the JSON payload. ``records_dir`` holds the synthetic
-    test records (default: the console's)."""
+    test records (default: the console's). ``common_fwhm`` is the width (arcsec) at
+    which :mod:`.common_width` compares the networks."""
     limits = limits or Limits()
     records = SyntheticRecords.at(records_dir)
-    unknown = [t for t in tests if t not in TESTS]
+    known = (*TESTS, *NAMED_TESTS)
+    unknown = [t for t in tests if t not in known]
     if unknown:
-        raise ValueError(f"unknown test(s) {unknown}; choose from {', '.join(TESTS)}")
+        raise ValueError(f"unknown test(s) {unknown}; choose from {', '.join(known)}")
     infos = [resolve(s) for s in specs]
     if len({i.spec for i in infos}) != len(infos):
         raise ValueError("a model is listed twice")
     runner = ModelRunner()
     cache = SRCache(cache_dir or os.path.join(out_dir, "sr_cache"), runner.sr)
     bt = Battery(store=Store(out_dir, limits.tag, records.fingerprint), cache=cache,
-                 runner=runner, limits=limits, log=log, records=records, rescore=rescore, force=force)
+                 runner=runner, limits=limits, log=log, records=records, rescore=rescore, force=force,
+                 common_fwhm=common_fwhm)
+    if common_width.NAME in tests:
+        common_width.check(bt, infos)
     started = time.monotonic()
     log(f"battery: {len(infos)} model(s) → {out_dir}" + (f" [limits {limits.tag}]" if limits.tag else ""))
     for info in infos:

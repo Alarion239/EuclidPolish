@@ -15,7 +15,9 @@ comparison):
 7. :mod:`.outskirts` — outskirt light injection and the real-sky gain profile;
 8. :mod:`.growth` — curves of growth of the NEXUS galaxies, SR (also re-imaged
    through Euclid's PSF) against input;
-9. :mod:`.figures` — the tests' figures and the synthetic / real-sky fields.
+9. :mod:`.figures` — the tests' figures and the synthetic / real-sky fields;
+10. :mod:`.common_width` — networks trained on targets of different sharpness,
+    compared at one resolution; runs only when it is named.
 
 One model is in memory at a time; its SR outputs go to a cache every test
 reads (:mod:`.common`), and per-model results to ``<out>/models/<spec>/`` so a

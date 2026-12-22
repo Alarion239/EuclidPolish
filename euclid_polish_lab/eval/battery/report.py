@@ -359,6 +359,83 @@ def paired_rows(s: dict, infos: Sequence[ModelInfo]) -> list[tuple[str, str, lis
     return rows
 
 
+def _pair(cell: dict | None, digits: int, *, sign: bool = False) -> str:
+    """The estimates of a row, VIS and the mean of NISP, as ``value ± error / value ± error``."""
+    def one(column: str) -> str:
+        value, error = (cell or {}).get(column) or (None, None)
+        shown = num(value, digits)
+        return f"{'+' if sign and shown[0] not in '-–' else ''}{shown} ± {num(error, digits)}"
+
+    return " / ".join(one(column) for column in ("VIS", "NISP"))
+
+
+#: The knees (e⁻) that the table of the common resolution shows; the JSON has all.
+COMMON_WIDTH_KNEES = ("0.1", "1", "10", "100", "1000", "10000")
+_COMMON_WIDTH_SECTIONS = (
+    ("stars_light", "Light of the recorded stars, output/truth", "VIS {} mag", 3),
+    ("added_stars_light", "Light of the added faint stars, output/truth", "VIS {} mag", 3),
+    ("galaxies_light", "Light of galaxies, output/truth", "VIS {} mag", 3),
+    ("stars_width", "FWHM of the mean recorded star (arcsec)", "VIS {} mag", 4),
+    ("added_stars_width", "FWHM of the mean added star (arcsec)", "VIS {} mag", 4))
+_EMPTY_SKY_ROWS = (("mean_e", "mean, e⁻ per HR pixel", 4), ("rms_e", "scatter, e⁻ per HR pixel", 4),
+                   ("share_above_noise", "share of pixels above the noise level", 5))
+
+
+def common_width_rows(cells: dict, specs: Sequence[str], *, sign: bool = False
+                      ) -> list[tuple[str, str, list[str]]]:
+    """Rows of the comparison at one resolution: ``cells`` holds the estimates of the networks, or their
+    differences to the first (``sign``)."""
+    rows: list[tuple[str, str, list[str]]] = []
+
+    def add(title: str, label: str, section: str, name: str, digits: int) -> None:
+        rows.append((title, label, [_pair(_get(cells, p, section, name), digits, sign=sign) for p in specs]))
+
+    add("PSNR (dB)", "mean over the knees", "psnr_db", "integrated", 2)
+    for knee in COMMON_WIDTH_KNEES:
+        add("PSNR (dB)", f"knee {knee} e⁻", "psnr_db", knee, 2)
+    for section, title, label, digits in _COMMON_WIDTH_SECTIONS:
+        names = dict.fromkeys(name for p in specs for name in _get(cells, p, section) or {})
+        for name in names:
+            first = next(c for p in specs if (c := _get(cells, p, section, name)))
+            text = label.format(name)
+            if "n" in first:
+                notes = [f"n = {first['n']}"]
+                notes += [f"{what} {num(first[key][0], digits)} / {num(first[key][-1], digits)}"
+                          for key, what, digits in (("snr", "S/N", 0), ("truth", "truth", 4)) if key in first]
+                text += f" ({', '.join(notes)})"
+            add(title, text, section, name, digits)
+    for name, label, digits in _EMPTY_SKY_ROWS:
+        add("False light in empty sky", label, "empty_sky", name, digits)
+    return rows
+
+
+def common_width_markdown(s: dict, infos: Sequence[ModelInfo]) -> list[str]:
+    """The section of the networks compared at one resolution."""
+    result = s.get("common_width")
+    if not result or not result["models"]:
+        return []
+    models = result["models"]
+    names = {i.spec: i.name for i in infos if i.spec in models}
+    lines = ["", f"## At a common resolution of {result['common_fwhm_arcsec']:g} arcsec", "",
+             "Every output is smoothed from the width of its own training target to the common one, and the "
+             "truth once to the common one. Cells are VIS / mean of Y, J and H, with jackknife errors over "
+             "the test fields; an error needs sources in two fields. S/N is that of a matched filter on the "
+             "input.", ""]
+    for spec, name in names.items():
+        m = models[spec]
+        said = "" if m["trained_fwhm_recorded"] else " (not in its origin.json, read as the repository does)"
+        no_faint = f"; no faint stars added, {m['added_stars_missing']}" if m["added_stars_missing"] else ""
+        lines.append(f"- **{name}**: target {m['trained_fwhm_arcsec']:g} arcsec{said}, smoothed by a further "
+                     f"{m['missing_fwhm_arcsec']:.3f}; {m['n_fields']} fields{no_faint}")
+    lines += ["", *_markdown_table(["metric", *names.values()], common_width_rows(models, list(names)))]
+    paired = result["vs_baseline"]
+    if paired:
+        lines += ["", f"Differences to {infos[0].name}, field by field:", "",
+                  *_markdown_table(["difference", *(names[p] for p in paired)],
+                                   common_width_rows(paired, list(paired), sign=True))]
+    return lines
+
+
 def _markdown_table(header: list[str], rows: list[tuple[str, str, list[str]]]) -> list[str]:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     last = None
@@ -407,6 +484,7 @@ def markdown(s: dict, infos: Sequence[ModelInfo], meta: dict) -> str:
     if len(infos) > 1:
         lines += ["", f"## Paired differences vs {infos[0].name}", "",
                   *_markdown_table(["comparison", *names[1:]], paired_rows(s, infos))]
+    lines += common_width_markdown(s, infos)
     check = s.get("reference_check") or {}
     for spec, rows in check.items():
         # Numbers of tests that did not run are left out (battery.json keeps them).

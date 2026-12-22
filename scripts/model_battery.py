@@ -25,6 +25,12 @@ model's records, say); stored results follow the records fingerprint.
 Studies): the table, the paired comparisons, the report and the figures,
 sealed and hashed (``euclid_polish_lab.studies.battery``).
 
+Networks trained on targets of different sharpness (``--target-psf-fwhm-arcsec``) are
+compared at one resolution by the test ``common_width``, which runs only when it is named:
+
+    python scripts/model_battery.py universal:member_NNN universal:member_MMM \\
+        --tests common_width --records-dir data/records_test --out output/battery/target-width
+
 The outskirt test's small inputs (``euclid_polish_lab/eval/battery/data/``: the
 fitted LR kernel and the synthetic sources) are committed;
 ``--regenerate-outskirt-inputs DIR`` rebuilds them into DIR from the test
@@ -35,11 +41,12 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from dataclasses import replace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from euclid_polish_lab.eval.battery import outskirt_inputs  # noqa: E402
-from euclid_polish_lab.eval.battery.common import Limits  # noqa: E402
-from euclid_polish_lab.eval.battery.run import TESTS, run  # noqa: E402
+from euclid_polish_lab.eval.battery.common import COMMON_FWHM_ARCSEC, Limits  # noqa: E402
+from euclid_polish_lab.eval.battery.run import NAMED_TESTS, TESTS, run  # noqa: E402
 from euclid_polish_lab.studies import battery as battery_study  # noqa: E402
 
 
@@ -48,7 +55,13 @@ def main() -> int:
     p.add_argument("specs", nargs="*", help="model specs; the first is the baseline")
     p.add_argument("--out", help="output directory (results, table, figures)")
     p.add_argument("--tests", default=",".join(TESTS),
-                   help=f"comma list from {', '.join(TESTS)} (default all)")
+                   help=f"comma list from {', '.join(TESTS)} (default: all of these) "
+                        f"and {', '.join(NAMED_TESTS)}")
+    p.add_argument("--common-width", type=float, default=COMMON_FWHM_ARCSEC, metavar="ARCSEC",
+                   help="FWHM at which the test common_width compares networks (default %(default)s); "
+                        "at least that of the widest training target")
+    p.add_argument("--fields", type=int, default=None, metavar="N",
+                   help="only the first N synthetic test fields (numbers not comparable)")
     p.add_argument("--cache-dir", default=None, help="SR cache directory (default <out>/sr_cache)")
     p.add_argument("--keep-sr", action="store_true", help="keep every NEXUS SR output in the cache")
     p.add_argument("--rescore", action="store_true",
@@ -74,9 +87,11 @@ def main() -> int:
     tests = [t.strip() for t in args.tests.split(",") if t.strip()]
     if args.study and "figures" not in tests:
         p.error("a study needs the figures (keep 'figures' in --tests)")
+    limits = Limits.smoke() if args.smoke else Limits()
     run(args.specs, args.out, tests=tests, cache_dir=args.cache_dir, keep_sr=args.keep_sr,
-        limits=Limits.smoke() if args.smoke else Limits(), rescore=args.rescore, force=args.force,
-        records_dir=args.records_dir, log=lambda msg: print(msg, flush=True))
+        limits=limits if args.fields is None else replace(limits, fields=args.fields),
+        rescore=args.rescore, force=args.force, records_dir=args.records_dir, common_fwhm=args.common_width,
+        log=lambda msg: print(msg, flush=True))
     if args.study:
         study_id = battery_study.freeze(args.out, name=args.study, note=args.study_note)
         print(f"froze battery study {study_id} (Figures › Studies)")
