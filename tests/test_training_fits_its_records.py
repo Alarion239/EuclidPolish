@@ -161,6 +161,24 @@ def test_a_new_run_records_its_kernels_and_a_continued_one_names_a_change(made, 
     assert "↻ member_01: changing recorded psf_kernels: VIS" in capsys.readouterr().out
 
 
+def test_a_run_resumed_on_other_kernels_is_no_longer_one_shot(made, tmp_path, capsys):
+    recipe, folder = TrainingRecipe().replace(forward_onthefly=True), tmp_path / "run"
+
+    def write(psf_dir: str, *, new: bool) -> dict:
+        with train_ensemble.settings_context(euclid_psf_dir=psf_dir):
+            write_run_files(str(folder), recipe, EUCLID, forked_from=None, record={}, new=new,
+                            learned_knee_bounds=None, data=None)
+        return json.loads((folder / "origin.json").read_text())
+
+    origin = write(made[1], new=True)
+    assert origin["one_shot"] is True
+    assert write(made[1], new=False) == origin
+    assert write(str(tmp_path / "nothing"), new=False) == origin        # kernels without a name tell no change
+    assert "one-shot" not in capsys.readouterr().out
+    assert write(_write_kernels(tmp_path / "x", vis_width=1.2), new=False) == {**origin, "one_shot": False}
+    assert "no longer one-shot: it was resumed with other values of psf_kernels" in capsys.readouterr().out
+
+
 # -- held-out clusters -- #
 
 @pytest.mark.parametrize("kind, split", [("dirty", "validate"), ("dirty", "test"), ("clean", "train")])

@@ -21,6 +21,7 @@ import tensorflow as tf
 from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_object
 from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
+from euclid_polish.psf.fingerprint import PSF_KERNELS
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
@@ -674,7 +675,9 @@ def _record_a_changed_plan(folder: str, now: Mapping[str, Any]) -> None:
     now = json.loads(json.dumps(now))        # as the file has it: lists, not tuples
     # The plateau guard is switched off for every loss but l1, whatever was asked for.
     ignored = "plateau_" if now.get("loss_norm") != "l1" else "\0"
-    changed = [key for key in _PLAN_KEYS if not key.startswith(ignored) and recorded.get(key) != now.get(key)]
+    # Rotation pools can lack the names of their kernels, which says nothing about a change.
+    keys = (*_PLAN_KEYS, PSF_KERNELS) if recorded.get(PSF_KERNELS) and now.get(PSF_KERNELS) else _PLAN_KEYS
+    changed = [key for key in keys if not key.startswith(ignored) and recorded.get(key) != now.get(key)]
     if not changed:
         return
     print("  this run is no longer one-shot: it was resumed with other values of "
