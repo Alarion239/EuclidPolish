@@ -328,12 +328,12 @@ def test_the_star_image_has_the_light_of_the_stars(tmp_path, monkeypatch, positi
     for index, (x, y) in enumerate([(30.5, 32.5), (30.25, 32.25), (31.0, 32.0)]):
         stars = np.zeros_like(galaxies)
         deposit_point(stars, x, y, [1e4, 2e4, 3e4, 4e4], positions=positions)
+        folder = tmp_path / str(index)
         images = {"dirty": np.zeros((32, 32, 4), np.float32), "hr": galaxies + stars, "clean": galaxies}
         for kind, data in images.items():
             image = Image(data=data, pixel_scale_arcsec=0.1 if kind == "dirty" else 0.05,
                           band_names=("VIS", "Y_E", "J_E", "H_E"), is_clean=kind != "dirty")
             image.index = 0
-            folder = tmp_path / str(index)
             with open_writer(f"{kind}_test", records_dir=str(folder)) as writer:
                 writer.write(image, index=0)
         monkeypatch.setattr(runs, "records_local_dir", lambda folder=folder: str(folder))

@@ -78,7 +78,7 @@ def _deposit_star(
     positions: str = NEAREST_PIXEL,
 ) -> None:
     """Drop a point source in all four bands. ``positions`` is of STAR_POSITIONS."""
-    fluxes = [ab_mag_to_electrons(float(band_magnitudes[name]), Config.get_band(name))
+    fluxes = [float(ab_mag_to_electrons(float(band_magnitudes[name]), Config.get_band(name)))
               for name in Config.LR_INPUT_BAND_NAMES]
     deposit_point(canvas_4ch, x_pix, y_pix, fluxes, positions=positions)
 
