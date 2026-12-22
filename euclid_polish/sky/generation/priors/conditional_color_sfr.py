@@ -8,11 +8,25 @@ catalog rows routed to it, and a draw resamples one catalog row from the
 weighted union of the query point's leaves across all trees. The joint of
 (colors, SFR) inside a neighborhood is therefore exactly empirical.
 
-Measurement noise is removed by analytic one-component extreme deconvolution
-(Bovy, Hogg & Roweis 2011) *within the drawn neighborhood*: MER NISP fluxes
+Measurement noise is removed *within the drawn neighborhood*. MER NISP fluxes
 are forced photometry at the VIS position, so each row's flux ratio is
 ``true + N(0, var_row)`` with the per-row variance propagated from the
-catalog flux errors. Per draw, the neighborhood's intrinsic variance is
+catalog flux errors. The payload says how.
+
+``measured_colors`` (version 3) assumes no shape for the true colors: they are
+the measured colors of the rows, reweighted. The fit stores one factor per row,
+the maximum-likelihood weight of its color as a true color
+(:mod:`euclid_polish_lab.population.color_sfr_weights`). A draw picks a row as
+above and then takes its true color from the posterior over the measured colors
+of the neighborhood, given the row's measurement and errors. A row without an
+SFR borrows that of a row whose color its own measurement allows. A galaxy
+fainter than the payload's ``faint_limit_mag`` gets the colors at that limit:
+few rows beyond it pass the VIS S/N floor, and they are redder than the rest.
+
+``one_gaussian`` (versions 1 and 2) is analytic one-component extreme
+deconvolution (Bovy, Hogg & Roweis 2011). It loses compact groups away from the
+median: of the galaxies with VIS-H > 2.5 at VIS 24-25.6, 3.8% of the rows, it keeps
+one in six. Per draw, the neighborhood's intrinsic variance is
 its observed spread minus its reported noise variance (floored at zero) and
 the drawn row's true ratio is sampled from its Gaussian posterior around the
 neighborhood location. Marginalized over rows this reproduces the intrinsic
@@ -50,7 +64,12 @@ from euclid_polish.sky.generation.priors._codec import decode_array
 #: Versions of a fitted model that the sampler reads. Version 1 stays
 #: readable because population calibrations with such a model are archived:
 #: scenes of the records made with them can only be repeated with it.
-COLOR_SFR_SUPPORTED_VERSIONS = (1, 2)
+COLOR_SFR_SUPPORTED_VERSIONS = (1, 2, 3)
+#: How the measurement noise is removed from the colors, and the version that says so: one Gaussian per
+#: neighborhood, or measured colors with maximum-likelihood weights.
+ONE_GAUSSIAN = "one_gaussian"
+MEASURED_COLORS = "measured_colors"
+COLOR_SFR_NOISE_REMOVAL_VERSIONS = {ONE_GAUSSIAN: 2, MEASURED_COLORS: 3}
 COLOR_SFR_MODEL_KIND = "conditional_color_sfr_forest"
 #: Posterior color draws are floored at this NISP/VIS flux ratio.
 COLOR_SFR_RATIO_FLOOR = 1e-4
@@ -101,6 +120,59 @@ def ratios_to_colors(ratios: np.ndarray) -> tuple[float, float, float]:
     return vis_minus_y, y_minus_j, j_minus_h
 
 
+def independent_ratio_variance(
+    ratio: np.ndarray, ratio_var: np.ndarray, vis_snr: np.ndarray | float,
+) -> np.ndarray:
+    """Variance of NISP/VIS flux ratios without the VIS error, which all three ratios share.
+
+    Parameters
+    ----------
+    ratio, ratio_var : ndarray, (..., 3)
+        Measured flux ratios and their whole variances.
+    vis_snr : ndarray, (...)
+        Signal to noise of the VIS flux.
+
+    Returns
+    -------
+    ndarray, (..., 3)
+        At least a millionth of ``ratio_var``, so that rounding cannot make it negative.
+    """
+    shared = (ratio / np.asarray(vis_snr)[..., None]) ** 2
+    return np.maximum(ratio_var - shared, np.maximum(1e-6 * ratio_var, np.finfo(np.float64).tiny))
+
+
+def log_likelihood_of_true_ratios(
+    measured: np.ndarray, variance: np.ndarray, vis_snr: np.ndarray | float, true: np.ndarray,
+) -> np.ndarray:
+    """Log density of a measurement for each candidate of its true flux ratios.
+
+    The measured ratios are Gaussian around the true ones ``t`` with the covariance
+    ``diag(variance) + t tᵀ / vis_snr²``: independent NISP errors and one shared VIS error.
+
+    Parameters
+    ----------
+    measured, variance : ndarray, (..., 3)
+        Measured flux ratios and their variances from :func:`independent_ratio_variance`.
+    vis_snr : ndarray, (...)
+        Signal to noise of the VIS flux.
+    true : ndarray, (n, 3)
+        The candidates.
+
+    Returns
+    -------
+    ndarray, (..., n)
+        The log density up to a constant of each measurement.
+    """
+    inverse = 1.0 / variance[..., None, :]
+    offset = measured[..., None, :] - true
+    scaled = true * inverse
+    shared = 1.0 / np.asarray(vis_snr, dtype=np.float64)[..., None] ** 2
+    independent = np.sum(offset * offset * inverse, axis=-1)
+    along_true = np.sum(offset * scaled, axis=-1)
+    growth = 1.0 + shared * np.sum(true * scaled, axis=-1)
+    return -0.5 * (independent - shared * along_true**2 / growth + np.log(growth))
+
+
 @dataclass(frozen=True)
 class ColorSFRDraw:
     """One resampled catalog neighbor with deconvolved colors."""
@@ -136,6 +208,7 @@ class _RowTable:
     sfr_valid: np.ndarray
     sfr_class: np.ndarray
     vis_snr: np.ndarray | None
+    color_weight: np.ndarray | None
 
     @classmethod
     def decode(cls, rows: dict[str, Any], row_count: int, version: int) -> _RowTable:
@@ -156,6 +229,8 @@ class _RowTable:
                 sfr_valid=column("sfr_valid", "SFR validity", "|u1").astype(bool),
                 sfr_class=column("sfr_class", "SFR classes", "|u1"),
                 vis_snr=column("vis_snr", "VIS S/N").astype(np.float64) if version >= 2 else None,
+                color_weight=column(
+                    "color_weight", "colour weights").astype(np.float64) if version >= 3 else None,
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("colour+SFR row table is malformed") from exc
@@ -179,7 +254,25 @@ class _RowTable:
                 self.vis_snr is None
                 or np.all(np.isfinite(self.vis_snr) & (self.vis_snr > 0.0))
             )
+            and (self.color_weight is None or self._has_valid_color_weights(self.color_weight))
         )
+
+
+    def _has_valid_color_weights(self, color_weight: np.ndarray) -> bool:
+        """Finite, not negative, and positive only for a color that a galaxy can have."""
+        return bool(
+            np.all(np.isfinite(color_weight) & (color_weight >= 0.0))
+            and np.any(color_weight > 0.0)
+            and np.all(self.ratio[color_weight > 0.0] > 0.0)
+        )
+
+    def log_likelihood(self, row: int, true_rows: np.ndarray) -> np.ndarray:
+        """Log density of what a row measured if its true color were the measured one of each other row."""
+        if self.vis_snr is None:
+            raise ValueError("colour+SFR rows without a VIS S/N have no joint noise model")
+        variance = independent_ratio_variance(self.ratio[row], self.ratio_var[row], self.vis_snr[row])
+        return log_likelihood_of_true_ratios(
+            self.ratio[row], variance, self.vis_snr[row], self.ratio[true_rows])
 
 
 @dataclass(frozen=True)
@@ -300,6 +393,13 @@ def robust_band_moments(
     return float(middle), float((0.5 * (high - low)) ** 2), noise_variance
 
 
+def _pick(prior: np.ndarray, log_likelihood: np.ndarray, rng: np.random.Generator) -> int:
+    """Index drawn with a probability proportional to the positive prior times the likelihood."""
+    score = np.log(prior) + log_likelihood
+    cumulative = np.cumsum(np.exp(score - np.max(score)))
+    return int(np.searchsorted(cumulative, rng.random() * cumulative[-1], side="right"))
+
+
 class ConditionalColorSFRSampler:
     """Load-time-validated forest sampler over real catalog rows."""
 
@@ -309,6 +409,10 @@ class ConditionalColorSFRSampler:
             raise ValueError("colour+SFR model has an unsupported version")
         if payload.get("kind") != COLOR_SFR_MODEL_KIND:
             raise ValueError("colour+SFR model has the wrong kind")
+        noise_removal = payload.get("noise_removal", ONE_GAUSSIAN)
+        if noise_removal != (MEASURED_COLORS if self.version >= 3 else ONE_GAUSSIAN):
+            raise ValueError(
+                f"colour+SFR model version {self.version} cannot remove noise with {noise_removal!r}")
         self.calibration_fingerprint = str(
             payload.get("calibration_fingerprint") or ""
         )
@@ -324,6 +428,10 @@ class ConditionalColorSFRSampler:
         if not np.isfinite(self.ratio_floor) or self.ratio_floor <= 0.0:
             raise ValueError("colour+SFR ratio floor must be positive")
 
+        self.faint_limit_mag = float(payload.get("faint_limit_mag", math.inf))
+        if math.isnan(self.faint_limit_mag) or (self.version >= 3 and math.isinf(self.faint_limit_mag)):
+            raise ValueError(f"colour+SFR faint limit {self.faint_limit_mag} must be a finite magnitude")
+        self._feature_limit = np.array([self.faint_limit_mag, math.inf, math.inf])
         self.row_count = int(payload.get("row_count") or 0)
         self._rows = _RowTable.decode(payload.get("rows") or {}, self.row_count, self.version)
         self._imputation = _RadiusImputation.from_payload(payload.get("re_imputation") or {})
@@ -342,6 +450,8 @@ class ConditionalColorSFRSampler:
             for code in (SFR_CLASS_QUENCHED, SFR_CLASS_STAR_FORMING)
             if np.any(members := valid & (self._rows.sfr_class == code))
         }
+        color_weight = self._rows.color_weight
+        self._color_pool = None if color_weight is None else np.flatnonzero(color_weight > 0.0)
         self._payload = payload
 
     def to_payload(self) -> dict[str, Any]:
@@ -355,6 +465,7 @@ class ConditionalColorSFRSampler:
 
     def _gather(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Union of the query's leaf populations, QRF-weighted per tree."""
+        x = np.minimum(x, self._feature_limit)
         rows: list[np.ndarray] = []
         weights: list[np.ndarray] = []
         for tree in self._trees:
@@ -489,6 +600,43 @@ class ConditionalColorSFRSampler:
         draws = mean + spread * rng.standard_normal(3)
         return np.maximum(draws, self.ratio_floor)
 
+    def _posterior_ratios(
+        self, rows: np.ndarray, weights: np.ndarray, row: int, rng: np.random.Generator,
+    ) -> tuple[np.ndarray, bool]:
+        """A true color for the chosen row: the measured color of one of ``rows``, drawn from its posterior.
+
+        The flag says whether a color of the whole catalog had to stand in because none of ``rows`` has a
+        usable one, which can happen in a very small activity class.
+        """
+        color_weight, pool = self._rows.color_weight, self._color_pool
+        if color_weight is None or pool is None:
+            raise ValueError("colour+SFR model has no colour weights")
+        prior = weights * color_weight[rows]
+        usable = prior > 0.0
+        pooled = not np.any(usable)
+        candidates = pool if pooled else rows[usable]
+        prior = (self._rows.weight * color_weight)[pool] if pooled else prior[usable]
+        picked = _pick(prior, self._rows.log_likelihood(row, candidates), rng)
+        return self._rows.ratio[candidates[picked]], pooled
+
+    def _draw_measured_color(
+        self, rows: np.ndarray, weights: np.ndarray, rng: np.random.Generator, *, pooling: str,
+    ) -> ColorSFRDraw:
+        """Draw with the noise removal ``measured_colors``."""
+        row = int(rows[int(rng.choice(rows.size, p=weights / np.sum(weights)))])
+        ratios, pooled = self._posterior_ratios(rows, weights, row, rng)
+        if pooled:
+            pooling = f"{pooling}+global_color_pool"
+        sfr_row = row
+        if not self._rows.sfr_valid[row]:
+            valid = self._rows.sfr_valid[rows]
+            lenders, lender_weight = rows[valid], weights[valid]
+            if not lenders.size:
+                pooling = f"{pooling}+global_sfr_pool"
+                lenders, lender_weight = self._sfr_pool
+            sfr_row = int(lenders[_pick(lender_weight, self._rows.log_likelihood(row, lenders), rng)])
+        return self._finished(ratios, row, sfr_row, rows, pooling)
+
     def _draw(
         self,
         rows: np.ndarray,
@@ -497,15 +645,15 @@ class ConditionalColorSFRSampler:
         *,
         pooling: str,
     ) -> ColorSFRDraw:
+        if self._rows.color_weight is not None:
+            return self._draw_measured_color(rows, weights, rng, pooling=pooling)
         probability = weights / np.sum(weights)
         pick = int(rng.choice(rows.size, p=probability))
         row = int(rows[pick])
         ratios = self._deconvolved_ratios(rows, weights, row, rng)
-        borrowed = False
         if self._rows.sfr_valid[row]:
             sfr_row = row
         else:
-            borrowed = True
             valid = self._rows.sfr_valid[rows]
             if np.any(valid):
                 valid_probability = weights[valid] / np.sum(weights[valid])
@@ -516,6 +664,12 @@ class ConditionalColorSFRSampler:
                 pooling = f"{pooling}+global_sfr_pool"
                 pool_rows, pool_probability = self._sfr_pool
                 sfr_row = int(pool_rows[int(rng.choice(pool_rows.size, p=pool_probability))])
+        return self._finished(ratios, row, sfr_row, rows, pooling)
+
+    def _finished(
+        self, ratios: np.ndarray, row: int, sfr_row: int, rows: np.ndarray, pooling: str,
+    ) -> ColorSFRDraw:
+        """The draw with these true ratios and the star formation of ``sfr_row``."""
         vis_minus_y, y_minus_j, j_minus_h = ratios_to_colors(ratios)
         return ColorSFRDraw(
             ratio_y=float(ratios[0]),
@@ -526,7 +680,7 @@ class ConditionalColorSFRSampler:
             j_minus_h=j_minus_h,
             log_sfr=float(self._rows.log_sfr[sfr_row]),
             sfr_valid=bool(self._rows.sfr_valid[row]),
-            sfr_borrowed=borrowed,
+            sfr_borrowed=not self._rows.sfr_valid[row],
             sfr_rank=float(self._rows.sfr_rank[sfr_row]),
             sfr_class=_SFR_CLASS_NAMES[int(self._rows.sfr_class[sfr_row])],
             neighborhood_rows=int(rows.size),
