@@ -65,8 +65,10 @@ DEFAULT_ISOTROPY_KNEE_E = 0.01
 #: ``(window, shortest period, longest period, weight)`` in HR pixels, of the members whose ``origin.json``
 #: has an isotropy penalty but no scales.
 LEGACY_ISOTROPY_SCALES: Scales = ((64.0, 3.0, 21.0, 1.0),)
-#: The scales of a new network. The weight of the 2 to 3 px band gives it the same gradient per unit of
-#: anisotropy as the others.
+#: The scales of a network that names none. The 2 to 3 px band has the weight 0.003 here, because a unit of
+#: anisotropy there has about 400 times the gradient of one in the longer periods. The recipes
+#: (``TrainingRecipe.euclid_polish`` and ``production``) name their own scales, all of weight 1; at that
+#: weight the gradient of the 2 to 3 px band is 1.6 to 3.6 times that of the loss in a trained network.
 DEFAULT_ISOTROPY_SCALES: Scales = (*LEGACY_ISOTROPY_SCALES, (64.0, 2.0, 3.0, 0.003), (128.0, 21.0, 42.0, 1.0))
 #: Relative excess of one direction over its ring that costs nothing. It covers the scatter of the moving
 #: average and the small bias of the isotropic expectation.
