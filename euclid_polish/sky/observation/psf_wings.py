@@ -9,9 +9,9 @@ bright DR1 stars. On the 44 training kernels per band, the light beyond 5.5 arcs
 from __future__ import annotations
 
 from euclid_polish.psf.core import PSF_TAPER_INNER_FRAC, PSF_TAPER_OUTER_FRAC
+from euclid_polish.psf.wings import AS_MEASURED
 from euclid_polish.sky.observation.far_field import FarFieldBand, far_field_flux, load_far_field_params
 
-AS_MEASURED = "as_measured"
 HALO_MATCHED = "halo_matched"
 
 #: The choices of :func:`psf_wing_laws`.

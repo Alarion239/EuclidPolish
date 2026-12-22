@@ -235,8 +235,9 @@ class EnsemblePSF(PSFModel):
         if self._hash is None:
             settings = (type(self).__name__, self.unrotated_prob, self.warp,
                         [self._sets[name].n for name in self.band_names], self._reference.n_stars)
+            signed = [name for name in self.band_names if self._sets[name].signed]
             self._hash = _fingerprint(
-                repr(settings), self.instrument,
+                repr(settings) + (f" signed {signed}" if signed else ""), self.instrument,
                 (psf for name in self.band_names for psf in self._sets[name].psfs),
             )
         return self._hash
