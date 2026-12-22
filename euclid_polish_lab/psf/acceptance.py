@@ -1,6 +1,6 @@
 """Whether a set of kernels has the shape of real stars: its width, its ripple and its wings.
 
-The three checks catch the defects that extractions have had: NISP kernels 4 to 9% too narrow with a
+The three checks catch the defects that extractions have had: NISP kernels 6 to 9% too narrow with a
 checkerboard of a fifth of the peak (no smoothing between iterations), a VIS kernel 15% too wide (smoothing
 it), and a pedestal that puts 6 to 9% of the light beyond 5.5 arcsec (no local sky).
 """

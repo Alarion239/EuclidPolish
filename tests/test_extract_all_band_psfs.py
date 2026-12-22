@@ -13,6 +13,7 @@ import weakref
 
 import numpy as np
 import pytest
+from astropy.io import fits
 
 from euclid_polish.config import Config
 from euclid_polish.observability.reporter import Reporter
@@ -144,7 +145,8 @@ def _fake_args(tmp_path, **over):
         "num_stars": None, "cutout_size": 64, "vis_pixels": None, "output_size": None,
         "psf_dir": str(tmp_path / "psf"), "stars_per_psf": 100, "min_stars_per_psf": 50,
         "stars_csv": str(tmp_path / "stars.csv"), "max_procs": 1,
-        "bands": "VIS,Y_E", "cache_dir": None, "keep_cache": False}
+        "bands": "VIS,Y_E", "cache_dir": None, "keep_cache": False,
+        "recipe": "legacy"}
     base.update(over)
     return argparse.Namespace(**base)
 
@@ -523,3 +525,50 @@ def test_non_positive_output_size_is_rejected_up_front(tmp_path, monkeypatch):
     monkeypatch.setattr(gen, "load_accepted_band",
                         lambda *a: pytest.fail("no band is loaded for a bad --output-size"))
     assert gen.main() == 1
+
+
+def test_the_recipe_reaches_the_settings_of_each_band(tmp_path, monkeypatch):
+    monkeypatch.setattr(gen, "_cutout_dir_for_band", lambda b: str(tmp_path))
+    monkeypatch.setattr(PSFExtractor, "get_cutout_files", lambda self, d, cutout_size=None: [(0, "f0")])
+    monkeypatch.setattr(PSFExtractor, "extract_accepted_files", lambda self, files: list(files))
+    settings = {}
+    for recipe in ("legacy", "corrected"):
+        for band in Config.BANDS:
+            stars = gen.load_accepted_band(band, _fake_args(tmp_path, recipe=recipe), Reporter(events_path=None))
+            settings[recipe, band.name] = (stars.cfg.smoothing_kernel, stars.cfg.local_background is not None)
+    assert {settings["legacy", band.name] for band in Config.BANDS} == {(None, False)}
+    assert settings["corrected", "VIS"] == (None, True)
+    assert {settings["corrected", name] for name in ("Y_E", "J_E", "H_E")} == {("quadratic", True)}
+
+
+def test_a_corrected_run_is_recorded_and_does_not_reuse_legacy_kernels(tmp_path, monkeypatch):
+    _patch_main(tmp_path, monkeypatch, accepts={"VIS": set(range(6)), "Y_E": set(range(6))},
+                idx_clusters=[[0, 1, 2], [3, 4, 5]])
+
+    def fake_band(band, args, reporter):
+        config = PSFExtractionConfig(**gen.EXTRACTION_RECIPES[args.recipe].settings(band.name))
+        return gen.BandStars(config, band.epsf_pixel_scale_arcsec, band.psf_fits_filename,
+                             {i: f"{i}.fits" for i in range(6)})
+    monkeypatch.setattr(gen, "load_accepted_band", fake_band)
+    built = []
+
+    def fake_build(payload):
+        built.append(payload[0].smoothing_kernel)
+        return PSF(data=np.full((5, 5), 1.0 / 25, np.float32), pixel_scale=payload[1],
+                   signed=payload[0].local_background is not None)
+    monkeypatch.setattr(gen, "_build_cluster_psf", fake_build)
+    signature = tmp_path / "psf" / ".epsf_cache" / "signature.json"
+    recipes = []
+    for recipe in ("legacy", "corrected", "corrected"):
+        monkeypatch.setattr(gen, "parse_args", lambda recipe=recipe: _fake_args(
+            tmp_path, bands="VIS,Y_E", keep_cache=True, recipe=recipe))
+        assert gen.main() == 0
+        recipes.append(json.loads(signature.read_text()).get("recipe"))
+        header = fits.getheader(tmp_path / "psf" / "euclid_psf_Y.fits")
+        assert header.get("SMOOTHK") == (None if recipe == "legacy" else "quadratic")
+        assert header.get("LOCALSKY", False) is (recipe != "legacy")
+        assert header.get("SIGNED", False) is (recipe != "legacy")
+    # Legacy runs keep the signature they had before the recipes; the second corrected run finds its cache.
+    assert recipes[0] is None
+    assert recipes[1] == recipes[2] and recipes[1]["Y_E"]["smoothing_kernel"] == "quadratic"
+    assert built == [None] * 4 + [None, None, "quadratic", "quadratic"]

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from euclid_polish.sky.observation.psf_wings import AS_MEASURED, PSF_WINGS
 from euclid_polish_lab.psf.star_clusters import PSF_MIN_STARS_PER_CLUSTER, PSF_STARS_PER_CLUSTER
+from euclid_polish_lab.sky.observation.psf_extraction import EXTRACTION_RECIPES, LEGACY
 from euclid_polish_lab.web.steps.base import FASRCPipelineStep
 from euclid_polish_lab.web.steps.resources import (
     StepResources,
@@ -208,6 +210,9 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
         TaskParam("num_stars", "int", 0,
                   "Cap on stars considered per band (0 = every good cutout).",
                   min=0),
+        TaskParam("recipe", "choice", LEGACY,
+                  "'corrected' smooths NISP, subtracts a local sky and masks neighbors.",
+                  choices=tuple(EXTRACTION_RECIPES)),
     )
 
     def __init__(self):
@@ -240,6 +245,9 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
         output_size = int(params.get("output_size", 0) or 0)
         if output_size > 0:
             command += ["--output-size", str(output_size)]
+        recipe = self.setting(params, "recipe")
+        if recipe != LEGACY:
+            command += ["--recipe", recipe]
         return command
 
 
@@ -262,6 +270,9 @@ class PSFRotationPoolStep(FASRCPipelineStep):
         TaskParam("seed", "int", None, "Angle-table seed (blank = random).",
                   prefill=False),
         TaskParam("crop", "int", 0, "Crop kernels to this side (0 = full).", min=0),
+        TaskParam("wings", "choice", AS_MEASURED,
+                  "'halo_matched' subtracts the flat pedestal of the star cutouts.",
+                  choices=PSF_WINGS),
     )
 
     def __init__(self):
@@ -291,4 +302,7 @@ class PSFRotationPoolStep(FASRCPipelineStep):
         crop = self.setting(params, "crop")
         if crop > 0:
             command += ["--crop", str(crop)]
+        wings = self.setting(params, "wings")
+        if wings != AS_MEASURED:
+            command += ["--wings", wings]
         return command

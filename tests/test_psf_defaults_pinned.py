@@ -134,12 +134,13 @@ def test_extraction_settings():
     assert same(dataclasses.asdict(PSFExtractionConfig()), {
         "psf_size": 255, "fwhm": 3.0, "threshold": 50.0, "max_iters": 10, "accuracy": 0.001,
         "progress_bar": True, "oversampling": 2, "output_size": None, "fast_builder": True,
-        "saturation_core_size": 7})
+        "saturation_core_size": 7, "smoothing_kernel": None, "local_background": None})
 
 
 def test_console_psf_step_defaults():
     defaults = {param.name: param.default for param in EuclidPSFExtractStep.task_params}
-    assert same(defaults, {"stars_per_psf": 400, "min_stars_per_psf": 200, "num_stars": 0})
+    assert same(defaults, {"stars_per_psf": 400, "min_stars_per_psf": 200, "num_stars": 0,
+                           "recipe": "legacy"})
 
 
 def _default(function, name: str):
