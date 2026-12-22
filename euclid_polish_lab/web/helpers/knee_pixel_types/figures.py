@@ -35,9 +35,9 @@ GROUP_COLORS = {"lower": "#3b6fb6", "usual": "#7a7a7a", "higher": "#c8502d"}
 FEATURES = (("lr_block_sigma_median", "LR 3×3 block mean |x| (σ)", True),
             ("nearest_source_px", "distance to nearest >1σ pixel (px)", False),
             ("stamp_peak_sigma", "brightest pixel within 20 px (σ)", True),
-            ("peak_ratio", "brightest within 4 px / centre", True),
+            ("peak_ratio", "brightest within 4 px / center", True),
             ("local_max", "fraction at a local maximum", False),
-            ("rel_slope", "|∇| / centre", False))
+            ("rel_slope", "|∇| / center", False))
 
 Analyses = Mapping[str, BandAnalysis]
 
@@ -91,7 +91,7 @@ def knee_map(path: Path, analyses: Analyses, knees: np.ndarray, kind: str, title
             ax.set_axis_off()
     legend(grid[0, 0], fontsize=7, loc="lower right")
     figure.suptitle(f"{title} — {kind}: the knee each pixel is read through vs its brightness "
-                    "(grey = how common such pixels are)")
+                    "(gray = how common such pixels are)")
     save(figure, path, dpi=130)
 
 
@@ -278,7 +278,7 @@ def mechanics(path: Path, analyses: Analyses, knees: np.ndarray, kind: str, titl
         ax.set_ylabel("log₁₀ effective knee / σ")
     legend(grid[0, 0], fontsize=7, loc="upper left")
     figure.suptitle(f"{title} — {kind}: how much of the knee choice the chain rule alone explains "
-                    "(grey = prevalence)", fontsize=9)
+                    "(gray = prevalence)", fontsize=9)
     save(figure, path)
 
 

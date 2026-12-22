@@ -80,7 +80,7 @@ def star_state() -> dict[str, Any]:
             "valid": False,
             "warnings": list(candidate.get("warnings") or []) + [
                 "refit required: stellar counts must come from Q1 "
-                "PHZ_STAR_PROB and colours from Euclid point sources alone"
+                "PHZ_STAR_PROB and colors from Euclid point sources alone"
             ],
         }
     is_active = (

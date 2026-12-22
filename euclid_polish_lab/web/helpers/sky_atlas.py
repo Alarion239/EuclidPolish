@@ -439,7 +439,7 @@ LAYERS: tuple[LayerSpec, ...] = (
               style={"color_by": "state", "colors": _STATE_COLORS, "opacity": 0.5},
               fill_action={"method": "POST", "url": "/api/experiments",
                            "label": "Run models on selected tiles"},
-              description="Euclid tiles over the NEXUS F200W mosaic, with JWST; colour = "
+              description="Euclid tiles over the NEXUS F200W mosaic, with JWST; color = "
                           "production SR state.",
               home=_home("/sky/targets?set=nexus", "Sky › Targets")),
     LayerSpec("real-tiles", "Cached 25.6″ tiles", "real", "polygons",
@@ -478,7 +478,7 @@ LAYERS: tuple[LayerSpec, ...] = (
     LayerSpec("eval-objects", "Reconstructed targets", "targets", "points", _eval_objects,
               lambda: listing.source_stamp("eval"),
               style={"color_by": "flux_ratio_sr_over_lr", "shape": "circle", "size": 6},
-              description="Lens candidates and Q1 galaxies with a production SR; colour = "
+              description="Lens candidates and Q1 galaxies with a production SR; color = "
                           "flux SR/LR.",
               home=_home("/sky/targets?set=lenses,galaxies", "Sky › Targets")),
     LayerSpec("lens-candidates", "Q1 lens candidates", "targets", "points", _lenses,
@@ -488,8 +488,8 @@ LAYERS: tuple[LayerSpec, ...] = (
                      "shape": "circle", "size": 5},
               # Synchronous (no job id): the answer IS the result.
               fill_action={"method": "POST", "url": "/api/evaluation/fetch-catalog",
-                           "label": "Download the Q1 lens catalogue", "sync": True},
-              description="The Euclid Q1 strong-lens catalogue (grades A–C).",
+                           "label": "Download the Q1 lens catalog", "sync": True},
+              description="The Euclid Q1 strong-lens catalog (grades A–C).",
               home=_home("/sky/targets?set=lenses", "Sky › Targets")),
     LayerSpec("galaxies", "Q1 galaxies", "targets", "points", _galaxies,
               lambda: (_mtime(galaxy_catalog_path()),),
@@ -509,7 +509,7 @@ LAYERS: tuple[LayerSpec, ...] = (
               _psf_stamp, style={"color_by": "fwhm_arcsec", "shape": "cross", "size": 10},
               fill_action={"method": "POST", "url": "/api/euclid-psf/sync-meta",
                            "label": "Sync PSF cluster metadata", "requires_fasrc": True},
-              description="Where each ePSF was built; colour = FWHM.",
+              description="Where each ePSF was built; color = FWHM.",
               home=_home("/synthetic/psf?view=epsf", "Synthetic › PSF")),
     LayerSpec("noise-positions", "MER noise samples", "inputs", "points",
               _noise_positions, lambda: (1,),
@@ -537,7 +537,7 @@ LAYERS: tuple[LayerSpec, ...] = (
               lambda: (_mtime(q1_mer_tiles.TILES_PATH),),
               style={"color": "#4f7cff", "opacity": 0.35, "color_by": "vis_level_e",
                      "rejected_color": "#c0392b"},
-              description="352 Q1 VIS MER footprints; colour = measured VIS sky level."),
+              description="352 Q1 VIS MER footprints; color = measured VIS sky level."),
     LayerSpec("q1-fields", "Q1 deep fields", "coverage", "circles", _q1_fields,
               lambda: (1,), style={"color": "#7b61ff", "opacity": 0.2},
               description="EDF-N / EDF-S / EDF-F query cones (6°)."),
@@ -552,7 +552,7 @@ LAYERS: tuple[LayerSpec, ...] = (
               style={"color": "#e17055", "shape": "plus", "size": 6},
               fill_action={"method": "POST", "url": "/api/sky/jwst/discover",
                            "label": "Discover JWST observations (MAST)"},
-              description="Centres of discovered JWST imaging (JWST menu › Discover); "
+              description="Centers of discovered JWST imaging (JWST menu › Discover); "
                           "polygons per view via /api/sky/jwst/footprints."),
 )
 _BY_ID = {layer.id: layer for layer in LAYERS}

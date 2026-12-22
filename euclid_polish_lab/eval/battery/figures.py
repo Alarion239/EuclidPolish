@@ -312,7 +312,7 @@ def flux_figure(bt: Battery, infos: list[ModelInfo], path: str) -> str | None:
     left.axhline(1.0, color="k", lw=1)
     left.set(title=f"Isolated NEXUS galaxies (n={int(keep.sum())})", xlabel="VIS Kron magnitude (AB)",
              ylabel="SR / input, Kron VIS flux (median)")
-    right.set(title="Kron VIS pull in catalogue σ", xlabel="(SR − MER catalogue) / MER error")
+    right.set(title="Kron VIS pull in catalog σ", xlabel="(SR − MER catalog) / MER error")
     left.legend(fontsize=8, loc="lower left")
     right.legend(fontsize=8)
     fig.tight_layout()
@@ -411,7 +411,7 @@ def outskirt_figure(summary: dict, infos: list[ModelInfo], path: str) -> str | N
         ax.grid(alpha=0.3)
         ax.legend(fontsize=8, loc="lower left", title="at 2–2.5 | 2.5–3 r_K", title_fontsize=8)
     for ax in axes[1]:
-        ax.set_xlabel("distance from centre / Kron radius")
+        ax.set_xlabel("distance from center / Kron radius")
     for ax in axes[:, 0]:
         ax.set_ylabel("injected light recovered (4-band mean)")
     fig.suptitle("Outskirt injection: 40 synthetic galaxies, host m > 19.5; "

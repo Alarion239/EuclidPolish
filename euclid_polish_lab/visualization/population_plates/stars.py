@@ -30,9 +30,9 @@ _FITTED = EUCLID_OBS
 _PREDICTED = "#d95f02"
 _MEASURED = TNG
 _COLOR_TITLES = {
-    "vis_y": r"VIS $-$ Y$_E$ colour",
-    "y_j": r"Y$_E$ $-$ J$_E$ colour",
-    "j_h": r"J$_E$ $-$ H$_E$ colour",
+    "vis_y": r"VIS $-$ Y$_E$ color",
+    "y_j": r"Y$_E$ $-$ J$_E$ color",
+    "j_h": r"J$_E$ $-$ H$_E$ color",
 }
 
 
@@ -120,18 +120,18 @@ def _draw_gaia_counts(ax: Axes, density: Mapping[str, Any]) -> None:
 
 def _draw_color(ax: Axes, color: Mapping[str, Any], title: str) -> None:
     ax.plot(
-        *xy(color, "fitted"), color=_FITTED, linewidth=2.5, label="Fitted true-colour population")
+        *xy(color, "fitted"), color=_FITTED, linewidth=2.5, label="Fitted true-color population")
     draw_points(
-        ax, xy(color, "observed"), color=INK, label="Estimated true colours of observed stars", size=4.8,
+        ax, xy(color, "observed"), color=INK, label="Estimated true colors of observed stars", size=4.8,
         edge_width=1.15, zorder=5)
     ax.plot(
         *xy(color, "posterior_predictive"), color=_PREDICTED, linewidth=2.4,
-        label="Estimated colours with simulated Euclid noise")
+        label="Estimated colors with simulated Euclid noise")
     ax.plot(
         *xy(color, "dirty_observed"), color=_MEASURED, linewidth=2.0, linestyle=(0, (5, 3)),
-        label="Raw Euclid catalogue colours")
+        label="Raw Euclid catalog colors")
     ax.set_title(title, loc="left")
-    ax.set_xlabel("AB colour (mag)")
+    ax.set_xlabel("AB color (mag)")
     ax.set_ylabel("probability density")
     ax.set_ylim(bottom=0)
 

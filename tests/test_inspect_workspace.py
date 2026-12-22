@@ -645,9 +645,9 @@ class TestViewerCollection:
         meta = client.get(f"/viewer/meta/fits?path={_rel(poster_like)}").get_json()
         labels = {t["key"]: t["label"] for t in meta["tiers"]}
         assert labels["h1"] == "LR VIS · HDU 1" and labels["h6"] == "SR Y · HDU 6"
-        assert labels["b:LR_"] == "LR colour · VIS Y J H" and labels["b:SR_"] == "SR colour · VIS Y J H"
+        assert labels["b:LR_"] == "LR color · VIS Y J H" and labels["b:SR_"] == "SR color · VIS Y J H"
         r = client.get(f"/viewer/cube/fits/0?path={_rel(poster_like)}&tier=b:SR_")
-        assert r.headers["X-Cube-Label"] == "SR colour · VIS Y J H"
+        assert r.headers["X-Cube-Label"] == "SR color · VIS Y J H"
 
     def test_hdu_label_words(self):
         assert fits_file._hdu_label("LR_VIS", 1) == "LR VIS · HDU 1"

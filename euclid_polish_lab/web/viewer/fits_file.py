@@ -58,7 +58,7 @@ def _group_label(group: Mapping[str, Any]) -> str:
     """The label of a group of band HDUs: "LR colour · VIS Y J H"."""
     prefix = str(group.get("prefix") or "").rstrip("_- ").strip()
     bands = " ".join(_NISP_SUFFIX.sub(r"\1\2", str(band)) for band in group.get("bands") or BAND_NAMES)
-    return f"{prefix} colour · {bands}" if prefix else f"Colour · {bands}"
+    return f"{prefix} color · {bands}" if prefix else f"Color · {bands}"
 
 
 @dataclass(frozen=True)
@@ -253,7 +253,7 @@ def _objects(file: _File, selected: _ImageHdu | _BandGroup, params: Params) -> l
     wcs = selected.row.get("wcs")
     position = {"ra": float(wcs["ra"]), "dec": float(wcs["dec"])} if wcs else {}
     if isinstance(selected, _BandGroup):
-        return [{"id": "p0", "label": "4-band colour", **position}]
+        return [{"id": "p0", "label": "4-band color", **position}]
     if selected.is_color(params):
         return [{"id": "p0", "label": f"{selected.row['name']} · bands", **position}]
     shape = tuple(selected.row["shape"])

@@ -119,7 +119,7 @@ def _draw_radii(
     ax: Axes, curves: Mapping[str, Any], log_radius_edges: np.ndarray, with_training: bool,
 ) -> None:
     requested = (
-        "all-catalogue requested Sérsic $R_e$" if with_training else "generated requested Sérsic $R_e$")
+        "all-catalog requested Sérsic $R_e$" if with_training else "generated requested Sérsic $R_e$")
     measured = (
         "test + validation clean-image half light" if with_training
         else "generated clean-image half light")

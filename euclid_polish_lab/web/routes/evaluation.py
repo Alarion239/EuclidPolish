@@ -298,7 +298,7 @@ def api_evaluation_transformation():
     if ((fresh or not os.path.isfile(out_png))
             and transformation_summary.render_transformation_summary(
                 run_dir, out_png) is None):
-        abort(404, description="no synthetic objects with HR truth to summarise yet — "
+        abort(404, description="no synthetic objects with HR truth to summarize yet — "
                                "run the grouped analysis with synthetic groups")
     if request.method == "POST":
         return jsonify({"ok": True, "rendered": True})

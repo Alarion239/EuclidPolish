@@ -116,7 +116,7 @@ def _bounds(tier: SourceTier, selection: Selection, center: tuple[float, float])
         raise ViewerResultError(413, "selection crop is too large")
     center_x, center_y = center
     if not (math.isfinite(center_x) and math.isfinite(center_y)):
-        raise ViewerResultError(422, "the selection centre is not on every tier's sky")
+        raise ViewerResultError(422, "the selection center is not on every tier's sky")
     # The inner rounding removes the noise of the trip through the sky, so that an exact half never flips.
     x0 = round(round(center_x - side / 2.0, 6))
     y0 = round(round(center_y - side / 2.0, 6))

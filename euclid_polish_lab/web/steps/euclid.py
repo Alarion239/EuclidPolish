@@ -204,7 +204,7 @@ class EuclidPSFExtractStep(FASRCPipelineStep):
         TaskParam("stars_per_psf", "int", PSF_STARS_PER_CLUSTER,
                   "Target stars per spatial ePSF cluster.", min=1),
         TaskParam("min_stars_per_psf", "int", PSF_MIN_STARS_PER_CLUSTER,
-                  "Smaller clusters merge into a neighbour.", min=1),
+                  "Smaller clusters merge into a neighbor.", min=1),
         TaskParam("num_stars", "int", 0,
                   "Cap on stars considered per band (0 = every good cutout).",
                   min=0),

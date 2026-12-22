@@ -29,7 +29,7 @@ class CatalogTargets(TileSource):
 
     id = "eval"
     label = "Evaluation objects"
-    description = "Real lens candidates and galaxies of the catalogue evaluation."
+    description = "Real lens candidates and galaxies of the catalog evaluation."
 
     def stamp(self) -> tuple:
         # Depth 1 reaches manifest.csv and every per-object ``<sub>/`` directory,

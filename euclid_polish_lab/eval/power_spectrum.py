@@ -191,7 +191,7 @@ def render_power_spectrum_figure(out_png: str, data: dict[str, Any]) -> str:
         f"Angular power spectrum — HR vs SR (synthetic {data.get('subset', 'eval')} records, "
         f"per-field median ± 16–84%)\n{data['n_fields']} fields · "
         f"{size}×{size} @ 0.05″ · finer (smaller θ) → left · "
-        "dashed coloured = per-band PSF FWHM · dashed black = LR sampling (0.1″)",
+        "dashed colored = per-band PSF FWHM · dashed black = LR sampling (0.1″)",
         fontsize=12)
     figure.tight_layout(rect=(0, 0, 1, 0.95))
     os.makedirs(os.path.dirname(out_png) or ".", exist_ok=True)

@@ -2859,7 +2859,7 @@
         },
         {
          "default": 200,
-         "help": "Smaller clusters merge into a neighbour.",
+         "help": "Smaller clusters merge into a neighbor.",
          "min": 1,
          "name": "min_stars_per_psf",
          "type": "int"
@@ -3036,7 +3036,7 @@
           "RGB"
          ],
          "default": "VIS",
-         "help": "Band (RGB = Lupton colour).",
+         "help": "Band (RGB = Lupton color).",
          "name": "band",
          "type": "choice"
         },
@@ -4598,7 +4598,7 @@
         },
         {
          "default": 200,
-         "help": "Smaller clusters merge into a neighbour.",
+         "help": "Smaller clusters merge into a neighbor.",
          "min": 1,
          "name": "min_stars_per_psf",
          "type": "int"
@@ -4775,7 +4775,7 @@
           "RGB"
          ],
          "default": "VIS",
-         "help": "Band (RGB = Lupton colour).",
+         "help": "Band (RGB = Lupton color).",
          "name": "band",
          "type": "choice"
         },

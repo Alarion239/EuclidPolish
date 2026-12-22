@@ -416,7 +416,7 @@ def _more_cpus_for_a_starved_gpu(
         return None
     return more, _Advice(
         str(more),
-        f"median GPU utilisation {utilization:.0f}% while CPU efficiency is {efficiency:.0%} "
+        f"median GPU utilization {utilization:.0f}% while CPU efficiency is {efficiency:.0%} "
         f"over {plural(len(runs), 'run')} at {had:g} CPUs (×1.5)",
         notes=("GPU waits on the input pipeline (starved): add CPUs.",))
 

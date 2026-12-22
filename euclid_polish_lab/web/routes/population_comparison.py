@@ -9,6 +9,7 @@ from flask import Flask, jsonify
 from euclid_polish_lab.io.fasrc_cache import records_remote_dir
 from euclid_polish_lab.web import euclid_session, fasrc_fetcher
 from euclid_polish_lab.web.errors import flag_arg
+from euclid_polish_lab.web.helpers.american import american
 from euclid_polish_lab.web.helpers.galaxy_distributions import build_galaxy_distributions
 from euclid_polish_lab.web.helpers.population_comparison import (
     availability,
@@ -39,12 +40,12 @@ def api_population_comparison():
     previous = None
     if comparison is None:
         previous = _with_one_population(read_previous_comparison(), include_training)
-    return jsonify({
+    return jsonify(american({
         "comparison": comparison,
         "previous": previous,
         "availability": availability(),
         "authenticated": euclid_session.is_authenticated(),
-    })
+    }))
 
 
 def _with_one_population(

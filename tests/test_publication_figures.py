@@ -195,7 +195,7 @@ def test_galaxy_distribution_plate_uses_current_generated_measurements():
         payload, output_format="svg", dpi=120,
     )
     assert b"test + validation VIS 2FWHM" in all_split_svg
-    assert b"all-catalogue requested" in all_split_svg
+    assert b"all-catalog requested" in all_split_svg
     assert b"test + validation clean-image" in all_split_svg
 
 
@@ -247,10 +247,10 @@ def test_star_population_calibration_exports_raster_and_vector_formats():
     assert b"Gaia anchors" not in svg
     assert b"constrain faint counts" not in svg
     assert b"negative-flux rows" not in svg
-    assert b"Fitted true-colour population" in svg
-    assert b"Estimated true colours of observed stars" in svg
-    assert b"Estimated colours with simulated Euclid noise" in svg
-    assert b"Raw Euclid catalogue colours" in svg
+    assert b"Fitted true-color population" in svg
+    assert b"Estimated true colors of observed stars" in svg
+    assert b"Estimated colors with simulated Euclid noise" in svg
+    assert b"Raw Euclid catalog colors" in svg
     assert b"Q1-normalized straight law" in svg
     assert b"native Gaia G" not in svg          # the console plate: no Gaia counts
     paper = render_star_population_calibration(
@@ -277,7 +277,7 @@ def test_star_population_calibration_is_the_density_and_colour_pdf_panels(tmp_pa
     assert len(re.findall(r'<g id="axes_\d+"', text)) == 4
     for title in (
         "Stellar brightness law",
-        "colour",                              # VIS − Y, Y − J, J − H PDFs
+        "color",                               # VIS − Y, Y − J, J − H PDFs
         "probability density",
     ):
         assert title in text, title

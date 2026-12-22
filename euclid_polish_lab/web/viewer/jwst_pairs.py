@@ -175,7 +175,7 @@ def _color_cube(manifest: Mapping[str, Any], directory: str) -> Served:
         return "+".join(str(aligned.entries[index].get("filter") or "JWST") for index in group)
 
     return cube, {
-        "label": f"JWST colour | R {names(red)} | G {names(green)} | B {names(blue)} | "
+        "label": f"JWST color | R {names(red)} | G {names(green)} | B {names(blue)} | "
                  f"display WCS {aligned.grid_filter}",
         "asinh": 0.05,
         "pixscale": aligned.pixel_scale,
@@ -194,7 +194,7 @@ def _temperature_cube(manifest: Mapping[str, Any], directory: str) -> Served:
     named = [(band[0], plane) for entry, plane in zip(aligned.entries, aligned.planes, strict=True)
              if (band := approximate_color_band(entry)) is not None]
     if len(named) < 2:
-        raise ViewerError(404, "JWST temperature colour needs at least two named filters")
+        raise ViewerError(404, "JWST temperature color needs at least two named filters")
     names = [name for name, _plane in named]
     cube = np.stack([np.nan_to_num(plane, nan=0.0, posinf=0.0, neginf=0.0) for _name, plane in named],
                     axis=-1).astype(np.float32)
@@ -243,7 +243,7 @@ _TIERS = [
 
 def _band_options(filters: list[str]) -> list[dict[str, str]]:
     """The values of ``?jwst_band=`` that some saved pair can show."""
-    options = [{"value": "colour", "label": "JWST colour"}]
+    options = [{"value": "colour", "label": "JWST color"}]
     if len(filters) >= 2:
         options.append({"value": "temperature", "label": "JWST temperature · approximate"})
     return options + [{"value": name, "label": name} for name in filters]
@@ -265,7 +265,7 @@ def _meta(_params: Params) -> dict[str, Any]:
         "tiers": [dict(tier) for tier in _TIERS],
         "default_tier": "lr",
         "band_names": list(BAND_NAMES),
-        "color_label": "Euclid colour",
+        "color_label": "Euclid color",
         "jwst_band_options": _band_options(filters),
         "extra_color_bands": dict(band for entry in entries
                                   if (band := approximate_color_band(entry)) is not None),

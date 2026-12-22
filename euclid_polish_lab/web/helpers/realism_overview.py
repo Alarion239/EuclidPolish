@@ -449,16 +449,16 @@ def training_item(availability: dict[str, Any]) -> dict[str, Any]:
     sync = training_sync_action()
     to = "/synthetic/galaxies"
     if cached:
-        return _item("training-catalog", "Training catalogue", "ok", "Training catalogue cached",
+        return _item("training-catalog", "Training catalog", "ok", "Training catalog cached",
                      to=to, action=sync, facts=facts)
-    return _item("training-catalog", "Training catalogue", "unknown", "Training catalogue not synced",
+    return _item("training-catalog", "Training catalog", "unknown", "Training catalog not synced",
                  detail="Optional: sources_train.csv adds the training split to the censuses.",
                  to=to, action=sync, facts=facts)
 
 
 def training_sync_action() -> dict[str, Any]:
     return _action(
-        "Sync training catalogue", "/api/population-comparison/sync-training-catalog",
+        "Sync training catalog", "/api/population-comparison/sync-training-catalog",
         confirm="Pull sources_train.csv from FASRC, refresh the population census and "
                 "rebuild the galaxy plots?",
         self_connects=True, params={"rebuild": "1"},

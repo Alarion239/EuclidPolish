@@ -36,6 +36,7 @@ from euclid_polish_lab.population.distributions.survey import read_survey_counts
 from euclid_polish_lab.population.survey.galaxy_counts import q1_galaxy_counts_path, q1_galaxy_fit_path
 from euclid_polish_lab.population.survey.galaxy_sizes import q1_galaxy_radius_statistics_path
 from euclid_polish_lab.sky.observation.calibration_release import population_dir
+from euclid_polish_lab.web.helpers.american import american
 from euclid_polish_lab.web.helpers.comparison_inputs import source_catalogs
 from euclid_polish_lab.web.helpers.galaxy_corner import orient_joint_pair, split_joint_pairs
 
@@ -106,10 +107,10 @@ def _empty_parameters() -> Parameters:
             "x_label": f"{panel.label} (AB mag, 2FWHM apertures)",
             "density_unit": "objects / arcmin² / mag",
             "note": (
-                "Euclid colours are raw forced-photometry flux ratios with "
+                "Euclid colors are raw forced-photometry flux ratios with "
                 f"VIS 2FWHM S/N ≥ {COLOR_VIS_SNR_FLOOR:g} and positive "
-                "ratios (measurement noise included). Generated colours are "
-                "the deconvolved draws stored in the source catalogues; "
+                "ratios (measurement noise included). Generated colors are "
+                "the deconvolved draws stored in the source catalogs; "
                 "their scatter should sit below the raw Euclid scatter at "
                 "fixed depth."
             ),
@@ -121,10 +122,10 @@ def _empty_parameters() -> Parameters:
         **color_panels,
         "magnitude": {
             "label": "Apparent brightness",
-            "x_label": "catalogue AB magnitude (native estimator)",
+            "x_label": "catalog AB magnitude (native estimator)",
             "density_unit": "objects / arcmin² / mag",
             "note": (
-                "Direct catalogue measurements only. Curves retain their native "
+                "Direct catalog measurements only. Curves retain their native "
                 "VIS or HST/F814W passband, PSF treatment, and flux estimator; "
                 "no F814W-to-VIS transfer is drawn. Generated curves come from "
                 "the current source records, not the analytic law."
@@ -145,11 +146,11 @@ def _empty_parameters() -> Parameters:
                 "only and do not enter the generator fit. "
                 "Generated Rₑ is nominal continuous-space geometry over "
                 "0.03–10 arcsec (up to 100 native VIS pixels), including "
-                "values below one 0.05 arcsec HR pixel. The separately labelled "
+                "values below one 0.05 arcsec HR pixel. The separately labeled "
                 "clean-image half-light curve is measured after rendering and "
                 "has a one-pixel resolution floor. Normalized shape "
                 "controls are unit-integral probability densities per dex "
-                "and remain separate from catalogue sky-density controls."
+                "and remain separate from catalog sky-density controls."
             ),
             "series": {},
             "radius_series": {},
@@ -256,7 +257,7 @@ def read_galaxy_distributions(*, include_training: bool = False) -> dict[str, An
         payload["joint_maps"] = variant["joint_maps"]
     survey_and_fit = _refresh_survey_and_fit(payload["parameters"])
     payload["sources"]["fit"] = survey_and_fit["fit"]
-    return {
+    return american({
         **payload,
         "q1_counts": survey_and_fit["q1_counts"],
         "q1_radius": survey_and_fit["q1_radius"],
@@ -264,7 +265,7 @@ def read_galaxy_distributions(*, include_training: bool = False) -> dict[str, An
         "training_variant_available": bool(variant),
         "stale": stale,
         "artifact_path": str(artifact_path()),
-    }
+    })
 
 
 def artifact_state() -> dict[str, Any]:

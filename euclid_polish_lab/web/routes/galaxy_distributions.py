@@ -221,7 +221,7 @@ def api_fit_q1_galaxy_counts():
         result = fit_q1_galaxy_aperture_counts()
         cap.tick(1, 1, "Q1 aperture-count curves fitted")
         cap.write(
-            f"fitted {len(result['apertures'])} Q1 aperture curves; no object catalogue was used\n")
+            f"fitted {len(result['apertures'])} Q1 aperture curves; no object catalog was used\n")
         return result
 
     return start_job("galaxy distributions: fit cached Q1 aperture counts", run)
@@ -243,7 +243,7 @@ def api_fit_galaxy_prior():
 def _fit_from_cache(cap: Any) -> dict[str, Any]:
     cap.tick(0, 3, "fit Q1 VIS 2FWHM straight line")
     fit_q1_galaxy_aperture_counts()
-    cap.tick(1, 3, "fit aggregate Sersic R_e, MER FWHM and the colour forest")
+    cap.tick(1, 3, "fit aggregate Sersic R_e, MER FWHM and the color forest")
     joint_fit = fit_euclid_joint_galaxy_candidate()
     cap.tick(2, 3, "rebuild galaxy-distribution plots")
     plots = build_galaxy_distributions()

@@ -91,7 +91,7 @@ def band_groups(hdus: list[dict[str, Any]]) -> list[dict[str, Any]]:
         first = members[BAND_NAMES[0]]
         label = prefix.rstrip("_- ") or "bands"
         out.append({
-            "id": f"b:{prefix}", "prefix": prefix, "label": f"{label} · 4-band colour",
+            "id": f"b:{prefix}", "prefix": prefix, "label": f"{label} · 4-band color",
             "hdus": [members[b]["index"] for b in BAND_NAMES], "bands": list(BAND_NAMES),
             "shape": list(first["shape"]), "wcs": first.get("wcs"),
             "bunit": first.get("bunit", ""),

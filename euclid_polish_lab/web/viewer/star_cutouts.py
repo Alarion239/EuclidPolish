@@ -59,7 +59,7 @@ def _read_plane(path: str) -> tuple[np.ndarray, fits.Header]:
 def _cube(index: int, tier: str, params: Params) -> Served:
     size, star_ids = four_band_stars()
     if not star_ids or size is None:
-        raise ViewerError(404, "no valid-in-4-bands stars in the synchronised catalogue")
+        raise ViewerError(404, "no valid-in-4-bands stars in the synchronized catalog")
     star_id = item_at(star_ids, index)
     planes: list[np.ndarray] = []
     band_headers: list[fits.Header] = []

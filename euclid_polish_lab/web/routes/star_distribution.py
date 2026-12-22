@@ -20,6 +20,7 @@ from euclid_polish_lab.population.survey.star_counts import (
 from euclid_polish_lab.visualization.population_plates import render_star_population_calibration
 from euclid_polish_lab.web import errors, euclid_session
 from euclid_polish_lab.web.errors import Refused, flag_arg
+from euclid_polish_lab.web.helpers.american import american
 from euclid_polish_lab.web.helpers.figure_download import requested_format, send_figure
 from euclid_polish_lab.web.helpers.population_calibration import activate_star_candidate, star_state
 from euclid_polish_lab.web.helpers.population_comparison import availability
@@ -58,14 +59,14 @@ def view_star_population_calibration():
 
 @ROUTES.get("/api/star-distribution")
 def api_star_distribution():
-    return jsonify({
+    return jsonify(american({
         "authenticated": euclid_session.is_authenticated(),
         "color_sample": q1_stellar_color_sample_state(),
         "calibration": star_state(),
         "distribution": star_distribution_payload(include_training=flag_arg("include_training")),
         "availability": availability(),
         "q1_counts": _q1_counts_state(),
-    })
+    }))
 
 
 @ROUTES.post("/api/star-distribution/query")
@@ -89,7 +90,7 @@ def _query_stars(cap: Any, catalog: EuclidCatalog) -> dict[str, Any]:
         f"Q1 stellar counts: {counts['expected_stars']:.1f} expected "
         f"PHZ stars over {counts['footprint_area_deg2']:.1f} deg²\n")
     cap.write(
-        "Fixed-Q1 Euclid colour sample: "
+        "Fixed-Q1 Euclid color sample: "
         f"{colors['euclid']['rows']} point sources; "
         f"{colors['gaia']['rows']} Gaia rows for the count comparison; "
         "density still comes only from Q1 magnitude brackets\n")
@@ -101,7 +102,7 @@ def api_star_distribution_fit():
     """Fit the star counts and colors to the cached queries."""
     if not q1_stellar_color_sample_state().get("cached"):
         raise Refused(
-            "No current fixed-Q1 Euclid colour sample is cached. "
+            "No current fixed-Q1 Euclid color sample is cached. "
             "Query the stellar MER + PHZ data on this page first.")
     try:
         counts = read_q1_phz_star_counts()
@@ -112,7 +113,7 @@ def api_star_distribution_fit():
 
 
 def _fit_stars(cap: Any, counts: dict[str, Any]) -> dict[str, Any]:
-    cap.tick(0, 2, "fit stellar counts and colours from cached data")
+    cap.tick(0, 2, "fit stellar counts and colors from cached data")
     fit = fit_star_population()
     cap.tick(1, 2, "cache the stellar distribution plots")
     # The page never writes its cache; this job does, so that a restarted server reads both variants back.
@@ -125,7 +126,7 @@ def _fit_stars(cap: Any, counts: dict[str, Any]) -> dict[str, Any]:
     cap.write(
         f"Q1 PHZ expected stars {counts['expected_stars']:.1f} over "
         f"{counts['footprint_area_deg2']:.1f} deg²; "
-        f"colours from {fit['coverage']['color_rows']} cached Q1 "
+        f"colors from {fit['coverage']['color_rows']} cached Q1 "
         "point sources\n")
     return {"q1_phz_counts": counts, "fit": fit}
 

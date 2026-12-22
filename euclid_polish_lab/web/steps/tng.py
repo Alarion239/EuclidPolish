@@ -119,7 +119,7 @@ class TngGridStep(_ChosenGalaxies):
     stellar mass / SFR / radius) with a temperature-weighted draw."""
 
     task_params = (
-        TaskParam("band", "choice", "VIS", "Band (RGB = Lupton colour).",
+        TaskParam("band", "choice", "VIS", "Band (RGB = Lupton color).",
                   choices=("VIS", "Y", "J", "H", "RGB")),
         TaskParam("downsample", "choice", "1", "Downsample factor.",
                   choices=("1", "2", "4")),

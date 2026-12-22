@@ -73,7 +73,7 @@ def _meta(_params: Params) -> dict[str, Any]:
         "objects": objects,
         "source": "FASRC cache",
         "render_mode": "log",
-        "empty_label": "No synchronised FASRC PSFs are available.",
+        "empty_label": "No synchronized FASRC PSFs are available.",
     }
 
 
@@ -108,7 +108,7 @@ def _cube(index: int, tier: str, params: Params) -> Served:
         raise ViewerError(400, f"bad PSF band: {tier}")
     path = _band_files().get(tier)
     if path is None:
-        raise ViewerError(404, f"{tier} PSF not synchronised")
+        raise ViewerError(404, f"{tier} PSF not synchronized")
     with fits.open(path, memmap=True) as hdul:
         image, header = item_at(_cluster_images(hdul), index, "PSF cluster out of range")
         data = np.asarray(image, dtype=np.float32).copy()
