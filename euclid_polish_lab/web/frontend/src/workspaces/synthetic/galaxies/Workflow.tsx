@@ -255,7 +255,8 @@ export function PriorPanel({ api }: { api: GalaxyPayload }) {
           <p>One Gaussian pulls each galaxy toward the median color of its neighborhood and loses most of the red ones.
             Measured colors reweights the colors measured on real Q1 galaxies and keeps them.</p>
           <p>Few Q1 galaxies fainter than about VIS 25.5 have a usable color, and they are redder than the rest. The
-            faintest generated galaxies take their colors from these deepest rows, or from the rows at the faint limit.</p>
+            faintest generated galaxies take their colors from these deepest rows, or from the rows at the faint limit.
+            With measured colors use the faint limit: the deepest rows make too many faint red galaxies.</p>
         </Info>
       </div>
       <div className="rl-row">
