@@ -128,3 +128,36 @@ def test_a_run_records_whether_it_is_one_shot_and_that_the_real_sky_term_is_off(
     train(data, tmp_path / "run", recipe=recipe.replace(steps=3), resume=True)
     assert "no longer one-shot" in capsys.readouterr().out
     assert read_origin(tmp_path / "run") == {**origin, "one_shot": False}
+
+
+def _written_twice(folder: Path, first: TrainingRecipe, then: TrainingRecipe, *, record: dict | None = None) -> dict:
+    """``origin.json`` after a run of ``first`` that is resumed with ``then``."""
+    from euclid_polish.instrument import EUCLID
+    from euclid_polish.training.run_setup import write_run_files
+
+    for recipe, new in ((first, True), (then, False)):
+        write_run_files(str(folder), recipe, EUCLID, forked_from=None, record=record or {}, new=new,
+                        learned_knee_bounds=None, data=None)
+    return json.loads((folder / "origin.json").read_text())
+
+
+@pytest.mark.tensorflow
+def test_a_value_left_out_is_the_one_that_it_stands_for(tmp_path: Path, capsys):
+    """A resumed job that does not name --psf-subset draws from 64 clusters, as the recipe does."""
+    recipe = TrainingRecipe.euclid_polish()
+    assert recipe.observation.psf_subset == 64
+    unnamed = recipe.replace(psf_subset=None)
+    assert _written_twice(tmp_path / "a", recipe, unnamed)["one_shot"] is True
+    assert _written_twice(tmp_path / "b", unnamed, recipe)["one_shot"] is True
+    assert "no longer one-shot" not in capsys.readouterr().out
+    assert _written_twice(tmp_path / "c", recipe, recipe.replace(psf_subset=32))["one_shot"] is False
+    assert "psf_subset (64 -> 32)" in capsys.readouterr().out
+
+
+@pytest.mark.tensorflow
+def test_real_crops_as_many_as_scenes_are_no_change(tmp_path: Path, capsys):
+    """Without a number of its own, the start of the run records how many real crops a step reads."""
+    recipe = TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy").replace(real_equivariance_batch=None)
+    record = {"real_equivariance_batch": recipe.schedule.batch_size}
+    assert _written_twice(tmp_path / "run", recipe, recipe, record=record)["one_shot"] is True
+    assert "no longer one-shot" not in capsys.readouterr().out

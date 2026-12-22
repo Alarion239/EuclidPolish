@@ -70,6 +70,8 @@ logger = logging.getLogger(__name__)
 _PLAN_KEYS = tuple(sorted(
     {facts.origin_key for name, facts in FACTS.items() if GROUP_OF[name] not in ("network", "execution")}
     - {"evaluate_every", "milestones", "real_equivariance_tiles"} | {"noise_model", "data"}))
+#: What an unset setting stands for, by its key in ``origin.json``.
+_UNSET = {facts.origin_key: facts.stands_for for facts in FACTS.values() if facts.stands_for is not None}
 #: Offset between the seed of a run and the seed of its real-sky crops.
 _REAL_CROPS_SEED = 0x5EA1
 #: Evaluations in a row at least ``plateau_rollback_min_gap`` below the best PSNR before the plateau guard
@@ -642,7 +644,7 @@ def write_run_files(
         # An origin of the caller does not know what only the start of the run knows, such as the real tiles.
         write_origin(folder, {**origin, **record})
     else:
-        _record_a_changed_plan(folder, _own_origin(recipe, forked_from, bounds, data))
+        _record_a_changed_plan(folder, {**_own_origin(recipe, forked_from, bounds, data), **record})
     if data is not None and not new:
         _warn_if_relabeled(folder, instrument, data.get("target_fwhm_arcsec"))
     write_model_spec(
@@ -667,7 +669,8 @@ def _own_origin(recipe: TrainingRecipe, forked_from: str | None, learned_knee_bo
 def _record_a_changed_plan(folder: str, now: Mapping[str, Any]) -> None:
     """Set ``one_shot`` to false in ``origin.json`` if a resumed run has other settings than at its start.
 
-    A file without the key stays as it is: an older version wrote it.
+    A file without the key stays as it is: an older version wrote it. A setting that is not set counts as the
+    value it stands for.
     """
     recorded = read_origin(folder)
     if not recorded.get("one_shot"):
@@ -677,12 +680,18 @@ def _record_a_changed_plan(folder: str, now: Mapping[str, Any]) -> None:
     ignored = "plateau_" if now.get("loss_norm") != "l1" else "\0"
     # Rotation pools can lack the names of their kernels, which says nothing about a change.
     keys = (*_PLAN_KEYS, PSF_KERNELS) if recorded.get(PSF_KERNELS) and now.get(PSF_KERNELS) else _PLAN_KEYS
-    changed = [key for key in keys if not key.startswith(ignored) and recorded.get(key) != now.get(key)]
+    changed = [key for key in keys
+               if not key.startswith(ignored) and _plan_value(recorded, key) != _plan_value(now, key)]
     if not changed:
         return
     print("  this run is no longer one-shot: it was resumed with other values of "
           + ", ".join(f"{key} ({recorded.get(key)!r} -> {now.get(key)!r})" for key in changed))
     write_origin(folder, {**recorded, "one_shot": False})
+
+
+def _plan_value(origin: Mapping[str, Any], key: str) -> Any:
+    value = origin.get(key)
+    return _UNSET.get(key) if value is None else value
 
 
 def _warn_if_relabeled(folder: str, instrument: Instrument, target_fwhm_arcsec: float | None) -> None:
