@@ -43,6 +43,11 @@ from euclid_polish.psf.rotpool import (  # noqa: E402
     DEFAULT_ROTATIONS,
     build_rotation_pool,
 )
+from euclid_polish.sky.observation.psf_wings import (  # noqa: E402
+    AS_MEASURED,
+    PSF_WINGS,
+    psf_wing_laws,
+)
 
 
 def parse_args(argv=None):
@@ -64,6 +69,10 @@ def parse_args(argv=None):
                         "VIS flux at 4x less disk/RAM — enough for the "
                         "crop-local on-the-fly forward; keep full size if "
                         "the pool must also serve full-field generation.")
+    p.add_argument("--wings", choices=PSF_WINGS, default=AS_MEASURED,
+                   help="Wings of the kernels. 'halo_matched' subtracts the "
+                        "flat pedestal of the star cutouts; the pool then "
+                        "holds the corrected kernels. Default %(default)s.")
     p.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) // 2),
                    help="Parallel rotation workers (default: half the cores "
                         "— polite on a login node).")
@@ -78,7 +87,8 @@ def main() -> int:
           "these, so the loader never re-cleans)…")
     t0 = time.perf_counter()
     psf_sets = load_all_band_psf_sets(psf_dir=args.psf_dir,
-                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
+                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE,
+                                      wing_laws=psf_wing_laws(args.wings))
     print(f"  loaded in {time.perf_counter() - t0:.1f} s")
 
     n_kernels = sum(p.n for p in psf_sets.values())

@@ -39,7 +39,7 @@ from astropy.io import fits
 
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
-from euclid_polish.psf.core import PSF
+from euclid_polish.psf.core import PSF, SIGNED_CARD
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.settings import get_settings
 
@@ -71,14 +71,14 @@ def draw_angle_table(n_clusters: int, rotations: int, *, seed: int,
 
 def _rotate_one(args) -> tuple[int, float, np.ndarray]:
     """Worker: rotate one kernel; returns ``(cluster_idx, angle, data)``."""
-    idx, angle, data, pixel_scale = args
-    psf = PSF(data=data, pixel_scale=pixel_scale)
+    idx, angle, data, pixel_scale, signed = args
+    psf = PSF(data=data, pixel_scale=pixel_scale, signed=signed)
     out = psf.rotated(float(angle), order=3).with_unit_sum().data
     return idx, float(angle), out.astype(np.float32)
 
 
 def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
-                   n_stars: int | None, name: str) -> fits.Header:
+                   n_stars: int | None, name: str, signed: bool) -> fits.Header:
     hdr = fits.Header()
     hdr["EXTNAME"] = name
     hdr["PXSCALE"] = (float(pixel_scale), "Pixel scale (arcsec/pixel)")
@@ -87,6 +87,8 @@ def _kernel_header(*, pixel_scale: float, src_idx: int, angle: float,
     if n_stars is not None:
         hdr["NSTARS"] = (int(n_stars),
                          "Stars the SOURCE ePSF was built from")
+    if signed:
+        hdr["SIGNED"] = SIGNED_CARD
     return hdr
 
 
@@ -132,6 +134,8 @@ def build_band_rotation_pool(
     primary.header["NSRCCLU"] = (int(pset.n), "Source cluster kernels")
     primary.header["NROT"] = (int(rotations), "Random rotations per cluster")
     primary.header["CLEANED"] = (True, "Members background-cleaned pre-build")
+    if pset.signed:
+        primary.header["SIGNED"] = SIGNED_CARD
     primary.header["COMMENT"] = (
         "HDU0=mean of source set; HDU1..N = (cluster, roll) kernels, "
         "per cluster: unrotated first, then its random rolls.")
@@ -145,7 +149,7 @@ def build_band_rotation_pool(
                        if pset.n_stars is not None and i < len(pset.n_stars)
                        else None)
             unit = psf.with_unit_sum()
-            jobs = [(i, angle, unit.data, pset.pixel_scale)
+            jobs = [(i, angle, unit.data, pset.pixel_scale, unit.signed)
                     for angle in angle_table[min(i, len(angle_table) - 1)]]
             # One cluster's slots: the unrotated original + its rolls, held
             # in memory only for this batch, appended in ONE append-mode
@@ -160,7 +164,7 @@ def build_band_rotation_pool(
                         data=_crop(data),
                         header=_kernel_header(
                             pixel_scale=pset.pixel_scale, src_idx=i,
-                            angle=angle, n_stars=n_stars,
+                            angle=angle, n_stars=n_stars, signed=unit.signed,
                             name=f"P{i:03d}R{k:03d}")))
             done += len(batch)
             if on_progress is not None:
@@ -251,7 +255,8 @@ def load_band_rotpool(
                 if s > 0:
                     data = (data / s).astype(np.float32)
             psfs.append(PSF(data=data.copy(),
-                            pixel_scale=float(cast(Any, h.header["PXSCALE"]))))
+                            pixel_scale=float(cast(Any, h.header["PXSCALE"])),
+                            signed=bool(h.header.get("SIGNED", False))))
             counts.append(int(cast(Any, h.header.get("NSTARS", 0))))
     pset = PSFSet.from_psfs(psfs, n_stars=counts if any(counts) else None)
     if abs(pset.pixel_scale - target_pixel_scale) > 1e-6:

@@ -20,6 +20,7 @@ from euclid_polish.sky.observation.observation_simulator import (
     ObservationSimulator,
     ObservationSimulatorConfig,
 )
+from euclid_polish.sky.observation.psf_wings import AS_MEASURED, PSF_WINGS, psf_wing_laws
 
 #: Every split draws from its own streams of the run's seed. The tags of the streams are far above the
 #: shard numbers, which take the same place in the seed of a parallel run.
@@ -100,6 +101,10 @@ class ModelSetup:
     psf_dir : str
     require_empirical_psf : bool or None
         See :func:`~euclid_polish.psf.psf_library.load_all_band_psf_sets`.
+    psf_wings : {"as_measured", "halo_matched"}
+        ``halo_matched`` removes the flat pedestal of the measured kernels when they are loaded, 4 to 7% of
+        their light (:mod:`euclid_polish.sky.observation.psf_wings`). Records without this value are
+        ``as_measured``.
     """
 
     scenes: SkySimulatorConfig
@@ -107,10 +112,16 @@ class ModelSetup:
     population: dict[str, Any] | None = field(repr=False)
     psf_dir: str
     require_empirical_psf: bool | None = None
+    psf_wings: str = AS_MEASURED
+
+    def __post_init__(self) -> None:
+        if self.psf_wings not in PSF_WINGS:
+            raise ValueError(f"psf_wings must be one of {', '.join(PSF_WINGS)}, got {self.psf_wings!r}")
 
     def psf_sets(self) -> dict[str, PSFSet]:
         return load_all_band_psf_sets(psf_dir=self.psf_dir, require_empirical=self.require_empirical_psf,
-                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE)
+                                      target_pixel_scale=Config.DEFAULT_PIXEL_SCALE,
+                                      wing_laws=psf_wing_laws(self.psf_wings))
 
     def galaxy_prior(self) -> Any:
         return None if self.population is None else population_prior_from_payload(self.population)
@@ -140,6 +151,7 @@ class RecordRun:
         context = make_generation_context(config, seed=self.seed)
         if context is not None:
             context.descriptors["psf_kinds"] = psf_kinds(self.models.psf_dir)
+            context.descriptors["psf_wings"] = self.models.psf_wings
         return context
 
     def log_targets(self) -> None:

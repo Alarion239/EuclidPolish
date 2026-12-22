@@ -34,7 +34,8 @@ from astropy.io import fits
 from euclid_polish.provenance.fits import read_stamp_cards, write_stamp_cards
 from euclid_polish.provenance.persistable import StampCarrier
 from euclid_polish.provenance.records import Format
-from euclid_polish.psf.core import PSF, resolve_pixel_scale
+from euclid_polish.psf.core import PSF, SIGNED_CARD, resolve_pixel_scale
+from euclid_polish.psf.wings import HaloLaw
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,11 @@ class PSFSet(StampCarrier):
     def shape(self) -> tuple[int, ...]:
         return self.psfs[0].shape
 
+    @property
+    def signed(self) -> bool:
+        """Whether a member keeps the negative noise of its wings; see :class:`PSF`."""
+        return any(p.signed for p in self.psfs)
+
     # ------------------------------------------------------------------
     # Construction
     # ------------------------------------------------------------------
@@ -182,6 +188,7 @@ class PSFSet(StampCarrier):
             data=stack.astype(np.float32),
             pixel_scale=self.pixel_scale,
             oversampling=self.oversampling,
+            signed=self.signed,
         ).with_unit_sum()
         return replace(mean, fwhm_arcsec=mean.measure_fwhm_arcsec())
 
@@ -308,6 +315,10 @@ class PSFSet(StampCarrier):
         ``psf.core``) to every member."""
         return self._with_psfs([p.background_cleaned() for p in self.psfs])
 
+    def halo_matched(self, law: HaloLaw) -> PSFSet:
+        """:meth:`PSF.halo_matched` on every member: each kernel has its own pedestal."""
+        return self._with_psfs([p.halo_matched(law) for p in self.psfs])
+
     def radially_tapered(self, r_in_arcsec: float, r_out_arcsec: float, *,
                          crop: bool = True) -> PSFSet:
         """:meth:`PSF.radially_tapered` on every member (weights kept)."""
@@ -350,6 +361,8 @@ class PSFSet(StampCarrier):
         if mean.fwhm_arcsec is not None:
             primary.header["FWHM"] = (
                 float(mean.fwhm_arcsec), "Mean PSF FWHM (arcsec)")
+        if mean.signed:
+            primary.header["SIGNED"] = SIGNED_CARD
         primary.header["COMMENT"] = (
             "PSFSet: HDU0=mean (sum=1), HDU1..N=cluster PSFs (sum=1).")
         if self.stamp is not None:
@@ -368,6 +381,8 @@ class PSFSet(StampCarrier):
             if unit.fwhm_arcsec is not None:
                 hdu.header["FWHM"] = (float(unit.fwhm_arcsec),
                                       "Measured FWHM (arcsec)")
+            if unit.signed:
+                hdu.header["SIGNED"] = SIGNED_CARD
             if self.centroids is not None and i < len(self.centroids):
                 ra, dec = self.centroids[i]
                 hdu.header["RA"] = (float(ra), "Cluster centroid RA (deg)")
@@ -444,7 +459,8 @@ class PSFSet(StampCarrier):
                     float(cast(Any, h.header["FWHM"]))
                     if "FWHM" in h.header else None
                 )
-                member = PSF(data=data, pixel_scale=scale, fwhm_arcsec=fwhm, oversampling=oversamp)
+                member = PSF(data=data, pixel_scale=scale, fwhm_arcsec=fwhm, oversampling=oversamp,
+                             signed=bool(h.header.get("SIGNED", False)))
                 members.append(member.with_unit_sum(f"the PSF {h.name or 'PRIMARY'} of {fits_path}")
                                if normalise else member)
                 if "RA" in h.header and "DEC" in h.header:
