@@ -1073,6 +1073,8 @@ surface-colored backing, in the guide's or band's color when that reads at 3:1 a
 Tick labels that would print on each other are left out (their grid lines stay). Without
 `height` a plot is at least 220 px high. `Series.pointLabels` (by index) writes text beside
 points, names the point in the readout and adds a `label` column to the CSV.
+`Series.csv` (`{x, y}`) is what the CSV holds when a series is drawn transformed (the field
+statistics in noise σ on asinh axes): export the stored values, draw the transformed ones.
 
 **Model colors.** `modelColor(id, ids)` is the categorical color of a model: its place in the
 natural order of the ids, so charts listing the same models agree.
@@ -1356,7 +1358,10 @@ usePageActions([
   nothing typed they are listed first. `run` is read from a ref, so inline closures are free; the registration
   changes only when an id, label, group, keyword, shortcut or `disabled` changes. A `shortcut` is
   bound for as long as the page is mounted (and listed in the ? sheet); a disabled action ignores
-  it.
+  it, and its `hint` says why.
+- A cluster action has three states (`useCluster`, `useFasrcOnline`): connected, offline and
+  unknown (the status was not read). Unknown is said as "FASRC state unknown", never as offline,
+  and offers no Connect button.
 - The palette also lists every page (`allPages()`: each workspace × tab) and
   the global commands (theme light/dark/system/toggle, Display panel, jobs, "Run a FASRC step…"
   (→ Runs › Steps), connections (→ System › Connections), open a file (→ Files), shortcuts, rail,

@@ -12,6 +12,10 @@ each is described where it is used.
 
 ## Conventions
 
+Text the server writes for a page is in American spelling. Labels and notes stored in cached
+plots and fitted priors are respelled as they are served (`helpers/american.py`, display keys
+only); files, keys, addresses and identifiers keep their spelling.
+
 ### Security boundary (loopback, zero login)
 
 - The server binds to loopback only (`validate_bind_host`: `127.0.0.1`, `::1`,
