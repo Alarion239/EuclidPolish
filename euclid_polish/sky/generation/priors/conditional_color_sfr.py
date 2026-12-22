@@ -11,24 +11,23 @@ weighted union of the query point's leaves across all trees. The joint of
 Measurement noise is removed *within the drawn neighborhood*. MER NISP fluxes
 are forced photometry at the VIS position, so each row's flux ratio is
 ``true + N(0, var_row)`` with the per-row variance propagated from the
-catalog flux errors. The payload says how.
+catalog flux errors. A version 3 payload names how, in ``noise_removal``;
+versions 1 and 2 use ``one_gaussian``. What each one costs and gains, in numbers:
+``docs/decisions/population.md``.
 
-``measured_colors`` (version 3) assumes no shape for the true colors: they are
+``measured_colors`` assumes no shape for the true colors: they are
 the measured colors of the rows, reweighted. The fit stores one factor per row,
 the maximum-likelihood weight of its color as a true color
 (:mod:`euclid_polish_lab.population.color_sfr_weights`). A draw picks a row as
 above and then takes its true color from the posterior over the measured colors
 of the neighborhood, given the row's measurement and errors. A row without an
-SFR borrows that of a row whose color its own measurement allows. A galaxy
-fainter than the payload's ``faint_limit_mag`` gets the colors at that limit:
-few rows beyond it pass the VIS S/N floor, and they are redder than the rest.
+SFR borrows that of a row whose color its own measurement allows.
 
-``one_gaussian`` (versions 1 and 2) is analytic one-component extreme
-deconvolution (Bovy, Hogg & Roweis 2011). It loses compact groups away from the
-median: 4.0% of the Q1 rows at VIS 24-25.6 have VIS-H > 2.5, but 0.7% of its draws,
-with the noise added back (``measured_colors``: 4.2%). Per draw, the neighborhood's intrinsic variance is
-its observed spread minus its reported noise variance (floored at zero) and
-the drawn row's true ratio is sampled from its Gaussian posterior around the
+``one_gaussian`` is analytic one-component extreme deconvolution (Bovy, Hogg &
+Roweis 2011). It takes compact groups away from the median, such as red galaxies,
+for noise. Per draw, the neighborhood's intrinsic variance is its observed spread
+minus its reported noise variance (floored at zero) and the drawn row's true
+ratio is sampled from its Gaussian posterior around the
 neighborhood location. Marginalized over rows this reproduces the intrinsic
 distribution under the local-Gaussian model: bright rows come back
 essentially raw (k → 1), while noise-dominated faint neighborhoods collapse
@@ -43,6 +42,12 @@ and the noise level the weighted mean of the reported variances over rows
 below 25× their weighted median. A junk-σ
 row still enters a neighborhood, but its own posterior gain k ≈ 0 collapses
 it to the local relation, and it cannot poison the neighborhood estimates.
+
+A version 3 payload also names, in ``faint_colors``, where the colors of the
+faintest galaxies come from. Few rows beyond ``faint_limit_mag`` pass the VIS S/N
+floor, and they are redder than the galaxies there. ``deepest_rows`` (also versions
+1 and 2) draws from them all the same; ``at_limit`` gives a fainter galaxy the
+colors at the limit.
 
 Fitting lives in :mod:`euclid_polish_lab.population.conditional_color_sfr_fit`
 (the only place scikit-learn is imported); this module is pure NumPy so the
@@ -65,11 +70,15 @@ from euclid_polish.sky.generation.priors._codec import decode_array
 #: readable because population calibrations with such a model are archived:
 #: scenes of the records made with them can only be repeated with it.
 COLOR_SFR_SUPPORTED_VERSIONS = (1, 2, 3)
-#: How the measurement noise is removed from the colors, and the version that says so: one Gaussian per
-#: neighborhood, or measured colors with maximum-likelihood weights.
+#: How the measurement noise is removed from the colors: one Gaussian per neighborhood, or measured colors
+#: with maximum-likelihood weights.
 ONE_GAUSSIAN = "one_gaussian"
 MEASURED_COLORS = "measured_colors"
-COLOR_SFR_NOISE_REMOVAL_VERSIONS = {ONE_GAUSSIAN: 2, MEASURED_COLORS: 3}
+COLOR_SFR_NOISE_REMOVALS = (ONE_GAUSSIAN, MEASURED_COLORS)
+#: Where the colors of galaxies beyond the faint limit come from: the few deepest rows, or the limit.
+DEEPEST_ROWS = "deepest_rows"
+AT_LIMIT = "at_limit"
+COLOR_SFR_FAINT_COLORS = (DEEPEST_ROWS, AT_LIMIT)
 COLOR_SFR_MODEL_KIND = "conditional_color_sfr_forest"
 #: Posterior color draws are floored at this NISP/VIS flux ratio.
 COLOR_SFR_RATIO_FLOOR = 1e-4
@@ -211,7 +220,7 @@ class _RowTable:
     color_weight: np.ndarray | None
 
     @classmethod
-    def decode(cls, rows: dict[str, Any], row_count: int, version: int) -> _RowTable:
+    def decode(cls, rows: dict[str, Any], row_count: int, version: int, noise_removal: str) -> _RowTable:
         def column(name: str, title: str, dtype: str = "<f4", *shape: int) -> np.ndarray:
             return decode_array(
                 rows[f"{name}_zlib_base64"], (row_count, *shape), dtype,
@@ -230,7 +239,8 @@ class _RowTable:
                 sfr_class=column("sfr_class", "SFR classes", "|u1"),
                 vis_snr=column("vis_snr", "VIS S/N").astype(np.float64) if version >= 2 else None,
                 color_weight=column(
-                    "color_weight", "colour weights").astype(np.float64) if version >= 3 else None,
+                    "color_weight", "colour weights").astype(np.float64)
+                if noise_removal == MEASURED_COLORS else None,
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError("colour+SFR row table is malformed") from exc
@@ -256,7 +266,6 @@ class _RowTable:
             )
             and (self.color_weight is None or self._has_valid_color_weights(self.color_weight))
         )
-
 
     def _has_valid_color_weights(self, color_weight: np.ndarray) -> bool:
         """Finite, not negative, and positive only for a color that a galaxy can have."""
@@ -400,6 +409,29 @@ def _pick(prior: np.ndarray, log_likelihood: np.ndarray, rng: np.random.Generato
     return int(np.searchsorted(cumulative, rng.random() * cumulative[-1], side="right"))
 
 
+def _noise_removal(payload: dict[str, Any], version: int) -> str:
+    """How the model removes the noise: named in version 3, one Gaussian before."""
+    name = payload.get("noise_removal", ONE_GAUSSIAN if version < 3 else None)
+    if name not in COLOR_SFR_NOISE_REMOVALS or (version < 3 and name != ONE_GAUSSIAN):
+        raise ValueError(f"colour+SFR model version {version} cannot remove noise with {name!r}")
+    return name
+
+
+def _faint_limit(payload: dict[str, Any], version: int) -> float:
+    """The magnitude beyond which galaxies get the colors at it; infinite with ``deepest_rows``."""
+    name = payload.get("faint_colors", DEEPEST_ROWS if version < 3 else None)
+    if name not in COLOR_SFR_FAINT_COLORS or (version < 3 and name != DEEPEST_ROWS):
+        raise ValueError(f"colour+SFR model version {version} cannot take faint colours from {name!r}")
+    limit = payload.get("faint_limit_mag")
+    if name == DEEPEST_ROWS:
+        if limit is not None:
+            raise ValueError(f"colour+SFR model with {DEEPEST_ROWS!r} has a faint limit, {limit}")
+        return math.inf
+    if limit is None or not math.isfinite(float(limit)):
+        raise ValueError(f"colour+SFR faint limit {limit} must be a finite magnitude")
+    return float(limit)
+
+
 class ConditionalColorSFRSampler:
     """Load-time-validated forest sampler over real catalog rows."""
 
@@ -409,10 +441,9 @@ class ConditionalColorSFRSampler:
             raise ValueError("colour+SFR model has an unsupported version")
         if payload.get("kind") != COLOR_SFR_MODEL_KIND:
             raise ValueError("colour+SFR model has the wrong kind")
-        noise_removal = payload.get("noise_removal", ONE_GAUSSIAN)
-        if noise_removal != (MEASURED_COLORS if self.version >= 3 else ONE_GAUSSIAN):
-            raise ValueError(
-                f"colour+SFR model version {self.version} cannot remove noise with {noise_removal!r}")
+        noise_removal = _noise_removal(payload, self.version)
+        self.faint_limit_mag = _faint_limit(payload, self.version)
+        self._feature_limit = np.array([self.faint_limit_mag, math.inf, math.inf])
         self.calibration_fingerprint = str(
             payload.get("calibration_fingerprint") or ""
         )
@@ -428,12 +459,9 @@ class ConditionalColorSFRSampler:
         if not np.isfinite(self.ratio_floor) or self.ratio_floor <= 0.0:
             raise ValueError("colour+SFR ratio floor must be positive")
 
-        self.faint_limit_mag = float(payload.get("faint_limit_mag", math.inf))
-        if math.isnan(self.faint_limit_mag) or (self.version >= 3 and math.isinf(self.faint_limit_mag)):
-            raise ValueError(f"colour+SFR faint limit {self.faint_limit_mag} must be a finite magnitude")
-        self._feature_limit = np.array([self.faint_limit_mag, math.inf, math.inf])
         self.row_count = int(payload.get("row_count") or 0)
-        self._rows = _RowTable.decode(payload.get("rows") or {}, self.row_count, self.version)
+        self._rows = _RowTable.decode(
+            payload.get("rows") or {}, self.row_count, self.version, noise_removal)
         self._imputation = _RadiusImputation.from_payload(payload.get("re_imputation") or {})
         trees = payload.get("trees")
         if not isinstance(trees, (list, tuple)) or not trees:
@@ -619,6 +647,18 @@ class ConditionalColorSFRSampler:
         picked = _pick(prior, self._rows.log_likelihood(row, candidates), rng)
         return self._rows.ratio[candidates[picked]], pooled
 
+    def _sfr_lenders(
+        self, rows: np.ndarray, weights: np.ndarray, pooling: str,
+    ) -> tuple[np.ndarray, np.ndarray, str]:
+        """The rows that can lend their SFR, the probability of each, and the pooling label.
+
+        They are those of ``rows`` with a known SFR, or, if there is none, those of the whole catalog.
+        """
+        valid = self._rows.sfr_valid[rows]
+        if np.any(valid):
+            return rows[valid], weights[valid] / np.sum(weights[valid]), pooling
+        return *self._sfr_pool, f"{pooling}+global_sfr_pool"
+
     def _draw_measured_color(
         self, rows: np.ndarray, weights: np.ndarray, rng: np.random.Generator, *, pooling: str,
     ) -> ColorSFRDraw:
@@ -629,12 +669,8 @@ class ConditionalColorSFRSampler:
             pooling = f"{pooling}+global_color_pool"
         sfr_row = row
         if not self._rows.sfr_valid[row]:
-            valid = self._rows.sfr_valid[rows]
-            lenders, lender_weight = rows[valid], weights[valid]
-            if not lenders.size:
-                pooling = f"{pooling}+global_sfr_pool"
-                lenders, lender_weight = self._sfr_pool
-            sfr_row = int(lenders[_pick(lender_weight, self._rows.log_likelihood(row, lenders), rng)])
+            lenders, probability, pooling = self._sfr_lenders(rows, weights, pooling)
+            sfr_row = int(lenders[_pick(probability, self._rows.log_likelihood(row, lenders), rng)])
         return self._finished(ratios, row, sfr_row, rows, pooling)
 
     def _draw(
@@ -651,19 +687,10 @@ class ConditionalColorSFRSampler:
         pick = int(rng.choice(rows.size, p=probability))
         row = int(rows[pick])
         ratios = self._deconvolved_ratios(rows, weights, row, rng)
-        if self._rows.sfr_valid[row]:
-            sfr_row = row
-        else:
-            valid = self._rows.sfr_valid[rows]
-            if np.any(valid):
-                valid_probability = weights[valid] / np.sum(weights[valid])
-                sfr_row = int(rows[valid][int(
-                    rng.choice(int(np.sum(valid)), p=valid_probability)
-                )])
-            else:
-                pooling = f"{pooling}+global_sfr_pool"
-                pool_rows, pool_probability = self._sfr_pool
-                sfr_row = int(pool_rows[int(rng.choice(pool_rows.size, p=pool_probability))])
+        sfr_row = row
+        if not self._rows.sfr_valid[row]:
+            lenders, probability, pooling = self._sfr_lenders(rows, weights, pooling)
+            sfr_row = int(lenders[int(rng.choice(lenders.size, p=probability))])
         return self._finished(ratios, row, sfr_row, rows, pooling)
 
     def _finished(

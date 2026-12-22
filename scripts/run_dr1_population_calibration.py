@@ -42,7 +42,9 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from euclid_polish.sky.generation.priors.conditional_color_sfr import (  # noqa: E402
-    COLOR_SFR_NOISE_REMOVAL_VERSIONS,
+    COLOR_SFR_FAINT_COLORS,
+    COLOR_SFR_NOISE_REMOVALS,
+    DEEPEST_ROWS,
     ONE_GAUSSIAN,
 )
 from euclid_polish_lab.population.calibration.galaxy_fit import (
@@ -117,9 +119,10 @@ def catalogue() -> dict:
     return {k: meta.get(k) for k in ("rows", "cone_count", "area_arcmin2")}
 
 
-def galaxy_fit(color_noise_removal: str = ONE_GAUSSIAN) -> dict:
+def galaxy_fit(color_noise_removal: str = ONE_GAUSSIAN, faint_colors: str = DEEPEST_ROWS) -> dict:
     law = fit_q1_galaxy_aperture_counts()
-    candidate = fit_euclid_joint_galaxy_candidate(color_noise_removal=color_noise_removal)
+    candidate = fit_euclid_joint_galaxy_candidate(
+        color_noise_removal=color_noise_removal, faint_colors=faint_colors)
     try:
         build_galaxy_distributions()
     except Exception as exc:  # noqa: BLE001 - plots only; the candidate is written
@@ -174,17 +177,21 @@ def main() -> int:
                         help=f"comma-separated subset of {', '.join(STEPS)}")
     parser.add_argument("--keep-going", action="store_true",
                         help="run later steps even if one fails")
-    parser.add_argument("--color-noise-removal", choices=sorted(COLOR_SFR_NOISE_REMOVAL_VERSIONS),
+    parser.add_argument("--color-noise-removal", choices=COLOR_SFR_NOISE_REMOVALS,
                         default=ONE_GAUSSIAN,
                         help="how galaxy_fit removes the measurement noise from the colors; measured_colors "
                              "keeps the rare red galaxies that one_gaussian loses (default: %(default)s)")
+    parser.add_argument("--faint-colors", choices=COLOR_SFR_FAINT_COLORS, default=DEEPEST_ROWS,
+                        help="where galaxies beyond the fair color sample take their colors from; at_limit "
+                             "gives them the colors at its faint limit instead of those of the few, redder "
+                             "rows beyond it (default: %(default)s)")
     args = parser.parse_args()
     steps = [s.strip() for s in args.steps.split(",") if s.strip()]
     unknown = sorted(set(steps) - set(STEPS))
     if unknown:
         parser.error(f"unknown steps: {unknown}")
 
-    runners = {**RUNNERS, "galaxy_fit": partial(galaxy_fit, args.color_noise_removal)}
+    runners = {**RUNNERS, "galaxy_fit": partial(galaxy_fit, args.color_noise_removal, args.faint_colors)}
     os.environ[RELEASE_ENV] = "dr1"
     release = active_release()
     out_dir = population_dir()

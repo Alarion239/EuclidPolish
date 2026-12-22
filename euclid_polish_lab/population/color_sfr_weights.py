@@ -11,8 +11,8 @@ maximization finds the weights in each leaf of each tree, starting from the cata
 with ``L_ij`` the density of what row ``i`` measured if color ``j`` were its true one.
 
 The leaves of different trees overlap, so a row has one weight per tree. The model keeps their mean, relative
-to the catalog weight, as one factor per row. On held-out Q1 rows that single factor predicts the measured
-colors as well as the separate weights of all trees.
+to the catalog weight, as one factor per row. ``docs/decisions/population.md`` compares it with the separate
+weights on held-out rows.
 """
 
 from __future__ import annotations

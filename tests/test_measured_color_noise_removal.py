@@ -101,7 +101,7 @@ def test_the_ordinary_group_alone_stays_free_of_red_galaxies(tmp_path):
     assert np.mean(drawn_ratios(sampler)[:, 2] > RED_RATIO) < 0.002
 
 
-def test_galaxies_beyond_the_fair_sample_get_the_colors_at_its_limit(tmp_path):
+def catalog_with_a_red_faint_end(folder: Path) -> tuple[Path, Path]:
     """Beyond VIS 25 only one galaxy in twenty passes the S/N floor, and those are the red ones."""
     rng = np.random.default_rng(6)
     rows = synthetic_rows(4000, magnitude_range=(24.0, 26.0))
@@ -114,19 +114,60 @@ def test_galaxies_beyond_the_fair_sample_get_the_colors_at_its_limit(tmp_path):
         for band, ratio in zip("yjh", (9.0, 12.0, 16.0) if odd else (2.0, 2.4, 2.8), strict=True):
             row[f"flux_{band}_2fwhm_aper_uJy"] = flux * ratio * (1.0 + 0.1 * rng.standard_normal())
             row[f"fluxerr_{band}_2fwhm_aper_uJy"] = 0.1 * ratio * flux
-    catalog, meta = write_fixture_catalog(tmp_path, rows)
-    payload, _ = fit_conditional_color_sfr_payload(
-        catalog, meta, radius_law=fixture_radius_law(), noise_removal="measured_colors", tree_count=6,
-        min_leaf_weight=10.0)
+    return write_fixture_catalog(folder, rows)
 
-    def red_share(limit: float) -> float:
-        sampler, draw_rng = ConditionalColorSFRSampler({**payload, "faint_limit_mag": limit}), np.random.default_rng(1)
-        draws = [sampler.sample(27.0, RADIUS_ARCSEC, draw_rng) for _ in range(300)]
+
+@pytest.mark.parametrize("noise_removal", ["one_gaussian", "measured_colors"])
+def test_the_faint_colors_are_chosen_apart_from_the_noise_removal(tmp_path, noise_removal):
+    catalog, meta = catalog_with_a_red_faint_end(tmp_path)
+
+    def fit(**settings) -> dict:
+        return fit_conditional_color_sfr_payload(
+            catalog, meta, radius_law=fixture_radius_law(), noise_removal=noise_removal, tree_count=6,
+            min_leaf_weight=10.0, **settings)[0]
+
+    def red_share(payload: dict, magnitude: float) -> float:
+        sampler, rng = ConditionalColorSFRSampler(payload), np.random.default_rng(1)
+        draws = [sampler.sample(magnitude, RADIUS_ARCSEC, rng) for _ in range(300)]
         return float(np.mean([draw.ratio_h > RED_RATIO for draw in draws]))
 
-    assert payload["faint_limit_mag"] == pytest.approx(25.0, abs=0.11)
-    assert red_share(29.0) > 0.5
-    assert red_share(payload["faint_limit_mag"]) < 0.03
+    default, deepest = fit(), fit(faint_colors="deepest_rows")
+    at_limit = fit(faint_colors="at_limit")
+
+    assert json.dumps(default) == json.dumps(deepest)
+    assert "faint_limit_mag" not in deepest
+    assert red_share(deepest, 27.0) > 0.5
+    assert at_limit["faint_colors"] == "at_limit"
+    assert at_limit["faint_limit_mag"] == pytest.approx(25.0, abs=0.11)
+    assert red_share(at_limit, 27.0) < 0.03
+    assert at_limit["rows"] == deepest["rows"]
+    assert at_limit["calibration_fingerprint"] != deepest["calibration_fingerprint"]
+
+
+def test_a_model_that_older_code_would_misread_has_version_3(tmp_path):
+    """Code that knows versions 1 and 2 ignores the faint limit, so it must refuse the model."""
+    catalog, meta = catalog_with_a_red_faint_end(tmp_path)
+    settings = {"radius_law": fixture_radius_law(), "tree_count": 2, "min_leaf_weight": 50.0}
+
+    def fit(noise_removal: str, faint_colors: str) -> dict:
+        return fit_conditional_color_sfr_payload(
+            catalog, meta, noise_removal=noise_removal, faint_colors=faint_colors, **settings)[0]
+
+    assert fit("one_gaussian", "deepest_rows")["version"] == 2
+    payload = fit("one_gaussian", "at_limit")
+    assert payload["version"] == 3
+    assert (payload["noise_removal"], payload["faint_colors"]) == ("one_gaussian", "at_limit")
+    ConditionalColorSFRSampler(payload)
+    with pytest.raises(ValueError, match="version 2"):
+        ConditionalColorSFRSampler({**payload, "version": 2})
+    with pytest.raises(ValueError, match="limit"):
+        ConditionalColorSFRSampler({**payload, "faint_limit_mag": float("inf")})
+    with pytest.raises(ValueError, match="limit"):
+        ConditionalColorSFRSampler({**payload, "faint_colors": "deepest_rows"})
+    with pytest.raises(ValueError, match="nearest"):
+        ConditionalColorSFRSampler({**payload, "faint_colors": "nearest"})
+    with pytest.raises(ValueError, match="nearest"):
+        fit("one_gaussian", "nearest")
 
 
 def test_one_gaussian_is_the_default(tmp_path):
@@ -139,7 +180,7 @@ def test_one_gaussian_is_the_default(tmp_path):
     assert json.dumps(default) == json.dumps(named)
     assert default["version"] == 2
     assert "color_weight_sha256" not in default["rows"]
-    assert "noise_removal" not in default
+    assert not {"noise_removal", "faint_colors", "faint_limit_mag"} & set(default)
 
 
 def test_the_payload_names_its_method_and_survives_json(tmp_path):
@@ -147,6 +188,7 @@ def test_the_payload_names_its_method_and_survives_json(tmp_path):
                               min_leaf_weight=60.0)
     assert payload["version"] == 3
     assert payload["noise_removal"] == "measured_colors"
+    assert payload["faint_colors"] == "deepest_rows"
     assert payload["color_weight_iterations"] > 0
     again = ConditionalColorSFRSampler(json.loads(json.dumps(payload)))
     np.testing.assert_array_equal(drawn_ratios(sampler, draws=20), drawn_ratios(again, draws=20))

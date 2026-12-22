@@ -206,7 +206,7 @@ def representative_magnitude(magnitude: np.ndarray, selected: np.ndarray) -> flo
     """The magnitude beyond which fewer than half of the galaxies reach the VIS S/N floor.
 
     The few that still reach it have unusually small errors and are no fair sample of the galaxies of
-    their magnitude: in Q1, 17% of them are red (VIS-H > 2.5) at VIS 26, and 3% of all galaxies there.
+    their magnitude: more of them are red. ``docs/decisions/population.md`` has the shares.
 
     Parameters
     ----------

@@ -8,7 +8,12 @@ from typing import Any
 
 from euclid_polish.io.checksums import file_sha256
 from euclid_polish.io.tolerant import read_json
-from euclid_polish.sky.generation.priors.conditional_color_sfr import MEASURED_COLORS, ONE_GAUSSIAN
+from euclid_polish.sky.generation.priors.conditional_color_sfr import (
+    AT_LIMIT,
+    DEEPEST_ROWS,
+    MEASURED_COLORS,
+    ONE_GAUSSIAN,
+)
 from euclid_polish.sky.generation.priors.euclid_galaxy_prior import (
     JOINT_EUCLID_GALAXY_KIND,
     JOINT_EUCLID_GALAXY_VERSION,
@@ -37,17 +42,21 @@ _COLOR_NOISE_REMOVAL = {
 }
 
 
-def fit_euclid_joint_galaxy_candidate(*, color_noise_removal: str = ONE_GAUSSIAN) -> dict[str, Any]:
+def fit_euclid_joint_galaxy_candidate(
+    *, color_noise_removal: str = ONE_GAUSSIAN, faint_colors: str = DEEPEST_ROWS,
+) -> dict[str, Any]:
     """Fit the galaxy population to the stored Q1 queries and write it as the candidate.
 
     See :func:`euclid_joint_galaxy_payload`, which fits without writing.
     """
-    payload = euclid_joint_galaxy_payload(color_noise_removal=color_noise_removal)
+    payload = euclid_joint_galaxy_payload(color_noise_removal=color_noise_removal, faint_colors=faint_colors)
     write_artifact(joint_galaxy_candidate_path(), payload)
     return payload
 
 
-def euclid_joint_galaxy_payload(*, color_noise_removal: str = ONE_GAUSSIAN) -> dict[str, Any]:
+def euclid_joint_galaxy_payload(
+    *, color_noise_removal: str = ONE_GAUSSIAN, faint_colors: str = DEEPEST_ROWS,
+) -> dict[str, Any]:
     """Fit the galaxy population to the stored Q1 queries.
 
     The VIS counts give the brightness, the joint bins of magnitude and Sersic radius give the sizes, and a
@@ -57,7 +66,10 @@ def euclid_joint_galaxy_payload(*, color_noise_removal: str = ONE_GAUSSIAN) -> d
     ----------
     color_noise_removal : {"one_gaussian", "measured_colors"}
         How the measurement noise is removed from the colors. ``measured_colors`` keeps the galaxies with
-        rare colors, which ``one_gaussian`` takes for noise: 5 of 6 with VIS-H > 2.5 at VIS 24-25.6.
+        rare colors, such as the red ones, which ``one_gaussian`` takes for noise.
+    faint_colors : {"deepest_rows", "at_limit"}
+        Where the colors come from beyond the magnitude at which half of the galaxies reach the VIS S/N of the
+        color sample: the few rows beyond it, which are redder than the galaxies there, or the rows at it.
 
     Returns
     -------
@@ -66,7 +78,7 @@ def euclid_joint_galaxy_payload(*, color_noise_removal: str = ONE_GAUSSIAN) -> d
         calibration page, what the generator does with them, and where every number comes from.
     """
     survey = GalaxySurvey.read()
-    fit = _fit(survey, color_noise_removal)
+    fit = _fit(survey, color_noise_removal, faint_colors)
     core = {
         "version": JOINT_EUCLID_GALAXY_VERSION,
         "kind": JOINT_EUCLID_GALAXY_KIND,
@@ -86,7 +98,7 @@ def euclid_joint_galaxy_payload(*, color_noise_removal: str = ONE_GAUSSIAN) -> d
     return {**core, "fingerprint": fingerprint, "active": False}
 
 
-def _fit(survey: GalaxySurvey, color_noise_removal: str) -> GalaxyFit:
+def _fit(survey: GalaxySurvey, color_noise_removal: str, faint_colors: str) -> GalaxyFit:
     sizes = survey.sizes
     radius_law = fit_linear_conditional_radius_law_from_binned_counts(
         sizes.magnitude_edges, sizes.log_radius_edges, sizes.selected_radii, sizes.expected_radii)
@@ -108,6 +120,7 @@ def _fit(survey: GalaxySurvey, color_noise_removal: str) -> GalaxyFit:
         radius_law=radius_law,
         expected_catalog_version=census_files.CATALOG_VERSION,
         noise_removal=color_noise_removal,
+        faint_colors=faint_colors,
     )
     return GalaxyFit(
         magnitude_law=magnitude_law,
@@ -209,11 +222,13 @@ def _color_noise_removal(fit: GalaxyFit) -> str:
 
 def _color_provenance(fit: GalaxyFit) -> dict[str, Any]:
     model, diagnostics = fit.color_model, fit.color_diagnostics
+    beyond = (f"galaxies fainter than VIS {model['faint_limit_mag']:.1f} take the colours at that magnitude; "
+              if model.get("faint_colors") == AT_LIMIT else "")
     return {
         "colors": (
             "empirical NISP/VIS 2FWHM flux ratios plus PHZ SFR "
             "resampled from real Q1 rows through a conditional forest; "
-            f"measurement noise removed by {_COLOR_NOISE_REMOVAL[_color_noise_removal(fit)][1]}; "
+            f"measurement noise removed by {_COLOR_NOISE_REMOVAL[_color_noise_removal(fit)][1]}; {beyond}"
             "no per-galaxy redshift is assigned"
         ),
         "color_selection": model["selection"],
