@@ -208,6 +208,13 @@ was made with it off.
 | `psf_warp_center` | `"free"` | `"core"` | Sources moved by the warp |
 | `psf_negative_pixels` | `"clip"` | `"keep"` | 2% of the VIS light moved into a halo |
 
+Records and live training take the same settings: the flags of `scripts/run_pipeline.py` and of
+`scripts/train_ensemble.py` have the same names (`--lr-pixels`, `--source-noise`, ...), and `origin.json` records
+them. `--psf-wings halo_matched` changes the kernels before they are observed and turns
+`psf_negative_pixels="keep"` on. Live training stops if its rotation pool, or the validation records, have
+other wings, and if the pool was clipped although negative pixels stay. Its pools are in a folder of their
+own, named by `--psf-dir`.
+
 `defect_rates="measured"` draws from the same stream, but fewer defects take fewer numbers, so later draws of the
 field change.
 

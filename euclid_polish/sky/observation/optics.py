@@ -1,6 +1,6 @@
 """Optics of the observation model: point sources through a PSF without an FFT, and the step to LR pixels.
 
-The HR plane after the convolution becomes LR pixels in one of two ways, :data:`LR_PIXELS`:
+The HR plane after the convolution becomes LR pixels in one of two ways, the setting ``lr_pixels``:
 
 * ``"sum"`` adds the HR pixels inside an LR pixel. This is right for a kernel of the optics alone.
 * ``"center"`` reads the plane at the center of every LR pixel. This is right for a kernel measured on LR
@@ -24,19 +24,9 @@ from euclid_polish.image import Image
 from euclid_polish.psf import PSF
 from euclid_polish.psf.model import EnsemblePSF, PSFModel
 
-#: How the convolved HR plane becomes LR pixels.
-LR_PIXELS = ("sum", "center")
-
 #: Taps on each side of an LR pixel center. The weights of a cubic spline fall by 2 - sqrt(3) = 0.27 per
 #: pixel, so the first one left out is below the rounding error of float32.
 _HALF_TAPS = 12
-
-
-def check_lr_pixels(value: str) -> str:
-    """Return ``value`` if it is one of :data:`LR_PIXELS`, else raise ValueError."""
-    if value not in LR_PIXELS:
-        raise ValueError(f"lr_pixels must be 'sum' or 'center', got {value!r}")
-    return value
 
 
 def contains_lr_pixel(psf: PSF) -> bool:

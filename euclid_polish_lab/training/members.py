@@ -14,7 +14,7 @@ from dataclasses import dataclass, fields, replace
 from os import PathLike
 from typing import Any
 
-from euclid_polish.forward.record_sets.provenance import record_noise_model
+from euclid_polish.forward.record_sets.provenance import record_noise_model, record_psf_wings
 from euclid_polish.sky.observation.noise import NOISE_MODEL
 from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import POLISH, RETIRED
@@ -22,6 +22,7 @@ from euclid_polish.training.origin import checkpoint_exists, read_origin
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings, run_wide_settings
 from euclid_polish.training.settings import (
     FACTS,
+    OBSERVATION_CORRECTIONS,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
@@ -147,6 +148,9 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             yield f"nisp_artefacts={self.nisp_artefacts}"
         if self.forward_onthefly:
             yield f"blank_pixels={self.blank_pixels}"
+            for name in OBSERVATION_CORRECTIONS:
+                if getattr(self, name) != FACTS[name].absent:
+                    yield f"{name}={getattr(self, name)}"
             if self.bright_stars != "off":
                 yield f"bright_stars={self.bright_stars}"
 
@@ -480,6 +484,20 @@ def require_current_validation_noise_model(specs: Iterable[MemberTrainSpec], val
             "dirty_validate was generated with noise model "
             f"{observed or 'unrecorded'}, but on-the-fly training uses "
             f"{NOISE_MODEL}; regenerate the validation split")
+
+
+def require_matching_psf_wings(specs: Iterable[MemberTrainSpec], validation_path: str) -> None:
+    """Live training has to validate on records whose PSFs have the wings that it trains with."""
+    live = [spec for spec in specs if spec.forward_onthefly]
+    if not live:
+        return
+    recorded = record_psf_wings(validation_path)
+    for spec in live:
+        if spec.psf_wings != recorded:
+            raise ValueError(
+                f"{spec.name} trains with psf_wings={spec.psf_wings!r}, but dirty_validate was observed with "
+                f"{recorded!r}; regenerate the validation split with run_pipeline.py --psf-wings "
+                f"{spec.psf_wings}")
 
 
 def require_matching_record_noise_models(specs: Iterable[MemberTrainSpec], training_path: str,

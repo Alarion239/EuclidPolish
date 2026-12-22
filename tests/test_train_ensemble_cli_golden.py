@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from tests.golden.added import without_added
 from tests.golden.make_train_ensemble_cli_golden import COMMAND_LINES, REFERENCE, describe
 from tests.golden.retired import without_retired
 
@@ -21,6 +22,16 @@ OTHER_FLAGS = {
     "member_spec": ("_StoreAction", "", None),
     "plateau_lr_enabled": ("_StoreAction", 0, None),
 }
+#: Flags that the program has gained: ``(action, default, choices)``.
+NEW_FLAGS = {
+    "psf_dir": ("_StoreAction", None, None),
+    "lr_pixels": ("_StoreAction", "sum", ["sum", "center"]),
+    "source_noise": ("_StoreAction", "photon", ["photon", "mer_rms", "smooth_light"]),
+    "defect_rates": ("_StoreAction", "nominal", ["nominal", "measured"]),
+    "psf_warp_center": ("_StoreAction", "free", ["free", "core"]),
+    "psf_negative_pixels": ("_StoreAction", "clip", ["clip", "keep"]),
+    "psf_wings": ("_StoreAction", "as_measured", ["as_measured", "halo_matched"]),
+}
 
 
 @pytest.fixture(scope="module")
@@ -33,10 +44,10 @@ def test_the_flags_and_their_help_are_unchanged(both: tuple[dict, dict]) -> None
     now, reference = ({flag["name"]: flag for flag in side["flags"]} for side in both)
     assert [name for name in now if name in reference] == list(reference)
     assert {name: now[name] for name in reference} == reference
-    assert now.keys() - reference.keys() == OTHER_FLAGS.keys()
+    assert now.keys() - reference.keys() == OTHER_FLAGS.keys() | NEW_FLAGS.keys()
 
 
-@pytest.mark.parametrize(("name", "expected"), OTHER_FLAGS.items())
+@pytest.mark.parametrize(("name", "expected"), (OTHER_FLAGS | NEW_FLAGS).items())
 def test_a_flag_keeps_its_type_and_default(name: str, expected: tuple, both: tuple[dict, dict]) -> None:
     flag, = (flag for flag in both[0]["flags"] if flag["name"] == name)
     assert (flag["action"], flag["default"], flag["choices"]) == expected
@@ -45,4 +56,6 @@ def test_a_flag_keeps_its_type_and_default(name: str, expected: tuple, both: tup
 @pytest.mark.parametrize("line", COMMAND_LINES)
 def test_a_command_line_parses_as_before(line: str, both: tuple[dict, dict]) -> None:
     now, reference = both
-    assert now["parsed"][line] == without_retired(reference["parsed"][line])
+    parsed = without_added(now["parsed"][line])
+    assert parsed.pop("psf_dir", None) is None
+    assert parsed == without_retired(reference["parsed"][line])

@@ -57,6 +57,9 @@ from euclid_polish.sky.generation.sky_config import default_radius_manifest_path
 from euclid_polish.sky.generation.sky_simulator import SkySimulatorConfig
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
+from euclid_polish.sky.observation.defect_rates import DEFECT_RATES
+from euclid_polish.sky.observation.kernel_choices import LR_PIXELS, NEGATIVE_PIXELS, WARP_CENTERS
+from euclid_polish.sky.observation.noise import SOURCE_NOISE
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulatorConfig
 from euclid_polish.sky.observation.psf_wings import AS_MEASURED, PSF_WINGS
 from euclid_polish.tng import box_face
@@ -115,6 +118,28 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--psf-wings", choices=PSF_WINGS, default=AS_MEASURED,
                     help="'halo_matched' subtracts the flat pedestal of the "
                          "measured kernels when they are loaded. Default %(default)s.")
+    ap.add_argument("--lr-pixels", choices=LR_PIXELS, default=ObservationSimulatorConfig.lr_pixels,
+                    help="Sum the HR pixels of an LR pixel, or read the "
+                         "convolved scene at its center. Default %(default)s.")
+    ap.add_argument("--source-noise", choices=SOURCE_NOISE,
+                    default=ObservationSimulatorConfig.source_noise,
+                    help="Noise that the light of sources adds: photon noise, "
+                         "or as in the mosaics, by MER's RMS maps or by the "
+                         "scatter of smooth galaxy light. Default %(default)s.")
+    ap.add_argument("--defect-rates", choices=DEFECT_RATES,
+                    default=ObservationSimulatorConfig.defect_rates,
+                    help="Cosmic rays, hot and dead pixels at the nominal rates "
+                         "or at those measured on DR1. Default %(default)s.")
+    ap.add_argument("--psf-warp-center", choices=WARP_CENTERS,
+                    default=ObservationSimulatorConfig.psf_warp_center,
+                    help="Let the PSF warp move the sources, or keep their core "
+                         "in place; 'core' needs --psf-warp-alpha-max of at "
+                         "most 20. Default %(default)s.")
+    ap.add_argument("--psf-negative-pixels", choices=NEGATIVE_PIXELS,
+                    default=ObservationSimulatorConfig.psf_negative_pixels,
+                    help="What the roll and the warp do with negative pixels of a "
+                         "kernel. Kernels with corrected wings always keep "
+                         "them. Default %(default)s.")
     ap.add_argument("--psf-warp-prob", type=float,
                     default=RECIPES["training"]["psf_warp_prob"],
                     help="Probability that each generated dirty exposure "
@@ -495,6 +520,11 @@ def _observation_config_from_args(args: argparse.Namespace) -> ObservationSimula
         psf_warp_sigma=args.psf_warp_sigma,
         saturation_mask_prob=args.saturation_mask_prob,
         blank_pixels=args.blank_pixels,
+        lr_pixels=args.lr_pixels,
+        source_noise=args.source_noise,
+        defect_rates=args.defect_rates,
+        psf_warp_center=args.psf_warp_center,
+        psf_negative_pixels=args.psf_negative_pixels,
         bright_star_far_field=stars["bright_star_far_field"],
         nisp_psf_taper=stars["nisp_psf_taper"],
         off_field_stars=stars["off_field_stars"],

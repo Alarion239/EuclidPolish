@@ -26,6 +26,12 @@
   "noise_texture_jitter": false,
   "nisp_artefacts": "off",
   "blank_pixels": "dr1_light2",
+  "lr_pixels": "sum",
+  "source_noise": "photon",
+  "defect_rates": "nominal",
+  "psf_warp_center": "free",
+  "psf_negative_pixels": "clip",
+  "psf_wings": "as_measured",
   "bright_stars": "off",
   "crops_per_field": 8,
   "hr_crop_size": 256,
@@ -876,6 +882,211 @@
         "dr1_light",
         "dr1_light2",
         "off"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "lr_pixels",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "sum",
+        "center"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "source_noise",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "photon",
+        "mer_rms",
+        "smooth_light"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "defect_rates",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "nominal",
+        "measured"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_warp_center",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "free",
+        "core"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_negative_pixels",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "clip",
+        "keep"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
+    "psf_wings",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "as_measured",
+        "halo_matched"
        ]
       ]
      ]
@@ -2379,6 +2590,114 @@
     ]
    ]
   },
+  "lr_pixels": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "sum"
+    ]
+   ]
+  },
+  "source_noise": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "photon"
+    ]
+   ]
+  },
+  "defect_rates": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "nominal"
+    ]
+   ]
+  },
+  "psf_warp_center": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "free"
+    ]
+   ]
+  },
+  "psf_negative_pixels": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "clip"
+    ]
+   ]
+  },
+  "psf_wings": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     "as_measured"
+    ]
+   ]
+  },
   "bright_stars": {
    "dict": [
     [
@@ -3066,6 +3385,11 @@
   "smooth_light_prob": 0.0,
   "nisp_artefacts_mode": "off",
   "blank_pixels": "dr1_light2",
+  "lr_pixels": "sum",
+  "source_noise": "photon",
+  "defect_rates": "nominal",
+  "psf_warp_center": "free",
+  "psf_negative_pixels": "clip",
   "bright_star_far_field": false,
   "nisp_psf_taper": false,
   "off_field_stars": false,
@@ -3075,7 +3399,9 @@
   "simulator": null
  },
  "member_psf_sets": {
-  "psf_subset": null
+  "psf_subset": null,
+  "psf_wings": "as_measured",
+  "keep_negative_pixels": false
  },
  "_Observation": {
   "add_noise": true,
@@ -3088,6 +3414,11 @@
   "saturation_mask_prob": 0.2,
   "noise_texture_jitter": false,
   "blank_pixels": "dr1_light2",
+  "lr_pixels": "sum",
+  "source_noise": "photon",
+  "defect_rates": "nominal",
+  "psf_warp_center": "free",
+  "psf_negative_pixels": "clip",
   "bright_star_far_field": false,
   "nisp_psf_taper": false,
   "off_field_stars": false,
@@ -4001,6 +4332,12 @@
   "noise_texture_jitter": false,
   "nisp_artefacts": "off",
   "blank_pixels": "dr1_light2",
+  "lr_pixels": "sum",
+  "source_noise": "photon",
+  "defect_rates": "nominal",
+  "psf_warp_center": "free",
+  "psf_negative_pixels": "clip",
+  "psf_wings": "as_measured",
   "bright_stars": "off",
   "isotropy_penalty": 0.0,
   "isotropy_knee": null,

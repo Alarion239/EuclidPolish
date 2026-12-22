@@ -11,7 +11,8 @@ from euclid_polish.forward.base import Observation, ObservationModel, check_scen
 from euclid_polish.image import Image, Role
 from euclid_polish.instrument import EUCLID, Instrument
 from euclid_polish.psf.model import as_psf_model, on_hr_grid
-from euclid_polish.sky.observation.optics import PixelReading, check_lr_pixels, convolve_stars
+from euclid_polish.sky.observation.kernel_choices import check_lr_pixels
+from euclid_polish.sky.observation.optics import PixelReading, convolve_stars
 from euclid_polish.sky.observation.parts import (
     Artifact,
     NoiseModel,

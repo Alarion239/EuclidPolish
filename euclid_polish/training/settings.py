@@ -27,9 +27,18 @@ from typing import Any, get_args, get_origin, get_type_hints
 # lowest layer, can import; its reason is written there. Other defaults are literals of their fields or
 # constants of the code that uses them.
 from euclid_polish import _training_defaults as defaults
+from euclid_polish._psf_wing_names import AS_MEASURED, PSF_WINGS
 from euclid_polish.forward.recipes import TRAIN_SATURATION_MASK_PROB_MAX
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.blank_pixels import blank_pixel_releases
+from euclid_polish.sky.observation.defect_rates import DEFECT_RATES
+from euclid_polish.sky.observation.kernel_choices import (
+    LR_PIXELS,
+    NEGATIVE_PIXELS,
+    WARP_CENTERS,
+    check_warp_center,
+)
+from euclid_polish.sky.observation.noise import SOURCE_NOISE
 from euclid_polish.training import smooth_light, target_blur
 from euclid_polish.training.kinds import LOSSES, POLISH, loss_for, network_kind
 from euclid_polish.training.setting_checks import (
@@ -376,6 +385,19 @@ class PenaltySettings(Settings):
               "(a .npy of real LR tiles)")
 
 
+def _correction(choices: tuple[str, ...], *, absent: str) -> Any:
+    """The field of a correction of the live observation; the first word is the default and corrects nothing.
+
+    ``absent`` is the word of the records and networks that are older than the setting.
+    """
+    return _choice(choices[0], choices, switch="forward_onthefly", absent=absent)
+
+
+#: The corrections of the observation; each is off by default.
+OBSERVATION_CORRECTIONS = ("lr_pixels", "source_noise", "defect_rates", "psf_warp_center",
+                           "psf_negative_pixels", "psf_wings")
+
+
 @dataclass(frozen=True)
 class ObservationSettings(Settings):
     """The simulated observation of a scene.
@@ -404,6 +426,20 @@ class ObservationSettings(Settings):
     blank_pixels : str
         Blank the pixels that no exposure measured, at the rates of this Euclid release (``"dr1_light2"``,
         ``"q1"``, ...). ``"off"``: none.
+    lr_pixels : {"sum", "center"}
+        How the convolved scene becomes low-resolution pixels. ``"center"`` does not apply the pixel twice.
+    source_noise : {"photon", "mer_rms", "smooth_light"}
+        Noise that the light of sources adds: photon noise, or that of the real mosaics, measured in two ways.
+    defect_rates : {"nominal", "measured"}
+        ``"measured"``: cosmic rays, hot and dead pixels as often as in DR1 mosaics.
+    psf_warp_center : {"free", "core"}
+        ``"core"``: the PSF warp leaves the sources in place. ``psf_warp_alpha_max`` is then at most 20.
+    psf_negative_pixels : {"clip", "keep"}
+        ``"keep"``: negative pixels in the wings of the PSFs stay, so that no halo appears. It needs a
+        rotation pool that kept them.
+    psf_wings : {"as_measured", "halo_matched"}
+        ``"halo_matched"``: the flat pedestal of the measured PSFs is gone. It needs a rotation pool built so,
+        and sets ``psf_negative_pixels`` to ``"keep"``.
     bright_stars : str
         Bright-star effects: ``"off"``, ``"on"`` or a comma list, see
         :func:`~euclid_polish.sky.observation.bright_star_recipe.parse_bright_star_recipe`.
@@ -422,9 +458,28 @@ class ObservationSettings(Settings):
         recorded_with={"nisp_artefacts_input_version": nisp_artefacts.INPUT_VERSION})
     blank_pixels: str = _choice(defaults.BLANK_PIXELS, (*blank_pixel_releases(), "off"),
                                 blank_pixel_release, switch="forward_onthefly", absent="off")
+    lr_pixels: str = _correction(LR_PIXELS, absent="sum")
+    source_noise: str = _correction(SOURCE_NOISE, absent="photon")
+    defect_rates: str = _correction(DEFECT_RATES, absent="nominal")
+    psf_warp_center: str = _correction(WARP_CENTERS, absent="free")
+    psf_negative_pixels: str = _correction(NEGATIVE_PIXELS, absent="clip")
+    psf_wings: str = _correction(PSF_WINGS, absent="as_measured")
     bright_stars: str = _setting("off", bright_star_recipe, switch="forward_onthefly", absent="off")
 
+    @property
+    def keeps_negative_pixels(self) -> bool:
+        """bool : Whether the PSFs keep negative pixels. Without the pedestal the wings are noise of both
+        signs, so matched wings always do."""
+        return self.psf_negative_pixels == "keep" or self.psf_wings != AS_MEASURED
+
     def _check_together(self) -> None:
+        for name in OBSERVATION_CORRECTIONS:
+            need(self.forward_onthefly or getattr(self, name) == FACTS[name].absent,
+                 f"{name}={getattr(self, name)!r} needs the live (on-the-fly) forward model: "
+                 "forward_onthefly")
+        check_warp_center(self.psf_warp_center, self.psf_warp_alpha_max)
+        if self.keeps_negative_pixels:
+            object.__setattr__(self, "psf_negative_pixels", "keep")
         for name in ("noise_texture_jitter", "nisp_artefacts", "bright_stars"):
             value = getattr(self, name)
             need(self.forward_onthefly or value in (False, "off"),

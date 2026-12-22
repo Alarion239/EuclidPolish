@@ -23,7 +23,7 @@ from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import RealEquivariance, load_real_tiles, real_crop_dataset
-from euclid_polish.training.forward_onthefly import OnTheFlyForward
+from euclid_polish.training.forward_onthefly import OnTheFlyForward, observation_keywords
 from euclid_polish.training.inference import member_search_dirs
 from euclid_polish.training.isotropy import MultiScaleIsotropy
 from euclid_polish.training.kinds import without_retired
@@ -37,6 +37,7 @@ from euclid_polish.training.settings import (
     FACTS,
     GROUP_OF,
     LEARNED_KNEE_BOUNDS_E,
+    OBSERVATION_CORRECTIONS,
     TRAIN_GALAXY_FLUX_SCALE_RANGE,
     ExecutionSettings,
     LossSettings,
@@ -225,13 +226,18 @@ def live_forward(settings: TrainSettings, psf_sets: dict[str, PSFSet], psf_note:
     ----------
     settings : TrainSettings
     psf_sets : dict of str to PSFSet
-        PSFs per band name.
+        PSFs per band name, with the wings that the settings name.
     psf_note : str
         Where they come from, for the log.
     seed : int or None
         Seed of the random scenes.
     scale : int
         HR pixels along the side of an LR pixel.
+
+    Raises
+    ------
+    ValueError
+        If the kernels were clipped and the settings keep negative pixels, or the other way round.
     """
     print(f"  on-the-fly forward: {psf_note} · "
           f"{settings.crops_per_field} × {settings.hr_crop_size}px HR crops/field · "
@@ -245,22 +251,27 @@ def live_forward(settings: TrainSettings, psf_sets: dict[str, PSFSet], psf_note:
         crops_per_field=settings.crops_per_field,
         hr_crop_size=settings.hr_crop_size,
         scale=scale,
-        psf_warp_prob=settings.psf_warp_prob,
-        psf_warp_alpha_max=settings.psf_warp_alpha_max,
-        psf_warp_sigma=settings.psf_warp_sigma,
-        saturation_mask_prob=settings.saturation_mask_prob,
         target_fwhm_arcsec=settings.target_psf_fwhm_arcsec,
         star_prior_payload=settings.star_prior_payload,
-        noise_texture_jitter=settings.noise_texture_jitter,
         galaxy_blur_prob=settings.galaxy_blur_prob,
         galaxy_blur_fwhm_max_arcsec=settings.galaxy_blur_fwhm_max,
         galaxy_flux_scale_prob=settings.galaxy_flux_scale_prob,
         smooth_light_prob=settings.smooth_light_prob,
         nisp_artefacts_mode=settings.nisp_artefacts,
-        blank_pixels=settings.blank_pixels,
-        **bright_star_kwargs(settings.bright_stars))
+        **{**bright_star_kwargs(settings.bright_stars), **observation_keywords(settings)})
+    if forward.keeps_negative_pixels != settings.keeps_negative_pixels:
+        raise ValueError("the kernels keep their negative pixels, but psf_negative_pixels is 'clip', which "
+                         "origin.json would record; train with psf_negative_pixels='keep'")
+    _print_corrections(settings)
     _print_live_forward(forward, settings.bright_stars)
     return forward
+
+
+def _print_corrections(settings: TrainSettings) -> None:
+    on = [f"{name}={getattr(settings, name)}" for name in OBSERVATION_CORRECTIONS
+          if getattr(settings, name) != FACTS[name].absent]
+    if on:
+        print("  corrections of the observation: " + ", ".join(on))
 
 
 def _print_live_forward(forward: OnTheFlyForward, bright_stars: str) -> None:

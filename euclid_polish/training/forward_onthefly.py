@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import threading
 from dataclasses import dataclass, fields
+from typing import Any
 
 import numpy as np
 
@@ -44,7 +45,7 @@ from euclid_polish.sky.generation.stellar_sed import (
 from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.bright_star_recipe import (
     TRAIN_INFIELD_BRIGHT_MAG_MIN,
-    bright_star_kwargs,  # noqa: F401  # scripts of the user import it from here
+    bright_star_kwargs,
 )
 from euclid_polish.sky.observation.noise import NoiseTextureJitter
 from euclid_polish.sky.observation.observation_simulator import (
@@ -158,37 +159,66 @@ class _Observation:
     saturation_mask_prob: float = ObservationSettings.saturation_mask_prob
     noise_texture_jitter: bool = ObservationSettings.noise_texture_jitter
     blank_pixels: str | None = ObservationSettings.blank_pixels
+    lr_pixels: str = ObservationSettings.lr_pixels
+    source_noise: str = ObservationSettings.source_noise
+    defect_rates: str = ObservationSettings.defect_rates
+    psf_warp_center: str = ObservationSettings.psf_warp_center
+    psf_negative_pixels: str = ObservationSettings.psf_negative_pixels
     bright_star_far_field: bool = RECIPES["training"]["bright_star_far_field"]
     nisp_psf_taper: bool = RECIPES["training"]["nisp_psf_taper"]
     off_field_stars: bool = RECIPES["training"]["off_field_stars"]
     bright_star_trails: bool = RECIPES["training"]["bright_star_trails"]
 
-    def simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
-        """Return the simulator of this observation."""
+    def config(self) -> ObservationSimulatorConfig:
+        """Return the settings of the simulator of this observation."""
         release = None if self.blank_pixels in (None, "", "off") else self.blank_pixels
         jitter = self.noise_texture_jitter
-        return ObservationSimulator(
-            psf_sets_by_band=psf_sets,
-            config=ObservationSimulatorConfig(
-                hr_pixel_scale=self.pixel_scale_arcsec,
-                add_noise=self.add_noise, add_artifacts=self.add_artifacts,
-                add_saturation=self.add_saturation,
-                psf_warp_prob=self.psf_warp_prob,
-                psf_warp_alpha_max=self.psf_warp_alpha_max,
-                psf_warp_sigma=self.psf_warp_sigma,
-                saturation_mask_prob=check_setting("saturation_mask_prob", self.saturation_mask_prob),
-                noise_texture_exposures=NoiseTextureJitter.exposures if jitter else None,
-                noise_texture_white_max=NoiseTextureJitter.white_max if jitter else 0.0,
-                blank_pixels=release,
-                bright_star_far_field=self.bright_star_far_field,
-                nisp_psf_taper=self.nisp_psf_taper,
-                off_field_stars=self.off_field_stars,
-                bright_star_trails=self.bright_star_trails and release is not None,
-            ))
+        return ObservationSimulatorConfig(
+            hr_pixel_scale=self.pixel_scale_arcsec,
+            add_noise=self.add_noise, add_artifacts=self.add_artifacts,
+            add_saturation=self.add_saturation,
+            psf_warp_prob=self.psf_warp_prob,
+            psf_warp_alpha_max=self.psf_warp_alpha_max,
+            psf_warp_sigma=self.psf_warp_sigma,
+            saturation_mask_prob=check_setting("saturation_mask_prob", self.saturation_mask_prob),
+            noise_texture_exposures=NoiseTextureJitter.exposures if jitter else None,
+            noise_texture_white_max=NoiseTextureJitter.white_max if jitter else 0.0,
+            blank_pixels=release,
+            lr_pixels=self.lr_pixels, source_noise=self.source_noise, defect_rates=self.defect_rates,
+            psf_warp_center=self.psf_warp_center, psf_negative_pixels=self.psf_negative_pixels,
+            bright_star_far_field=self.bright_star_far_field,
+            nisp_psf_taper=self.nisp_psf_taper,
+            off_field_stars=self.off_field_stars,
+            bright_star_trails=self.bright_star_trails and release is not None,
+        )
+
+    def simulator(self, psf_sets: dict[str, PSFSet]) -> ObservationSimulator:
+        """Return the simulator of this observation."""
+        clipped = [name for name, kernels in psf_sets.items() if not kernels.signed]
+        if self.psf_negative_pixels == "keep" and clipped:
+            raise ValueError(
+                f"psf_negative_pixels='keep' needs kernels that were not clipped when they were rolled, and "
+                f"those of {', '.join(clipped)} do not say so. Build the rotation pool with "
+                "scripts/pregenerate_psf_rotations.py --keep-negative-pixels, or mark kernels of your own "
+                "with PSFSet.as_signed()")
+        return ObservationSimulator(psf_sets_by_band=psf_sets, config=self.config())
 
     def changed(self) -> list[str]:
         """Return the names of the keywords that are not at their default."""
         return [item.name for item in fields(self) if getattr(self, item.name) != item.default]
+
+
+def observation_keywords(settings: ObservationSettings) -> dict[str, Any]:
+    """Return the keywords of :class:`OnTheFlyForward` that say how training with these settings observes."""
+    recipe = {**bright_star_kwargs(settings.bright_stars),
+              "psf_negative_pixels": "keep" if settings.keeps_negative_pixels else "clip"}
+    return {item.name: recipe[item.name] if item.name in recipe else getattr(settings, item.name)
+            for item in fields(_Observation) if item.name in recipe or hasattr(settings, item.name)}
+
+
+def live_observation(settings: ObservationSettings) -> ObservationSimulatorConfig:
+    """Return the observation of live training with these settings, to compare it with that of records."""
+    return _Observation(**observation_keywords(settings)).config()
 
 
 class OnTheFlyForward:
@@ -242,6 +272,10 @@ class OnTheFlyForward:
         them as the viewer does; ``"mask"`` only masks. The network then trains on what the viewer gives it.
     blank_pixels : str or None, optional
         Release of the blank pixels. None or ``"off"`` gives the rectangular saturation blackout.
+    lr_pixels, source_noise, defect_rates, psf_warp_center, psf_negative_pixels : str, optional
+        Corrections of the observation, off by default, see
+        :class:`~euclid_polish.sky.observation.observation_simulator.ObservationSimulatorConfig`.
+        ``psf_negative_pixels="keep"`` needs ``psf_sets`` whose rolls kept them.
     bright_star_far_field, nisp_psf_taper, off_field_stars, bright_star_trails : bool, optional
         Pieces of the bright-star recipe. Trails need ``blank_pixels`` and are off without them.
     infield_bright_stars : bool, optional
@@ -286,6 +320,11 @@ class OnTheFlyForward:
         smooth_light_prob: float = SceneSettings.smooth_light_prob,
         nisp_artefacts_mode: str = ObservationSettings.nisp_artefacts,
         blank_pixels: str | None = _Observation.blank_pixels,
+        lr_pixels: str = _Observation.lr_pixels,
+        source_noise: str = _Observation.source_noise,
+        defect_rates: str = _Observation.defect_rates,
+        psf_warp_center: str = _Observation.psf_warp_center,
+        psf_negative_pixels: str = _Observation.psf_negative_pixels,
         bright_star_far_field: bool = _Observation.bright_star_far_field,
         nisp_psf_taper: bool = _Observation.nisp_psf_taper,
         off_field_stars: bool = _Observation.off_field_stars,
@@ -299,7 +338,9 @@ class OnTheFlyForward:
             pixel_scale_arcsec=pixel_scale_arcsec, psf_warp_prob=psf_warp_prob,
             psf_warp_alpha_max=psf_warp_alpha_max, psf_warp_sigma=psf_warp_sigma,
             saturation_mask_prob=saturation_mask_prob, noise_texture_jitter=noise_texture_jitter,
-            blank_pixels=blank_pixels, bright_star_far_field=bright_star_far_field,
+            blank_pixels=blank_pixels, lr_pixels=lr_pixels, source_noise=source_noise,
+            defect_rates=defect_rates, psf_warp_center=psf_warp_center,
+            psf_negative_pixels=psf_negative_pixels, bright_star_far_field=bright_star_far_field,
             nisp_psf_taper=nisp_psf_taper, off_field_stars=off_field_stars,
             bright_star_trails=bright_star_trails)
         self._sim = _simulator(observation, psf_sets, simulator)
@@ -337,6 +378,11 @@ class OnTheFlyForward:
         self._seq = np.random.SeedSequence(seed)
         # SeedSequence.spawn is not thread-safe.
         self._seq_lock = threading.Lock()
+
+    @property
+    def keeps_negative_pixels(self) -> bool:
+        """bool : Whether the kernels keep negative pixels when they are warped."""
+        return self._sim.config.psf_negative_pixels == "keep"
 
     def _check_grids(self) -> None:
         """Raise ValueError unless the crops and the scale fit the pixel grids of the simulator."""

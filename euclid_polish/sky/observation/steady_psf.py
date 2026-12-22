@@ -23,14 +23,7 @@ from euclid_polish.psf import PSF
 from euclid_polish.psf.fast_ops import bilinear_warp_reflect
 from euclid_polish.psf.model import ElasticWarp, EnsemblePSF
 from euclid_polish.psf.psf_set import PSFSample, PSFSet
-
-#: What a warp does to the position of a source: move it with the field, or keep the sharpest core in place.
-WARP_CENTERS = ("free", "core")
-#: What the roll and the warp do with negative pixels of a kernel.
-NEGATIVE_PIXELS = ("clip", "keep")
-#: Strongest warp whose core can be kept in place. None of 25000 draws up to it failed, but 6 of 1500 up to 40
-#: did: such a warp folds the core, and no constant puts it back.
-CORE_ALPHA_MAX = 20.0
+from euclid_polish.sky.observation.kernel_choices import check_warp_center
 
 # The core is weighed by a Gaussian of this sigma in HR pixels, about twice that of the VIS core, which leaves
 # out the wings and their noise. The crop holds the weight out to 8 sigma.
@@ -39,22 +32,6 @@ _CORE_HALF = 24
 # The bilinear warp follows a shift to first order, so each step removes nearly all of what is left.
 _CORE_TOLERANCE = 1e-3
 _CORE_STEPS = 20
-
-
-def check_warp_center(center: str, alpha_max: float) -> None:
-    """Raise ValueError unless ``center`` is in :data:`WARP_CENTERS` and possible for the strongest warp."""
-    if center not in WARP_CENTERS:
-        raise ValueError(f"psf_warp_center must be one of {', '.join(WARP_CENTERS)}; got {center!r}")
-    if center == "core" and float(alpha_max) > CORE_ALPHA_MAX:
-        raise ValueError(f"psf_warp_center='core' needs a psf_warp_alpha_max of at most {CORE_ALPHA_MAX:g}, "
-                         f"got {float(alpha_max):g}: a few draws in a thousand would fold the core, and the "
-                         "run would stop there")
-
-
-def check_negative_pixels(negative: str) -> None:
-    """Raise ValueError unless ``negative`` is one of :data:`NEGATIVE_PIXELS`."""
-    if negative not in NEGATIVE_PIXELS:
-        raise ValueError(f"psf_negative_pixels must be one of {', '.join(NEGATIVE_PIXELS)}; got {negative!r}")
 
 
 @dataclass(frozen=True)
@@ -78,7 +55,7 @@ class SteadyEnsemblePSF(EnsemblePSF):
     center : {"free", "core"}, optional
         ``"core"`` adds a constant to the displacement field, so that the core of the sharpest band keeps its
         centroid. All bands get the same constant and keep their registration. The warp may then have a
-        strength of up to :data:`CORE_ALPHA_MAX`.
+        strength of up to :data:`~euclid_polish.sky.observation.kernel_choices.CORE_ALPHA_MAX`.
     unrotated_prob, warp, instrument
         As for the parent.
     """

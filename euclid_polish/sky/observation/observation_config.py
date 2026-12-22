@@ -8,18 +8,21 @@ from typing import TYPE_CHECKING
 from euclid_polish.instrument import EUCLID, NISP_RESAMPLE_KERNEL
 from euclid_polish.sky.observation.defect_rates import check_defect_rates
 from euclid_polish.sky.observation.field_variations import DepthVariation
+from euclid_polish.sky.observation.kernel_choices import (
+    check_lr_pixels,
+    check_negative_pixels,
+    check_warp_center,
+)
 from euclid_polish.sky.observation.noise import (
     NOISE_MODEL,
     MosaicNoise,
     NoiseTextureJitter,
     check_source_noise,
 )
-from euclid_polish.sky.observation.optics import check_lr_pixels
 from euclid_polish.sky.observation.saturation import (
     SATURATION_MASK_PROB_BRIGHT,
     SATURATION_MASK_RAMP_WELL_RATIOS,
 )
-from euclid_polish.sky.observation.steady_psf import check_negative_pixels, check_warp_center
 
 if TYPE_CHECKING:
     from euclid_polish.sky.observation.artifacts import ArtifactConfig

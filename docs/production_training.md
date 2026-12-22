@@ -50,6 +50,8 @@ validation.
 - **Live forward model** (`--forward-onthefly 1`), used for production: reads only `clean_train`. Every visit
   of a scene gets new stars, a new PSF, new noise and new artifacts, and gives eight crops of 256 HR pixels.
   It needs the star prior, the rotation pools of the PSFs, and validation records with today's noise model.
+  The [corrections of the observation](forward_model.md#corrections-that-are-off-by-default) are flags here
+  too; use the ones that the validation records were made with.
 - **Stored observations**, the default of the script: reads `dirty_train` and `hr_train`, in crops of 96 HR
   pixels.
 
