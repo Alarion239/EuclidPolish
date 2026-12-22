@@ -77,7 +77,8 @@ blurred model in the same aperture. Until December 2026 that model had two error
   stamp of 11 pixels.
 
 `"star_growth"` corrects both. A galaxy of the active prior then changes by +22% (median). By half-light radius:
-−31% below 0.04 arcsec, 0% at 0.04 to 0.06, +22% at 0.06 to 0.3, +18% above 0.7 arcsec (2747 galaxies). Isolated
+−31% below 0.04 arcsec, 0% at 0.04 to 0.06, +22% at 0.06 to 0.3, +18% above 0.7 arcsec (2747 drawn galaxies,
+rendered from three donors; with the donors of the v8 test records the smallest change by −47%). Isolated
 galaxies on Q1 mosaics have 1.55 ± 0.07, 1.48 ± 0.05 and 1.40 ± 0.04 times their aperture flux within 3 arcsec
 at VIS 21 to 22, 22 to 23 and 23 to 24; the model has 1.74, 1.61 and 1.45 with the switch and 1.45, 1.34 and
 1.20 without, all light counted. At 24 to 25 the mosaics give 1.04 ± 0.05, less than a point source has, so
