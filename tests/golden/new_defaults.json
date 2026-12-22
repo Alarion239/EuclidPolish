@@ -1,0 +1,42 @@
+{
+ "recipes": {
+  "defaults": {
+   "psf_warp_alpha_max": 5.0,
+   "saturation_mask_prob": 0.5
+  },
+  "polish": {
+   "psf_warp_alpha_max": 20.0,
+   "saturation_mask_prob": 0.2
+  },
+  "small": {
+   "psf_warp_alpha_max": 5.0,
+   "saturation_mask_prob": 0.5
+  },
+  "euclid_polish": {
+   "psf_warp_alpha_max": 5.0,
+   "saturation_mask_prob": 0.5
+  },
+  "production": {
+   "psf_warp_alpha_max": 5.0,
+   "saturation_mask_prob": 0.5
+  }
+ },
+ "runs": {
+  "add": [
+   {
+    "psf_warp_alpha_max": 5.0,
+    "saturation_mask_prob": 0.5
+   }
+  ],
+  "continue": [
+   {
+    "psf_warp_alpha_max": 5.0,
+    "saturation_mask_prob": 0.5
+   }
+  ]
+ },
+ "console command": {
+  "--psf-warp-alpha-max": "5",
+  "--saturation-mask-prob": "0.5"
+ }
+}
