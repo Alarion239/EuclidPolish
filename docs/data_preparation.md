@@ -226,17 +226,18 @@ an example are defined in `euclid_polish/image/tfio.py`.
 - `--test-sources held_out` keeps a tenth of the TNG galaxies and of the PSF clusters for the test split; the
   other splits never show them. The side of a galaxy follows from its subhalo id, that of a cluster from its
   position in the PSF file (`euclid_polish/io/holdout.py`). Make all splits and train with the same value.
-  The records say where on the sky the held-out clusters lie. Live training stops if the rotation pools it reads
-  hold out other places than the validation or the test records, or say no places: build older pools again with `scripts/pregenerate_psf_rotations.py`.
+  The records say where on the sky the held-out clusters lie. Live training stops if the rotation pools it
+  reads hold out other places than the validation or the test records, or say no places: build older pools
+  again with `scripts/pregenerate_psf_rotations.py`.
 - `--vis-aperture star_growth` and `--tng-halflight-radius from_center` correct the brightness and the size of
   the galaxies. Both are off by default, see [the decisions](decisions/forward_model.md#brightness-of-a-galaxy).
 
 The file next to each record file (`<id>.skytfrecordartifact.json`) holds every setting of its scenes
 and of its observation. Copy it with the records: live training stops if records with an id have no
-description. It compares the observation, the PSF kernels and the stars of `dirty_validate` with its own, and the
-scenes of `clean_train` with those of `dirty_validate`. It names each setting that differs and stops, unless
-`--allow-observation-mismatch` is given. Settings that only make training images more varied are left out;
-[the forward model](forward_model.md#how-to-turn-them-on) lists what else may differ. Records made before 22 December 2026 do not have the settings in their description: their differences
-are printed and training goes on, except for the corrections of the galaxies and of the observation, which such
-records do not have.
+description. It compares the observation, the PSF kernels and the stars of `dirty_validate` with its own, and
+the scenes of `clean_train` with those of `dirty_validate`. It names each setting that differs and stops,
+unless `--allow-observation-mismatch` is given. Settings that only make training images more varied are left
+out; [the forward model](forward_model.md#how-to-turn-them-on) lists what else may differ. Records made before
+22 December 2026 do not have the settings in their description: their differences are printed and training
+goes on, except for the corrections of the galaxies and of the observation, which such records do not have.
 Another noise model stops training in either case.
