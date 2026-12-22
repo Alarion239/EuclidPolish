@@ -34,3 +34,5 @@
 
 /* What each continued model trains up to the typed step. */
 .trn-trains { margin: 0; padding: 0; list-style: none; }
+/* A card says where a continue run starts: the line wraps instead of cutting it off. */
+.trn-page .mdl-pick__meta { white-space: normal; }
