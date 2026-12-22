@@ -31,7 +31,7 @@ import {
   parentDir, rowParams, rowState, varyingParams, type HistoryRow,
 } from "../model";
 import {
-  applyAdvisedResources, changedParams, dangerReasons, defaultResources, defaultValues, editableResources, humanName,
+  applyAdvisedResources, changedParams, cloneLoss, dangerReasons, defaultResources, defaultValues, editableResources, humanName,
   initialValues, resourcesFromRow, submitBody, submitParams, validateResources, validateValues,
   visibleParams, type FormValues, type Resources, type Step,
 } from "./stepForm";
@@ -66,12 +66,20 @@ export type StepCardProps = {
   onSubmitted?: (result: SubmitResp) => void;
 };
 
-type Source = { kind: "defaults" | "last" | "clone"; jobid?: string };
+type Source = {
+  kind: "defaults" | "last" | "clone"; jobid?: string;
+  /** What a clone's run recorded: how much the form took, what it has no field for, and its resources. */
+  loss?: { taken: number; lost: string[]; resources: boolean };
+};
 type Outcome = { kind: "submitted"; jobid: string } | { kind: "queued"; position: number; count: number; label?: string };
 
 const RESOURCE_LABEL: Record<keyof Resources, string> = {
   n_cpus: "CPUs", n_gpus: "GPUs", memory: "Memory", time_limit: "Time limit",
 };
+
+const lossOf = (step: Step, params: Record<string, unknown>, row?: Record<string, unknown>) => ({
+  ...cloneLoss(step, params), resources: !!(row && (row.req_cpus || row.req_memory || row.req_time_limit)),
+});
 
 /* ── run history of one step ──────────────────────────────────────────────── */
 
@@ -161,7 +169,8 @@ export function StepCard({
   const [resources, setResources] = useState<Resources>(() => (initial?.resources
     ? resourcesFromRow(step, initial.resources) : defaultResources(step)));
   const [source, setSource] = useState<Source>(() => (initial
-    ? { kind: "clone", jobid: initial.jobid } : { kind: initialValues(step).source }));
+    ? { kind: "clone", jobid: initial.jobid, loss: lossOf(step, initial.params, initial.resources) }
+    : { kind: initialValues(step).source }));
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; offline?: boolean } | null>(null);
@@ -198,8 +207,9 @@ export function StepCard({
   function clone(row: HistoryRow) {
     setValues(initialValues(step, { clone: rowParams(row) }).values);
     setResources(resourcesFromRow(step, row));
-    setSource({ kind: "clone", jobid: String(row.jobid) });
-    toast.info(`Form filled from run ${row.jobid}`);
+    const loss = lossOf(step, rowParams(row), row);
+    setSource({ kind: "clone", jobid: String(row.jobid), loss });
+    if (loss.taken) toast.info(`Form filled from run ${row.jobid}`);
   }
 
   async function submit() {
@@ -246,8 +256,11 @@ export function StepCard({
     } finally { setBusy(false); }
   }
 
+  const loss = source.kind === "clone" ? source.loss : undefined;
   const sourceLine = source.kind === "last" ? "Prefilled from the last successful run"
-    : source.kind === "clone" ? `Cloned from run ${source.jobid ?? ""}`.trim() : null;
+    : source.kind !== "clone" ? null
+      : loss?.taken ? `Cloned from run ${source.jobid ?? ""}`.trim()
+        : loss?.resources ? `Resources from run ${source.jobid ?? ""}`.trim() : null;
   const hasLast = !!step.last_params && initialValues(step).source === "last";
 
   const content = (
@@ -272,6 +285,13 @@ export function StepCard({
           {hasLast && source.kind !== "last" && <Button size="sm" variant="ghost" onClick={useLast}>Use last run</Button>}
           {(changed.length > 0 || source.kind !== "defaults") && <Button size="sm" variant="ghost" icon="reset" onClick={resetDefaults}>Defaults</Button>}
         </div>
+      )}
+      {loss && loss.lost.length > 0 && (
+        <Callout tone="warn" title={loss.taken ? `Run ${source.jobid} also used settings this form cannot repeat`
+          : `Run ${source.jobid} cannot be cloned here`}>
+          <span className="mono">{loss.lost.join(", ")}</span>
+          {loss.taken ? "" : " — the form has no field for any of them, so its values are not that run's."}
+        </Callout>
       )}
       {shown.length > 0 && (
         <div className="ops-step__grid">

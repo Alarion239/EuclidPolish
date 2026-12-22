@@ -104,6 +104,14 @@ const QUERY: Step = {
 };
 
 describe("StepCard (schema-driven)", () => {
+  it("does not call it a clone when the run recorded nothing the form has", async () => {
+    show(<StepCard step={QUERY} sshConnected showHistory={false}
+      initial={{ params: { splits: "validate,test", records_dir: "records_b" }, jobid: "55893318" }} />);
+    expect(await screen.findByText("Run 55893318 cannot be cloned here")).toBeTruthy();
+    expect(screen.getByText(/splits=validate,test, records_dir=records_b/)).toBeTruthy();
+    expect(screen.queryByText("Cloned from run 55893318")).toBeNull();
+  });
+
   beforeEach(() => {
     routes["GET /api/fasrc/steps/euclid_query/history"] = () => ({ body: { ok: true, step_id: "euclid_query", match: null, history: [
       { jobid: "41", state: "COMPLETED", submitted_at: "2026-09-01T00:00:00Z", params: { num_stars: "200", mode: "b" },

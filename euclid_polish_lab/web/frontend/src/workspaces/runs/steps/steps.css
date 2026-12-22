@@ -95,5 +95,6 @@
 .ops-steps-select { display: none; }
 @container runs (max-width: 899px) {
   .runs-steps[data-chosen] .runs-steplist { display: none; }
-  .runs-steps[data-chosen] .ops-steps-select { display: block; }
+  .runs-steps[data-chosen] .ops-steps-select { display: block; min-width: 0; }
+  .ops-steps-select .ui-field, .ops-steps-select .ui-select { width: 100%; max-width: 100%; min-width: 0; }
 }

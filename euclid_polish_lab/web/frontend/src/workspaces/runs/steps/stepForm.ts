@@ -114,6 +114,24 @@ export function initialValues(
   return { values, source };
 }
 
+/** What a submission records beside its settings. */
+const BOOKKEEPING: ReadonlySet<string> = new Set([
+  "confirm", "partition", "n_cpus", "n_gpus", "memory", "time_limit", "step_id", "label", "preset", "array_count",
+]);
+
+/** How much of a past run's recorded settings the step's form takes over, and
+ *  those it has no field for (`name=value`), which a clone cannot repeat. */
+export function cloneLoss(step: Step, clone: ParamSource): { taken: number; lost: string[] } {
+  const fields = new Set((step.task_params ?? []).map((p) => p.name));
+  const recorded = Object.entries(clone).filter(([name, v]) =>
+    !name.startsWith("_") && !BOOKKEEPING.has(name) && v !== null && v !== undefined);
+  return {
+    taken: recorded.filter(([name]) => fields.has(name)).length,
+    lost: recorded.filter(([name, v]) => !fields.has(name) && v !== "")
+      .map(([name, v]) => `${name}=${typeof v === "object" ? JSON.stringify(v) : String(v)}`),
+  };
+}
+
 /** Mirrors `TaskParam.parse` + the blank handling of `fill_task_params`:
  *  the error text for one raw value, or null when the server would accept it. */
 export function validateParam(param: TaskParam, raw: string): string | null {
