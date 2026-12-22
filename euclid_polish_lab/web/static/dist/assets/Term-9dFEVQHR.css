@@ -1,0 +1,1 @@
+.ui-term{text-decoration:underline dotted var(--text-faint);text-decoration-thickness:1px;text-underline-offset:3px;cursor:help}.ui-term:hover{text-decoration-color:currentColor}.ui-term:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:var(--r-sm)}.ui-term__tip{display:block;max-width:320px;line-height:1.45;text-align:left;white-space:normal}
