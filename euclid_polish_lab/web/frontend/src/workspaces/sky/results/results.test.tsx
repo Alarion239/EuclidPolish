@@ -102,7 +102,7 @@ describe("model picker", () => {
     expect(legends).toEqual(["Production", "Models (3)"]);
     expect(within(group).getAllByRole("checkbox").map((c) => c.closest("label")?.querySelector(".res-models__name")?.textContent))
       .toEqual(["EuclidPOLISH 279", "EuclidPOLISH 211", "EuclidPOLISH 209"]);
-    expect(within(group).getByText("depth 16 · 1.0M steps · learned knee · 12.7 h")).toBeTruthy();
+    expect(within(group).getByText("depth 16 · 1M steps · learned knee · 12.7 h")).toBeTruthy();
     // not pulled yet: disabled, with the reason
     expect((within(group).getByRole("checkbox", { name: /EuclidPOLISH 209/ }) as HTMLInputElement).disabled).toBe(true);
     expect(within(group).getByText("no checkpoint: pull it from FASRC")).toBeTruthy();

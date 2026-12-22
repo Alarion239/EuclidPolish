@@ -129,10 +129,10 @@ describe("model specs", () => {
   });
   it("describes a universal model in one line: depth, steps, knee, training time", () => {
     const d = { universal: true, num_res_blocks: 16, steps: 1_000_000, target_steps: 1_000_000, knee: "learned", train_hours: 12.7 };
-    expect(universalDetailText({ details: d })).toBe("depth 16 · 1.0M steps · learned knee · 12.7 h");
+    expect(universalDetailText({ details: d })).toBe("depth 16 · 1M steps · learned knee · 12.7 h");
     // unfinished: the step it stopped at against its target; a fixed knee says its value
     expect(universalDetailText({ details: { ...d, steps: 620_000, knee: "fixed", output_knee: 10, train_hours: 0.04 } }))
-      .toBe("depth 16 · 620k of 1.0M steps · fixed knee 10 e⁻ · 0.04 h");
+      .toBe("depth 16 · 620k of 1M steps · fixed knee 10 e⁻ · 0.04 h");
     expect(universalDetailText({ details: { ...d, steps: 300_000, target_steps: null, train_hours: null } }))
       .toBe("depth 16 · 300k steps · learned knee");
     expect(universalDetailText({ kind: "universal", details: { universal: true } })).toBe("");

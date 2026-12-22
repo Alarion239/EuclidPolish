@@ -10,6 +10,7 @@ import {
   type UniversalDetails,
 } from "./api";
 import { cardName, runModelName, specName } from "./names";
+import { stepText } from "../../shared/modelName";
 
 /* ── small value helpers ───────────────────────────────────────────────── */
 
@@ -141,19 +142,13 @@ export function universalDetails(m: Partial<Pick<ModelSpecRow, "kind" | "details
   return out;
 }
 
-/** A step count, compact: 620000 → "620k", 1000000 → "1.0M". */
-function stepCount(n: number): string {
-  if (Math.round(n / 1e3) >= 1000) return `${(n / 1e6).toFixed(1)}M`;
-  return n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(Math.round(n));
-}
-
 /** Training hours: two significant digits under an hour, one decimal below 100. */
 function hoursText(h: number): string {
   return formatNumber(h, h < 1 ? { sig: 2 } : { digits: h < 100 ? 1 : 0 });
 }
 
-/** A universal model in one line: "depth 16 · 1.0M steps · learned knee ·
- *  12.7 h" ("620k of 1.0M steps" when it stopped short; "fixed knee 10 e⁻").
+/** A universal model in one line: "depth 16 · 1M steps · learned knee ·
+ *  12.7 h" ("620k of 1M steps" when it stopped short; "fixed knee 10 e⁻").
  *  "" when it is not universal. */
 export function universalDetailText(m: Partial<Pick<ModelSpecRow, "kind" | "details">>): string {
   const u = universalDetails(m);
@@ -162,7 +157,7 @@ export function universalDetailText(m: Partial<Pick<ModelSpecRow, "kind" | "deta
   if (u.num_res_blocks != null) bits.push(`depth ${u.num_res_blocks}`);
   if (u.steps != null) {
     const target = u.target_steps;
-    bits.push(target != null && u.steps < target ? `${stepCount(u.steps)} of ${stepCount(target)} steps` : `${stepCount(u.steps)} steps`);
+    bits.push(target != null && u.steps < target ? `${stepText(u.steps)} of ${stepText(target)} steps` : `${stepText(u.steps)} steps`);
   }
   if (u.knee === "learned") bits.push("learned knee");
   else if (u.knee === "fixed") bits.push(u.output_knee != null ? `fixed knee ${formatNumber(u.output_knee)} e⁻` : "fixed knee");
