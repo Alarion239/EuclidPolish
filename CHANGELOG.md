@@ -365,6 +365,36 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Added
 
+- **Corrections of the simulation**, all off by default, so the pixels of the defaults do not change. One table with
+  the measured numbers and the combination to use is in
+  [docs/forward_model.md](docs/forward_model.md#corrections-that-are-off-by-default). `scripts/run_pipeline.py` and
+  `scripts/train_ensemble.py` have flags of the same names, and `origin.json` and the records say what was on.
+  - `lr_pixels="center"` reads the convolved scene at the centers of the LR pixels, because the measured PSFs
+    already contain the 0.1" pixel. `PSF.contains_pixel` says whether a kernel does.
+  - `source_noise="smooth_light"` or `"mer_rms"` gives the light of sources the noise of the mosaics.
+  - `defect_rates="measured"` has cosmic rays, hot and dead pixels as often as DR1 mosaics.
+  - `psf_warp_center="core"` keeps the sources in place when the PSF is warped.
+  - `psf_negative_pixels="keep"` does not clip the wing noise of a kernel, which makes a halo.
+  - `psf_wings="halo_matched"` removes the flat pedestal under the wings of the measured kernels.
+  - `star_positions="exact"` keeps stars between the pixel centers, in the observation and in the target.
+    `SersicScenes` has it too.
+  - `--vis-aperture star_growth` and `--tng-halflight-radius from_center` of `run_pipeline.py` correct the flux and
+    the size of the galaxies.
+  - `test_sources="held_out"` keeps a tenth of the TNG galaxies and PSF clusters for the test.
+- **Records describe how they were made:** every setting of their scenes and of their observation. Live training
+  compares them with its own and stops at a difference, which it names; `--allow-observation-mismatch` trains
+  anyway. Generation does not continue or skip records that were made with other settings.
+- `scripts/extract_all_band_psfs.py --recipe corrected` smooths the NISP kernels, gives every star a local sky and
+  masks neighbors. The default stays `legacy`. `scripts/check_psf_kernels.py` compares the width, the ripple and
+  the wings of a kernel set with real stars.
+- `scripts/pregenerate_psf_rotations.py` has `--wings`, `--keep-negative-pixels`, `--out-dir` and `--overwrite`, and
+  the pools say what was done and where their clusters lie. Pools made before need to be built again for
+  `test_sources="held_out"`. `scripts/train_ensemble.py --psf-dir` names the folder of the pools.
+- `scored_knees="one_below_floor"` (`--scored-knees`) limits the EuclidPOLISH loss to one knee below the noise floor
+  and all above it. Unset, the loss scores all knees as before.
+- Model battery: tools that recompute the grid rows of stored runs and that check the batched grid detector on a
+  machine, the hole percentage above the floor that JWST itself shows, and classical baselines (empty image,
+  interpolation, Wiener, Richardson-Lucy) tuned on validation fields.
 - **Machine settings:** `Settings`, `get_settings()` and `settings_context()` (`euclid_polish.settings`) hold
   the folders of data, checkpoints and notebooks and the switches of this machine, in one documented order:
   explicit value, `EUCLID_POLISH_*` variable, default. `settings_context` holds for one thread or task and nests,
@@ -426,6 +456,12 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Changed
 
+- The PSF warp goes up to 5 pixels by default (was 20), and the blackout probability of saturated cores is 0.5
+  (was 0.2), as in the latest runs. `TrainingRecipe.polish()` keeps 20 and 0.2, and an `origin.json` without
+  these settings reads as 20 and 0.2.
+- Training stops if the rotation pool was built with other PSF wings than the run asks for, or clipped although the
+  run keeps negative pixels. A pool or kernel set of another kind is only replaced with `--overwrite`.
+- The menu refuses to observe scenes that keep galaxies for the test.
 - One default for the steps and the batch size of a training run, those of the lab's latest runs
   (members 290-293): 1,000,000 steps and 4 crops per step. `Model.train` used 300,000 and 16, the menu
   and `run_pipeline.py` 100,000 and 16, the recipes 100,000 (POLISH) or 900,000 (EuclidPOLISH) and 4.
@@ -490,6 +526,10 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- The grid rows of the model battery come from the scores of single windows and are left out, with the reason, when
+  the rows of the Euclid input or the truth are away from their known values. Rows made on the cluster since 29
+  November 2026 were wrong.
+- The fast ePSF builder was slow for stars with masked pixels.
 - The default provenance store kept the folders of its first use, so ids went to an old data folder after
   the folders changed.
 - `run_pipeline.py --batch-size` was printed and recorded but not used: training always took 16 examples
