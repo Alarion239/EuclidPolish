@@ -433,12 +433,16 @@ class PSFExtractor:
         return dataclasses.replace(psf, fwhm_arcsec=psf.fwhm_pixels() * pixel_scale)
 
     def cluster_psf(self, epsf: _EPSFImageModel, pixel_scale: float) -> PSF:
-        """:meth:`psf_from_epsf`, marked as signed if the sky was subtracted from the stars.
+        """:meth:`psf_from_epsf`, with the level of the local background and marked as signed if there is one.
 
         Without its pedestal a kernel scatters around zero in the far wings.
         """
         psf = self.psf_from_epsf(epsf, pixel_scale)
-        return psf if self.config.local_background is None else dataclasses.replace(psf, signed=True)
+        background = self.config.local_background
+        if background is None:
+            return psf
+        data = background.with_annulus_level(psf.data, pixel_scale).astype(psf.data.dtype, copy=False)
+        return dataclasses.replace(psf, data=data, signed=True)
 
     def to_psf(self, pixel_scale: float) -> PSF:
         """Wrap the most-recently-built ePSF (``self.epsf``) in a PSF."""

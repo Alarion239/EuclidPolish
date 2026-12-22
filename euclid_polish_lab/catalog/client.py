@@ -144,6 +144,11 @@ class EuclidCatalog:
         keeps ``flux ≥ snr·err``. A cone (``ra``/``dec``/``radius``) is optional
         but must be given together. Returns objects in flux order; persistence/dedup
         is the caller's job.
+
+        Raises
+        ------
+        ArchiveError
+            If the archive gives no answer, so a failure is never mistaken for an empty sky.
         """
         if num_stars <= 0:
             raise ValueError("num_stars must be positive")
@@ -176,9 +181,11 @@ class EuclidCatalog:
                  f"WHERE {' AND '.join(where)} ORDER BY flux_vis_psf DESC")
         job = archives.euclid().launch_job_async(query)
         results = job.get_results() if job is not None else None
+        if results is None:
+            raise ArchiveError("the Euclid archive did not answer the star query")
 
         objs: list[CatalogObject] = []
-        for row in results or []:
+        for row in results:
             flux = number_of(row["flux_vis_psf"])
             ra_value = number_of(row["right_ascension"])
             dec_value = number_of(row["declination"])

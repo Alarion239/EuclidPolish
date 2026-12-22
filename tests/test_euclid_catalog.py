@@ -82,6 +82,14 @@ def test_query_bright_stars_returns_objects(monkeypatch):
     assert objs[0].flux_psf_uJy == 500.0 and objs[0].magnitude is not None
 
 
+@pytest.mark.parametrize("job", [None, SimpleNamespace(get_results=lambda: None)])
+def test_a_star_query_without_an_answer_is_an_error(monkeypatch, job):
+    """astroquery prints a server error and returns None; the script then reported 0 stars as a success."""
+    monkeypatch.setattr(archives, "euclid", lambda: SimpleNamespace(launch_job_async=lambda _query: job))
+    with pytest.raises(ArchiveError, match="did not answer the star query"):
+        EuclidCatalog.anonymous().query_bright_stars(5)
+
+
 def test_anonymous_needs_no_credentials_and_never_logs_in(no_env, monkeypatch):
     def refuse(**_kwargs):
         raise AssertionError("anonymous() must not log in")

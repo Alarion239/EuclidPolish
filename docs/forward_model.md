@@ -228,11 +228,12 @@ use only one of the two.
 
 ### Which ones belong together
 
-- **The PSF.** Use `lr_pixels="center"`, `psf_wings="halo_matched"` (with it `psf_negative_pixels="keep"`) and
-  `psf_warp_center="core"` together, with kernels that were built again. The kernels of today have cores that are
+- **The PSF.** Use `lr_pixels="center"`, `psf_negative_pixels="keep"` and `psf_warp_center="core"` together, with
+  kernels that were built again with the recipe `corrected` from about 1200 stars per region, and their wings
+  `as_measured`. `psf_wings="halo_matched"` is for the kernels of today, which hold the pedestal; from the new ones it
+  [takes real light](data_preparation.md#psfs). The kernels of today have cores that are
   too narrow, and the sum hides it: with `"center"` VIS stars come out 2.4% too narrow, and NISP stars, already
-  5 to 8% too narrow, lose another 1%. The extraction recipe `corrected` repairs the width, but its wings are not
-  confirmed, so take the wings from `halo_matched`.
+  5 to 8% too narrow, lose another 1%.
 - **The noise.** `source_noise="smooth_light"` is what real pixels support. `"mer_rms"`, with 1.94 / 3.14 /
   2.89 / 2.94 per electron, overstates the variance of smooth light by 1.4 to 1.7 times.
 - **The rest.** `defect_rates`, `star_positions`, `vis_aperture` and `halflight_radius` each stand alone. The

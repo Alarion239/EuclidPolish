@@ -365,6 +365,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Added
 
+- `scripts/download_star_cutouts_cloud.py` and `euclid_polish_lab.catalog.q1_cloud` read star cutouts from the
+  public cloud copy of the Q1 mosaics, without a login. The pixels are those of the archive's cutouts.
 - **Corrections of the simulation**, all off by default, so the pixels of the defaults do not change. One table with
   the measured numbers and the combination to use is in
   [docs/forward_model.md](docs/forward_model.md#corrections-that-are-off-by-default). `scripts/run_pipeline.py` and
@@ -405,8 +407,9 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   compares them with its own and stops at a difference, which it names; `--allow-observation-mismatch` trains
   anyway. Generation does not continue or skip records that were made with other settings.
 - `scripts/extract_all_band_psfs.py --recipe corrected` smooths the NISP kernels, gives every star a local sky and
-  masks neighbors. The default stays `legacy`. `scripts/check_psf_kernels.py` compares the width, the ripple and
-  the wings of a kernel set with real stars.
+  masks neighbors, and sets the level of the finished kernel in the ring where the sky was measured. The default
+  stays `legacy`. `scripts/check_psf_kernels.py` compares the width, the ripple and the wings of a kernel set with
+  real stars.
 - `scripts/pregenerate_psf_rotations.py` has `--wings`, `--keep-negative-pixels`, `--out-dir` and `--overwrite`, and
   the pools say what was done and where their clusters lie. Pools made before need to be built again for
   `test_sources="held_out"`. `scripts/train_ensemble.py --psf-dir` names the folder of the pools.
@@ -569,6 +572,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- **A star query that the Euclid archive does not answer is an error.** `query_brightest_stars.py` wrote an empty
+  `stars.csv` and reported success when the archive had a server error.
 - A resumed parallel generation dropped the galaxy and lens rows of `sources_<split>.csv`.
 - The grid rows of the model battery come from the scores of single windows and are left out, with the reason, when
   the rows of the Euclid input or the truth are away from their known values. Rows made on the cluster since 29

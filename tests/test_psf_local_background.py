@@ -123,6 +123,17 @@ def test_the_kernel_loses_its_pedestal_and_keeps_its_wings():
     assert after.signed and not before.signed
 
 
+def test_the_kernel_gets_the_halo_of_the_law_in_the_sky_annulus():
+    """The sigma clipping of the builder takes 2e-9 to 4e-9 of the flux per pixel, 0.2 to 0.4% of the light."""
+    truth = np.maximum(PowerLawWings().halo_at(np.maximum(radius_map((1023, 1023), 0.05), 3.0)) / 4, 0.0)
+    truth[500:523, 500:523] += (1.0 - truth.sum()) / 23 ** 2
+    fixed = _background().with_annulus_level(truth - 3e-9, 0.05)
+    np.testing.assert_allclose(fixed / fixed.sum(), truth, atol=2e-11)
+    assert _background(anchor_kernel=False).with_annulus_level(truth, 0.05) is truth
+    small = truth[400:623, 400:623]
+    assert _background().with_annulus_level(small, 0.05) is small, "the stamp ends inside the annulus"
+
+
 def test_smoothing_removes_the_checkerboard_of_noisy_stars():
     shifts = np.random.default_rng(3).uniform(-0.5, 0.5, (12, 2))
     noise = 0.02 * _star(sky=0.0).max()

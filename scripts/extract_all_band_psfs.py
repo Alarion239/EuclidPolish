@@ -454,6 +454,8 @@ def _write_recipe_cards(path: str, cfg: PSFExtractionConfig) -> None:
                     comment="EPSFBuilder smoothing kernel")
     if cfg.local_background is not None:
         fits.setval(path, "LOCALSKY", value=True, comment="Local sky subtracted, neighbors masked")
+        fits.setval(path, "SKYLEVEL", value=cfg.local_background.anchor_kernel,
+                    comment="Level set in the sky annulus")
 
 
 def kernels_of_another_recipe(bands: list[BandConfig], recipe: str, psf_dir: str) -> list[str]:
@@ -465,8 +467,10 @@ def kernels_of_another_recipe(bands: list[BandConfig], recipe: str, psf_dir: str
             continue
         header = fits.getheader(path)
         wanted = EXTRACTION_RECIPES[recipe].settings(band.name)
-        found = (header.get("SMOOTHK"), bool(header.get("LOCALSKY", False)))
-        if found != (wanted["smoothing_kernel"], wanted["local_background"] is not None):
+        found = (header.get("SMOOTHK"), *(bool(header.get(card, False)) for card in ("LOCALSKY", "SKYLEVEL")))
+        background = wanted["local_background"]
+        if found != (wanted["smoothing_kernel"], background is not None,
+                     background is not None and background.anchor_kernel):
             others.append(path)
     return others
 

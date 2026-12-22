@@ -55,7 +55,7 @@ its form and its command; you submit them from Runs › Steps.
 | Step | Script | Purpose |
 |---|---|---|
 | `euclid_query`, `euclid_verify_photometry` | `query_brightest_stars.py`, `verify_star_photometry.py` | Star catalog for the PSFs |
-| `download_euclid_cutouts` | `download_all_bands.py` | Star cutouts in four bands |
+| `download_euclid_cutouts` | `download_all_bands.py` | Star cutouts in four bands. For thousands of Q1 stars `download_star_cutouts_cloud.py` is faster and needs no login |
 | `extract_euclid_psf`, `psf_rotation_pool` | `extract_all_band_psfs.py`, `pregenerate_psf_rotations.py` | PSFs and rotation pools |
 | `vis_noise_sample`, `archive_field_sample` | `fasrc_download_euclid_sky_cutouts.py` | Real fields |
 | `download_tng_skirt`, `measure_tng_radii`, `tng_grid`, `tng_stack` | `fasrc_download_tng_skirt_atlas.py`, `measure_tng_radii.py`, `fasrc_tng_infographic.py` | TNG atlas and its checks |

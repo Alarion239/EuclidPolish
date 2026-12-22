@@ -81,6 +81,8 @@ class LocalBackground:
         Smallest share of the annulus that must be measured and free of neighbors.
     pixel_scale_arcsec : float, optional
         Pixel side of the cutouts.
+    anchor_kernel : bool, optional
+        Give the finished kernel the level of the law in the annulus (:meth:`with_annulus_level`).
     """
 
     law: WingLaw
@@ -91,6 +93,7 @@ class LocalBackground:
     neighbor_sigma: float = 3.0
     min_free_fraction: float = 0.2
     pixel_scale_arcsec: float = EUCLID.lr_scale_arcsec
+    anchor_kernel: bool = True
 
     def __post_init__(self) -> None:
         inner, outer = self.annulus_arcsec
@@ -124,6 +127,38 @@ class LocalBackground:
         self._check_annulus(in_annulus & free)
         sky, flux = self._solve(values, measured, in_annulus & free, radius)
         return StarLight(sky=sky, flux=flux, free=free)
+
+    def with_annulus_level(self, kernel: np.ndarray, pixel_scale: float) -> np.ndarray:
+        """The kernel plus the constant that gives its annulus the halo of the law.
+
+        :meth:`measure` gives the annulus of every star the halo of the law, but the builder does not keep it.
+        Far from the star the pixels hold faint sources, so their noise is skewed, and sigma clipping moves
+        the median of the stars down. In a region of 1200 stars the kernels lost 2.2e-9 to 3.7e-9 of the flux
+        per 0.05 arcsec pixel, 0.23 to 0.39% of the light, and their light beyond 10 arcsec was 0.47 (VIS) and
+        0.68 to 0.71 (NISP) of the halo law instead of 0.84 and 0.82 to 0.85.
+
+        Parameters
+        ----------
+        kernel : ndarray, shape (H, W)
+        pixel_scale : float
+            Its pixel side in arcsec.
+
+        Returns
+        -------
+        ndarray
+            Not normalized. ``kernel`` itself if ``anchor_kernel`` is off or the stamp ends inside the
+            annulus.
+        """
+        if not self.anchor_kernel or min(kernel.shape) / 2.0 * pixel_scale < self.annulus_arcsec[1]:
+            return kernel
+        radius = radius_map(kernel.shape, pixel_scale)
+        annulus = (radius >= self.annulus_arcsec[0]) & (radius < self.annulus_arcsec[1])
+        per_pixel = (pixel_scale / self.law_pixel_arcsec) ** 2
+        halo = float(np.median(self.law.halo_at(radius[annulus]))) * per_pixel
+        data = np.asarray(kernel, dtype=np.float64)
+        # The constant also adds to the light that the halo is a share of.
+        level = (halo * data.sum() - float(np.median(data[annulus]))) / (1.0 - halo * data.size)
+        return data + level
 
     def _radius(self, shape: tuple[int, ...]) -> np.ndarray:
         """Distance from pixel ``shape // 2``, where the archive puts the star, in arcsec."""

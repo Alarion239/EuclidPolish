@@ -10,11 +10,12 @@
     right, and ``quadratic`` would make it 15% too wide. Every star gets a local sky, and its neighbors are
     masked.
 
-    The wings are not confirmed. A test kernel of 62 stars has more light far out than bright stars do: 1.57
-    (VIS), 1.69 (Y), 2.09 (J) and 1.75 (H) times the halo law at 8 to 12 arcsec, and 2.76, 2.68, 2.59 and 1.70
-    times at 12 to 16 arcsec, so VIS, Y and H fail ``scripts/check_psf_kernels.py``. The four bands show the
-    same stars, so they are not independent evidence. If the excess is noise, a cluster of about 400 stars has
-    0.4 times as much. Until one is built, take the wings from ``psf_wings="halo_matched"``.
+    Take the wings as measured. In a region of 1200 stars between VIS 18 and 19 the light beyond 5.5 and 10
+    arcsec is 0.82 to 1.03 times that of the halo law, once the kernel has the level of the law in the sky
+    annulus (``LocalBackground.with_annulus_level``). With 100 to 400 stars the wings are noisier. The stack
+    of the same stars, without any kernel, says that the NISP law is 20 to 33% too bright between 3 and 5.5
+    arcsec. ``psf_wings="halo_matched"`` fits that law, so it takes real light from these kernels: 0.52 to
+    0.58 of the law is left beyond 10 arcsec in NISP.
 """
 
 from __future__ import annotations

@@ -163,17 +163,24 @@ The Euclid PSF varies over the field of view, so each band has a `PSFSet` of reg
   between 16 and 24″ (minus the star's own halo there) and masks neighbors. The header of the file says so
   (`SMOOTHK`, `LOCALSKY`). The script does not replace kernels of another recipe unless `--overwrite` is
   given: write them to a folder of their own with `--psf-dir`.
-- **The wings of the `corrected` recipe are not confirmed.** A test kernel of 62 stars passes the check below in
-  width and ripple, but fails it on the wings in VIS, Y and H:
+- **The wings of the `corrected` recipe.** Use them `as_measured`. One region of Q1 was built from 1200 stars with
+  18 < VIS < 19. The table has its light beyond a radius over that of the halo of bright stars; the check allows 0.75
+  to 1.25:
 
-  | Median of the kernel over the halo of bright stars | VIS | Y | J | H |
+  | | VIS | Y | J | H |
   |---|---|---|---|---|
-  | 8 to 12″ | 1.57 | 1.69 | 2.09 | 1.75 |
-  | 12 to 16″ | 2.76 | 2.68 | 2.59 | 1.70 |
+  | Beyond 5.5″ | 1.03 | 0.88 | 0.84 | 0.84 |
+  | Beyond 10″ | 0.84 | 0.85 | 0.82 | 0.84 |
+  | Beyond 10″, before the level was set | 0.47 | 0.71 | 0.68 | 0.68 |
+  | Beyond 10″, with `halo_matched` | 0.76 | 0.54 | 0.52 | 0.58 |
 
-  The light beyond 10″ is 5.29 times that of the halo law in VIS and 3.84 times in Y. The four bands show the same
-  62 stars, so they do not confirm each other. Before a full rebuild, build one region of about 400 stars and
-  check it: if the excess is noise, it falls as 1/√N, to 0.4 times. Until then take the wings from `halo_matched`.
+  The builder clips outliers, which takes a few 1e-9 of the flux from every far pixel. The recipe therefore sets the
+  level of the finished kernel in the 16 to 24″ ring in which the sky of the stars is measured (`SKYLEVEL` in the
+  header). The stack of the same stars, made without the builder, is 20 to 33% fainter than the NISP halo law at 3 to
+  5.5″, so `halo_matched`, which fits the law, takes real light from these kernels.
+- **Which stars.** About 1200 per region with 18 < VIS < 19. With 400 stars the wings of Y miss the check. Fainter
+  stars (18 to 19.6) without any catalog flag leave only 0.35 to 0.57 of the light beyond 5.5″: their sky is harder
+  to measure. Most stars of VIS 18 to 19 have the flag bits 2, 128 or 256 of `det_quality_flag`.
 - **Loading.** A taper takes each kernel to zero between 0.82 and 0.98 of its half side, then the sum is set
   to 1.
 - **Wings of existing kernels.** `--psf-wings halo_matched` of `run_pipeline.py` subtracts the flat pedestal of
