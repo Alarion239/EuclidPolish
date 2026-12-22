@@ -37,11 +37,11 @@ from typing import Any, cast
 import numpy as np
 from astropy.io import fits
 
+from euclid_polish._psf_wing_names import AS_MEASURED
 from euclid_polish.config import BandConfig, Config
 from euclid_polish.instrument import EUCLID
 from euclid_polish.psf.core import CONTAINS_PIXEL_CARD, PSF, SIGNED_CARD
 from euclid_polish.psf.psf_set import PSFSet
-from euclid_polish.psf.wings import AS_MEASURED
 from euclid_polish.settings import get_settings
 
 #: Default random roll draws per cluster kernel (the unrotated original is
@@ -332,13 +332,20 @@ def load_all_band_rotpools(
     subset_seed: int | None = None,
     crop_to: int | None = None,
     target_pixel_scale: float = EUCLID.hr_scale_arcsec,
+    wings: str | None = None,
 ) -> dict[str, PSFSet] | None:
     """All four band pools with a SHARED bagging subset, or ``None`` when any
     band's pool file is missing (caller falls back to the unrotated cluster
-    sets)."""
+    sets). With ``wings`` a ValueError says that the pools were built with
+    others."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     if not all(os.path.isfile(rotpool_path(b, psf_dir)) for b in Config.BANDS):
         return None
+    found = None if wings is None else pool_wings(psf_dir)
+    if found != wings:
+        raise ValueError(
+            f"the rotation pools in {psf_dir} have the wings {found!r}, but the run asks for {wings!r}. "
+            f"Build others with scripts/pregenerate_psf_rotations.py --wings {wings} --out-dir <folder>")
     return {b.name: load_band_rotpool(
                 b, psf_dir=psf_dir, subset_clusters=subset_clusters,
                 subset_seed=subset_seed, crop_to=crop_to,
