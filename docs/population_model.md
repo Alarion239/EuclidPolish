@@ -202,10 +202,13 @@ below its own noise the measured ratios blow up non-Gaussianly and carry no
 color information; fainter generated magnitudes terminal-pool at the
 deepest rows above the floor.
 
-The measurement noise is removed in one of two ways. The payload names it, and
-`noise_removal` of `fit_conditional_color_sfr_payload` chooses it.
+Two settings of `fit_conditional_color_sfr_payload` say how the colors are
+treated: `noise_removal` and `faint_colors`. The console offers both beside the
+fit (Synthetic › Galaxies › Prior) and starts from those of the active
+calibration, so a refit keeps them. A payload with both defaults has version 2;
+any other has version 3 and names them. [Why, with numbers](decisions/population.md).
 
-**`one_gaussian`** (the default, version 2 of the payload) is analytic
+**`noise_removal="one_gaussian"`** (the default) is analytic
 one-component extreme deconvolution (Bovy, Hogg & Roweis 2011) within each
 drawn neighborhood, on robust statistics (weighted-median location, 16–84
 half-width observed spread, and a junk-tail-trimmed mean of the reported
@@ -214,9 +217,9 @@ the typical σ): the intrinsic variance is observed minus noise, and the
 drawn row's true ratio is sampled from its Gaussian posterior. Bright rows
 come back essentially raw; noise-dominated faint neighborhoods collapse
 toward the local color relation. Colors far from the median are taken for
-noise: at VIS 24 to 25.6 it loses five of six galaxies with VIS−H > 2.5.
+noise, so most of the faint red galaxies are lost.
 
-**`measured_colors`** (version 3) assumes no shape for the true colors. They
+**`noise_removal="measured_colors"`** assumes no shape for the true colors. They
 are the measured colors of the neighborhood's own rows, with new weights: the
 nonparametric maximum-likelihood estimate (Laird 1978), found at fit time by
 expectation maximization in every leaf under each row's own noise (independent
@@ -227,10 +230,15 @@ with probability \(p_j \propto w_j\,L_{ij}\), where \(w_j\) is the new weight an
 \(L_{ij}\) the density of what row \(i\) measured if color \(j\) were true. Rows with a
 zero or negative ratio are no candidates, but their measurements count. The
 star formation is that of row \(i\); if PHZ gives none, that of a neighbor whose
-color row \(i\)'s measurement allows. Galaxies fainter than the magnitude where
-half of the catalog reaches the S/N floor (VIS 25.5) get the colors at that
-magnitude, because the few rows beyond it are redder than the galaxies there.
-[Why, with numbers](decisions/population.md).
+color row \(i\)'s measurement allows.
+
+**`faint_colors`** is about galaxies fainter than the magnitude where half of the
+catalog reaches the S/N floor (VIS 25.5 in Q1), which are more than half of the
+generated ones. `deepest_rows` (the default) draws their colors from the few rows
+beyond it, which are redder than the galaxies there. `at_limit` gives them the
+colors at that magnitude. The two settings are independent, so that their effects
+can be told apart, but `measured_colors` needs `at_limit`: with `deepest_rows` it
+keeps the red galaxies of the deepest rows too and makes too many of them.
 
 Rendering anchors the VIS 2FWHM aperture flux with one shared scalar as
 before, then multiplies the three NISP planes by scalars that realize the
