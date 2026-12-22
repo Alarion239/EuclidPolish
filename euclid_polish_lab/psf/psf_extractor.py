@@ -11,9 +11,12 @@ import dataclasses
 import glob
 import os
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
+from multiprocessing import get_context
 from typing import Any, Protocol, cast
 
 import numpy as np
@@ -29,6 +32,8 @@ from euclid_polish_lab.psf.local_background import LocalBackground, NoLocalBackg
 
 #: The smoothing kernels of photutils' ``EPSFBuilder``; None switches the smoothing off.
 SMOOTHING_KERNELS = (None, "quartic", "quadratic")
+#: Cutouts that a worker of the check takes at once.
+_CUTOUTS_PER_TASK = 32
 
 
 class Rejection(Enum):
@@ -305,24 +310,37 @@ class PSFExtractor:
             raise StarRejected(Rejection.NO_FLUX)
         return EPSFStar(data=cutout / cutout_sum, cutout_center=(half_size, half_size))
 
-    def _accepted(self, cutout_files: list[tuple[int, str]]) -> Iterator[tuple[int, str, EPSFStar]]:
-        """Index, path and star of every usable cutout, read one at a time; counts and prints the others."""
+    def _read_star(self, filepath: str) -> tuple[EPSFStar | Rejection, str]:
+        """The star of a cutout, or why there is none; with what to say about a file that cannot be read."""
+        try:
+            return self.extract_psf_star_from_cutout(self.load_cutout(filepath)), ""
+        except StarRejected as rejected:
+            return rejected.reason, ""
+        except Exception as exc:
+            return (Rejection.UNREADABLE,
+                    f"  Warning: Could not load {filepath}: {type(exc).__name__}: {exc}")
+
+    def _counted[Found](
+        self, cutout_files: list[tuple[int, str]], outcomes: Iterable[tuple[Found | Rejection, str]],
+    ) -> Iterator[tuple[int, str, Found]]:
+        """Index, path and outcome of every usable cutout, in order; counts and prints the others."""
         self.rejected = Counter()
-        for index, filepath in tqdm(cutout_files, desc="Processing cutouts",
-                                    disable=not self.config.progress_bar):
-            try:
-                star = self.extract_psf_star_from_cutout(self.load_cutout(filepath))
-            except StarRejected as rejected:
-                self.rejected[rejected.reason] += 1
+        progress = tqdm(zip(cutout_files, outcomes, strict=True), total=len(cutout_files),
+                        desc="Processing cutouts", disable=not self.config.progress_bar)
+        for (index, filepath), (found, warning) in progress:
+            if isinstance(found, Rejection):
+                self.rejected[found] += 1
+                if warning:
+                    print(warning)
                 continue
-            except Exception as exc:
-                self.rejected[Rejection.UNREADABLE] += 1
-                print(f"  Warning: Could not load {filepath}: {type(exc).__name__}: {exc}")
-                continue
-            yield index, filepath, star
+            yield index, filepath, found
         for reason in Rejection:
             if self.rejected[reason]:
                 print(f"  rejected {self.rejected[reason]} stars ({reason.value})")
+
+    def _accepted(self, cutout_files: list[tuple[int, str]]) -> Iterator[tuple[int, str, EPSFStar]]:
+        """Index, path and star of every usable cutout, read one at a time."""
+        return self._counted(cutout_files, (self._read_star(filepath) for _, filepath in cutout_files))
 
     def extract_accepted_stars(
         self,
@@ -334,13 +352,20 @@ class PSFExtractor:
     def extract_accepted_files(
         self,
         cutout_files: list[tuple[int, str]],
+        max_procs: int = 1,
     ) -> list[tuple[int, str]]:
         """Index and path of every usable cutout.
 
         The pixels of a cutout are released before the next one is kept, so that all bands can be checked
-        before the stars are assigned to PSFs.
+        before the stars are assigned to PSFs. With ``max_procs`` above 1 that many processes check the
+        cutouts; only the outcome comes back from them, and the result and what is printed are the same.
         """
-        return [(index, filepath) for index, filepath, _ in self._accepted(cutout_files)]
+        if max_procs <= 1:
+            return [(index, filepath) for index, filepath, _ in self._accepted(cutout_files)]
+        with ProcessPoolExecutor(max_workers=max_procs, mp_context=get_context("spawn")) as pool:
+            outcomes = pool.map(partial(_check_cutout, self.config), [path for _, path in cutout_files],
+                                chunksize=_CUTOUTS_PER_TASK)
+            return [(index, filepath) for index, filepath, _ in self._counted(cutout_files, outcomes)]
 
     def extract_psf_stars_from_files(
         self,
@@ -470,3 +495,9 @@ class PSFExtractor:
             'oversampling': self.epsf.oversampling,
             'data_type': str(self.epsf.data.dtype),
         }
+
+
+def _check_cutout(config: PSFExtractionConfig, filepath: str) -> tuple[Rejection | bool, str]:
+    """Whether a cutout is usable, else why not; in a worker process, without sending the pixels back."""
+    found, warning = PSFExtractor(config)._read_star(filepath)
+    return (found if isinstance(found, Rejection) else True), warning

@@ -161,7 +161,7 @@ def test_load_accepted_band_returns_paths_and_gates_tqdm(tmp_path, monkeypatch):
                         lambda self, d, cutout_size=None:
                         [(i, f"f{i}") for i in range(9)])
     monkeypatch.setattr(PSFExtractor, "extract_accepted_files",
-                        lambda self, files: list(files))
+                        lambda self, files, max_procs=1: list(files))
 
     seen = {}
     orig_init = PSFExtractor.__init__
@@ -182,6 +182,51 @@ def test_load_accepted_band_returns_paths_and_gates_tqdm(tmp_path, monkeypatch):
     gen.load_accepted_band(Config.BAND_VIS, _fake_args(tmp_path),
                            Reporter(events_path=None))
     assert seen["progress_bar"] is True
+
+
+def _write_cutouts(folder, size=21):
+    """Cutouts of which one in five is usable, saturated, unreadable, empty or too small."""
+    folder.mkdir()
+    rows, columns = np.indices((size, size)) - size // 2
+    star = np.exp(-0.5 * (rows**2 + columns**2) / 1.5**2).astype(np.float32)
+    saturated = star.copy()
+    saturated[size // 2 - 1:size // 2 + 2, size // 2 - 1:size // 2 + 2] = 0.0
+    kinds = [star, saturated, None, np.zeros_like(star), star[:9, :9]]
+    for number in range(20):
+        path = folder / f"star_{number:04d}_{size}.fits"
+        if kinds[number % 5] is None:
+            path.write_bytes(b"not a FITS file")
+        else:
+            fits.PrimaryHDU(kinds[number % 5] * (1 + number)).writeto(path)
+
+
+def test_a_pool_accepts_the_same_stars_and_says_the_same(tmp_path, monkeypatch, capsys):
+    _write_cutouts(tmp_path / "cutouts")
+    monkeypatch.setattr(gen, "_cutout_dir_for_band", lambda b: str(tmp_path / "cutouts"))
+
+    def check(max_procs):
+        band = gen.load_accepted_band(Config.BAND_VIS, _fake_args(tmp_path, cutout_size=21,
+                                                                  max_procs=max_procs),
+                                      Reporter(events_path=str(tmp_path / "j.events")))
+        return band.accepted, capsys.readouterr().out
+
+    alone, said_alone = check(1)
+    # The patch holds in this process only, so it shows that the workers read the cutouts.
+    monkeypatch.setattr(PSFExtractor, "load_cutout", lambda *a: pytest.fail("read by the parent"))
+    pooled, said_pooled = check(2)
+    assert list(pooled.items()) == list(alone.items()) and len(alone) == 4
+    assert said_pooled == said_alone
+    assert "rejected 4 stars" in said_alone and said_alone.count("Warning: Could not load") == 4
+
+
+def test_one_worker_needs_no_pool(tmp_path, monkeypatch):
+    _write_cutouts(tmp_path / "cutouts")
+    from euclid_polish_lab.psf import psf_extractor
+    monkeypatch.setattr(psf_extractor, "ProcessPoolExecutor",
+                        lambda *a, **k: pytest.fail("a pool was started"))
+    extractor = PSFExtractor(PSFExtractionConfig(psf_size=19, progress_bar=False))
+    files = extractor.get_cutout_files(str(tmp_path / "cutouts"), cutout_size=21)
+    assert len(extractor.extract_accepted_files(files, max_procs=1)) == 4
 
 
 def test_build_cluster_psf_loads_only_cluster_files(monkeypatch):
@@ -452,7 +497,7 @@ def test_load_accepted_band_accepts_even_output_size(tmp_path, monkeypatch):
     monkeypatch.setattr(PSFExtractor, "get_cutout_files",
                         lambda self, d, cutout_size=None: [(0, "f0")])
     monkeypatch.setattr(PSFExtractor, "extract_accepted_files",
-                        lambda self, files: list(files))
+                        lambda self, files, max_procs=1: list(files))
     d = gen.load_accepted_band(Config.BAND_VIS, _fake_args(tmp_path, output_size=1024),
                                Reporter(events_path=None))
     assert d is not None
@@ -530,7 +575,7 @@ def test_non_positive_output_size_is_rejected_up_front(tmp_path, monkeypatch):
 def test_the_recipe_reaches_the_settings_of_each_band(tmp_path, monkeypatch):
     monkeypatch.setattr(gen, "_cutout_dir_for_band", lambda b: str(tmp_path))
     monkeypatch.setattr(PSFExtractor, "get_cutout_files", lambda self, d, cutout_size=None: [(0, "f0")])
-    monkeypatch.setattr(PSFExtractor, "extract_accepted_files", lambda self, files: list(files))
+    monkeypatch.setattr(PSFExtractor, "extract_accepted_files", lambda self, files, max_procs=1: list(files))
     settings = {}
     for recipe in ("legacy", "corrected"):
         for band in Config.BANDS:

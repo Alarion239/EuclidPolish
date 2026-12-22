@@ -200,8 +200,9 @@ def parse_args() -> argparse.Namespace:
                          "--recipe. Without it the script stops, because records "
                          "and rotation pools are made from those kernels.")
     ap.add_argument("--max-procs", type=int, default=4,
-                    help="Parallel ePSF (cluster) builds — set to the number "
-                         "of allocated CPUs. Every pending (band, cluster) "
+                    help="Parallel processes — set to the number of allocated "
+                         "CPUs. They check the cutouts of each band and then "
+                         "build the ePSFs. Every pending (band, cluster) "
                          "build is queued band-major (VIS clusters, then "
                          "Y_E, …) and run in chunks of this many workers, so "
                          "a 30-cluster band uses every CPU instead of one and "
@@ -274,7 +275,7 @@ def load_accepted_band(
 
     selected = extractor.select_files(all_files, num_stars=args.num_stars)
     print(f"  considering {len(selected)} of {len(all_files)} available stars")
-    accepted = extractor.extract_accepted_files(selected)
+    accepted = extractor.extract_accepted_files(selected, max_procs=int(args.max_procs))
     if not accepted:
         reporter.warn(f"{band.name}: no usable (non-saturated) stars — skipping")
         print("  ⚠️  no usable stars after saturation/edge rejection — skipping.")
