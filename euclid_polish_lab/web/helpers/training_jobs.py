@@ -9,14 +9,13 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from euclid_polish.io import tolerant
-from euclid_polish.training.inference import checkpoint_step
 from euclid_polish.training.kinds import RETIRED, RETIRED_LOSSES, RetiredError
-from euclid_polish.training.origin import checkpoint_exists
 from euclid_polish.training.recipe import recorded_settings, run_wide_settings
 from euclid_polish.training.settings import FACTS, GROUP_OF, Recorded, setting_default, setting_type
 from euclid_polish_lab import ensemble_registry
 from euclid_polish_lab.eval.stored_models import locations, model_details
 from euclid_polish_lab.observability.job_log import SETTINGS_UNKNOWN, settings_unknown
+from euclid_polish_lab.training.members import continued_from
 from euclid_polish_lab.training.setting_text import (
     check_retired_text,
     keeps_recorded,
@@ -443,8 +442,7 @@ def train_command_preview(form: dict) -> dict:
 def _resume_step(name: str) -> int | None:
     """The step a continued model resumes from, as the training script reads it from its checkpoint; None
     without one on this machine."""
-    folder = os.path.join(locations.ensemble_dir(), _member(name))
-    return checkpoint_step(folder) if checkpoint_exists(folder) else None
+    return continued_from(os.path.join(locations.ensemble_dir(), _member(name)))
 
 
 def _before_value(name: str, old: Mapping[str, Any]) -> str | None:

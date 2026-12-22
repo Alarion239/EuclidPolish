@@ -67,7 +67,8 @@ RECIPE_ARGV = {
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0
         --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06
-        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1""",
+        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1
+        --checkpoint-metric full_loss""",
         '[{"num_res_blocks": 32, "icnr": true, "loss": "l1"}]'
     ),
     "EuclidPOLISH": (
@@ -81,7 +82,8 @@ RECIPE_ARGV = {
         --evaluate-every 5000 --lr-peak 0.0005 --lr-final 2e-05 --lr-warmup-steps 2000 --plateau-lr-enabled
         0 --plateau-lr-factor 0.5 --plateau-lr-patience 5000 --plateau-lr-min-delta 0.0
         --plateau-lr-min-delta-rel 0.01 --plateau-lr-cooldown 2000 --plateau-lr-min-lr 1e-06
-        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1""",
+        --plateau-lr-metric combined_loss --plateau-rollback-min-gap 0.2 --plateau-lr-recovery 1
+        --checkpoint-metric full_loss""",
         '[{"learn_output_knee": true, "loss": "l2", "num_res_blocks": 16, "asinh_knees": [0.001, 0.01, 0.1, 1'
         '.0, 10.0, 100.0, 1000.0, 10000.0], "output_knee": 0.1, "icnr": true, "loss_floor": 1, "isotropy_pena'
         'lty": 0.5, "isotropy_knee": 0.01, "isotropy_scales": [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0]'
@@ -227,7 +229,7 @@ def test_a_past_value_that_nothing_tells_is_shown_as_not_recorded(env):
 
 def test_a_continued_model_says_the_step_its_checkpoint_is_at(env, monkeypatch):
     _origin_only(env, "member_09")
-    monkeypatch.setattr(training_jobs, "checkpoint_exists", lambda folder: True)
-    monkeypatch.setattr(training_jobs, "checkpoint_step", lambda folder: 380_000)
+    monkeypatch.setattr(members, "checkpoint_exists", lambda folder: True)
+    monkeypatch.setattr(members, "checkpoint_step", lambda folder: 380_000)
     out = training_jobs.train_command_preview({"mode": "continue", "members": "member_09", "extra_steps": "5000"})
     assert out["models"][0]["from_step"] == 380_000
