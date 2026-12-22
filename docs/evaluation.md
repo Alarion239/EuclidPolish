@@ -29,6 +29,51 @@ The first model is the baseline. It needs the test records, the real fields unde
 per network on a laptop. `--smoke` is a quick trial whose numbers mean nothing. `--records-dir` reads other test
 records. `--study NAME` freezes the result for Figures › Studies.
 
+### Networks with different training targets
+
+```bash
+python scripts/model_battery.py universal:member_NNN universal:member_MMM --tests common_width \
+    --records-dir data/records_test --out output/battery/target-width
+```
+
+A network trained with another `--target-psf-fwhm-arcsec` aims for another image, so neither its own
+validation score nor the synthetic score of the battery compares it with the others. The test `common_width`
+does. It runs only when it is named, takes any number of networks (about 1.5 seconds per field and network on
+a laptop) and adds a section to `battery.md` and a key to `battery.json`.
+
+- **Resolution.** Every output is smoothed from the width of its own target to a common width, 0.10 arcsec
+  unless `--common-width` says otherwise, and the truth is smoothed once to that width. This happens in
+  electrons, before any stretch, and the edges are mirrored as for the target. The missing width is the
+  quadrature difference: 0.10, 0.075 and 0 arcsec for targets of 0, 0.066 and 0.10. The kernel is not simply a
+  sampled Gaussian of that width: on pixels of 0.05 arcsec, 0.066 followed by 0.075 arcsec makes a star 11%
+  too high at its peak. The kernel used turns the one sampled target into the other, so a network that
+  reproduces its own target exactly is perfect at every target width
+  (`euclid_polish_lab/eval/battery/matched_blur.py`).
+- **Width of a target.** It is `target_psf_fwhm_arcsec` of the network's `origin.json`. A file without the
+  setting is read as training reads it when it continues the network (0.066), and the report says so. No file,
+  or a file that calls the width unknown, is an error. So is a target wider than the common width.
+- **Truth.** `hr_test` holds the scene with its stars before the PSF and before any target blur: a star is one
+  lit pixel with all its light. Every reader smooths it itself, so every common width is possible. The
+  exception is a set made with `star_positions` `exact`: its stars are made for a blur of 0.066 arcsec. At
+  0.10 arcsec they are up to 6% of the peak off, the same for every network, and a common width below 0.066 is
+  refused.
+- **What is reported**, for VIS and the mean of the NISP bands (every band is in the JSON): the PSNR at each
+  knee; the light of stars and galaxies over that of the truth, in circles around the true positions, by VIS
+  magnitude; the width of the mean star, which includes the scatter of the positions; and the light in sky
+  where the truth has none. With a common width of 0.066 the PSNR of a network with that target is the
+  synthetic score.
+- **Faint stars.** The stars of the records end at VIS 25, and a star at five sigma has about VIS 27.3. The
+  test therefore adds stars of VIS 25 to 29 to the test fields, with the colors of recorded stars, and
+  measures what they change in the output. They pass through the mean training PSF
+  (`data/euclid_psf_training`) and get photon noise. Without those PSF files the rows are missing and the
+  report says why. The stars sit on pixel centers.
+- **Errors** are jackknife errors over the fields. Differences to the first network are taken field by field,
+  on the same stars, so they are much more certain than the values. `--fields N` takes the first N fields
+  only.
+
+The test does not measure sharpness against JWST or the pixel grid: `--tests resolution,grid` does, on the
+outputs as they are.
+
 ## On synthetic sky
 
 On the `test` split, which training never sees:

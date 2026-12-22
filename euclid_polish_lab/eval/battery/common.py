@@ -48,6 +48,8 @@ from euclid_polish_lab.io import atomic
 
 #: Bump when a measurement changes: stored results of another version are redone.
 VERSION = 1
+#: Default resolution (arcsec) of the comparison of networks with different training targets.
+COMMON_FWHM_ARCSEC = 0.10
 BANDS = EUCLID.band_names              # (VIS, Y_E, J_E, H_E)
 SHORT = ("VIS", "Y", "J", "H")
 JWST_OVERLAP = os.path.join(Config.DATA_DIR, "jwst_euclid_overlap")
@@ -227,7 +229,7 @@ RECORD_STAGES = frozenset({"synthetic", "grid", "grid_prep", "grid_ref_lr_syn", 
 
 
 def depends_on_records(stage: str) -> bool:
-    return stage in RECORD_STAGES or stage.startswith("outskirt_rc_")
+    return stage in RECORD_STAGES or stage.startswith(("outskirt_rc_", "common_width_"))
 
 
 class Store:
@@ -383,6 +385,7 @@ class Battery:
     records: SyntheticRecords       # the test fields of every synthetic stage
     rescore: bool = False           # measure the synthetic score even when the console's is current
     force: bool = False             # redo stored stages (each once per run)
+    common_fwhm: float = COMMON_FWHM_ARCSEC     # width at which test 10 compares the networks
     fresh: set = field(default_factory=set)
 
     def stage(self, info: ModelInfo | None, name: str,
