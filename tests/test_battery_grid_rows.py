@@ -7,7 +7,7 @@ import json
 import numpy as np
 import pytest
 
-from euclid_polish_lab.eval.battery import grid, recompute_grid, report
+from euclid_polish_lab.eval.battery import figures, grid, recompute_grid, report
 from euclid_polish_lab.eval.battery.common import ModelInfo, Store
 
 ORIGINS = np.array(grid.stride_origins(grid.TILE, grid.TILE))
@@ -119,3 +119,39 @@ def test_a_run_without_stored_scores_is_named_and_the_output_stays_outside_the_i
     assert not (tmp_path / "out/run_1/grid_rows.json").exists()
     with pytest.raises(SystemExit):
         recompute_grid.main([str(folder), "--out", str(folder / "new")])
+
+
+def test_a_stored_report_is_never_written_over(tmp_path, capsys):
+    folder = _battery_folder(tmp_path)
+    before = _contents(folder)
+    with pytest.raises(SystemExit):                             # the target is the run itself
+        recompute_grid.main([str(folder), "--out", str(tmp_path / "runs")])
+    assert "run_1" in capsys.readouterr().err and _contents(folder) == before
+    for name in ("battery.json", "grid_rows.json"):
+        out = tmp_path / f"out_{name}"
+        (out / "run_1").mkdir(parents=True)
+        (out / "run_1" / name).write_text("mine")
+        with pytest.raises(SystemExit):
+            recompute_grid.main([str(tmp_path / "runs"), "--out", str(out)])
+        assert _contents(out) == {f"run_1/{name}": b"mine"}
+
+
+def test_one_taken_target_stops_the_tool_before_it_writes_any(tmp_path):
+    _battery_folder(tmp_path)
+    (tmp_path / "runs/run_1").rename(tmp_path / "runs/run_2")
+    _battery_folder(tmp_path)
+    (tmp_path / "out/run_2").mkdir(parents=True)
+    (tmp_path / "out/run_2/battery.json").write_text("mine")
+    with pytest.raises(SystemExit):
+        recompute_grid.main([str(tmp_path / "runs"), "--out", str(tmp_path / "out")])
+    assert not (tmp_path / "out/run_1").exists()
+
+
+def test_withheld_rows_have_no_figure_either(tmp_path):
+    tests = ["grid", "growth"]
+    names = [name for name, _job in figures.jobs(None, [], {"grid": {"refused": []}}, str(tmp_path), tests)]
+    assert [name for name in names if name.startswith("grid")] == ["grid real VIS", "grid real H",
+                                                                    "grid synthetic VIS"]
+    withheld = {"grid": {"refused": ["Euclid input, real sky: 39.7%"]}}
+    names = [name for name, _job in figures.jobs(None, [], withheld, str(tmp_path), tests)]
+    assert not [name for name in names if name.startswith("grid")] and "curve of growth" in names

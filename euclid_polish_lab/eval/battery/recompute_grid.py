@@ -6,7 +6,8 @@ For each run folder (one with a ``battery.json``, at the given path or directly
 below it) this writes ``<out>/<run>/battery.json``, a byte copy of the stored
 report, and beside it ``<out>/<run>/grid_rows.json`` with the rows computed as
 :mod:`.grid` computes them now, next to the values the stored report gives. The
-run folder is only read; no model or image is needed.
+run folder is only read, and nothing that exists is written over; no model or
+image is needed.
 """
 from __future__ import annotations
 
@@ -93,6 +94,13 @@ def describe(result: dict) -> str:
     return "\n".join(lines)
 
 
+def taken_targets(folders: Sequence[str], out: str) -> list[str]:
+    """The folders below ``out`` that already hold a report or its rows, a run that is read included."""
+    targets = (os.path.join(out, os.path.basename(os.path.abspath(folder))) for folder in folders)
+    return [target for target in targets
+            if any(os.path.lexists(os.path.join(target, name)) for name in (REPORT, OUTPUT))]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("path", help="a battery run folder, or a folder of run folders")
@@ -101,7 +109,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     source, out = os.path.realpath(args.path), os.path.realpath(args.out)
     if os.path.commonpath([source, out]) == source:
         p.error("--out must be outside the folder that is read")
-    for folder in run_folders(args.path):
+    folders = run_folders(args.path)
+    taken = taken_targets(folders, out)
+    if taken:
+        p.error(f"--out already holds reports, and none is written over: {', '.join(taken)}")
+    for folder in folders:
         name = os.path.basename(os.path.abspath(folder))
         if not _json(os.path.join(folder, REPORT)).get("grid"):
             print(f"{name}: no grid rows in its report")

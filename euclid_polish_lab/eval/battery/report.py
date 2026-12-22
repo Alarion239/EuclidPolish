@@ -387,7 +387,8 @@ def markdown(s: dict, infos: Sequence[ModelInfo], meta: dict) -> str:
     if refused:
         lines += ["", "**Grid rows withheld.** Rows that involve no network are away from their known "
                   "values, so the stored window statistics or the detector are at fault: "
-                  + "; ".join(refused) + ". Run `python -m euclid_polish_lab.eval.battery.grid_selfcheck` "
+                  + "; ".join(refused) + ". The grid figures show the same statistics and are left out too. "
+                  "Run `python -m euclid_polish_lab.eval.battery.grid_selfcheck` "
                   "where the run was made."]
     refs = _get(s, "grid", "references") or {}
     if refs:
