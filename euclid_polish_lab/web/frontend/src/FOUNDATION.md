@@ -735,6 +735,7 @@ toast.warning("Stale"); toast.info("FYI"); toast.promise(p, { loading: "…", su
 
 - `Segmented` shows each option's label as written (no lowercasing: an "HR" choice reads "HR").
 - `Callout` with tone `bad` or `warn` has `role="alert"`; the other tones are a polite status.
+  Its action (and dismiss button) move below the text when the text would get under 220 px.
   `dense` makes it a compact one-line strip (~32 px with `size="sm"` buttons), the shell's
   notice strip (§10.2).
 - A collapsible `Section` does not render its body while closed (its children do no work), so
@@ -1213,7 +1214,7 @@ so re-saving an already-changed file — which reorders the capped list — does
 back). The rail shows the nine workspaces (icons from
 `nav.ts`), a badge on Home (the number of rows in Home's "Needs you",
 `workspaces/home/needs.ts needsBadge`, red when a row is bad or blocks work, the problems in the
-tooltip), a running-jobs badge on Runs (it lands on Runs › Live,
+tooltip; a check that could not be read is a row, so it counts), a running-jobs badge on Runs (it lands on Runs › Live,
 which lists the jobs it counts), a warn "!" on System ("Backend code changed — restart the server") and the collapse toggle (`prefs.railCollapsed`;
 each item has a tooltip saying what the workspace is for, with its name when collapsed).
 
@@ -1706,11 +1707,17 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   Runs (`RunsNow.tsx`: what runs now, or that cluster jobs are unknown while FASRC is offline;
   the last ended runs, failures first with their cause; the age of the job log); Needs you
   (`NeedsYou.tsx`: one row per problem with its consequence and a link naming the action, most
-  serious first: blocks work, wrong numbers, outdated); the compact Loop strip; up to six cached
+  serious first: not checked, blocks work, low space, wrong numbers, outdated); the compact Loop strip; up to six cached
   thumbnails. No KPI tiles and no job launchers: opening Home only reads.
 - **Needs you** (`needs.ts`, pure but for its hook): the Loop stages that carry a `severity`,
-  plus each warn/bad check of `/api/system/alerts` that no stage stands for. FASRC offline and
-  an old job log are one row. The rail's Home badge counts these rows.
+  plus each warn/bad check of `/api/system/alerts` that no stage stands for. A disk that warns is
+  "Low space" (it "Blocks work" only when the check is bad). FASRC offline and an old job log are
+  one row. The rail's Home badge counts these rows.
+- **A failed read is never good news** (`uncheckedSources`): when the alerts, the Loop, the FASRC
+  status, a health check or a source of the Loop cannot be read, the list's first row names it
+  ("Check again"), "Nothing needs you." is not shown and the header says "Check failed". The
+  verdict likewise says that the score, the benchmark or the production model "could not be
+  read", and Runs says that local or cluster jobs are unknown.
 - **The Loop** (`loop.ts`, pure): Priors, Records, Models, Production, Real SR, Figures,
   each current / stale / blocked / unknown with ONE reason and the tab whose confirmed button
   fixes it. The verdicts come only from the backend staleness service `GET /api/system/loop`
@@ -1720,7 +1727,9 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
   "not checked" — never "current". The Real SR chip lands on exactly the Sky › Targets sets it
   counted, filtered to stale.
 - Thumbnails read caches only: the newest cached production SRs of real tiles (`GET
-  /api/figures/real-sr`, the C9 output store), saved real crops and the newest plates.
+  /api/figures/real-sr`: the output store and the older SRs beside their tiles; a stale one
+  names the model that made it), saved real crops and the newest plates; a list that could not
+  be read is said.
 - Home's Runs line, the
   rail's Runs badge and the job tray all land on Runs › Live.
 
@@ -1933,15 +1942,18 @@ rest, counts on the chips and controls they belong to (so a `DataTable` beside t
 - **Live**: one list of running local jobs and live SLURM jobs (`?scope=`), the selected job's
   monitor, the fail-stop submission queue. Nothing reads "FASRC offline" or "Nothing is running"
   before the status answers, and while cluster jobs cannot be seen the empty list says they are
-  unknown, never that nothing runs.
+  unknown, never that nothing runs; the same holds for local jobs when the job list fails.
 - **History**: one ledger of the finished runs (SLURM + local), filtered by source / age
   (`?since=24h|7d`) / step / state / campaign (`?campaign=current` = the jobs the active campaign
-  logged), dated by when each ended, with labeled Clone and Logs; a run submitted outside the
+  logged), sorted and dated by when each ended (submitted when it has no end), with labeled Clone
+  (a training run opens Models › Train on `?from=<jobid>`) and Logs; a run submitted outside the
   console is marked CLI. Above the list: how old the job log is, how many runs have no end state,
   and a callout when a model on disk is newer than every recorded run. "Import runs from FASRC…"
   (header menu) confirms first and says what it reads. The selected run's card (`RunCard.tsx`)
   puts the failure first, offers "Repeat with …" (a Train link with `?from=<jobid>` and the larger
-  `memory` or `time_limit`) and shows the saved log lines offline. `?model=279` keeps the runs
+  `mem` or `time`) and shows the saved log lines offline. A training run is described by the
+  server's resolved summary, not by its run-wide params (a model may override them). A run
+  named in the address is brought into view once both the table and its card are on the page. `?model=279` keeps the runs
   whose params name that model (`modelNumbers`), never a text match. The pure rules are
   `historyModel.ts`.
 - **Resources** (`?step=`, default `ensemble_train`):
