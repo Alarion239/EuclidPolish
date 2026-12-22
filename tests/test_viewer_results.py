@@ -17,7 +17,7 @@ from pypdf import PdfReader
 
 from euclid_polish_lab.web.helpers import viewer_data
 from euclid_polish_lab.web.routes import viewer
-from euclid_polish_lab.web.saved_results import bundles, grid, grid_geometry, panels, recipes, save
+from euclid_polish_lab.web.saved_results import bundles, grid, grid_geometry, panels, recipes, save, summary
 
 
 def _cube(side: int, channel_values: tuple[float, ...]) -> np.ndarray:
@@ -569,7 +569,7 @@ def test_jwst_save_requires_exact_explicit_native_f200w(saved_result_client):
     derived = {**base, "params": {"jwst_band": "colour"}}
     response = client.post("/viewer/results", json=derived)
     assert response.status_code == 422
-    assert "derived/default colour" in response.get_json()["error"]
+    assert "derived/default color" in response.get_json()["error"]
 
     native = {**base, "params": {"jwst_band": "F200W"}}
     result = _post_result(client, native)["result"]
@@ -701,7 +701,7 @@ def test_grid_recipes_are_intersection_of_every_result(saved_result_client):
     assert "jwst:native" in real["recipes"]
     assert {
         option["key"]: option["label"] for option in real["recipe_options"]
-    }["jwst:native"] == "NEXUS F200W"
+    }["jwst:native"] == "JWST F200W"
 
     common = [
         ("result", synthetic_id),
@@ -796,3 +796,34 @@ def test_jwst_native_honors_saved_display_scale(saved_result_client, tmp_path):
         raw_first_crop_pixel * 10.0 / panels.ASINH_KNEE_E
     ) / np.arcsinh(30.0)
     assert int(pixel) == pytest.approx(round(255.0 * expected), abs=1)
+
+
+def test_a_plain_sr_row_names_the_model_every_column_shares():
+    def crop(spec):
+        entry = {"source_tier": f"m:{spec}", "bands": ["VIS"]} if spec else {"source_tier": "sr", "bands": ["VIS"]}
+        return {"files": {"sr": entry}}
+
+    shared = [crop("universal:member_257"), crop("universal:member_257")]
+    assert recipes.sr_row_model(shared) == "EuclidPOLISH 257"
+    assert recipes.recipe_label("sr", "VIS", recipes.sr_row_model(shared)) == "VIS SR · EuclidPOLISH 257"
+    mixed = [crop("universal:member_257"), crop("universal:member_279")]
+    assert recipes.sr_row_model(mixed) == "mixed models"
+    assert recipes.sr_row_model([crop("universal:member_257"), crop(None)]) == "mixed models"
+    assert recipes.sr_row_model([crop(None), {"files": {}}]) is None
+    assert recipes.recipe_label("dirty", "VIS", "EuclidPOLISH 257") == "VIS Dirty"
+
+
+def test_the_jwst_image_of_an_older_crop_is_named_by_the_one_filter_it_holds():
+    entry = {"bands": ["F200W"], "source_label": "NEXUS F090W·F115W·F150W·F200W (native)"}
+    assert summary.public_source_label("jwst", entry) == "JWST F200W (native)"
+    assert summary.public_source_label("dirty", {"bands": ["VIS"], "source_label": "LR"}) == "LR"
+
+
+def test_the_sheet_titles_a_plain_sr_row_with_the_shared_model(saved_result_client, monkeypatch):
+    client, _root, _cubes = saved_result_client
+    identifier = _post_result(client)["id"]
+    drawn = []
+    monkeypatch.setattr(grid, "sr_row_model", lambda manifests: "EuclidPOLISH 257")
+    monkeypatch.setattr(grid, "_draw_row_titles", lambda _figure, _geometry, labels: drawn.extend(labels))
+    grid.render_grid([identifier], ["sr:VIS", "dirty:VIS"], "png", 150)
+    assert drawn == ["VIS SR · EuclidPOLISH 257", "VIS Dirty"]

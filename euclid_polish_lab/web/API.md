@@ -513,7 +513,7 @@ a local job): **nothing is FASRC-gated**.
   (default models: production and the universal models / milestones the
   panel lists — numbered `panel.PANEL_FIRST_MODEL` (257) or later —
   with an output in that source; `?models=` still names any spec). Tiers `lr`
-  (e⁻, LR WCS), `jwst` ("JWST (native)", MJy/sr, its own WCS; `?jwst_band=`
+  (e⁻, LR WCS), `jwst` ("JWST (native)", for `source=nexus` "JWST · the filter matched to the shown band (native)", MJy/sr, its own WCS; `?jwst_band=`
   picks a pair filter; for `source=nexus` ONE cube of every cached NIRCam
   filter on the tile's F200W grid in Euclid band order — F090W, F115W, F150W,
   F200W — with color-meta entries `{display_only, pivot_um, euclid_band}`,
@@ -523,7 +523,9 @@ a local job): **nothing is FASRC-gated**.
   "EuclidPOLISH 257 at 4M steps", `short_label` "257 @ 4M"); a `production`
   tier and cube are named by the model that made them, with "· production"
   while current or "· stale", and the cube meta adds `made_by`
-  (`universal:member_NNN`);
+  (`universal:member_NNN`); production outputs that are not all of one
+  recorded model make a tier "Production SR (279 on 12 tiles, 257 on 433)"
+  (or "(model not recorded)"), `short_label` "Production SR";
   the tier label names what is served: the model, or — when
   every output of the spec in the source is a legacy SR that is not current
   — the kind, member count(s) and "legacy" (`RBF (10 or 20 members,
@@ -1137,7 +1139,7 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
   aliases: `lr`/`real`/`original…` → `dirty`, `sr`, `hr`, `jwst`, and the `real` collection's
   `m:<spec>` → `sr`; a second model tier is `sr2`, a third `sr3` (one SR keeps the old names and id).
   An entry of a `production` SR also records `model_spec`, the model that made it. `real` params `source`, `models` (comma list of specs),
-  `jwst_band`. A JWST cube of several filters (a NEXUS tile) saves its native F200W plane. **Sky-matched crops:** when tiers carry a C6 WCS the center is the selection's
+  `jwst_band`. A JWST cube of several filters (a NEXUS tile) saves its native F200W plane, labeled "JWST F200W (native)" (a summary names older crops so too). **Sky-matched crops:** when tiers carry a C6 WCS the center is the selection's
   `(u, v)` on `source_tier` (else the first tier with a WCS), mapped to every other tier through
   both WCSs (continuous pixel x ↔ 0-based center x − 0.5, as the viewer's lens); tiers without a
   WCS use the normalized `(u, v)`. Each saved FITS keeps its crop's celestial WCS (`CRPIX` shifted
@@ -1153,7 +1155,9 @@ return `{job_id}` (C2); kinds `member-restore`, `universal-score`,
   `center: null`.
 - **Recipes** are `tier:mode`: `dirty`, `sr` (the first SR), `hr`, `jwst`, and `sr@<model spec>`
   (`sr@universal:member_279:VIS_H`) for the SR of one model whatever its place in the result;
-  `panel.png?tier=` and the grid's `row=` take the same. The mode is what follows the last colon.
+  `panel.png?tier=` and the grid's `row=` take the same. The mode is what follows the last colon. A grid titles
+  `jwst:native` "JWST F200W" and a plain `sr` row with the model its columns share ("mixed models" when they
+  differ).
 
 ### Poster cutout (`routes/poster.py`)
 

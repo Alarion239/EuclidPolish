@@ -461,6 +461,8 @@ def test_a_cube_of_every_nircam_filter_saves_its_native_f200w_plane(client):
     assert result["bands"]["jwst"] == ["F200W"] and "jwst:native" in result["recipes"]
     saved = fits.getdata(root / result["id"] / "jwst.fits")
     assert saved.shape[0] == 1 and np.all(saved == 4.0)
+    # the label names the one filter the file holds, not the cube it was taken from
+    assert result["files"]["jwst"]["source_label"] == "JWST F200W (native)"
 
 
 def test_a_milestone_model_saves_though_its_spec_has_an_at_sign(client, monkeypatch):

@@ -34,6 +34,7 @@ from euclid_polish_lab.web.saved_results.bundles import (
 )
 from euclid_polish_lab.web.saved_results.crops import WCS_KEYS, Bounds, SourceTier, clean_wcs, matched_bounds
 from euclid_polish_lab.web.saved_results.panels import ASINH_KNEE_E, ASINH_WHITE_E
+from euclid_polish_lab.web.saved_results.recipes import JWST_F200W_LABEL
 from euclid_polish_lab.web.saved_results.request import (
     Selection,
     crop_selection,
@@ -135,16 +136,18 @@ def _load_tier(collection: str, index: int, key: str, logical: str, params: dict
         if display_scale <= 0.0:
             raise ViewerResultError(415, f"tier {key} has an invalid display scale")
     bands = _bands(info, meta, cube.shape[-1])
+    label = str(info.get("label") or key)
     if logical == "jwst" and len(bands) > 1 and "F200W" in bands and not info.get("direct_rgb"):
         # A NEXUS tile's cube holds every filter on the F200W grid: its F200W plane is the native one.
         cube, bands = np.ascontiguousarray(cube[..., bands.index("F200W"), None]), ["F200W"]
+        label = JWST_F200W_LABEL
     return SourceTier(
         source_tier=key,
         logical=logical,
         cube=cube,
         bands=bands,
         pixel_scale=pixel_scale,
-        label=str(info.get("label") or key),
+        label=label,
         asinh=float(info.get("asinh", ASINH_KNEE_E)),
         display_scale=display_scale,
         direct_rgb=bool(info.get("direct_rgb")),
@@ -155,13 +158,13 @@ def _load_tier(collection: str, index: int, key: str, logical: str, params: dict
 
 
 def _require_f200w(tiers: Sequence[SourceTier]) -> None:
-    """Figures label the JWST image "NEXUS F200W", so only that filter can be saved as one."""
+    """Figures label the JWST image "JWST F200W", so only that filter can be saved as one."""
     for tier in tiers:
         if tier.logical == "jwst" and (tier.bands != ["F200W"] or tier.direct_rgb):
             raise ViewerResultError(
                 422,
                 "JWST publication results require an exact native F200W plane; "
-                "derived colour, temperature, and other filters cannot be labelled NEXUS F200W",
+                "derived color, temperature, and other filters cannot be labeled JWST F200W",
             )
 
 
@@ -349,7 +352,7 @@ def save_result(raw_payload: Mapping[str, Any]) -> dict[str, Any]:
         raise ViewerResultError(
             422,
             "JWST publication results require explicit native F200W; "
-            "select F200W instead of the derived/default colour or temperature view",
+            "select F200W instead of the derived/default color or temperature view",
         )
     tiers = [_load_tier(name, index, key, logical, params, meta) for key, logical in resolved]
     _require_f200w(tiers)

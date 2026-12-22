@@ -25,6 +25,7 @@ from euclid_polish_lab.web.saved_results.bundles import (
 from euclid_polish_lab.web.saved_results.panels import ASINH_KNEE_E, ASINH_WHITE_E
 from euclid_polish_lab.web.saved_results.recipes import (
     DISPLAY_MODES,
+    JWST_F200W_LABEL,
     recipe_label,
     supported_recipes,
     thumbnail_recipe,
@@ -35,6 +36,15 @@ _PUBLIC_KEYS = (
     "filename", "shape_hwc", "bands", "pixscale_arcsec", "source_tier", "source_label",
     "display_scale", "direct_rgb", "transfer_group",
 )
+
+
+def public_source_label(logical: str, entry: Mapping[str, Any]) -> object:
+    """The stored label of a tier's image. A crop saved before kept the label of the whole NEXUS cube for
+    the one F200W plane it holds, so the JWST image is named by what its file has."""
+    label = entry.get("source_label")
+    if logical == "jwst" and list(entry.get("bands", [])) == ["F200W"] and str(label).startswith("NEXUS"):
+        return JWST_F200W_LABEL
+    return label
 
 
 def source_label(source: Mapping[str, Any]) -> str:
@@ -86,6 +96,13 @@ def _model(entry: Mapping[str, Any]) -> dict[str, Any]:
     return {"model": {"spec": spec, "label": compact_name(spec)}} if spec else {}
 
 
+def _public_file(logical: str, entry: Mapping[str, Any]) -> dict[str, Any]:
+    public = {key: entry[key] for key in _PUBLIC_KEYS if key in entry}
+    if "source_label" in public:
+        public["source_label"] = public_source_label(logical, entry)
+    return public | _model(entry)
+
+
 def result_summary(manifest: Mapping[str, Any]) -> dict[str, Any]:
     source = _source(manifest)
     files = manifest["files"]
@@ -114,8 +131,8 @@ def result_summary(manifest: Mapping[str, Any]) -> dict[str, Any]:
             "label": recipe_label(logical, mode),
         } for logical, mode in recipes],
         "thumbnail": thumbnail_recipe(recipes),
-        "files": {logical: {key: entry[key] for key in _PUBLIC_KEYS if key in entry}
-                  | {"wcs": logical in wcs_tiers} | _model(entry) for logical, entry in entries.items()},
+        "files": {logical: _public_file(logical, entry) | {"wcs": logical in wcs_tiers}
+                  for logical, entry in entries.items()},
         "bytes": _total_bytes(paths),
         "inspect_paths": {logical: safe_relpath(os.fspath(path)) for logical, path in paths.items()},
         "display": manifest.get("display", {}),

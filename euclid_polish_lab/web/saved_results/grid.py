@@ -38,6 +38,7 @@ from euclid_polish_lab.web.saved_results.recipes import (
     default_grid_recipes,
     parse_recipe,
     recipe_label,
+    sr_row_model,
     supported_recipes,
 )
 from euclid_polish_lab.web.saved_results.summary import list_results, result_label
@@ -210,7 +211,8 @@ def render_grid(result_ids: Sequence[str], rows: Sequence[str], output_format: s
     manifests = _requested_results(result_ids)
     recipes = _requested_recipes(rows, manifests)
     available = _available_recipes(manifests, recipes, missing)
-    row_labels = [recipe_label(logical, mode) for logical, mode in recipes]
+    sr_model = sr_row_model(manifests)
+    row_labels = [recipe_label(logical, mode, sr_model) for logical, mode in recipes]
     geometry = grid_geometry(len(recipes), len(manifests), page_dpi, row_labels)
     _check_budget(manifests, available, geometry)
     panels = _render_panels(manifests, available, geometry.cell_side_pixels)

@@ -84,12 +84,12 @@ def _meta(params: Params) -> dict[str, Any]:
         "tiers": [
             {"key": "lr", "label": "LR · Euclid · 255 px", "unit": "e-"},
             {"key": "sr", "label": "SR", "unit": "e-"},
-            {"key": "jwst", "label": f"NEXUS {_filter(manifest)} (native)", "unit": jwst_unit},
+            {"key": "jwst", "label": f"JWST {_filter(manifest)} (native)", "unit": jwst_unit},
             {"key": "jwst_blur", "label": "JWST · Gaussian blur · FWHM 1 SR px", "unit": jwst_unit},
         ],
         "default_tier": "lr",
         "band_names": list(BAND_NAMES),
-        "color_label": "Euclid colour",
+        "color_label": "Euclid color",
         "missing_tier_labels": {"sr": "Generate SR"},
         "transfer_groups": ["euclid", "jwst"],
         "objects": [{
@@ -122,7 +122,7 @@ def _lr_cube(directory: str, lr_file: object) -> Served:
 def _jwst_cube(manifest: Mapping[str, Any], tile: Mapping[str, Any], directory: str) -> Served:
     cube, header = read_cube_and_header(product_path(directory, tile.get("jwst_file")))
     return cube, {
-        "label": f"NEXUS native · {_filter(manifest)}",
+        "label": f"JWST native · {_filter(manifest)}",
         "asinh": 100.0,
         "pixscale": jwst_pixel_scale(tile.get("jwst_metadata"), header),
         "bands": [_filter(manifest)],

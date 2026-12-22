@@ -195,6 +195,7 @@ def test_real_viewer_collection(client, world):
     assert meta["collection"] == "real" and meta["count"] == 2
     # default tiers: only the specs the panel lists (members stay on ?models=)
     assert [tier["key"] for tier in meta["tiers"]] == ["lr", "jwst", "m:production"]
+    assert meta["tiers"][1]["label"] == "JWST · the filter matched to the shown band (native)"
     first, second = meta["objects"]
     assert first["id"] == "f200w-0000" and "m:production" in first["tiers"]
     assert first["model_states"] == {"production": "current"}
@@ -419,7 +420,13 @@ def test_real_tier_label_names_the_model_and_says_production_beside_it():
     assert real_tiles.model_tier_label("production", catalogue, [(made, "stale")]) == "EuclidPOLISH 279 · stale"
     older = {"label": "Production · Universal 257", "member_labels": ["257·psnr"]}
     assert real_tiles.model_tier_label("production", catalogue, [(made, "current"), (older, "stale")]) \
-        == "Production · Universal 279"
+        == "Production SR (279 on 1 tile, 257 on 1)"
+    silent = {"label": "Production"}
+    assert real_tiles.model_tier_label("production", catalogue, [(older, "stale")] * 3 + [(silent, "stale")]) \
+        == "Production SR (257 on 3 tiles, not recorded on 1)"
+    # no record says which model: the catalogue's model of today is not claimed for them
+    assert real_tiles.model_tier_label("production", catalogue, [(silent, "current")]) \
+        == "Production SR (model not recorded)"
     assert real_tiles.model_tier_label("universal:member_257", "Universal 257", []) == "EuclidPOLISH 257"
     assert real_tiles.model_tier_label("milestone:member_257@4000000", "Milestone 257 @ 4M", []) \
         == "EuclidPOLISH 257 at 4M steps"

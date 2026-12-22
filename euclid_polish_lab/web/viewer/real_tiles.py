@@ -8,6 +8,7 @@ of the output store and the older ones saved beside its images (``tile_results.t
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -90,6 +91,27 @@ def _one_maker(spec: str, records: Sequence[tuple[Mapping[str, Any], str]]) -> s
     return next(iter(makers)) if len(makers) == 1 else None
 
 
+#: The chip's name of a production tier whose tiles do not all show one recorded model.
+_PRODUCTION_SR = "Production SR"
+
+
+def _production_makers(records: Sequence[tuple[Mapping[str, Any], str]]) -> str | None:
+    """"Production SR (279 on 12 tiles, 257 on 433)" when the production outputs are not all of one recorded
+    model, so that none is named for the others; None when one model made them all."""
+    makers = [output_maker(model_specs.SPEC_PRODUCTION, meta) for meta, _state in records]
+    if not makers or (makers[0] is not None and len(set(makers)) == 1):
+        return None
+    known = Counter(int(maker.rsplit("_", 1)[1]) for maker in makers if maker is not None)
+    if not known:
+        legacy = any(meta.get("legacy") for meta, _state in records)
+        return None if legacy else f"{_PRODUCTION_SR} (model not recorded)"
+    counts = [(str(number), known[number]) for number in sorted(known, reverse=True)]
+    if len(makers) > sum(known.values()):
+        counts.append(("not recorded", len(makers) - sum(known.values())))
+    first = f"{counts[0][0]} on {counts[0][1]} tile{'' if counts[0][1] == 1 else 's'}"
+    return f"{_PRODUCTION_SR} ({', '.join([first, *(f'{name} on {count}' for name, count in counts[1:])])})"
+
+
 def model_tier_label(spec: str, catalog_label: str | None,
                      records: Sequence[tuple[Mapping[str, Any], str]]) -> str:
     """The label of a model's tier over the tiles that have its output, as ``(sidecar, state)`` per tile.
@@ -99,6 +121,8 @@ def model_tier_label(spec: str, catalog_label: str | None,
     An output saved beside its images may come from another model than the one that has this spec now. If all
     outputs do, the label names what they are ("RBF (10 members, legacy)"); if some do, it says how many.
     """
+    if spec == model_specs.SPEC_PRODUCTION and (mixed := _production_makers(records)):
+        return mixed
     maker = _one_maker(spec, records)
     named = model_name(maker or spec)
     base = named if named != (maker or spec) else plain_label(catalog_label or _spec_label(spec))
@@ -122,6 +146,8 @@ def model_tier_label(spec: str, catalog_label: str | None,
 
 def _tier_short_label(spec: str, records: Sequence[tuple[Mapping[str, Any], str]]) -> str | None:
     """The chip's name where it differs from the start of the label: "257 @ 4M" for a milestone."""
+    if spec == model_specs.SPEC_PRODUCTION and _production_makers(records):
+        return _PRODUCTION_SR
     named = _one_maker(spec, records) or spec
     return compact_name(named) if compact_name(named) != named else None
 
@@ -180,7 +206,7 @@ def _meta(params: Params) -> dict[str, Any]:
     has_jwst = any(entry.has_jwst for entry in entries)
     tiers: list[dict[str, Any]] = [{"key": "lr", "label": "LR · Euclid", "unit": "e-"}]
     if has_jwst:
-        label = "NEXUS · the filter matched to the shown band (native)" if is_nexus else "JWST (native)"
+        label = "JWST · the filter matched to the shown band (native)" if is_nexus else "JWST (native)"
         tiers.append({"key": "jwst", "label": label, "unit": "MJy/sr"})
     tiers += [_model_tier(spec, catalog.get(spec), outputs, current) for spec in specs]
     return {
@@ -228,7 +254,7 @@ def _jwst_cube(entry: tile_entry.TileEntry, wanted: str) -> Served:
         grid = planes[-1]
         shown = [plane for plane in planes if plane["data"].shape == grid["data"].shape]
         available = [plane["band"] for plane in shown]
-        label = f"NEXUS {'·'.join(available)} (native)"
+        label = f"JWST {'·'.join(available)} (native)"
     else:
         grid = next((plane for plane in planes if plane["band"].upper() == wanted), planes[0])
         shown = [grid]
