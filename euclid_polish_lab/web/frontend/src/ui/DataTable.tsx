@@ -12,8 +12,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback, useId, useLayoutEffect, useMemo, useRef, useState,
-  type KeyboardEvent, type MouseEvent, type ReactNode,
-} from "react";
+  type KeyboardEvent, type MouseEvent, type ReactNode, type CSSProperties } from "react";
 import { formatNumber } from "../format";
 import { useUrlState } from "../hooks/useUrlState";
 import { sameTarget, useInspector, type InspectTarget } from "../state/inspector";
@@ -521,7 +520,7 @@ function DataTableView<T>(p: DataTableProps<T>) {
           aria-label={p["aria-label"]} aria-rowcount={view.length + 1} aria-colcount={nCols}
           aria-multiselectable={selectable || undefined}
           aria-activedescendant={cursorIdx != null && indices.includes(cursorIdx) ? rowId(cursorIdx) : undefined}
-          style={{ width: `max(100%, ${Math.round(sumWidth)}px)` }}
+          style={{ width: `max(100%, ${Math.round(sumWidth)}px)`, ...(avail ? { "--dt-view": `${avail}px` } : null) } as CSSProperties}
           onKeyDown={onKeyDown}>
           {p.caption && <caption className="sr-only">{p.caption}</caption>}
           <colgroup>

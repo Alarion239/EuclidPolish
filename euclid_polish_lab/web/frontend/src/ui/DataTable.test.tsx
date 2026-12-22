@@ -436,3 +436,12 @@ describe("DataTable URL state", () => {
     expect(bodyNames()).toEqual(["member_10", "member_196"]);
   });
 });
+
+describe("DataTable with no rows on a narrow page", () => {
+  it("tells the empty state how wide the visible part is, so it is not centered off screen", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+    render(<DataTable rows={[]} columns={COLS} rowKey={key} empty="Cluster jobs unknown" />);
+    expect((screen.getByRole("grid") as HTMLElement).style.getPropertyValue("--dt-view")).toBe("320px");
+    width.mockRestore();
+  });
+});

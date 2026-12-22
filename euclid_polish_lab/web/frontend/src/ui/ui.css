@@ -548,6 +548,8 @@
 .ui-dt__selcell { width: 36px; padding: 0 0 0 10px !important; text-overflow: clip !important; }
 .ui-dt__pad td { padding: 0; border: 0; height: auto; }
 .ui-dt__emptyrow td { height: auto; white-space: normal; border-bottom: 0; }
+/* a table wider than its frame keeps the empty state in the visible part */
+.ui-dt__emptyrow td > * { box-sizing: border-box; width: min(100%, var(--dt-view, 100%)); }
 .ui-dt__nil { color: var(--text-faint); }
 .ui-dt__sort {
   display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 100%;
