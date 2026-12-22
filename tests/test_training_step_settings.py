@@ -142,8 +142,11 @@ def test_the_last_run_fills_the_form_with_text_and_numbers():
 @pytest.mark.parametrize("kind", ["POLISH", "EuclidPOLISH"])
 def test_the_form_of_a_model_is_the_recipe_of_the_library(kind: str):
     form = recipe_forms()[kind]
-    recipe = (TrainingRecipe.polish() if kind == "POLISH" else TrainingRecipe.euclid_polish()).replace(
-        forward_onthefly=True)
+    recipe = (TrainingRecipe.polish() if kind == "POLISH"
+              else TrainingRecipe.euclid_polish(real_equivariance_tiles="tiles.npy")).replace(forward_onthefly=True)
+    if kind == "EuclidPOLISH":
+        assert form["values"]["real_equivariance_tiles"] == ""            # the page asks for it
+        form["values"]["real_equivariance_tiles"] = "tiles.npy"
     own = [*form["settings"], *form["fixed"]]
     spec = {name: form["values"][name] for name in form["settings"] if form["values"][name]} | form["fixed"]
     spec |= {name: text == "1" for name, text in spec.items() if setting_type(name) is bool and text in ("0", "1")}

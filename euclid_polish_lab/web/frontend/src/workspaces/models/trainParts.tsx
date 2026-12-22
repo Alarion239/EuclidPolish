@@ -11,7 +11,7 @@ import { ParamField } from "../runs/steps/ParamField";
 import { useTrainingJobs } from "./api";
 import { runningBatches } from "./model";
 import {
-  MODEL_KINDS, rowFields, settingLabel, settingText,
+  lacksRealCutouts, MODEL_KINDS, rowFields, settingLabel, settingText,
   type ModelKind, type ModelRow, type SettingField, type StartModel, type TrainMode, type TrainSchema, type Values,
 } from "./trainModel";
 import { resumeStep } from "./trainContinue";
@@ -41,7 +41,7 @@ export function ModelRowEditor({ schema, row, i, mode, fixedKind, baseline, onKi
   baseline?: Values;
   onKind: (k: ModelKind) => void; onChange: (p: Partial<ModelRow>) => void; onRemove: () => void; onDuplicate: () => void; canRemove: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => lacksRealCutouts(row));
   const recipe = baseline ?? (row.kind ? schema.recipes[row.kind].values : row.values);
   const fields = rowFields(schema, row, mode);
   const penalties = fields.filter((f) => f.group === "penalties");

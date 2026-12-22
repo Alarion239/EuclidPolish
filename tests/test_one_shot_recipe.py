@@ -78,7 +78,8 @@ def test_the_recipe_names_its_learning_rate_and_selection_metric():
 def test_initial_choices_come_from_the_recipes_alone():
     from euclid_polish_lab.web.steps.training_settings import recipe_of
 
-    assert recipe_of("EuclidPOLISH") == TrainingRecipe.euclid_polish()
+    recipe = recipe_of("EuclidPOLISH")
+    assert recipe == TrainingRecipe.euclid_polish(real_equivariance_tiles=recipe.penalties.real_equivariance_tiles)
     assert recipe_of("POLISH") == TrainingRecipe.polish().replace(forward_onthefly=True)
     assert not recipe_of("EuclidPOLISH").network.icnr
 

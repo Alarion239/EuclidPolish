@@ -179,6 +179,11 @@ export function buildParams(schema: TrainSchema, f: TrainForm): Record<string, s
   };
 }
 
+/** Whether a model has the real-sky term of its recipe but not the file it
+ *  reads: no recipe can know where the real cutouts lie. */
+export const lacksRealCutouts = (row: ModelRow): boolean =>
+  Number(row.values.real_equivariance || 0) > 0 && !(row.values.real_equivariance_tiles ?? "").trim();
+
 /** What still has to be picked before there is a command to ask for.
  *  `sourceKnown`: the network of the model to fork from is known. */
 export function missing(f: TrainForm, sourceKnown: boolean): string | null {
@@ -190,7 +195,11 @@ export function missing(f: TrainForm, sourceKnown: boolean): string | null {
   if (f.mode === "fork" && !sourceKnown) {
     return `The network of ${f.forkFrom} is not known: no model and no job of this machine records it. Pick another source.`;
   }
-  return f.rows.some((r) => r.kind === null) ? "pick the network of each model" : null;
+  if (f.rows.some((r) => r.kind === null)) return "pick the network of each model";
+  const without = f.rows.flatMap((r, i) => (lacksRealCutouts(r) ? [`#${i + 1}`] : []));
+  return without.length
+    ? `The recipe has the real-sky term: give the file with the real cutouts of ${without.join(", ")} (real equivariance tiles, under Penalties), or clear the five real equivariance fields to train without the term`
+    : null;
 }
 
 /* ── past jobs ─────────────────────────────────────────────────────────── */

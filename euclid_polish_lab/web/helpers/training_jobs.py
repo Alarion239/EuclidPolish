@@ -31,7 +31,7 @@ from euclid_polish_lab.web.steps.resources import (
     GPU_TEST_PARTITION,
 )
 from euclid_polish_lab.web.steps.task_params import is_blank
-from euclid_polish_lab.web.steps.training_settings import CONFIG_SETTINGS, FLAG_SETTINGS, recipe_of
+from euclid_polish_lab.web.steps.training_settings import ASKED_FOR, CONFIG_SETTINGS, FLAG_SETTINGS, recipe_of
 
 
 def job_params(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -594,7 +594,7 @@ class _Resolver:
                 continue
             recipe = recipe_of(model["network"]).settings()
             found.append({key: _value_text(key, recipe.get(key)) for key in FLAG_SETTINGS
-                          if mode == "add" or GROUP_OF[key] != "network"})
+                          if key != ASKED_FOR and (mode == "add" or GROUP_OF[key] != "network")})
         return "recipe", None, found
 
     def comparison(self, params: Mapping[str, Any], models: Sequence[dict], against: str) -> dict[str, Any]:

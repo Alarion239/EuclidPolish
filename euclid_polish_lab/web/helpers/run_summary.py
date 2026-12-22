@@ -21,7 +21,7 @@ from euclid_polish.training.settings import FACTS, GROUP_OF
 from euclid_polish_lab.observability.resource_advisor.slurm_text import parse_memory_mb, parse_time_s
 from euclid_polish_lab.web.steps.registry import REGISTRY as STEPS
 from euclid_polish_lab.web.steps.task_params import TaskParamError, is_blank
-from euclid_polish_lab.web.steps.training_settings import SETTING_PARAMS, recipe_forms, recipe_of
+from euclid_polish_lab.web.steps.training_settings import ASKED_FOR, SETTING_PARAMS, recipe_forms, recipe_of
 
 #: A summary names at most this many differences and counts the rest.
 MAX_DIFFERENCES = 6
@@ -127,7 +127,7 @@ def _setting(name: str, raw: Any) -> Any:
 def differences(kind: str, values: Mapping[str, Any]) -> dict[str, str]:
     """``{setting: words}`` of the recorded ``values`` that differ from the recipe of ``kind``."""
     recipe = recipe_of(kind).settings()
-    telling = set(recipe_forms()[kind]["settings"])
+    telling = set(recipe_forms()[kind]["settings"]) - {ASKED_FOR}
     telling |= {name for name in _PARAMS if GROUP_OF[name] in ("observation", "scene")}
     found: dict[str, str] = {}
     # The batch size is the one setting of how a run ran that changes what it made.

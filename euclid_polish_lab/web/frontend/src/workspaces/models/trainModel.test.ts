@@ -77,6 +77,11 @@ describe("the two models", () => {
     expect(missing(form({ mode: "continue" }), false)).toBe("pick at least one model to continue");
     expect(missing(form({ mode: "continue", members: ["member_1"], continueBasis: "target" }), false)).toBe("say how many steps to train");
     expect(missing(form({ mode: "fork" }), false)).toBe("pick the model to fork from");
+    const row = (p: Record<string, string>) => ({ ...form().rows[0], values: { ...form().rows[0].values, ...p } });
+    const asked = missing(form({ rows: [form().rows[0], row({ real_equivariance: "0.3", real_equivariance_tiles: "" })] }), false);
+    expect(asked).toMatch(/give the file with the real cutouts of #2 /);
+    expect(missing(form({ rows: [row({ real_equivariance: "0.3", real_equivariance_tiles: "tiles.npy" })] }), false)).toBeNull();
+    expect(missing(form({ rows: [row({ real_equivariance: "", real_equivariance_tiles: "" })] }), false)).toBeNull();
   });
 });
 

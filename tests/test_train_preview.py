@@ -41,10 +41,12 @@ def _spec_value(name, text):
     return [float(part) for part in text.split(",")] if setting_type(name) is tuple else text
 
 
-def recipe_body(kind, **more):
-    """The body the Train page posts for one new model of ``kind`` with its recipe."""
+def recipe_body(kind, *, tiles="tiles.npy", **more):
+    """The body the Train page posts for one new model of ``kind`` with its recipe and the file it asks for."""
     form = recipe_forms()[kind]
     values = form["values"]
+    if kind == "EuclidPOLISH":
+        values["real_equivariance_tiles"] = tiles
     entry = {**form["fixed"],
              **{name: _spec_value(name, values[name]) for name in form["settings"] if values[name] != ""}}
     run = {name: text for name, text in values.items()
@@ -88,7 +90,9 @@ RECIPE_ARGV = {
         '.0, 10.0, 100.0, 1000.0, 10000.0], "output_knee": 10, "icnr": false, "loss_floor": 1, "isotropy_pena'
         'lty": 0.5, "isotropy_knee": 0.01, "isotropy_scales": [[128.0, 2.0, 3.0, 1.0], [128.0, 3.0, 6.0, 1.0]'
         ', [128.0, 6.0, 12.0, 1.0], [128.0, 12.0, 24.0, 1.0], [128.0, 24.0, 48.0, 1.0], [128.0, 48.0, 64.0, 1'
-        '.0]], "isotropy_tolerance": 0.05, "real_equivariance": 0}]'
+        '.0]], "isotropy_tolerance": 0.05, "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy", '
+        '"real_equivariance_batch": 2, "real_equivariance_ramp": [0.223333, 0.446667], "real_equivariance_mas'
+        'k": [4.0, 4.0]}]'
     ),
 }
 
@@ -122,6 +126,11 @@ def test_a_recipe_differs_from_the_recipe_by_nothing(env):
     # --loss l1 and --num-res-blocks 32 stand in the command and the model says otherwise
     assert {"--loss", "--num-res-blocks", "--isotropy-penalty"} <= set(out["overridden"])
     assert out["unread"] == []
+
+
+def test_a_recipe_without_its_real_cutouts_is_refused(env):
+    with pytest.raises(ValueError, match="needs real_equivariance_tiles"):
+        training_jobs.train_command_preview(recipe_body("EuclidPOLISH", tiles=""))
 
 
 def test_a_change_is_named_against_the_recipe_and_a_config_value_says_so(env):

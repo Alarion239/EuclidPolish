@@ -195,14 +195,20 @@ _ONLY = {POLISH: {"asinh_knee", "loss"},
                          *(name for name in FLAG_SETTINGS if GROUP_OF[name] == "penalties")}}
 
 
+#: The setting of the recipe that no recipe can know: where the file with the real cutouts lies. The form
+#: leaves it blank, and a job without it is refused, unless its weight is 0.
+ASKED_FOR = "real_equivariance_tiles"
+
+
 def recipe_of(kind: str) -> TrainingRecipe:
     """The recipe that the Train page starts a model of this kind with.
 
     Every choice, such as ICNR, is that of the recipe. Both train on the live forward model, which needs only
-    the clean scenes and which the recipe of EuclidPOLISH names itself.
+    the clean scenes and which the recipe of EuclidPOLISH names itself. That recipe has the real-sky term;
+    :data:`ASKED_FOR` holds no path but words that stand for it.
     """
     if kind == EUCLID_POLISH:
-        return TrainingRecipe.euclid_polish()
+        return TrainingRecipe.euclid_polish(real_equivariance_tiles="(asked for)")
     return TrainingRecipe.polish().replace(forward_onthefly=True)
 
 
@@ -213,7 +219,8 @@ def recipe_forms() -> dict[str, dict[str, Any]]:
     -------
     dict
         Kind to ``settings``, the names of the fields that each model of a job has, ``fixed``, what its
-        ``member_spec`` entry holds besides, and ``values``, the recipe as the text of all fields.
+        ``member_spec`` entry holds besides, and ``values``, the recipe as the text of all fields. That of
+        :data:`ASKED_FOR` is blank.
     """
     forms = {}
     for kind, other in ((POLISH, EUCLID_POLISH), (EUCLID_POLISH, POLISH)):
@@ -222,5 +229,6 @@ def recipe_forms() -> dict[str, dict[str, Any]]:
             "settings": [name for name in FLAG_SETTINGS if GROUP_OF[name] in ("network", "loss", "penalties")
                          and name not in _ONLY[other] and name not in _FIXED[kind]],
             "fixed": _FIXED[kind],
-            "values": {param.name: write_setting(values[param.name]) for param in SETTING_PARAMS}}
+            "values": {param.name: "" if param.name == ASKED_FOR else write_setting(values[param.name])
+                       for param in SETTING_PARAMS}}
     return forms
