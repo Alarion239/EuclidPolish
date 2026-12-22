@@ -41,6 +41,7 @@ if _PROJECT_ROOT not in sys.path:
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
 from euclid_polish.config import Config  # noqa: E402
+from euclid_polish.psf.fingerprint import kernel_fingerprints  # noqa: E402
 from euclid_polish.psf.psf_library import load_all_band_psf_sets  # noqa: E402
 from euclid_polish.psf.rotpool import (  # noqa: E402
     DEFAULT_ROTATIONS,
@@ -129,7 +130,8 @@ def main() -> int:
         paths = build_rotation_pool(
             psf_sets, psf_dir=args.out_dir or args.psf_dir, rotations=int(args.rotations),
             seed=int(args.seed), crop_to=crop, workers=int(args.workers),
-            wings=args.wings, overwrite=args.overwrite, on_progress=_prog)
+            wings=args.wings, kernels=kernel_fingerprints(args.psf_dir),
+            overwrite=args.overwrite, on_progress=_prog)
     except FileExistsError as exc:
         print(f"✗ {exc}")
         return 2

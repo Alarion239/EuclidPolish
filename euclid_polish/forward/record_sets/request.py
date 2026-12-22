@@ -14,7 +14,8 @@ from euclid_polish.forward.record_sets.description import describe_scenes
 from euclid_polish.forward.record_sets.files import KINDS, RECORD_KINDS, SPLITS, remove_files, remove_parts
 from euclid_polish.forward.record_sets.observation import ABSENT_SETTINGS, describe_observation
 from euclid_polish.io.holdout import EVERY, SHARED, TEST, TRAINING, check_test_sources, part_of_split
-from euclid_polish.psf.cluster_positions import held_out_clusters
+from euclid_polish.psf.cluster_positions import HELD_OUT_CLUSTERS, held_out_clusters
+from euclid_polish.psf.fingerprint import PSF_KERNELS, kernel_fingerprints
 from euclid_polish.psf.psf_library import any_signed_kernel, load_all_band_psf_sets, psf_kinds
 from euclid_polish.psf.psf_set import PSFSet
 from euclid_polish.sky.generation.gen_provenance import GenerationContext, make_generation_context
@@ -133,6 +134,14 @@ class ModelSetup:
         """The complete observation as the description of a record file says it."""
         return describe_observation(self.observation, psf_wings=self.psf_wings)
 
+    def described_kernels(self) -> dict[str, Any]:
+        """Which measured kernels observe the scenes, as the description of a record file says it: their
+        fingerprints and, if the test has clusters of its own, where these lie on the sky."""
+        described: dict[str, Any] = {PSF_KERNELS: kernel_fingerprints(self.psf_dir)}
+        if self.test_sources != SHARED:
+            described[HELD_OUT_CLUSTERS] = held_out_clusters(self.psf_dir)
+        return described
+
     def psf_sets(self) -> dict[str, PSFSet]:
         return load_all_band_psf_sets(psf_dir=self.psf_dir, require_empirical=self.require_empirical_psf,
                                       target_pixel_scale=Config.DEFAULT_PIXEL_SCALE,
@@ -186,8 +195,8 @@ class RecordRun:
         """The identity of the run that made its records with ``config``; ``None`` when the store fails.
 
         The description of every file says which sources the splits share, how the scenes were made if the run
-        ``makes_scenes``, and the complete observation if it ``observes`` them. Training compares them with
-        its own.
+        ``makes_scenes``, and the complete observation with its kernels if it ``observes`` them. Training
+        compares them with its own.
         """
         context = make_generation_context(config, seed=self.seed)
         if context is not None:
@@ -197,8 +206,7 @@ class RecordRun:
                 context.descriptors["scenes"] = describe_scenes(self.models.scenes, self.models.population)
             if observes:
                 context.descriptors["observation"] = self.models.described_observation()
-                if self.models.test_sources != SHARED:
-                    context.descriptors["held_out_clusters"] = held_out_clusters(self.models.psf_dir)
+                context.descriptors |= self.models.described_kernels()
         return context
 
     def log_targets(self) -> None:

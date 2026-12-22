@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from euclid_polish.forward.record_sets import description, parallel, request, serial
@@ -15,8 +16,11 @@ from euclid_polish.forward.record_sets.parallel import ShardMaker
 from euclid_polish.forward.record_sets.request import ModelSetup, RecordRun, SplitRequest
 from euclid_polish.image import ImageSet
 from euclid_polish.image.tfio import tfrecord_path
+from euclid_polish.instrument import EUCLID
 from euclid_polish.io.holdout import EVERY, HELD_OUT, SHARED, TEST, TRAINING
 from euclid_polish.provenance.store import ProvStore
+from euclid_polish.psf import PSF, PSFSet
+from euclid_polish.psf.psf_library import psf_path_for_band
 from euclid_polish.sky.generation.gen_provenance import begin_generation_run
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.observation.observation_simulator import (
@@ -64,13 +68,13 @@ def small_workers(tmp_path, monkeypatch):
 
 
 def _run(folder: Path, *, scenes=None, observation=None, test_sources=SHARED, psf_wings=AS_MEASURED,
-         **splits) -> RecordRun:
+         psf_dir=None, **splits) -> RecordRun:
     models = ModelSetup(
         scenes=SkySimulatorConfig(**{"image_size": 96, "galaxy_density_arcmin2": 0.0,
                                      "lens_density_arcmin2": 0.0, "star_density_arcmin2": 0.0,
                                      **(scenes or {})}),
         observation=ObservationSimulatorConfig(**(observation or {})), population=None,
-        psf_dir=str(folder), test_sources=test_sources, psf_wings=psf_wings)
+        psf_dir=str(psf_dir or folder), test_sources=test_sources, psf_wings=psf_wings)
     return RecordRun(records_dir=str(folder), splits=SplitRequest({"validate": FIELDS}, **splits),
                      models=models, seed=7, log=lambda _line: None)
 
@@ -219,6 +223,78 @@ def test_a_run_refuses_another_center_of_the_warp(tmp_path):
     parallel.make_records(_run(tmp_path, observation=warp), 2)
     with pytest.raises(ValueError, match="validate: psf_warp_center: 'free' in the records, 'core' in this run"):
         parallel.make_records(_run(tmp_path, observation={**warp, "psf_warp_center": "core"}), 2)
+
+
+# -- the kernels of a continued run -- #
+
+def _kernel_folder(folder: Path, *, vis_width: float = 1.0) -> Path:
+    folder.mkdir()
+    rows, columns = np.indices((11, 11)) - 5
+    for band in EUCLID.bands:
+        width = vis_width if band.name == "VIS" else 1.0
+        kernel = np.exp(-0.5 * (rows**2 + columns**2) / width**2)
+        path = Path(psf_path_for_band(band, folder))
+        PSFSet.from_psfs([PSF((kernel / kernel.sum()).astype(np.float32), EUCLID.hr_scale_arcsec)]).save(
+            str(path.parent), path.name)
+    return folder
+
+
+@pytest.mark.parametrize("state", ["stopped", "complete", "one process"])
+def test_a_run_refuses_records_of_other_kernels(tmp_path, monkeypatch, small_workers, state):
+    records = tmp_path / "records"
+    records.mkdir()
+    ours, copy, other = (_kernel_folder(tmp_path / name, vis_width=width)
+                         for name, width in (("ours", 1.0), ("copy", 1.0), ("other", 1.2)))
+    run = _run(records, psf_dir=ours)
+    if state == "stopped":
+        _stop_after_one_shard(run, monkeypatch)
+    elif state == "complete":
+        parallel.make_records(run, 2)
+    else:
+        serial.generate_scenes(run, small_workers)
+        serial.observe_scenes(run)
+    before = _files(records)
+
+    def again(psf_dir: Path) -> None:
+        if state == "one process":
+            serial.observe_scenes(_run(records, psf_dir=psf_dir))
+        else:
+            parallel.make_records(_run(records, psf_dir=psf_dir), 2)
+
+    with pytest.raises(ValueError, match="validate: psf_kernels: VIS .* in the records, VIS .* in this run"):
+        again(other)
+    assert _files(records) == before
+    again(copy)
+    assert _complete(records)
+
+
+def test_a_run_says_that_it_cannot_compare_the_kernels(tmp_path):
+    parallel.make_records(_run(tmp_path), 2)
+    for sidecar in tmp_path.glob("*artifact.json"):
+        content = json.loads(sidecar.read_text())
+        content["descriptors"].pop("psf_kernels")
+        sidecar.write_text(json.dumps(content))
+    lines: list[str] = []
+    parallel.make_records(replace(_run(tmp_path), log=lines.append), 2)
+    assert any("validate" in line and "do not say with which PSF kernels" in line for line in lines)
+
+
+@pytest.mark.parametrize("state", ["stopped", "complete", "one process"])
+def test_a_run_refuses_records_with_other_clusters_held_out(tmp_path, monkeypatch, small_workers, state):
+    run = _run(tmp_path, test_sources=HELD_OUT)
+    if state == "stopped":
+        _stop_after_one_shard(run, monkeypatch)
+    elif state == "complete":
+        parallel.make_records(run, 2)
+    else:
+        serial.generate_scenes(run, small_workers)
+        serial.observe_scenes(run)
+    before = _files(tmp_path)
+    monkeypatch.setattr(request, "held_out_clusters", lambda _folder: [[275.0, 66.0]])
+    with pytest.raises(ValueError, match=r"validate: held_out_clusters: \[\[60.0, -47.0\]\] in the records, "
+                                         r"\[\[275.0, 66.0\]\] in this run"):
+        serial.observe_scenes(run) if state == "one process" else parallel.make_records(run, 2)
+    assert _files(tmp_path) == before
 
 
 def test_observed_records_say_how_their_scenes_were_made(tmp_path, small_workers):

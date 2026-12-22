@@ -31,7 +31,7 @@ the loader must NOT re-clean them.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ProcessPoolExecutor
 from typing import Any, cast
 
@@ -53,6 +53,9 @@ DEFAULT_ROTATIONS = 12
 
 #: Header card with the wings of the kernels. A pool without it is :data:`AS_MEASURED`.
 WINGS_CARD = "WINGS"
+#: Header card with the fingerprint of the kernels that a pool was built from
+#: (:mod:`euclid_polish.psf.fingerprint`). Older pools do not have it.
+KERNELS_CARD = "KERNELS"
 
 
 def rotpool_path(band: BandConfig, psf_dir: str | os.PathLike[str] | None = None) -> str:
@@ -60,6 +63,11 @@ def rotpool_path(band: BandConfig, psf_dir: str | os.PathLike[str] | None = None
     setting ``euclid_psf_dir`` now."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     return os.path.join(psf_dir, f"euclid_psf_rotpool_{band.name}.fits")
+
+
+def has_all_pools(psf_dir: str | os.PathLike[str] | None = None) -> bool:
+    """Whether every band has a pool in ``psf_dir``. Only then are the pools used."""
+    return all(os.path.isfile(rotpool_path(band, psf_dir)) for band in EUCLID.bands)
 
 
 def draw_angle_table(n_clusters: int, rotations: int, *, seed: int,
@@ -114,11 +122,13 @@ def build_band_rotation_pool(
     crop_to: int | None = None,
     workers: int = 1,
     wings: str = AS_MEASURED,
+    kernels: str | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> str:
     """Rotate every kernel of ``pset`` by its ``angle_table`` row and write
     the pool FITS for ``band``. Returns the written path. ``wings`` names
-    what was done to the wings of ``pset`` and goes into the header.
+    what was done to the wings of ``pset`` and goes into the header, and so
+    does ``kernels``, the fingerprint of the file that they come from.
 
     The file is streamed HDU by HDU (a 356-cluster × 13-slot × 511² pool is
     ~4.8 GB — never all in memory). Ordering is deterministic: for each
@@ -150,6 +160,8 @@ def build_band_rotation_pool(
     primary.header["NROT"] = (int(rotations), "Random rotations per cluster")
     primary.header["CLEANED"] = (True, "Members background-cleaned pre-build")
     primary.header[WINGS_CARD] = (wings, "What was done to the wings")
+    if kernels is not None:
+        primary.header[KERNELS_CARD] = (kernels, "Fingerprint of the source kernels")
     if pset.signed:
         primary.header["SIGNED"] = SIGNED_CARD
     primary.header["COMMENT"] = (
@@ -229,6 +241,14 @@ def pool_wings(psf_dir: str | os.PathLike[str] | None = None) -> str:
     return found[Config.BANDS[0].name]
 
 
+def pool_kernels(psf_dir: str | os.PathLike[str] | None = None) -> dict[str, str] | None:
+    """Fingerprint of the kernels that each pool in ``psf_dir`` was built from, by band; None if a pool does
+    not say it."""
+    found = {band.name: _pool_header(rotpool_path(band, psf_dir)).get(KERNELS_CARD) for band in EUCLID.bands}
+    known = {name: str(kernels) for name, kernels in found.items() if kernels is not None}
+    return known if len(known) == len(found) else None
+
+
 def build_rotation_pool(
     psf_sets: dict[str, PSFSet],
     *,
@@ -240,6 +260,7 @@ def build_rotation_pool(
     crop_to: int | None = None,
     workers: int = 1,
     wings: str = AS_MEASURED,
+    kernels: Mapping[str, str] | None = None,
     overwrite: bool = False,
     on_progress: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, str]:
@@ -250,7 +271,11 @@ def build_rotation_pool(
     ``wings`` names what was done to the wings of the kernels. The rolls clip
     negative pixels unless the sets are signed (:meth:`PSFSet.as_signed`). A
     pool that differs in either is replaced only with ``overwrite``, else
-    :class:`FileExistsError` is raised before anything is written."""
+    :class:`FileExistsError` is raised before anything is written.
+
+    ``kernels`` holds the fingerprints of the files that the sets come from
+    (:func:`~euclid_polish.psf.fingerprint.kernel_fingerprints`). Training
+    compares them with those of its records, and cannot without them."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
     if not overwrite:
         _refuse_other_pools(psf_sets, psf_dir, wings)
@@ -263,7 +288,8 @@ def build_rotation_pool(
             continue
         out[band.name] = build_band_rotation_pool(
             band, psf_sets[band.name], table, psf_dir=psf_dir,
-            crop_to=crop_to, workers=workers, wings=wings, on_progress=on_progress)
+            crop_to=crop_to, workers=workers, wings=wings,
+            kernels=None if kernels is None else kernels.get(band.name), on_progress=on_progress)
     return out
 
 
@@ -351,7 +377,7 @@ def load_all_band_rotpools(
     sets). With ``wings`` a ValueError says that the pools were built with
     others. ``part`` is as in :func:`load_band_rotpool`."""
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
-    if not all(os.path.isfile(rotpool_path(b, psf_dir)) for b in Config.BANDS):
+    if not has_all_pools(psf_dir):
         return None
     found = None if wings is None else pool_wings(psf_dir)
     if found != wings:

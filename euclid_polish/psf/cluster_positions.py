@@ -15,8 +15,11 @@ from astropy.io import fits
 from euclid_polish.instrument import EUCLID
 from euclid_polish.io.holdout import PSF_CLUSTER, is_held_out
 from euclid_polish.psf.psf_library import psf_path_for_band
-from euclid_polish.psf.rotpool import rotpool_path
+from euclid_polish.psf.rotpool import has_all_pools, rotpool_path
 from euclid_polish.settings import get_settings
+
+#: Name of these places in the description of a record file.
+HELD_OUT_CLUSTERS = "held_out_clusters"
 
 
 def _held_out_in_file(path: str) -> list[list[float]]:
@@ -57,9 +60,8 @@ def held_out_clusters(psf_dir: str | os.PathLike[str] | None = None, *,
         If a band has no file.
     """
     psf_dir = get_settings().path("euclid_psf_dir") if psf_dir is None else psf_dir
-    paths = [rotpool_path(band, psf_dir) for band in EUCLID.bands]
-    if not for_training or not all(os.path.isfile(path) for path in paths):
-        paths = [psf_path_for_band(band, psf_dir) for band in EUCLID.bands]
+    path_of = rotpool_path if for_training and has_all_pools(psf_dir) else psf_path_for_band
+    paths = [path_of(band, psf_dir) for band in EUCLID.bands]
     first, *others = (_held_out_in_file(path) for path in paths)
     if not first or any(other != first for other in others):
         raise ValueError(f"the PSF files in {psf_dir} do not hold out the same clusters in every band: "
@@ -67,4 +69,4 @@ def held_out_clusters(psf_dir: str | os.PathLike[str] | None = None, *,
     return first
 
 
-__all__ = ["held_out_clusters"]
+__all__ = ["HELD_OUT_CLUSTERS", "held_out_clusters"]

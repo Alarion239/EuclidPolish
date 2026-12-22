@@ -27,6 +27,8 @@ from euclid_polish.forward.record_sets.shards import shard_numbers
 from euclid_polish.image.tfio import tfrecord_path
 from euclid_polish.io.holdout import SHARED
 from euclid_polish.provenance.ids import ProvId
+from euclid_polish.psf.cluster_positions import HELD_OUT_CLUSTERS
+from euclid_polish.psf.fingerprint import PSF_KERNELS, kernel_differences
 from euclid_polish.sky.generation.gen_provenance import GenerationContext, ShardStampPlan
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
 
@@ -43,7 +45,7 @@ def write_part_settings(run: RecordRun, split: str, stamps: ShardStampPlan | Non
     settings: dict[str, Any] = {"test_sources": models.test_sources,
                                 "scenes": describe_scenes(models.scenes, models.population)}
     if not run.splits.clean_only(split):
-        settings["observation"] = models.described_observation()
+        settings |= {"observation": models.described_observation(), **models.described_kernels()}
     if stamps is not None:
         settings["ids"] = {"clean": str(stamps.clean_id), "hr": str(stamps.hr_id),
                            "dirty": str(stamps.dirty_id)}
@@ -77,12 +79,13 @@ def _part_settings(records_dir: str, split: str) -> dict[str, Any]:
 def _file_settings(records_dir: str, split: str, *, scenes: bool, observes: bool) -> dict[str, Any]:
     """The settings of the finished files of a split, from the clean file and the dirty one."""
     settings: dict[str, Any] = {}
-    for kind, name, wanted in (("clean", "scenes", scenes), ("dirty", "observation", observes)):
+    for kind, names, wanted in (("clean", ("scenes",), scenes),
+                                ("dirty", ("observation", PSF_KERNELS, HELD_OUT_CLUSTERS), observes)):
         if wanted:
             # A file that nothing describes is treated like one that is older than the descriptions.
             with contextlib.suppress(MissingDescriptionError):
                 said = file_descriptors(tfrecord_path(records_dir, f"{kind}_{split}"))
-                settings |= {key: said[key] for key in (name, "test_sources") if key in said}
+                settings |= {key: said[key] for key in (*names, "test_sources") if key in said}
     return settings
 
 
@@ -101,6 +104,19 @@ def _differences(run: RecordRun, found: dict[str, Any], *, scenes: bool, observe
     sources = found.get("test_sources", SHARED)
     if sources != models.test_sources:
         lines.append(f"test_sources: {sources!r} in the records, {models.test_sources!r} {_WHERE}")
+    return lines + (_kernel_lines(found, models.described_kernels()) if observes else [])
+
+
+def _kernel_lines(found: dict[str, Any], ours: dict[str, Any]) -> list[str]:
+    """How the kernels of this run differ. The held-out clusters are compared if both sides hold some out."""
+    lines = []
+    if PSF_KERNELS in found:
+        lines += kernel_differences(found[PSF_KERNELS], ours[PSF_KERNELS], where=_WHERE)
+    if HELD_OUT_CLUSTERS in ours and found.get("test_sources", SHARED) != SHARED:
+        theirs = found.get(HELD_OUT_CLUSTERS)
+        if theirs != ours[HELD_OUT_CLUSTERS]:
+            lines.append(f"{HELD_OUT_CLUSTERS}: {theirs or 'not recorded'} in the records, "
+                         f"{ours[HELD_OUT_CLUSTERS]} {_WHERE}")
     return lines
 
 
@@ -138,6 +154,9 @@ def finished_splits(run: RecordRun, splits: Iterable[str], kinds: Callable[[str]
             found = _file_settings(run.records_dir, split, **steps)
         else:
             continue
+        if steps["observes"] and PSF_KERNELS not in found:
+            run.log(f"  ⚠ {split}: the records do not say with which PSF kernels they were observed, so the "
+                    "kernels were not compared with those of this run")
         if differing := _differences(run, found, **steps):
             refused.append(split)
             lines += [f"{split}: {line}" for line in differing]
