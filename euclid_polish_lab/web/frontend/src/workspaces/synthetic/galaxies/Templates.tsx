@@ -31,7 +31,7 @@ import {
 } from "../../../ui";
 import { StateDot } from "../common";
 import { URLS, useTngProperties, type TngAuth, type TngRadius, type TngResults } from "../dataApi";
-import { Freshness, JobStrip, LoadState, OFFLINE_HINT, startDataJob, useFasrcOnline } from "../dataCommon";
+import { Freshness, JobStrip, LoadState, startDataJob, useFasrcOnline } from "../dataCommon";
 import {
   axisDomain, decodeTng, nearestPoint, propertyHistogram, scatterGroups, summaryStats, TNG_PROPS, tngPropMeta,
   tngValue, type ScatterGroup, type TngRow,
@@ -208,7 +208,7 @@ export function TngSteps() {
   const refreshProps = useJob("data:tng-properties");
   const pull = useJob("data:tng-pull");
   const results = useResource<TngResults>(URLS.tngResults, [], { ttl: 30_000 });
-  const { online } = useFasrcOnline();
+  const { online, hint: gateHint } = useFasrcOnline();
   const res = results.data;
   const refresh = () => void startDataJob(refreshProps, URLS.tngPropertiesRefresh, {}, {
     label: "Refresh the TNG properties",
@@ -225,13 +225,13 @@ export function TngSteps() {
     <div className="rl-stack">
       <h3 className="syn-subtitle">TNG50-1 templates (FASRC)</h3>
       <div className="rl-row">
-        <Tooltip content={online ? "Query the TNG API for galaxies missing from the property cache (confirmed)" : OFFLINE_HINT}>
+        <Tooltip content={online ? "Query the TNG API for galaxies missing from the property cache (confirmed)" : gateHint}>
           <span><Button size="sm" icon="reset" loading={refreshProps.busy} disabled={!online} onClick={refresh}>Refresh properties</Button></span>
         </Tooltip>
-        <Tooltip content={online ? "Pull the latest tng_grid image (confirmed)" : OFFLINE_HINT}>
+        <Tooltip content={online ? "Pull the latest tng_grid image (confirmed)" : gateHint}>
           <span><Button size="sm" icon="download" disabled={!online} loading={pull.busy} onClick={() => runPull("grid")}>Pull grid</Button></span>
         </Tooltip>
-        <Tooltip content={online ? "Pull the latest tng_stack FITS, ~51 MB (confirmed)" : OFFLINE_HINT}>
+        <Tooltip content={online ? "Pull the latest tng_stack FITS, ~51 MB (confirmed)" : gateHint}>
           <span><Button size="sm" icon="download" disabled={!online} loading={pull.busy} onClick={() => runPull("stack")}>Pull stack</Button></span>
         </Tooltip>
         {res?.stack.present && <Button size="sm" variant="ghost" icon="download" href={URLS.tngStack} download>Stacked FITS</Button>}

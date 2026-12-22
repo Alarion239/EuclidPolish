@@ -38,7 +38,7 @@ import {
   SPLITS, SYNC_KINDS, URLS, useSrStatus, type FieldCensus, type Geometry, type RecordSources, type SourcesCensus, type Split,
   type SrStatus, type TruthSource,
 } from "../dataApi";
-import { BarActions, DataBar, JobStrip, OFFLINE_HINT, Spacer, startDataJob, useFasrcOnline } from "../dataCommon";
+import { BarActions, DataBar, JobStrip, Spacer, startDataJob, useFasrcOnline } from "../dataCommon";
 import {
   formatCompact, recordFiles, recordObjectId, shownTypes, sourceMarker, sourceTypeChips, toggleHiddenType, truthId,
   type SourceType,
@@ -91,8 +91,8 @@ function FilesProblem({ status, split }: { status: SrStatus; split: Split }) {
   );
 }
 
-function SyncPopover({ onStart, busy, online }: {
-  busy: boolean; online: boolean; onStart: (subsets: Split[], kinds: string[]) => void;
+function SyncPopover({ onStart, busy, online, hint }: {
+  busy: boolean; online: boolean; hint: string; onStart: (subsets: Split[], kinds: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [subsets, setSubsets] = useState<Split[]>(["test", "validate"]);
@@ -100,7 +100,7 @@ function SyncPopover({ onStart, busy, online }: {
   const toggle = <T extends string>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   if (!online) {
     return (
-      <Tooltip content={OFFLINE_HINT}>
+      <Tooltip content={hint}>
         <span tabIndex={0}><Button size="sm" icon="download" loading={busy} disabled>Sync from FASRC…</Button></span>
       </Tooltip>
     );
@@ -434,7 +434,7 @@ export default function Records() {
   const status = useSrStatus(sync.busy || genSr.busy ? 3_000 : undefined);
   const s = status.data;
   const config = useResource<ConfigPayload>(URLS.config, [], { ttl: 5 * 60_000 });
-  const { online } = useFasrcOnline();
+  const { online, hint: gateHint } = useFasrcOnline();
   const [viewerKey, setViewerKey] = useState(0);
   // Primitives from the viewer's state (a pan does not re-render the page).
   const [index, setIndex] = useState<number | null>(null);
@@ -528,7 +528,7 @@ export default function Records() {
       {absent ? (
         <EmptyState icon="database" title={`No ${split} records on this machine`}
           action={<Button variant="primary" icon="download" onClick={openGeneration}>Generate and sync</Button>}>
-          {online ? "Sync the split from FASRC (a background job)." : OFFLINE_HINT}
+          {online ? "Sync the split from FASRC (a background job)." : gateHint}
         </EmptyState>
       ) : viewable && (
         <div className="dt-figure">
@@ -558,7 +558,7 @@ export default function Records() {
       <Drawer flag="gen" title="Generate and sync" sub="synthetic_generate on FASRC, the local copy, the settings">
         <GeneratePanel />
         <div className="rl-row">
-          <SyncPopover busy={sync.busy} online={online} onStart={runSync} />
+          <SyncPopover busy={sync.busy} online={online} hint={gateHint} onStart={runSync} />
           <span className="rl-faint">Pulls the chosen splits' records and truth catalogs to this machine.</span>
         </div>
         <GenerationKnobs config={config.data} />

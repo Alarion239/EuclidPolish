@@ -31,7 +31,7 @@ import { ConfigKnobsLink } from "../../shared/ConfigKnobsLink";
 import type { GroupId } from "../../system/configFields";
 import { Drawer, DrawerButton, useDrawer } from "../common";
 import { URLS, usePsfInventory, useStars } from "../dataApi";
-import { JobStrip, LoadState, OFFLINE_HINT, startDataJob, useFasrcOnline } from "../dataCommon";
+import { JobStrip, LoadState, startDataJob, useFasrcOnline } from "../dataCommon";
 import { Catalogue } from "../psf/Catalogue";
 import { Cutouts } from "../psf/Cutouts";
 import { Epsf } from "../psf/Epsf";
@@ -52,7 +52,7 @@ type View = (typeof PSF_VIEWS)[number]["value"];
 const VIEW_SET = new Set<string>(PSF_VIEWS.map((v) => v.value));
 
 function HowDrawer() {
-  const { online } = useFasrcOnline();
+  const { online, hint: gateHint } = useFasrcOnline();
   const sync = useJob("data:psf-sync");
   const [pulling, setPulling] = useState(false);
   const pullCatalogue = async () => {
@@ -76,7 +76,7 @@ function HowDrawer() {
   const syncMeta = () => run(URLS.psfSyncMeta, "Sync the PSF cluster metadata",
     "Dumps the cluster centroids, star counts and FWHMs from the ePSF headers on FASRC (seconds) and pulls the small JSON.");
   const gated = (label: string, hint: string, button: JSX.Element) => (
-    <Tooltip content={online ? hint : OFFLINE_HINT}><span>{button}</span></Tooltip>
+    <Tooltip content={online ? hint : gateHint}><span>{button}</span></Tooltip>
   );
   return (
     <Drawer flag="how" title="How this is produced" sub="the star catalog, its cutouts and the ePSFs, on FASRC">
@@ -133,7 +133,7 @@ export default function PsfTab() {
   const stars = useStars();
   const inv = usePsfInventory();
   const how = useDrawer("how");
-  const { online } = useFasrcOnline();
+  const { cluster } = useFasrcOnline();
   const empty = view !== "epsf" && !!stars.data && !stars.data.present;
   const head = catalogueHeadline(stars.data?.summary);
   usePageActions([
@@ -167,10 +167,11 @@ export default function PsfTab() {
             <EmptyState icon="database" title="The FASRC star catalog is not synchronized"
               action={<div className="syn-switch">
                 <Button variant="primary" onClick={how.reveal}>Show the cluster steps</Button>
-                {!online && <FasrcConnectButton />}
+                {cluster === "off" && <FasrcConnectButton />}
               </div>}>
               Pull stars.csv from FASRC, or build it there with the euclid_query step.
-              {!online && " Both need FASRC, which is offline."}
+              {cluster === "off" && " Both need FASRC, which is offline."}
+              {cluster === "unknown" && " Both need FASRC; its state is unknown."}
             </EmptyState>
           ) : stars.data && (view === "cutouts" ? <Cutouts data={stars.data} /> : <Catalogue data={stars.data} />)}
         </LoadState>

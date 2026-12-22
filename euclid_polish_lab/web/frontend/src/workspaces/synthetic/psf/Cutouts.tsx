@@ -147,7 +147,7 @@ export function Cutouts({ data }: { data: StarsPayload }) {
   const [current, setCurrent] = useState<string | null>(null);
   const api = useRef<ViewerApi | null>(null);
   const navigate = useNavigate();
-  const { online } = useFasrcOnline();
+  const { cluster } = useFasrcOnline();
   const stars = useMemo(() => decodeStars(data), [data]);
   const star = useMemo(() => (current ? stars.find((s) => String(s.id) === current) ?? null : null), [stars, current]);
   const pick = (id: number) => {
@@ -187,8 +187,8 @@ export function Cutouts({ data }: { data: StarsPayload }) {
           </span>
         )}
         <ToolbarSpacer />
-        {!online && (
-          <Tooltip content="FASRC is offline: only stars whose cutouts are cached on this machine can be shown.">
+        {cluster !== "on" && (
+          <Tooltip content={`${cluster === "off" ? "FASRC is offline" : "The FASRC state is unknown"}: only stars whose cutouts are cached on this machine can be shown.`}>
             <span tabIndex={0}><Badge size="sm" tone="warn" dot>Cached only</Badge></span>
           </Tooltip>
         )}

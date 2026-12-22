@@ -425,6 +425,15 @@ describe("PSF › catalog", () => {
     await waitFor(() => expect(loc()).toBe("/synthetic/psf?view=cutouts"));
   });
 
+  it("says the FASRC state is unknown, not offline, when it cannot be read", async () => {
+    routes["GET /api/fasrc/status"] = () => ({ status: 500, body: { error: "no" } });
+    routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, present: false, rows: [], summary: null, band_stats: [] } });
+    show(<Psf />, "/synthetic/psf");
+    expect(await screen.findByText(/Both need FASRC; its state is unknown\./)).toBeTruthy();
+    expect(screen.queryByText(/which is offline/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+  });
+
   it("an unsynchronized mirror points at the cluster steps with one button, never a local copy", async () => {
     routes["GET /api/catalog/stars"] = () => ({ body: { ...STARS, present: false, rows: [], summary: null, band_stats: [] } });
     show(<Psf />, "/synthetic/psf");

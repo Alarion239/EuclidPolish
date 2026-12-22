@@ -8,10 +8,10 @@ import { Link } from "react-router-dom";
 import { invalidate } from "../../api/query";
 import type { Job, UseJob } from "../../api/jobs";
 import type { FormRecord } from "../../api/client";
-import { useFasrcStatus } from "../../app/status";
 import { formatDateTime, formatRelative } from "../../format";
 import { Badge, Button, Callout, Icon, JobProgress, Skeleton, Tooltip, confirm, toast, type IconName, type Tone } from "../../ui";
 import { DATA_PREFIXES } from "./dataApi";
+import { UNKNOWN_HINT, useCluster, type Cluster } from "./jobs";
 import { atlasHref, compactLevelFor } from "./dataModel";
 
 /** The tab's toolbar: one plain row under the workspace tab strip (never
@@ -127,10 +127,11 @@ export function SkyButton({ ra, dec, fov = 0.05, layers, inspect, label = "On sk
   return <LinkButton to={atlasHref({ ra, dec, fov, layers, inspect })} icon="globe" label={label} hint={hint} />;
 }
 
-/** FASRC connection state for gating the remote actions. */
-export function useFasrcOnline(): { online: boolean; known: boolean } {
-  const s = useFasrcStatus().data;
-  return { online: !!s?.ssh_connected, known: s != null };
+/** FASRC connection state for gating the remote actions: `hint` is why they
+ *  are disabled, and an unread state is never called offline. */
+export function useFasrcOnline(): { online: boolean; cluster: Cluster; hint: string } {
+  const cluster = useCluster();
+  return { online: cluster === "on", cluster, hint: cluster === "unknown" ? UNKNOWN_HINT : OFFLINE_HINT };
 }
 
 export const OFFLINE_HINT = "Needs the FASRC connection (System › Connections).";
