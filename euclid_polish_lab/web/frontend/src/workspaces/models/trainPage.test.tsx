@@ -1,6 +1,7 @@
 /* Models › Train against a mocked Flask: what the page may state (a model's
  * number, a duration, where a value comes from) and that a repeat link and
  * "Fork instead" do what they say. */
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
@@ -85,13 +86,14 @@ afterEach(() => { act(() => resetConfirm()); queryClient.clear(); });
 
 let location = "";
 function Spy() { const l = useLocation(); location = l.pathname + l.search; return null; }
-const show = (url: string) => render(
+const page = (url: string) => (
   <QueryClientProvider client={queryClient}>
     <MemoryRouter initialEntries={[url]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes><Route path="/models/train" element={<><Train /><Spy /></>} /></Routes>
     </MemoryRouter>
-  </QueryClientProvider>,
+  </QueryClientProvider>
 );
+const show = (url: string) => render(page(url));
 
 async function submitted() {
   const submit = await screen.findByRole("button", { name: /^Submit 1 model/ });
@@ -117,6 +119,14 @@ describe("a repeat link from Runs › History", () => {
     show("/models/train?from=48107719");
     expect(await screen.findByText("As the cloned job 48107719")).toBeTruthy();
     expect(screen.queryByText(/the last finished/)).toBeNull();
+  });
+});
+
+describe("a clone under React's development double run", () => {
+  it("keeps the cloned job's resources", async () => {
+    render(<StrictMode>{page("/models/train?from=48107719")}</StrictMode>);
+    await screen.findByText("As the cloned job 48107719");
+    expect((screen.getByRole("textbox", { name: "Memory / model" }) as HTMLInputElement).value).toBe("32G");
   });
 });
 

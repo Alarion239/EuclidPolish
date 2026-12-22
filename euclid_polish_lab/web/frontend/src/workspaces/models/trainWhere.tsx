@@ -48,7 +48,9 @@ export function useTrainResources({ step, jobs, mode, steps }: { step: TrainStep
   useEffect(() => {
     if (state && (state.seed == null || state.seed === seed)) return;
     const { from, ...values } = defaultResources(jobs, mode, step.defaults, Number(steps));
-    setState({ values, from, cloned: false, seed, typed: false });
+    // Decided on the latest state, not this render's: a clone taken in the same
+    // pass (React runs effects twice in development) must not be seeded over.
+    setState((s) => (s && (s.seed == null || s.seed === seed) ? s : { values, from, cloned: false, seed, typed: false }));
   }, [jobs, state, seed, step.defaults, mode, steps]);
 
   const tooLong = !!step.test_partition && (durationSeconds(time) ?? 0) > TEST_LIMIT_S;
