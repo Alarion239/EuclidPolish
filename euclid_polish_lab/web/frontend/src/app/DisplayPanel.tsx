@@ -126,12 +126,18 @@ function TransferGroups() {
   );
 }
 
+/** `matchSurfaceBrightness` as chosen: null (nothing chosen) matches on real sky only. */
+type SurfaceChoice = "real" | "on" | "off";
+const SURFACE_OPTIONS: { value: SurfaceChoice; label: string }[] = [
+  { value: "real", label: "On for real sky" }, { value: "on", label: "Always" }, { value: "off", label: "Off" },
+];
+
 function ImageSection() {
   const d = useDisplay();
   return (
     <Section title="Image" sub="Every linked viewer">
       <div className="display-grid">
-        <Field label="Colour">
+        <Field label="Color">
           <Select<ColorMode> value={d.color} onChange={(color) => d.set({ color })} options={opts(COLOR_MODES, COLOR_LABEL)} />
         </Field>
         <Field label="Stretch">
@@ -154,16 +160,19 @@ function ImageSection() {
           <Select<Colormap> value={d.residualColormap} onChange={(residualColormap) => d.set({ residualColormap })}
             options={opts(COLORMAPS, CMAP_LABEL)} />
         </Field>
-        <Field label="NaN colour">
+        <Field label="NaN color">
           <input type="color" className="display-color" value={d.nanColor}
             onChange={(e) => d.set({ nanColor: e.target.value })} />
         </Field>
         <div className="display-switch"><Switch checked={d.invert} onChange={(invert) => d.set({ invert })}>Invert</Switch></div>
-        <div className="display-switch">
-          <Switch checked={d.matchSurfaceBrightness ?? true} onChange={(matchSurfaceBrightness) => d.set({ matchSurfaceBrightness })}>
-            Match surface brightness across pixel scales
-          </Switch>
-        </div>
+        {/* a fieldset, not a Field: a label around the buttons would name each of them */}
+        <fieldset className="display-group">
+          <legend>Match surface brightness across pixel scales</legend>
+          <Segmented<SurfaceChoice> size="sm" aria-label="Match surface brightness across pixel scales"
+            value={d.matchSurfaceBrightness == null ? "real" : d.matchSurfaceBrightness ? "on" : "off"}
+            onChange={(v) => d.set({ matchSurfaceBrightness: v === "real" ? null : v === "on" })}
+            options={SURFACE_OPTIONS} />
+        </fieldset>
         <div className="display-switch">
           <Switch checked={d.jwstFollowsEuclid} onChange={(jwstFollowsEuclid) => d.set({ jwstFollowsEuclid })}>
             JWST on the Euclid scale (f_ν)
@@ -249,7 +258,7 @@ export function DisplayPanel() {
             </RDialog.Close>
           </header>
           <RDialog.Description className="display-sheet__desc">
-            Colour and stretch for every linked image viewer; the images update as you change them. Saved in this browser.
+            Color and stretch for every linked image viewer; the images update as you change them. Saved in this browser.
           </RDialog.Description>
           <div className="display-sheet__body">{open && <DisplaySettingsForm />}</div>
           <footer className="display-sheet__foot">

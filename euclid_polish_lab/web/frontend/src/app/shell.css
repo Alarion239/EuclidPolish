@@ -399,6 +399,7 @@
   padding: var(--s3); border: 1px solid var(--border); border-radius: var(--r-md);
 }
 .display-group .ui-seg { align-self: flex-start; }
+.display-grid > .display-group { grid-column: 1 / -1; margin: 0; }
 /* Sentence-case labels in plain type (the kit's mono caps would also turn
    the unit "e⁻" into "E⁻"); option text in the UI face so it fits. */
 .display-sheet .ui-field__label, .display-group legend {
