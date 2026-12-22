@@ -131,6 +131,15 @@ def hole_pct(cell: dict | None) -> str:
     return "–" if value is None else f"{value:.2f}%"
 
 
+def hole_excess(cell: dict | None) -> str:
+    """The hole % above JWST's own, with the floor and the tiles it rests on."""
+    if not cell or cell.get("excess_pct") is None:
+        return "–"
+    bands = "" if cell["floor_bands"] == 4 else f", {cell['floor_bands']} bands"
+    return (f"{cell['excess_pct']:+.2f} points (floor {cell['jwst_floor_pct']:.2f}%, "
+            f"{cell['floor_tiles']} tiles{bands})")
+
+
 def triple(values) -> str:
     """``[lo, median, hi]`` as ``median [lo, hi]``."""
     return "–" if values is None else f"{values[1]:+.3f} [{values[0]:+.3f}, {values[2]:+.3f}]"
@@ -198,6 +207,7 @@ def table_rows(s: dict, infos: Sequence[ModelInfo]) -> list[tuple[str, str, list
     if holes:
         sec = "Holes (bright-core pixels below ½ LR)"
         add(sec, "NEXUS, 13 galaxy tiles", lambda p: hole_pct(_get(holes, p, "nexus")))
+        add(sec, "NEXUS, above what JWST itself shows", lambda p: hole_excess(_get(holes, p, "nexus")))
         add(sec, "poster galaxy", lambda p: hole_pct(_get(holes, p, "poster")))
     kron = _get(s, "kron", "models") or {}
     if kron:
