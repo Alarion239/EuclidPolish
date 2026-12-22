@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import time
 from types import SimpleNamespace
 
 import numpy as np
@@ -224,3 +225,59 @@ def test_the_console_payload_joins_scores_and_jwst_scans(tmp_path, monkeypatch):
     assert set(models) == {"milestone:member_257@8000000", "production", "universal:member_258"}
     assert models["production"] == [{"multiple": 1.0, "sb": 25.7, "arcsec": 1.105}]
     assert m["resolution"]["H_E"]["jwst_filter"] == "F200W"
+
+
+_SCAN = [{"multiple": 1.0, "sb": 25.7, "resolution_coherence": {"arcsec": 1.105}}]
+
+
+def _production_report(folder, entry_extra=None, log=None):
+    """A score store and an H_E report that holds a ``production`` reference."""
+    scores, res = folder / "scores", folder / "res"
+    scores.mkdir()
+    res.mkdir()
+    (scores / "member_257.json").write_text(json.dumps({"identity": {}, "steps": {"200000": {"mean": 59.2}}}))
+    entry = {"knee_scan": _SCAN, "asinh_euclid": {"resolution_coherence": {"arcsec": 1.1128}},
+             "asinh_jwst": {"resolution_coherence": {"arcsec": 1.0948}}, **(entry_extra or {})}
+    (res / "resolution_H_E.json").write_text(json.dumps(
+        {"meta": {}, "models": {"milestone:member_257@200000": {"knee_scan": _SCAN}, "production": entry}}))
+    written = time.mktime((2026, 10, 29, 0, 31, 0, 0, 0, -1))
+    os.utime(res / "resolution_H_E.json", (written, written))
+    if log is not None:
+        (res / "resolution_H_E.log").write_text(log)
+    return scores, res
+
+
+def _reference(folder, monkeypatch, **report):
+    scores, res = _production_report(folder, **report)
+    monkeypatch.setattr(milestone_scores, "scores_dir", lambda: scores)
+    monkeypatch.setattr(milestone_scores, "resolution_dir", lambda: res)
+    return console_milestones.report_payload()["members"][0]["resolution"]["H_E"]["reference"]
+
+
+def _run_log(member, euclid="1.1128", jwst="1.0948"):
+    return (f"Model restored from checkpoint at ./ckpt/ensemble/{member}/ckpt-81 (nchan_in=32).\n"
+            f"production: 3212 windows; ½-coherence linear None″, asinh_euclid {euclid}″, "
+            f"asinh_jwst {jwst}″ — 155 s\n")
+
+
+def test_the_production_of_a_report_is_named_from_the_log_beside_it(tmp_path, monkeypatch):
+    log = ("Model restored from checkpoint at ./ckpt/ensemble/member_227/ckpt-122 (nchan_in=32).\n"
+           "universal:member_227: 3212 windows; ½-coherence linear None″, asinh_euclid 1.1171″, "
+           "asinh_jwst 1.0988″ — 156 s\n" + _run_log("member_238"))
+    assert _reference(tmp_path, monkeypatch, log=log) == {"model_id": "member_238", "measured_on": "2026-10-29"}
+
+
+@pytest.mark.parametrize("log", [
+    None,                                            # no log
+    _run_log("member_238", euclid="1.2000"),         # the log of another measurement
+    "production: 3212 windows; ½-coherence linear None″, asinh_euclid 1.1128″, asinh_jwst 1.0948″ — 1 s\n",
+    ("Model restored from checkpoint at ./ckpt/ensemble/member_237/ckpt-1 (x).\n" + _run_log("member_238")),
+])
+def test_a_production_that_no_stored_file_names_is_only_dated(tmp_path, monkeypatch, log):
+    assert _reference(tmp_path, monkeypatch, log=log) == {"model_id": None, "measured_on": "2026-10-29"}
+
+
+def test_a_report_that_records_its_production_needs_no_log(tmp_path, monkeypatch):
+    got = _reference(tmp_path, monkeypatch, entry_extra={"made_by": "member_257", "measured_at": "2026-11-02T10:00:00"},
+                     log=_run_log("member_238"))
+    assert got == {"model_id": "member_257", "measured_on": "2026-11-02"}

@@ -35,6 +35,7 @@ which flux levels a model resolves.
 from __future__ import annotations
 
 import argparse
+import datetime
 import functools
 import json
 import os
@@ -51,6 +52,7 @@ from euclid_polish_lab.eval.jwst_tiles import (
     nexus_entries,
     noise_sigma,
 )
+from euclid_polish_lab.eval.stored_models import model_list
 
 # The name this function had when it lived in this file.
 _runner = band_runner
@@ -127,6 +129,9 @@ def main() -> None:
             for acc in (*accs.values(), *scan.values()):
                 acc.add(sr, jwst)
         report["models"][spec] = {name: jr.summary(acc) for name, acc in accs.items()}
+        report["models"][spec]["measured_at"] = datetime.datetime.now().isoformat(timespec="seconds")
+        if spec == "production":  # which model it was: a reader must not ask a later registry
+            report["models"][spec]["made_by"] = model_list.production_model_name()
         report["models"][spec]["knee_scan"] = [
             {"multiple": m, "knee_e": round(m * sigma_e, 5),
              "sb": round(jr.sb_of_knee(band, m * sigma_e), 3),

@@ -29,7 +29,7 @@ from euclid_polish_lab.eval.stored_models.model_specs import milestone_spec as s
 from euclid_polish_lab.eval.stored_models.model_specs import parse_milestone_spec as parse_spec
 from euclid_polish_lab.web import fasrc_config, remote
 from euclid_polish_lab.web.fasrc_mirror import remote_ensemble_dir
-from euclid_polish_lab.web.helpers import panel
+from euclid_polish_lab.web.helpers import milestone_reference, panel
 
 score = score_milestone
 
@@ -90,10 +90,14 @@ def report_payload() -> dict[str, Any]:
     per step its synthetic score (∫PSNR per band and their mean, training
     hours, learned output knees), and per band the JWST resolution knee
     scans of its milestones beside the reference models measured in the same
-    reports (production, other universal models, the input). Local files
-    only."""
-    reports = {band: tolerant.read_json(milestone_scores.resolution_dir() / f"resolution_{band}.json") or {}
-               for band in milestone_scores.RESOLUTION_BANDS}
+    reports (production, other universal models, the input), with
+    ``reference``: which model that ``production`` was and when
+    (:mod:`.milestone_reference`). Local files only."""
+    paths = {band: milestone_scores.resolution_dir() / f"resolution_{band}.json"
+             for band in milestone_scores.RESOLUTION_BANDS}
+    reports = {band: tolerant.read_json(path) or {} for band, path in paths.items()}
+    productions = {band: milestone_reference.production_reference(paths[band], rep["models"]["production"])
+                   for band, rep in reports.items() if (rep.get("models") or {}).get("production")}
     members = []
     for path in sorted(milestone_scores.scores_dir().glob("member_*.json")):
         member = path.stem
@@ -117,7 +121,8 @@ def report_payload() -> dict[str, Any]:
                 meta = rep.get("meta") or {}
                 resolution[band] = {"jwst_filter": meta.get("jwst_filter"),
                                     "noise_sb": meta.get("euclid_noise_sb"),
-                                    "models": {k: v for k, v in models.items() if v}}
+                                    "models": {k: v for k, v in models.items() if v},
+                                    "reference": productions.get(band)}
         if rows:
             members.append({"member": member, "steps": rows, "resolution": resolution})
     return {"members": members}
