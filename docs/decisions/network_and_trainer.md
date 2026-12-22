@@ -165,6 +165,10 @@ steps since then at every time limit, its learning-rate halvings and gradient pe
 of examples started from its beginning. `last/` holds the complete state of the last two validations that no guard
 objected to. A spike goes back there as well: the best checkpoint can be far older than the spike.
 
+The best checkpoints are saved first, `last/` last. A job killed in between resumes from the older `last/`,
+because only that has the halvings and peaks of the guards, and repeats one window. The scores to beat there are
+older than the best checkpoints, so these are scored again; `last/` records their steps to notice it.
+
 ## Checkpoints kept at the end
 
 `Trainer.checkpoints.final`

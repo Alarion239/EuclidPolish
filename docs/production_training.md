@@ -79,14 +79,17 @@ python -u scripts/train_ensemble.py --mode add --count 1 --steps 4000000 --evalu
     --star-prior-file data/population_comparison/calibrations/star_population_active.json
 ```
 
-**Models › Train** fills the form of a new EuclidPOLISH model with this recipe. The PSF warp and the dark cores
-belong to **System › Config**, whose values stand in the command: set them to 5 and 0.5 there, or the run is not
+**Models › Train** fills the form of a new EuclidPOLISH model with this recipe, the real-sky term included, and
+asks for the path of the file with the real cutouts, which it cannot know. To train without the term, clear its
+five fields. The PSF warp and the dark cores belong to **System › Config**, whose values stand in the command: set them to 5 and 0.5 there, or the run is not
 this recipe. The page names both where they differ.
 
 - The best checkpoint is the one with the lowest [full loss](training.md#the-full-loss).
 - Leave out the five `--real-equivariance` flags to train without real cutouts: the run then says at its
   start that the term is off and records `real_sky_term` in `origin.json`. Set the path to your own file
-  otherwise; the lab's cutouts are not distributed.
+  otherwise; the lab's cutouts are not distributed. Keep the `.json` that
+  `scripts/build_real_equivariance_tiles.py` writes beside it: without the positions the run cannot check that
+  the held-out cutouts are new to it, and says so.
 - It takes a GPU for about two days, 16 CPUs and 32 GB of memory. A run cut off by a time limit goes on with
   `--mode continue --target-steps 4000000` and the flags of the observation: the same plan, so it stays
   one-shot. `--xla` compiles the step and `--bf16` runs the residual blocks in bfloat16, both for training

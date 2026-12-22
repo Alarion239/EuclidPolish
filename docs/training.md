@@ -191,7 +191,9 @@ moving averages, the scores to beat, and the learning-rate halvings and gradient
 examples are drawn from the seed and the step together, so they are not those of the start again. The weights
 are therefore not those of an uninterrupted run, unless the data gives the same batches. A folder without
 `last/`, from a version before 21 December 2026, goes on from its newest best checkpoint. If the validation images
-or the metric changed, the restored network is scored again and its score is the one to beat.
+or the metric changed, the best checkpoints are scored again, and the restored network takes their place where it
+is better, so the best checkpoint on disk is always the one to beat. A run that was killed while it saved a
+validation repeats the steps since the one before.
 
 If the zeropoints or the target FWHM of the data changed, a warning gives the old and new values.
 `polish.json` has the new ones at once, although the weights stay the old ones until a better checkpoint is
@@ -214,8 +216,11 @@ objective still ramps a term in, so the early and the late checkpoints of a run 
 objective is not changed. The values of two runs compare only if their settings and images are the same.
 
 The real crops held out are the last 32 of `real_equivariance_tiles`, or a twentieth of a small file. If the
-file has the `.json` with its positions beside it, as `scripts/build_real_equivariance_tiles.py` writes, the crops that overlap a held-out one are not used for
-training either. `origin.json` records how many are held out.
+file has the `.json` with its positions beside it, as `scripts/build_real_equivariance_tiles.py` writes, the
+crops that overlap a held-out one are not used for training either. Without the `.json` the run prints that
+overlaps were not checked. `origin.json` records how many crops are held out
+(`real_equivariance_n_held_out`), how many are left for training (`real_equivariance_n_training`) and whether
+overlaps were checked (`real_equivariance_overlap_checked`).
 
 `checkpoint_metric="psnr"` selects by the PSNR of the validation images instead, as every run before
 21 December 2026 did, and holds no crop out. The PSNR does not see the penalties: with a term that ramps in, it can
