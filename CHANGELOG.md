@@ -415,6 +415,9 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   `test_sources="held_out"`. `scripts/train_ensemble.py --psf-dir` names the folder of the pools.
 - `scored_knees="one_below_floor"` (`--scored-knees`) limits the EuclidPOLISH loss to one knee below the noise floor
   and all above it. Unset, the loss scores all knees as before.
+- Two settings that make training cheaper, both off: `real_equivariance_every` computes the real-sky penalty only at
+  every so many steps with a weight as many times larger, and `optimizer="muon"` trains the kernels with Muon. No
+  network has been trained with them yet.
 - Model battery: the test `common_width` compares networks trained on targets of different sharpness at one
   resolution, with errors over the fields and with faint stars added to the test fields. It runs only when it is
   named; `--fields N` takes the first N test fields.

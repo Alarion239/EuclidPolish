@@ -29,11 +29,13 @@ class Penalties:
     equivariance_weight : float
     equivariance_ramp : (int, int)
         Steps at which the weight leaves 0 and at which it is full. ``(0, 0)``: full from the start.
+    equivariance_every : int
+        Only every so many steps the penalty is computed, with a weight as many times larger.
 
     Raises
     ------
     ValueError
-        If the equivariance weight is negative or its ramp goes backwards.
+        If the equivariance weight is negative, its ramp goes backwards or its steps are not positive.
     """
 
     nonneg_weight: float = 0.0
@@ -42,6 +44,7 @@ class Penalties:
     equivariance: RealEquivariance | None = None
     equivariance_weight: float = 0.0
     equivariance_ramp: tuple[int, int] = (0, 0)
+    equivariance_every: int = 1
 
     def __post_init__(self) -> None:
         if not float(self.equivariance_weight) >= 0.0:
@@ -49,6 +52,8 @@ class Penalties:
         start, full = (int(v) for v in self.equivariance_ramp)
         if not 0 <= start <= full:
             raise ValueError(f"equivariance_ramp must be 0 <= start <= full, got {self.equivariance_ramp!r}")
+        if int(self.equivariance_every) < 1:
+            raise ValueError(f"equivariance_every must be at least 1, got {self.equivariance_every!r}")
 
     def check_inputs(self, *, raw_batches: bool, output_electrons: bool) -> None:
         """Raise a ValueError if a penalty needs electrons that the step does not have.
@@ -69,7 +74,11 @@ class Penalties:
 
     def equivariance_weight_at(self, step: tf.Tensor | int) -> tf.Tensor:
         """Return the weight of the equivariance penalty at ``step``."""
-        return ramp_weight(step, self.equivariance_weight, *self.equivariance_ramp)
+        weight = ramp_weight(step, self.equivariance_weight, *self.equivariance_ramp)
+        every = int(self.equivariance_every)
+        if every == 1:
+            return weight
+        return tf.where(tf.math.floormod(tf.cast(step, tf.int64), every) == 0, float(every) * weight, 0.0)
 
     def add_nonneg(self, loss: tf.Tensor, sr: tf.Tensor) -> tf.Tensor:
         """Add ``nonneg_weight * mean(relu(-SR))`` of the stretched output to the loss."""
@@ -86,8 +95,10 @@ class Penalties:
                          f"{iso.describe()}, moving average {iso.decay:g}, tolerance {iso.tolerance:g}")
         if self.equivariance is not None:
             start, full = self.equivariance_ramp
+            every = self.equivariance_every
+            seldom = f"every {every} steps at {every} times the weight, " if every > 1 else ""
             lines.append(f"  real-sky equivariance: λ={self.equivariance_weight:g} "
-                         f"(ramp steps {start}→{full}), " + self.equivariance.describe())
+                         f"(ramp steps {start}→{full}), {seldom}" + self.equivariance.describe())
         return lines
 
     def status(self, window: Window, step: int, band_names: tuple[str, ...]) -> str:
@@ -99,6 +110,6 @@ class Penalties:
             scales = f"; {self.isotropy.summary()}" if isinstance(self.isotropy, MultiScaleIsotropy) else ""
             text += f", isotropy penalty {window.isotropy:.4f} (moving average {averages}{scales})"
         if self.equivariance is not None:
-            weight = float(self.equivariance_weight_at(step))
+            weight = float(ramp_weight(step, self.equivariance_weight, *self.equivariance_ramp))
             text += f", equivariance penalty {window.equivariance:.4g} (λ {weight:.3g})"
         return text

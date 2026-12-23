@@ -52,7 +52,7 @@ INTENDED = {
 #: What the files of 2026-12-07 could not record yet.
 NEW_KEYS = {"one_shot", "checkpoint_metric", "evaluate_every", "milestones", "lr_peak", "lr_final",
             "lr_warmup_steps", "steps_per_call", "device_prefetch", "deterministic",
-            *OBSERVATION_CORRECTIONS, "test_sources",
+            *OBSERVATION_CORRECTIONS, "test_sources", "real_equivariance_every",
             *(name for name in FACTS if name.startswith("plateau_"))}
 
 

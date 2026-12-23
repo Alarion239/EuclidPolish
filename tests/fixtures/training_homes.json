@@ -18,6 +18,7 @@
   "real_equivariance_batch": null,
   "real_equivariance_ramp": null,
   "real_equivariance_mask": null,
+  "real_equivariance_every": null,
   "forward_onthefly": false,
   "psf_subset": null,
   "psf_warp_prob": 1.0,
@@ -63,6 +64,7 @@
   "plateau_rollback_min_gap": 0.2,
   "plateau_lr_recovery": true,
   "checkpoint_metric": "full_loss",
+  "optimizer": null,
   "seed": null,
   "deterministic": false,
   "xla": false,
@@ -619,6 +621,37 @@
       [
        "min",
        null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_equivariance_every",
+    {
+     "dict": [
+      [
+       "type",
+       "int"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       1
       ],
       [
        "above_min",
@@ -2010,6 +2043,39 @@
     }
    ],
    [
+    "optimizer",
+    {
+     "dict": [
+      [
+       "type",
+       "str"
+      ],
+      [
+       "optional",
+       true
+      ],
+      [
+       "min",
+       null
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       [
+        "muon"
+       ]
+      ]
+     ]
+    }
+   ],
+   [
     "seed",
     {
      "dict": [
@@ -2577,6 +2643,24 @@
        0
       ]
      }
+    ]
+   ]
+  },
+  "real_equivariance_every": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     1
+    ],
+    [
+     "absent",
+     1
     ]
    ]
   },
@@ -3387,6 +3471,24 @@
     [
      "absent",
      "psnr"
+    ]
+   ]
+  },
+  "optimizer": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
     ]
    ]
   },
@@ -4431,6 +4533,10 @@
         0
        ]
       }
+     ],
+     [
+      "equivariance_every",
+      1
      ]
     ]
    }
@@ -4453,7 +4559,8 @@
   "jit_compile": false,
   "batch_stretch": null,
   "steps_per_call": 1,
-  "device_prefetch": false
+  "device_prefetch": false,
+  "optimizer": null
  },
  "Trainer.train": {
   "save_best_only": true,
@@ -4532,6 +4639,7 @@
   "plateau_rollback_min_gap": 0.2,
   "plateau_lr_recovery": true,
   "checkpoint_metric": "full_loss",
+  "optimizer": null,
   "crops_per_field": 8,
   "hr_crop_size": 256,
   "target_psf_fwhm_arcsec": 0.066,
@@ -4566,6 +4674,7 @@
   "real_equivariance_batch": null,
   "real_equivariance_ramp": null,
   "real_equivariance_mask": null,
+  "real_equivariance_every": null,
   "loss": null,
   "loss_floor": null,
   "scored_knees": null,
@@ -4621,7 +4730,8 @@
     0,
     0
    ]
-  }
+  },
+  "equivariance_every": 1
  },
  "GRAD_CLIP_NORM": 5.0,
  "viewer": {

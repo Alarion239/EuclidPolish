@@ -61,6 +61,7 @@ from euclid_polish.training.settings import (
     PenaltySettings,
     Recorded,
     SceneSettings,
+    ScheduleSettings,
 )
 from euclid_polish_lab.training.setting_text import (
     check_knee_loss,
@@ -76,8 +77,8 @@ NETWORK_SETTINGS = tuple(item.name for item in fields(NetworkSettings))
 class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, ObservationSettings, SceneSettings):
     """One member's job within a run: its settings, flat, and what to do with them.
 
-    The groups in :mod:`~euclid_polish.training.settings` document the settings. Those of the schedule and the
-    other ones of the execution hold for the whole run, see :meth:`recipe`.
+    The groups in :mod:`~euclid_polish.training.settings` document the settings. The other ones of the
+    schedule and the execution hold for the whole run, see :meth:`recipe`.
 
     The network of a continued or forked member comes from its checkpoint or its source, so the network
     settings only matter for ``op="add"``.
@@ -102,6 +103,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
         Depth of a new member. 0: the depth of the run.
     xla, bf16 : bool
         See :class:`~euclid_polish.training.settings.ExecutionSettings`.
+    optimizer : str or None
+        See :class:`~euclid_polish.training.settings.ScheduleSettings`.
     """
 
     name: str
@@ -114,6 +117,7 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
     num_res_blocks: int = 0
     xla: bool = ExecutionSettings.xla
     bf16: bool = ExecutionSettings.bf16
+    optimizer: str | None = ScheduleSettings.optimizer
 
     def __post_init__(self) -> None:
         """Check nothing: whether the settings fit together depends on the network, so :meth:`recipe` does."""
@@ -203,6 +207,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
                 parts.append("ramp {:g}→{:g}".format(*self.real_equivariance_ramp))
             if self.real_equivariance_mask is not None:
                 parts.append("mask {}/{} px".format(*self.real_equivariance_mask))
+            if (self.real_equivariance_every or 1) > 1:
+                parts.append(f"every {self.real_equivariance_every} steps")
             yield f"real_equivariance={self.real_equivariance:g}({', '.join(parts)})"
 
     def _run_words(self) -> Iterable[str]:
@@ -213,6 +219,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
                    f"dark-core=p{self.saturation_mask_prob:g})")
         if self.icnr:
             yield "icnr" + ("" if self.op == "add" else "(ignored: not an add)")
+        if self.optimizer:
+            yield f"optimizer={self.optimizer}"
         if self.xla:
             yield "xla"
         if self.bf16:

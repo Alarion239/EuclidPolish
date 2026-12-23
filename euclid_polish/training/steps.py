@@ -18,6 +18,14 @@ from euclid_polish.training.window import StepResult, WindowStatistics
 GRAD_CLIP_NORM = 5.0
 
 
+def equivariance_turn(step: tf.Tensor, every: int) -> tf.Tensor:
+    """Return the element of D4 for the equivariance penalty at ``step``, if it is used every ``every`` steps.
+
+    It counts the steps with the penalty. Counting all would leave out elements if ``every`` is 7.
+    """
+    return step_code(tf.math.floordiv(tf.cast(step, tf.int64), int(every)))
+
+
 class GradientStep:
     """Run the network, the loss, the penalties and the Adam update on one batch.
 
@@ -169,7 +177,8 @@ class TrainingSteps:
         """Run the gradient step, advance the counter and add to the statistics."""
         run = self._gradient_step.run
         # The int32 step counter lives in host memory, which a step compiled with XLA cannot read on a GPU.
-        code = step_code(self._counter)
+        every = self._penalties.equivariance_every
+        code = equivariance_turn(self._counter, every)
         weight = self._penalties.equivariance_weight_at(self._counter)
         if self._penalties.equivariance is not None and real is not None:
             # XLA cannot compile the network inside a cond, so the cond chooses between two compiled steps.
@@ -177,6 +186,9 @@ class TrainingSteps:
             result = tf.cond(weight > 0.0,
                              lambda: run(lr, hr, real, code, weight),
                              lambda: run(lr, hr, None, code, weight))
+            if every > 1:
+                # The mean over all steps is then that over the steps with the penalty.
+                result = result._replace(equivariance=float(every) * result.equivariance)
         else:
             result = run(lr, hr, real, code, weight)
 

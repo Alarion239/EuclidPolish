@@ -136,6 +136,8 @@ class Trainer:
         training is the same step for step.
     device_prefetch : bool
         Copy batches to the GPU ahead of time. No effect without a GPU.
+    optimizer : {"muon"}, optional
+        Train the kernels with :class:`~euclid_polish.training.muon.Muon`. None: Adam for all weights.
 
     Attributes
     ----------
@@ -175,6 +177,7 @@ class Trainer:
         batch_stretch: Callable[[tf.Tensor, tf.Tensor], tuple[tf.Tensor, tf.Tensor]] | None = None,
         steps_per_call: int = 1,
         device_prefetch: bool = False,
+        optimizer: str | None = None,
     ) -> None:
         if resume_track not in ("latest", "psnr"):
             raise ValueError(f"resume_track must be 'latest' or 'psnr', "
@@ -185,7 +188,7 @@ class Trainer:
         self._device_prefetch = device_prefetch
 
         penalties.check_inputs(raw_batches=batch_stretch is not None, output_electrons=bool(knees))
-        rate = LearningRate(learning_rate, min_learning_rate)
+        rate = LearningRate(learning_rate, min_learning_rate, optimizer)
         self._full_loss = full_loss
         self.checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy,
                                           by_full_loss=full_loss is not None)

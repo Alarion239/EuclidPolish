@@ -29,6 +29,8 @@ OTHER_FLAGS = {
 #: Flags that the program has gained: ``(action, default, choices)``.
 NEW_FLAGS = {
     "psf_dir": ("_StoreAction", None, None),
+    "real_equivariance_every": ("_StoreAction", None, None),
+    "optimizer": ("_StoreAction", None, ["muon"]),
     "lr_pixels": ("_StoreAction", "sum", ["sum", "center"]),
     "source_noise": ("_StoreAction", "photon", ["photon", "mer_rms", "smooth_light"]),
     "defect_rates": ("_StoreAction", "nominal", ["nominal", "measured"]),
@@ -83,4 +85,5 @@ def test_a_command_line_parses_as_before(line: str, both: tuple[dict, dict]) -> 
     now, reference = both
     parsed = without_added(now["parsed"][line])
     assert parsed.pop("psf_dir", None) is None
+    assert parsed.pop("real_equivariance_every", None) is None
     assert parsed == without_retired(reference["parsed"][line])

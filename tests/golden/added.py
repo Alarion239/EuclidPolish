@@ -14,7 +14,12 @@ from euclid_polish.training.settings import FACTS
 #: ``star_positions`` is a correction too, but the references hold it.
 _OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS if name != "star_positions"
         for spelling in (name, "--" + name.replace("_", "-"))}
-_OFF["scored_knees"] = FACTS["scored_knees"].absent
+for _name in ("scored_knees", "real_equivariance_every", "optimizer"):
+    _OFF[_name] = FACTS[_name].absent
+#: The settings that are off as well when they are unset.
+_UNSET = {"real_equivariance_every": None}
+#: What an old member says about a younger setting: that it goes on as before.
+_LINES = ("keeping recorded real_equivariance_every=1 ", "real_equivariance_every 1")
 #: A space, and in a job script the end of its line.
 _GAP = r" (?:\\\n *)?"
 _FLAGS = re.compile(f"{_GAP}(?:" + "|".join(f"{flag}{_GAP}{value}" for flag, value in _OFF.items()
@@ -25,10 +30,12 @@ def without_added(value: Any) -> Any:
     """Return a copy of nested dicts, lists and commands without the added settings that are off."""
     if isinstance(value, dict):
         return {key: without_added(item) for key, item in value.items()
-                if key not in _OFF or item != _OFF[key]}
+                if key not in _OFF or item not in (_OFF[key], _UNSET.get(key, _OFF[key]))}
     if isinstance(value, list):
         left: list[Any] = []
         for item in value:
+            if isinstance(item, str) and any(line in item for line in _LINES):
+                continue
             if left and isinstance(left[-1], str) and left[-1].startswith("--") and _OFF.get(left[-1], ...) == item:
                 left.pop()
             else:

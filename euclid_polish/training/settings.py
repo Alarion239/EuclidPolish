@@ -95,6 +95,8 @@ DEFAULT_EQUIVARIANCE_RAMP = (0.2, 0.4)
 DEFAULT_EQUIVARIANCE_MASK = (4, 4)
 #: Name of the present form of the equivariance penalty in ``origin.json``.
 EQUIVARIANCE_FORM = "pre_head_mse"
+#: The value of ``optimizer`` that trains the kernels with Muon.
+MUON = "muon"
 #: Electrons. Bounds of a new learned output knee.
 LEARNED_KNEE_BOUNDS_E = (0.01, 1.0e4)
 #: Electrons. Where a new learned output knee starts. Training moves it down from larger values and has not
@@ -386,6 +388,9 @@ class PenaltySettings(Settings):
         Fractions of the run at which the weight leaves 0 and reaches its full value. ``None``: (0.2, 0.4).
     real_equivariance_mask : (int, int) or None
         Low-resolution pixels left out at the edge of a crop and around blank input pixels. ``None``: (4, 4).
+    real_equivariance_every : int or None
+        Compute the real-sky penalty only every so many steps, with a weight as many times larger. It doubles
+        the work of a step but adds little to the noise of the gradient. ``None``: at every step.
     """
 
     isotropy_penalty: float = _setting(0.0, NON_NEGATIVE)
@@ -401,6 +406,7 @@ class PenaltySettings(Settings):
         fraction_pair, stands_for=DEFAULT_EQUIVARIANCE_RAMP)
     real_equivariance_mask: tuple[int, int] | None = _of_equivariance(
         pixel_pair, stands_for=DEFAULT_EQUIVARIANCE_MASK, absent=(0, 0))
+    real_equivariance_every: int | None = _of_equivariance(Whole(1), stands_for=1, absent=1)
 
     def _check_together(self) -> None:
         for item in fields(PenaltySettings):
@@ -612,6 +618,9 @@ class ScheduleSettings(Settings):
         full loss, which is the loss plus all penalties of the run at their final weights, measured on fixed
         images (:mod:`~euclid_polish.training.full_loss`). It holds a few of the real tiles out of training.
         ``"psnr"``: the highest PSNR of the validation images.
+    optimizer : {"muon"} or None
+        ``"muon"``: the convolution kernels take the steps of Muon (:mod:`~euclid_polish.training.muon`), at
+        the same learning rate. ``None``: Adam for all weights.
     """
 
     steps: int = _setting(defaults.STEPS, Whole(1), origin_key="target_steps", per_member=False,
@@ -641,6 +650,7 @@ class ScheduleSettings(Settings):
                                           absent=True)
     checkpoint_metric: str = _run_wide("full_loss", one_of(CHECKPOINT_METRICS), choices=CHECKPOINT_METRICS,
                                        absent="psnr")
+    optimizer: str | None = _setting(None, Optional(one_of((MUON,))), choices=(MUON,))
 
     def _check_together(self) -> None:
         bad = [step for step in self.milestones if step % self.evaluate_every]

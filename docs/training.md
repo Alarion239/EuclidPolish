@@ -121,6 +121,7 @@ object decides these things, and says so when you change one.
 | `real_equivariance_batch` | penalties | `None` (`batch_size`) | Real crops per step |
 | `real_equivariance_ramp` | penalties | `None` (0.2, 0.4) | Fractions of the run where the weight starts and is full |
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
+| `real_equivariance_every` | penalties | `None` (1) | Compute it only every so many steps, at as many times the weight. It takes 40% of a step |
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
 | `psf_warp_prob` | observation | `1.0` | Share of exposures with a warped PSF |
@@ -164,6 +165,7 @@ object decides these things, and says so when you change one.
 | `plateau_rollback_min_gap` | schedule | `0.2` | dB below the highest PSNR at which a stall restores the best network |
 | `plateau_lr_recovery` | schedule | `True` | Undo one cut at each new best checkpoint |
 | `checkpoint_metric` | schedule | `"full_loss"` | What decides the best checkpoint: the lowest [full loss](#the-full-loss), or `"psnr"`, the highest PSNR |
+| `optimizer` | schedule | `None` (Adam) | `"muon"`: the kernels take the steps of Muon |
 | `seed` | execution | `None` (random) | Initial weights, data order, simulated observations |
 | `deterministic` | execution | `False` | Slower operations that repeat exactly on a GPU |
 | `xla` | execution | `False` | Compile the training step |

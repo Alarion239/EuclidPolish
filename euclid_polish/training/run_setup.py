@@ -499,7 +499,8 @@ def build_penalties(settings: TrainSettings, equivariance: RealEquivariance | No
             n_bands=n_bands, tolerance=settings.effective("isotropy_tolerance"))
     return Penalties(isotropy=isotropy, isotropy_weight=settings.isotropy_penalty,
                      equivariance=equivariance, equivariance_weight=settings.real_equivariance,
-                     equivariance_ramp=(0, 0) if equivariance is None else _ramp_steps(settings))
+                     equivariance_ramp=(0, 0) if equivariance is None else _ramp_steps(settings),
+                     equivariance_every=settings.effective("real_equivariance_every"))
 
 
 # ---------------------------------------------------------------------------

@@ -72,7 +72,8 @@ _ORIGIN_ORDER = (
     "nisp_artefacts", "nisp_artefacts_input_version",
     "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
     "isotropy_tolerance", "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
-    "real_equivariance_ramp", "real_equivariance_form", "real_equivariance_mask")
+    "real_equivariance_ramp", "real_equivariance_form", "real_equivariance_mask", "real_equivariance_every",
+    "optimizer")
 
 
 def _plain(value: Any) -> Any:

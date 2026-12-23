@@ -405,7 +405,7 @@ class Model:
             # Record batches arrive stretched. All others are in electrons, and the device stretches them.
             batch_stretch=self.batch_stretch() if settings.forward_onthefly or data is not None else None,
             jit_compile=settings.xla, steps_per_call=settings.steps_per_call,
-            device_prefetch=settings.device_prefetch)
+            device_prefetch=settings.device_prefetch, optimizer=settings.optimizer)
 
     def _check_recipe(self, recipe: TrainingRecipe) -> None:
         """Raise ValueError if the recipe describes another network than this one."""

@@ -7,6 +7,9 @@ from collections.abc import Callable
 import tensorflow as tf
 from tf_keras.optimizers import Adam
 
+from euclid_polish.training.muon import Muon
+from euclid_polish.training.settings import MUON
+
 
 class LearningRate:
     """Set the learning rate of an Adam optimizer step by step.
@@ -20,6 +23,8 @@ class LearningRate:
         A number, or a schedule that maps the step to the learning rate.
     minimum : float
         The rate never goes below it.
+    optimizer : {"muon"}, optional
+        :class:`~euclid_polish.training.muon.Muon`. None: Adam.
 
     Attributes
     ----------
@@ -28,7 +33,8 @@ class LearningRate:
         Factor on the schedule, which the spike guard and the plateau guard lower.
     """
 
-    def __init__(self, rate: float | Callable[[tf.Tensor], float | tf.Tensor], minimum: float) -> None:
+    def __init__(self, rate: float | Callable[[tf.Tensor], float | tf.Tensor], minimum: float,
+                 optimizer: str | None = None) -> None:
         self.minimum = float(minimum)
         self.scale = 1.0
         if isinstance(rate, (int, float)):
@@ -37,7 +43,7 @@ class LearningRate:
         else:
             self._schedule = rate
             self._initial = float(rate(tf.constant(0, tf.int64)))
-        self.optimizer = Adam(self._initial)
+        self.optimizer = (Muon if optimizer == MUON else Adam)(self._initial)
 
     @property
     def changes(self) -> bool:
