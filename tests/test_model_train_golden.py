@@ -32,7 +32,8 @@ def _differences(seen: Any, expected: Any, path: str = "") -> list[str]:
 def test_the_hand_over_to_the_trainer_is_unchanged(case, tmp_path):
     expected = json.loads(REFERENCE.read_text())[case]
     trainer = expected["trainer"]
-    trainer |= {"asinh_knee": KNEES.get(case), "band_names": BAND_NAMES, "provenance_store": None}
+    trainer |= {"asinh_knee": KNEES.get(case), "band_names": BAND_NAMES, "provenance_store": None,
+                "optimizer": None}
     # What the trainer does not take any more followed from the knees, or was off.
     assert trainer.pop("output_electrons") == bool(trainer["knees"])
     assert (trainer.pop("output_knee"), trainer.pop("brightness")) == (None, None)
