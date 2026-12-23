@@ -50,8 +50,8 @@ def test_cutouts_are_the_pixels_around_the_stars(mosaic, monkeypatch, max_rows):
     for star_id, (x, y) in places.items():
         np.testing.assert_array_equal(found[star_id].data, image[y - 5:y + 6, x - 5:x + 6])
         assert found[star_id].header["MAGZERO"] == 24.6
-        ra, dec = WCS(found[star_id].header).all_pix2world(5, 5, 0)
-        assert (ra, dec) == pytest.approx(wcs.all_pix2world(x, y, 0), abs=1e-9)
+        np.testing.assert_allclose(WCS(found[star_id].header).all_pix2world(5, 5, 0), wcs.all_pix2world(x, y, 0),
+                                   rtol=0, atol=1e-9)
 
 
 def test_a_star_at_the_edge_is_left_out(mosaic):
