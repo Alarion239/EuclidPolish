@@ -620,7 +620,8 @@ class ScheduleSettings(Settings):
         ``"psnr"``: the highest PSNR of the validation images.
     optimizer : {"muon"} or None
         ``"muon"``: the convolution kernels take the steps of Muon (:mod:`~euclid_polish.training.muon`), at
-        the same learning rate. ``None``: Adam for all weights.
+        the same learning rate, and every array of gradients is clipped by itself. ``None``: Adam for all
+        weights.
     """
 
     steps: int = _setting(defaults.STEPS, Whole(1), origin_key="target_steps", per_member=False,

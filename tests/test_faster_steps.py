@@ -12,7 +12,7 @@ from tf_keras.optimizers import Adam
 from euclid_polish.training.muon import MUON_RMS, Muon, orthogonalized
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.recipe import TrainingRecipe, recorded_settings
-from euclid_polish.training.steps import equivariance_turn
+from euclid_polish.training.steps import GRAD_CLIP_NORM, clipped, equivariance_turn
 
 ON = {"real_equivariance_every": 4, "optimizer": "muon"}
 
@@ -113,6 +113,18 @@ def test_a_checkpoint_brings_the_momentum_back(tmp_path):
         pair[0].apply_gradients(zip(_gradients(7), pair[1], strict=True))
     for a, b in zip(weights, again, strict=True):
         np.testing.assert_array_equal(a, b)
+
+
+def test_a_large_array_shrinks_the_others_only_with_adam():
+    kernel, bias = tf.constant([[0.3, -0.4]]), tf.constant([300.0, 400.0])
+    alone, norm = clipped([kernel, None, bias], each=True)
+    np.testing.assert_array_equal(alone[0], kernel)
+    assert alone[1] is None
+    np.testing.assert_allclose(np.asarray(alone[2]), [3.0, 4.0], rtol=1e-6)
+    together, same_norm = clipped([kernel, bias], each=False)
+    assert float(tf.linalg.global_norm(together)) == pytest.approx(GRAD_CLIP_NORM)
+    assert float(tf.norm(together[0])) < 0.01
+    assert float(norm) == pytest.approx(float(same_norm)) == pytest.approx(500.0, rel=1e-5)
 
 
 # --------------------------------------------------------------------------- #

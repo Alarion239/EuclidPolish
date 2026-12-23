@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import tensorflow as tf
@@ -11,11 +11,29 @@ from tf_keras.losses import Loss
 from euclid_polish.training.data import TRAIN_PREFETCH_BATCHES
 from euclid_polish.training.equivariance import pre_head_view, step_code
 from euclid_polish.training.learning_rate import LearningRate
+from euclid_polish.training.muon import Muon
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.window import StepResult, WindowStatistics
 
 #: Gradients with a larger global norm are scaled down to this one. ``math.inf`` turns it off.
 GRAD_CLIP_NORM = 5.0
+
+
+def clipped(gradients: Sequence[Any], *, each: bool) -> tuple[list[Any], tf.Tensor]:
+    """Return the gradients scaled down to :data:`GRAD_CLIP_NORM`, and their common norm before that.
+
+    Parameters
+    ----------
+    gradients : sequence of tf.Tensor or None
+    each : bool
+        Clip every array by itself, and not all together. It is for Muon: the isotropy penalty pulls at a few
+        small arrays of the last layers, and clipped together it would shrink the gradients of the kernels, by
+        another factor at every step. Muon then learns less than Adam. Adam in turn learns less with ``each``.
+    """
+    if not each:
+        return tf.clip_by_global_norm(gradients, clip_norm=GRAD_CLIP_NORM)
+    return ([None if g is None else tf.clip_by_norm(g, GRAD_CLIP_NORM) for g in gradients],
+            tf.linalg.global_norm(gradients))
 
 
 def equivariance_turn(step: tf.Tensor, every: int) -> tf.Tensor:
@@ -82,7 +100,7 @@ class GradientStep:
                 objective = objective + weight * equivariance
 
         gradients = tape.gradient(objective, self._model.trainable_variables)
-        gradients, gnorm = tf.clip_by_global_norm(gradients, clip_norm=GRAD_CLIP_NORM)
+        gradients, gnorm = clipped(gradients, each=isinstance(self._optimizer, Muon))
         self._optimizer.apply_gradients(zip(gradients, self._model.trainable_variables, strict=False))
         return StepResult(loss_value, gnorm, isotropy, equivariance)
 
