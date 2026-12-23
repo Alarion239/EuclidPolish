@@ -54,4 +54,6 @@ def test_the_hand_over_to_the_trainer_is_unchanged(case, tmp_path):
     # It records that with its origin.
     fields = found["trainer"]["provenance_fields"]
     assert fields.pop("real_sky_term", None) == ("off" if said else None)
+    # The reference is older than this setting; the penalty is still computed at every step.
+    assert fields.pop("real_equivariance_every", 1) == 1
     assert _differences(found, expected) == []
