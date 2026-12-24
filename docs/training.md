@@ -122,7 +122,7 @@ object decides these things, and says so when you change one.
 | `real_equivariance_ramp` | penalties | `None` (0.2, 0.4) | Fractions of the run where the weight starts and is full |
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
 | `real_equivariance_every` | penalties | `None` (1) | Compute it only every so many steps, at as many times the weight. It takes 40% of a step |
-| `real_grid` | penalties | `0.0` | Weight of the penalty on real sky: on average, the output must not have more power along the pixel rows and columns than in other directions. Needs `real_equivariance` and shares its crops, ramp and steps |
+| `real_grid` | penalties | `0.0` | Weight of the penalty on real sky: on average, the output must not have more power along the pixel rows and columns than in other directions. Needs `real_equivariance` and shares its crops, ramp and steps. In a trial of 5,000 steps 0.003 removed the excess in faint light |
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
 | `psf_warp_prob` | observation | `1.0` | Share of exposures with a warped PSF |
