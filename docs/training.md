@@ -122,6 +122,7 @@ object decides these things, and says so when you change one.
 | `real_equivariance_ramp` | penalties | `None` (0.2, 0.4) | Fractions of the run where the weight starts and is full |
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
 | `real_equivariance_every` | penalties | `None` (1) | Compute it only every so many steps, at as many times the weight. It takes 40% of a step |
+| `real_grid` | penalties | `0.0` | Weight of the penalty on real sky: on average, the output must not have more power along the pixel rows and columns than in other directions. Needs `real_equivariance` and shares its crops, ramp and steps |
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
 | `psf_warp_prob` | observation | `1.0` | Share of exposures with a warped PSF |
@@ -226,18 +227,21 @@ Every validation computes the loss that the run ends with, and the lowest one ma
 - **isotropy**: `isotropy_penalty` times the penalty of the error spectrum averaged over all validation images.
   The moving average of the training is not used and not changed;
 - **equivariance**: `real_equivariance` times the penalty on real crops that training never draws, under all
-  eight turns and flips.
+  eight turns and flips;
+- **real_grid**: `real_grid` times the grid penalty of the same crops, averaged over all of their windows. Only
+  some tens of independent windows have faint light, so a network without any pattern scores about 0.01 and up
+  to 0.2 before the weight. That part is nearly the same at every validation.
 
 A run without a penalty lacks its part. The weights are the final ones at every step, also while the training
 objective still ramps a term in, so the early and the late checkpoints of a run are on one scale. The training
 objective is not changed. The values of two runs compare only if their settings and images are the same.
 
-The real crops held out are the last 32 of `real_equivariance_tiles`, or a twentieth of a small file. If the
-file has the `.json` with its positions beside it, as `scripts/build_real_equivariance_tiles.py` writes, the
-crops that overlap a held-out one are not used for training either. Without the `.json` the run prints that
-overlaps were not checked. `origin.json` records how many crops are held out
-(`real_equivariance_n_held_out`), how many are left for training (`real_equivariance_n_training`) and whether
-overlaps were checked (`real_equivariance_overlap_checked`).
+The real crops held out are the last 32 of `real_equivariance_tiles` (128 with `real_grid`), or a twentieth of
+a small file. If the file has the `.json` with its positions beside it, as
+`scripts/build_real_equivariance_tiles.py` writes, the crops that overlap a held-out one are not used for
+training either. Without the `.json` the run prints that overlaps were not checked. `origin.json` records how
+many crops are held out (`real_equivariance_n_held_out`), how many are left for training
+(`real_equivariance_n_training`) and whether overlaps were checked (`real_equivariance_overlap_checked`).
 
 `checkpoint_metric="psnr"` selects by the PSNR of the validation images instead, as every run before
 21 December 2026 did, and holds no crop out. The PSNR does not see the penalties: with a term that ramps in, it can

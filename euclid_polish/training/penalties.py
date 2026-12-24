@@ -8,6 +8,7 @@ import tensorflow as tf
 
 from euclid_polish.training.equivariance import RealEquivariance, ramp_weight
 from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
+from euclid_polish.training.real_grid import RealGrid
 from euclid_polish.training.window import Window
 
 
@@ -31,11 +32,16 @@ class Penalties:
         Steps at which the weight leaves 0 and at which it is full. ``(0, 0)``: full from the start.
     equivariance_every : int
         Only every so many steps the penalty is computed, with a weight as many times larger.
+    real_grid : RealGrid, optional
+        Penalty on rows and columns in the output on the crops of the equivariance penalty
+        (:mod:`euclid_polish.training.real_grid`). It follows the ramp and the steps of that penalty.
+    real_grid_weight : float
 
     Raises
     ------
     ValueError
-        If the equivariance weight is negative, its ramp goes backwards or its steps are not positive.
+        If the equivariance weight is negative, its ramp goes backwards or its steps are not positive, or if
+        the grid penalty has no equivariance penalty to go with.
     """
 
     nonneg_weight: float = 0.0
@@ -45,6 +51,8 @@ class Penalties:
     equivariance_weight: float = 0.0
     equivariance_ramp: tuple[int, int] = (0, 0)
     equivariance_every: int = 1
+    real_grid: RealGrid | None = None
+    real_grid_weight: float = 0.0
 
     def __post_init__(self) -> None:
         if not float(self.equivariance_weight) >= 0.0:
@@ -54,6 +62,9 @@ class Penalties:
             raise ValueError(f"equivariance_ramp must be 0 <= start <= full, got {self.equivariance_ramp!r}")
         if int(self.equivariance_every) < 1:
             raise ValueError(f"equivariance_every must be at least 1, got {self.equivariance_every!r}")
+        if self.real_grid is not None and (self.equivariance is None or not self.equivariance_weight > 0):
+            raise ValueError("the real_grid penalty judges the crops of the equivariance penalty, "
+                             "which is off")
 
     def check_inputs(self, *, raw_batches: bool, output_electrons: bool) -> None:
         """Raise a ValueError if a penalty needs electrons that the step does not have.
@@ -80,6 +91,11 @@ class Penalties:
             return weight
         return tf.where(tf.math.floormod(tf.cast(step, tf.int64), every) == 0, float(every) * weight, 0.0)
 
+    @property
+    def real_grid_share(self) -> float:
+        """float : Weight of the grid penalty in units of that of the equivariance penalty."""
+        return 0.0 if self.real_grid is None else self.real_grid_weight / self.equivariance_weight
+
     def add_nonneg(self, loss: tf.Tensor, sr: tf.Tensor) -> tf.Tensor:
         """Add ``nonneg_weight * mean(relu(-SR))`` of the stretched output to the loss."""
         if self.nonneg_weight > 0:
@@ -99,6 +115,9 @@ class Penalties:
             seldom = f"every {every} steps at {every} times the weight, " if every > 1 else ""
             lines.append(f"  real-sky equivariance: λ={self.equivariance_weight:g} "
                          f"(ramp steps {start}→{full}), {seldom}" + self.equivariance.describe())
+        if self.real_grid is not None:
+            lines.append(f"  real-sky grid: λ={self.real_grid_weight:g}, on the same crops and steps, "
+                         + self.real_grid.describe())
         return lines
 
     def status(self, window: Window, step: int, band_names: tuple[str, ...]) -> str:
@@ -112,4 +131,6 @@ class Penalties:
         if self.equivariance is not None:
             weight = float(ramp_weight(step, self.equivariance_weight, *self.equivariance_ramp))
             text += f", equivariance penalty {window.equivariance:.4g} (λ {weight:.3g})"
+        if self.real_grid is not None:
+            text += f", grid penalty {window.real_grid:.4g} (excess {self.real_grid.summary()})"
         return text

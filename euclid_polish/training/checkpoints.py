@@ -158,8 +158,9 @@ class RunCheckpoints:
     """Save and restore the state of a training run.
 
     The names of the objects in the checkpoint (``step``, ``psnr``, ``best_loss``, ``optimizer``, ``model``,
-    ``isotropy``) are the format of the files on disk. ``psnr`` and ``best_loss`` are the scores that a new
-    checkpoint has to beat. A run that selects by its full loss only keeps its highest PSNR in ``psnr``. The
+    ``isotropy``, ``real_grid``) are the format of the files on disk. ``psnr`` and ``best_loss`` are the
+    scores that a new checkpoint has to beat. A run that selects by its full loss only keeps its highest
+    PSNR in ``psnr``. The
     checkpoints of ``last/`` also hold the lowest full loss, their own score, the state of the guards, the
     steps of the best checkpoints and the number of saved ones.
 
@@ -175,6 +176,8 @@ class RunCheckpoints:
         The isotropy penalty, whose moving average has to resume and roll back with the network.
     by_full_loss : bool
         The best checkpoint has the lowest full loss. False: the highest PSNR.
+    real_grid : tf.Module, optional
+        The grid penalty, whose moving averages do the same as that of ``isotropy``.
 
     Attributes
     ----------
@@ -188,7 +191,8 @@ class RunCheckpoints:
     """
 
     def __init__(self, folder: str, model: tf.keras.Model, optimizer: tf.keras.optimizers.Optimizer,
-                 isotropy: tf.Module | None, *, by_full_loss: bool = False) -> None:
+                 isotropy: tf.Module | None, *, by_full_loss: bool = False,
+                 real_grid: tf.Module | None = None) -> None:
         self.by_full_loss = by_full_loss
         objects = {
             "step": tf.Variable(tf.constant(0)),
@@ -197,6 +201,7 @@ class RunCheckpoints:
             "optimizer": optimizer,
             "model": model,
             **({} if isotropy is None else {"isotropy": isotropy}),
+            **({} if real_grid is None else {"real_grid": real_grid}),
         }
         self.state = tf.train.Checkpoint(**objects)
         self.guards = SavedGuards()

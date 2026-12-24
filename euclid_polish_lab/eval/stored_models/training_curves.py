@@ -83,7 +83,7 @@ def local_training_curves() -> list[dict]:
 
     Each entry: ``{name, label, starless, psnr, band_psnr{VIS,Y_E,J_E,H_E},
     loss_series, full_loss, full_loss_parts{accuracy,nonneg,isotropy,
-    equivariance}, train_loss, gnorm, gnorm_max, step_time}`` — every series
+    equivariance,real_grid}, train_loss, gnorm, gnorm_max, step_time}`` — every series
     ``[[step, value], …]``; ``step_time`` is seconds per 1000 steps — plus the facets the chart colors by:
     ``loss_norm`` (the reconstruction loss ``l1``/``l2``/…), ``blocks``,
     ``asinh_knee``, ``asinh_knees``, ``output_knee``, ``learned_output_knee``,

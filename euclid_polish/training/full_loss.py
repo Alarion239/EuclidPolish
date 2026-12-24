@@ -3,6 +3,7 @@
 It decides which checkpoint of a run is the best one::
 
     full loss = accuracy + weight * non-negativity + weight * isotropy + weight * equivariance
+                + weight * real grid
 
 * **accuracy** is the reconstruction loss of the run, with its knees, floor and norm, of every validation
   image by itself, averaged over the images.
@@ -10,6 +11,8 @@ It decides which checkpoint of a run is the best one::
   windows of the validation set. The moving average that training judges is neither read nor changed.
 * **equivariance** is the penalty of :mod:`euclid_polish.training.equivariance` on real crops that training
   never sees, averaged over the seven flips and turns.
+* **real grid** is the penalty of :mod:`euclid_polish.training.real_grid` of the average over all windows of
+  the same crops in all eight orientations. The moving averages of the training are neither read nor changed.
 
 The weights are always the final ones, also while training still ramps a term in, so the early and the late
 checkpoints of a run are on one scale. A run without a term has no such part.
@@ -39,6 +42,7 @@ class FullLossParts(NamedTuple):
     nonneg: float | None = None
     isotropy: float | None = None
     equivariance: float | None = None
+    real_grid: float | None = None
 
     @property
     def total(self) -> float:
@@ -156,10 +160,23 @@ class FullLoss:
         if self._isotropy is not None:
             self._isotropy.add(sr, hr)
 
-    def _gaps_of_crops(self, real: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
-        equivariance = self._penalties.equivariance
+    def _gaps_of_crops(self, real: tf.Tensor) -> tuple[tf.Tensor, ...]:
+        equivariance, grid = self._penalties.equivariance, self._penalties.real_grid
         assert equivariance is not None                         # read calls this with the penalty only
-        return equivariance.squares_and_counts(self._stretched_net, real)
+        if grid is None:
+            return equivariance.squares_and_counts(self._stretched_net, real)
+        windows: list[tuple[tf.Tensor, tf.Tensor]] = []
+        gaps = equivariance.squares_and_counts(
+            self._stretched_net, real,
+            lambda seen, output: windows.append(grid.sums_and_counts(seen, output)))
+        return *gaps, *(tf.add_n(column)[None] for column in zip(*windows, strict=True))
+
+    def _measured_crops(self) -> list[np.ndarray]:
+        """Return the results of :meth:`_gaps_of_crops` for all held-out crops."""
+        assert self._held_out is not None                       # checked when the object is made
+        parts = [self._gaps(tf.constant(self._held_out[i:i + _REAL_BATCH]))
+                 for i in range(0, len(self._held_out), _REAL_BATCH)]
+        return [np.concatenate([part.numpy() for part in column]) for column in zip(*parts, strict=True)]
 
     def equivariance_of_crops(self) -> tuple[np.ndarray, np.ndarray]:
         """Return the squared gaps and the counts of every held-out crop.
@@ -167,11 +184,7 @@ class FullLoss:
         See :meth:`RealEquivariance.squares_and_counts
         <euclid_polish.training.equivariance.RealEquivariance.squares_and_counts>`.
         """
-        assert self._held_out is not None                       # checked when the object is made
-        parts = [self._gaps(tf.constant(self._held_out[i:i + _REAL_BATCH]))
-                 for i in range(0, len(self._held_out), _REAL_BATCH)]
-        squares, counts = (np.concatenate([part.numpy() for part in column])
-                           for column in zip(*parts, strict=True))
+        squares, counts, *_ = self._measured_crops()
         return squares, counts
 
     def read(self) -> FullLossParts:
@@ -179,13 +192,16 @@ class FullLoss:
         penalties, images = self._penalties, float(self._images.numpy())
         if not images:
             raise ValueError("the validation set holds no image")
-        equivariance = None
+        equivariance, real_grid = None, None
         if penalties.equivariance is not None:
-            squares, counts = self.equivariance_of_crops()
+            squares, counts, *windows = self._measured_crops()
             equivariance = penalties.equivariance_weight * float(squares.sum() / max(counts.sum(), 1.0))
+            if penalties.real_grid is not None:
+                sums, numbers = (column.astype(np.float64).sum(axis=0) for column in windows)
+                real_grid = penalties.real_grid_weight * penalties.real_grid.penalty_of(sums, numbers)
         return FullLossParts(
             accuracy=float(self._accuracy.numpy()) / images,
             nonneg=(penalties.nonneg_weight * float(self._negative.numpy()) / images
                     if penalties.nonneg_weight > 0 else None),
             isotropy=None if self._isotropy is None else penalties.isotropy_weight * self._isotropy.read(),
-            equivariance=equivariance)
+            equivariance=equivariance, real_grid=real_grid)

@@ -191,7 +191,7 @@ class Trainer:
         rate = LearningRate(learning_rate, min_learning_rate, optimizer)
         self._full_loss = full_loss
         self.checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy,
-                                          by_full_loss=full_loss is not None)
+                                          by_full_loss=full_loss is not None, real_grid=penalties.real_grid)
         window = WindowStatistics(SPIKE_LIMITS.warmup_steps)
         self._gradient_step = GradientStep(model, rate.optimizer, loss, penalties, batch_stretch,
                                            jit_compile=jit_compile)
@@ -207,7 +207,8 @@ class Trainer:
         if asinh_knee is None:
             asinh_knee = infer_checkpoint_asinh_knee(checkpoint_dir)
         self._asinh_knee = float(asinh_knee) if asinh_knee is not None else None
-        self._scores = ScoreReader(model, band_names, self._knees, full_loss=full_loss is not None)
+        self._scores = ScoreReader(model, band_names, self._knees, full_loss=full_loss is not None,
+                                   real_grid=penalties.real_grid is not None)
 
         self.restore(resume_track)
 

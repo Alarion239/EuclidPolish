@@ -41,7 +41,15 @@ TRAINING_LOG_COLUMNS = (
 #: Columns that a run with a full loss has after the others: the full loss, which decides which checkpoint is
 #: the best one, and its parts, multiplied by their final weights, whose sum it is. A part is empty in a run
 #: without that term.
-FULL_LOSS_COLUMNS = ("full_loss", *(f"full_loss_{part}" for part in FullLossParts._fields))
+FULL_LOSS_COLUMNS = ("full_loss",
+                     *(f"full_loss_{part}" for part in FullLossParts._fields if part != "real_grid"))
+#: One more, in a run with the grid penalty.
+REAL_GRID_COLUMN = "full_loss_real_grid"
+
+
+def full_loss_columns(*, real_grid: bool) -> tuple[str, ...]:
+    """Return the columns of a run with a full loss, whose log keeps its columns without the grid penalty."""
+    return (*FULL_LOSS_COLUMNS, REAL_GRID_COLUMN) if real_grid else FULL_LOSS_COLUMNS
 
 
 class Scores(NamedTuple):
@@ -71,6 +79,8 @@ class ScoreReader:
         Electrons. Input knees of a network that reads several.
     full_loss : bool
         The run measures its full loss.
+    real_grid : bool
+        The full loss has the grid penalty.
 
     Attributes
     ----------
@@ -79,7 +89,8 @@ class ScoreReader:
     """
 
     def __init__(self, model: tf.keras.Model, band_names: Sequence[str],
-                 knees: tuple[float, ...] | None, *, full_loss: bool = False) -> None:
+                 knees: tuple[float, ...] | None, *, full_loss: bool = False,
+                 real_grid: bool = False) -> None:
         self._model = model
         self._knees = knees
         self.band_names = tuple(band_names)
@@ -92,7 +103,7 @@ class ScoreReader:
         first = TRAINING_LOG_COLUMNS.index(PER_BAND_PSNR_COLUMNS[0])
         self.log_columns = (*TRAINING_LOG_COLUMNS[:first], *self._psnr_columns,
                             *TRAINING_LOG_COLUMNS[first + len(PER_BAND_PSNR_COLUMNS):],
-                            *(FULL_LOSS_COLUMNS if full_loss else ()))
+                            *(full_loss_columns(real_grid=real_grid) if full_loss else ()))
 
     def read(self, metrics: Mapping[str, tf.Tensor], full_loss: FullLossParts | None = None) -> Scores:
         """Return the scores in ``metrics``, the result of
@@ -148,6 +159,9 @@ def log_row(step: int, scores: Scores, window: Window | None, duration_s: float 
         "is_baseline": "1" if window is None else "",
     }
     if scores.full_loss is not None:
-        parts = ("" if part is None else part for part in scores.full_loss)
-        row |= zip(FULL_LOSS_COLUMNS, (scores.full_loss.total, *parts), strict=True)
+        *parts, real_grid = scores.full_loss
+        values = ("" if part is None else part for part in parts)
+        row |= zip(FULL_LOSS_COLUMNS, (scores.full_loss.total, *values), strict=True)
+        if real_grid is not None:
+            row[REAL_GRID_COLUMN] = real_grid
     return row

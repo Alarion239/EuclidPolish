@@ -52,7 +52,8 @@ def test_training_curves_hold_the_full_loss_and_its_parts_if_the_run_selects_by_
     assert old["full_loss"] == [] and not any(old["full_loss_parts"].values())
     assert new["full_loss"] == [[1000, 0.5], [2000, 0.5]]
     assert new["full_loss_parts"] == {"accuracy": [[1000, 0.3], [2000, 0.3]], "nonneg": [],
-                                      "isotropy": [[1000, 0.2], [2000, 0.2]], "equivariance": []}
+                                      "isotropy": [[1000, 0.2], [2000, 0.2]], "equivariance": [],
+                                      "real_grid": []}
 
 
 def test_training_curves_skip_archived_members(base):

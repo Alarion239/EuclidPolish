@@ -95,6 +95,10 @@ DEFAULT_EQUIVARIANCE_RAMP = (0.2, 0.4)
 DEFAULT_EQUIVARIANCE_MASK = (4, 4)
 #: Name of the present form of the equivariance penalty in ``origin.json``.
 EQUIVARIANCE_FORM = "pre_head_mse"
+#: HR pixels. Side of the windows of the grid penalty.
+REAL_GRID_WINDOW_PX = 64
+#: LR pixels. Side of the cells that the light of such a window is measured in.
+REAL_GRID_CELL_PX = 8
 #: The value of ``optimizer`` that trains the kernels with Muon.
 MUON = "muon"
 #: Electrons. Bounds of a new learned output knee.
@@ -358,6 +362,16 @@ _of_isotropy = partial(_of_penalty, "isotropy_penalty")
 _of_equivariance = partial(_of_penalty, "real_equivariance")
 
 
+def check_real_grid_scale(scale: int) -> None:
+    """Raise a ValueError if a window of the grid penalty does not hold whole cells.
+
+    ``scale`` is the number of HR pixels per LR pixel.
+    """
+    need(REAL_GRID_WINDOW_PX % (REAL_GRID_CELL_PX * scale) == 0,
+         f"real_grid cannot cut its windows of {REAL_GRID_WINDOW_PX} px into cells of {REAL_GRID_CELL_PX} LR "
+         f"pixels with {scale} HR pixels per LR pixel")
+
+
 @dataclass(frozen=True)
 class PenaltySettings(Settings):
     """Terms added to the loss of EuclidPOLISH. Each needs training images in electrons.
@@ -391,6 +405,10 @@ class PenaltySettings(Settings):
     real_equivariance_every : int or None
         Compute the real-sky penalty only every so many steps, with a weight as many times larger. It doubles
         the work of a step but adds little to the noise of the gradient. ``None``: at every step.
+    real_grid : float
+        Weight of the grid penalty: on average over the real crops, the result must not have more power along
+        the rows and columns of pixels than in other directions. Empty sky, faint light and bright light count
+        alike. It needs ``real_equivariance``, whose crops, ramp and steps it shares. 0: off.
     """
 
     isotropy_penalty: float = _setting(0.0, NON_NEGATIVE)
@@ -407,6 +425,7 @@ class PenaltySettings(Settings):
     real_equivariance_mask: tuple[int, int] | None = _of_equivariance(
         pixel_pair, stands_for=DEFAULT_EQUIVARIANCE_MASK, absent=(0, 0))
     real_equivariance_every: int | None = _of_equivariance(Whole(1), stands_for=1, absent=1)
+    real_grid: float = _setting(0.0, NON_NEGATIVE)
 
     def _check_together(self) -> None:
         for item in fields(PenaltySettings):
@@ -416,6 +435,8 @@ class PenaltySettings(Settings):
         need(not self.real_equivariance or self.real_equivariance_tiles,
               f"real_equivariance={self.real_equivariance:g} needs real_equivariance_tiles "
               "(a .npy of real LR tiles)")
+        need(not self.real_grid or self.real_equivariance,
+             f"real_grid={self.real_grid:g} needs a positive real_equivariance, whose crops it judges")
 
 
 def _correction(choices: tuple[str, ...], *, absent: str) -> Any:

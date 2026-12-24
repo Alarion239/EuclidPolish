@@ -18,6 +18,7 @@ class StepResult(NamedTuple):
     gnorm: tf.Tensor
     isotropy: tf.Tensor
     equivariance: tf.Tensor
+    real_grid: tf.Tensor
 
 
 class Window(NamedTuple):
@@ -35,6 +36,7 @@ class Window(NamedTuple):
     warmup_peak: float
     isotropy: float
     equivariance: float
+    real_grid: float
 
 
 def _zero() -> tf.Variable:
@@ -81,11 +83,11 @@ class WindowStatistics:
     def read(self) -> Window:
         """Fetch the statistics and start a new window."""
         n = max(float(self.steps.numpy()), 1.0)
-        loss, gnorm, isotropy, equivariance = (float(total.numpy()) / n for total in self._sums)
+        loss, gnorm, isotropy, equivariance, real_grid = (float(total.numpy()) / n for total in self._sums)
         window = Window(
             loss=loss, gnorm_avg=gnorm, gnorm_max=float(self._gnorm_max.numpy()),
             spike_norm=float(self._spike_norm.numpy()), warmup_peak=float(self._warmup_peak.numpy()),
-            isotropy=isotropy, equivariance=equivariance)
+            isotropy=isotropy, equivariance=equivariance, real_grid=real_grid)
         self.reset()
         return window
 

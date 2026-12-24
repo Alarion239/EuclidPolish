@@ -121,7 +121,7 @@ def test_a_run_without_a_term_has_no_such_part():
     full.reset()
     full.add(sr, hr)
     parts = full.read()
-    assert parts[1:] == (None, None, None)
+    assert parts[1:] == (None, None, None, None)
     assert parts.total == parts.accuracy
     assert parts.describe() == f"full loss {parts.accuracy:.6g} = accuracy {parts.accuracy:.5g}"
     assert math.isnan(FullLossParts(accuracy=1.0, isotropy=float("nan")).total)
@@ -206,7 +206,7 @@ def test_the_metric_does_not_change_the_training(tmp_path, monkeypatch, capsys):
     by_psnr, old_rows = train(tmp_path / "psnr", checkpoint_metric="psnr", **settings)
     capsys.readouterr()
     # The held-out tiles would change the draws, so here training may see them.
-    monkeypatch.setattr(run_setup, "hold_out", lambda n, *_: (np.arange(n), np.arange(n)))
+    monkeypatch.setattr(run_setup, "hold_out", lambda n, *_, **_most: (np.arange(n), np.arange(n)))
     by_full_loss, rows = train(tmp_path / "full", **settings)
     printed = capsys.readouterr().out
 

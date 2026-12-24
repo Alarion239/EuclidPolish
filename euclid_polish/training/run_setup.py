@@ -28,6 +28,8 @@ from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECT
 from euclid_polish.training.checkpoints import last_state_step
 from euclid_polish.training.data import TrainingData
 from euclid_polish.training.equivariance import (
+    HELD_OUT_TILES,
+    HELD_OUT_TILES_GRID,
     RealEquivariance,
     central_crops,
     hold_out,
@@ -44,6 +46,7 @@ from euclid_polish.training.lr_schedule import WarmupCosineDecay
 from euclid_polish.training.origin import read_origin, write_model_spec, write_origin
 from euclid_polish.training.penalties import Penalties
 from euclid_polish.training.plateau import PlateauGuard, PlateauLRReducer
+from euclid_polish.training.real_grid import RealGrid
 from euclid_polish.training.recipe import MODEL_SETTINGS, TrainingRecipe, run_wide_settings
 from euclid_polish.training.setting_checks import close_names
 from euclid_polish.training.settings import (
@@ -454,7 +457,8 @@ def with_real_sky(
                               "real_equivariance_batch": batch}
     if settings.checkpoint_metric == "full_loss":
         positions = tile_positions(path, tiles.shape[0])
-        drawn, kept = hold_out(tiles.shape[0], positions, tiles.shape[1] * pixel_scale_arcsec / 3600.0)
+        drawn, kept = hold_out(tiles.shape[0], positions, tiles.shape[1] * pixel_scale_arcsec / 3600.0,
+                               most=HELD_OUT_TILES_GRID if settings.real_grid else HELD_OUT_TILES)
         held_out = central_crops(tiles, kept, lr_crop)
         record |= {"real_equivariance_n_held_out": len(kept), "real_equivariance_n_training": len(drawn),
                    "real_equivariance_overlap_checked": positions is not None}
@@ -487,20 +491,28 @@ def _ramp_steps(settings: TrainSettings) -> tuple[int, int]:
 
 
 def build_penalties(settings: TrainSettings, equivariance: RealEquivariance | None,
-                    n_bands: int) -> Penalties:
+                    n_bands: int, scale: int = EUCLID.rebin) -> Penalties:
     """Put the penalties of the run together with their weights.
 
-    ``equivariance`` is the penalty that :func:`with_real_sky` built for the crops in the batches.
+    ``equivariance`` is the penalty that :func:`with_real_sky` built for the crops in the batches. ``scale``
+    is the number of HR pixels along the side of an LR pixel.
     """
     isotropy = None
     if settings.isotropy_penalty:
         isotropy = MultiScaleIsotropy(
             settings.effective("isotropy_scales"), knee_e=settings.effective("isotropy_knee"),
             n_bands=n_bands, tolerance=settings.effective("isotropy_tolerance"))
+    real_grid = None
+    if settings.real_grid and equivariance is not None:
+        # The real crops are Euclid's, whatever the bands of the training data.
+        first = EUCLID.bands[0]
+        real_grid = RealGrid(light_noise_e=first.mer_rms_e * pixel_scatter_factor(first), n_bands=n_bands,
+                             scale=scale, border=equivariance.border, blank_margin=equivariance.blank_margin)
     return Penalties(isotropy=isotropy, isotropy_weight=settings.isotropy_penalty,
                      equivariance=equivariance, equivariance_weight=settings.real_equivariance,
                      equivariance_ramp=(0, 0) if equivariance is None else _ramp_steps(settings),
-                     equivariance_every=settings.effective("real_equivariance_every"))
+                     equivariance_every=settings.effective("real_equivariance_every"),
+                     real_grid=real_grid, real_grid_weight=settings.real_grid)
 
 
 # ---------------------------------------------------------------------------

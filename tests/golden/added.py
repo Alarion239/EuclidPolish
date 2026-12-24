@@ -16,14 +16,17 @@ _OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS if name
         for spelling in (name, "--" + name.replace("_", "-"))}
 for _name in ("scored_knees", "real_equivariance_every", "optimizer"):
     _OFF[_name] = FACTS[_name].absent
+_OFF |= {"real_grid": 0.0, "--real-grid": "0"}
 #: The settings that are off as well when they are unset.
-_UNSET = {"real_equivariance_every": None}
+_UNSET = {"real_equivariance_every": None, "real_grid": None}
 #: What an old member says about a younger setting: that it goes on as before.
 _LINES = ("keeping recorded real_equivariance_every=1 ", "real_equivariance_every 1")
 #: A space, and in a job script the end of its line.
 _GAP = r" (?:\\\n *)?"
 _FLAGS = re.compile(f"{_GAP}(?:" + "|".join(f"{flag}{_GAP}{value}" for flag, value in _OFF.items()
-                                          if flag.startswith("--")) + r")(?![-\w])")
+                                          if flag.startswith("--")) + r")(?![-.\w])")
+#: The same in the JSON of a ``--member-spec``.
+_IN_SPEC = re.compile(r', "real_grid": 0(?:\.0)?(?=[,}])')
 
 
 def without_added(value: Any) -> Any:
@@ -41,4 +44,4 @@ def without_added(value: Any) -> Any:
             else:
                 left.append(without_added(item))
         return left
-    return _FLAGS.sub("", value) if isinstance(value, str) else value
+    return _IN_SPEC.sub("", _FLAGS.sub("", value)) if isinstance(value, str) else value

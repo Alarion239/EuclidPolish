@@ -183,7 +183,13 @@ class _Equivariance:
     """Stands in for the real-sky penalty."""
 
     def penalty(self, net: Any, real: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
-        return tf.reduce_mean(tf.square(net(real, training=True)))
+        return self.penalty_of(real, self.outputs(net, real, code), code)
+
+    def outputs(self, net: Any, real: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
+        return net(real, training=True)
+
+    def penalty_of(self, real: tf.Tensor, both: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
+        return tf.reduce_mean(tf.square(both))
 
     def describe(self) -> str:
         return "stand-in equivariance"

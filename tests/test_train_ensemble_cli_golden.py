@@ -30,6 +30,7 @@ OTHER_FLAGS = {
 NEW_FLAGS = {
     "psf_dir": ("_StoreAction", None, None),
     "real_equivariance_every": ("_StoreAction", None, None),
+    "real_grid": ("_StoreAction", 0.0, None),
     "optimizer": ("_StoreAction", None, ["muon"]),
     "lr_pixels": ("_StoreAction", "sum", ["sum", "center"]),
     "source_noise": ("_StoreAction", "photon", ["photon", "mer_rms", "smooth_light"]),

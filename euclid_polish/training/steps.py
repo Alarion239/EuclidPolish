@@ -9,7 +9,7 @@ import tensorflow as tf
 from tf_keras.losses import Loss
 
 from euclid_polish.training.data import TRAIN_PREFETCH_BATCHES
-from euclid_polish.training.equivariance import pre_head_view, step_code
+from euclid_polish.training.equivariance import dihedral, pre_head_view, step_code
 from euclid_polish.training.learning_rate import LearningRate
 from euclid_polish.training.muon import Muon
 from euclid_polish.training.penalties import Penalties
@@ -64,7 +64,7 @@ class GradientStep:
     run : callable
         ``run(lr, hr, real, code, weight)`` returns a :class:`~euclid_polish.training.window.StepResult`.
         ``code`` and ``weight`` are the element of D4 and the weight of the equivariance penalty on ``real``;
-        ``real=None`` skips it.
+        ``real=None`` skips it, and the grid penalty with it.
     """
 
     def __init__(self, model: tf.keras.Model, optimizer: tf.keras.optimizers.Optimizer,
@@ -94,15 +94,20 @@ class GradientStep:
             if penalties.isotropy is not None:
                 isotropy = penalties.isotropy.penalty(sr, hr_electrons)
                 objective = objective + penalties.isotropy_weight * isotropy
-            equivariance = tf.constant(0.0)
+            equivariance, real_grid = tf.constant(0.0), tf.constant(0.0)
             if penalties.equivariance is not None and real is not None:
-                equivariance = penalties.equivariance.penalty(self._stretched_net, real, code)
+                output = penalties.equivariance.outputs(self._stretched_net, real, code)
+                equivariance = penalties.equivariance.penalty_of(real, output, code)
                 objective = objective + weight * equivariance
+                if penalties.real_grid is not None:
+                    seen = tf.concat([real, dihedral(real, code)], axis=0)
+                    real_grid = penalties.real_grid.penalty(seen, output)
+                    objective = objective + weight * penalties.real_grid_share * real_grid
 
         gradients = tape.gradient(objective, self._model.trainable_variables)
         gradients, gnorm = clipped(gradients, each=isinstance(self._optimizer, Muon))
         self._optimizer.apply_gradients(zip(gradients, self._model.trainable_variables, strict=False))
-        return StepResult(loss_value, gnorm, isotropy, equivariance)
+        return StepResult(loss_value, gnorm, isotropy, equivariance, real_grid)
 
 
 def call_length(step: int, *, start_step: int, steps: int, per_call: int, evaluate_every: int,
@@ -206,7 +211,8 @@ class TrainingSteps:
                              lambda: run(lr, hr, None, code, weight))
             if every > 1:
                 # The mean over all steps is then that over the steps with the penalty.
-                result = result._replace(equivariance=float(every) * result.equivariance)
+                result = result._replace(equivariance=float(every) * result.equivariance,
+                                         real_grid=float(every) * result.real_grid)
         else:
             result = run(lr, hr, real, code, weight)
 

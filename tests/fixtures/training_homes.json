@@ -19,6 +19,7 @@
   "real_equivariance_ramp": null,
   "real_equivariance_mask": null,
   "real_equivariance_every": null,
+  "real_grid": 0.0,
   "forward_onthefly": false,
   "psf_subset": null,
   "psf_warp_prob": 1.0,
@@ -652,6 +653,37 @@
       [
        "min",
        1
+      ],
+      [
+       "above_min",
+       false
+      ],
+      [
+       "max",
+       null
+      ],
+      [
+       "choices",
+       null
+      ]
+     ]
+    }
+   ],
+   [
+    "real_grid",
+    {
+     "dict": [
+      [
+       "type",
+       "float"
+      ],
+      [
+       "optional",
+       false
+      ],
+      [
+       "min",
+       0
       ],
       [
        "above_min",
@@ -2664,6 +2696,24 @@
     ]
    ]
   },
+  "real_grid": {
+   "dict": [
+    [
+     "recorded_with",
+     {
+      "dict": []
+     }
+    ],
+    [
+     "stands_for",
+     null
+    ],
+    [
+     "absent",
+     null
+    ]
+   ]
+  },
   "forward_onthefly": {
    "dict": [
     [
@@ -4537,6 +4587,14 @@
      [
       "equivariance_every",
       1
+     ],
+     [
+      "real_grid",
+      null
+     ],
+     [
+      "real_grid_weight",
+      0.0
      ]
     ]
    }
@@ -4675,6 +4733,7 @@
   "real_equivariance_ramp": null,
   "real_equivariance_mask": null,
   "real_equivariance_every": null,
+  "real_grid": 0.0,
   "loss": null,
   "loss_floor": null,
   "scored_knees": null,
@@ -4731,7 +4790,9 @@
     0
    ]
   },
-  "equivariance_every": 1
+  "equivariance_every": 1,
+  "real_grid": null,
+  "real_grid_weight": 0.0
  },
  "GRAD_CLIP_NORM": 5.0,
  "viewer": {

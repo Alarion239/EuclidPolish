@@ -380,7 +380,7 @@ class Model:
             recipe.loss_name, n_bands=len(bands), knees=self._network.asinh_knees,
             floor_e=loss_floor_e(settings.loss_floor, self._scale, bands) if settings.loss_floor else None,
             scored=settings.scored_knees)
-        penalties = run_setup.build_penalties(settings, real_sky.penalty, len(bands))
+        penalties = run_setup.build_penalties(settings, real_sky.penalty, len(bands), self._scale)
         run_setup.print_loss(settings, bands=bands, scale=self._scale, knees=self._network.asinh_knees or ())
         network = (self._training_network(mixed_precision=settings.bf16)
                    if settings.xla or settings.bf16 else self._tf_model)

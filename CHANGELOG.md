@@ -418,6 +418,9 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 - Two settings that make training cheaper, both off: `real_equivariance_every` computes the real-sky penalty only at
   every so many steps with a weight as many times larger, and `optimizer="muon"` trains the kernels with Muon. No
   network has been trained with them yet.
+- `real_grid` (`--real-grid`), off by default, is the weight of a new penalty on real sky: averaged over many
+  windows, the output must not have more power along the pixel rows and columns than in other directions. Empty sky,
+  faint light and bright light count alike. No network has been trained with it yet.
 - Model battery: the test `common_width` compares networks trained on targets of different sharpness at one
   resolution, with errors over the fields and with faint stars added to the test fields. It runs only when it is
   named; `--fields N` takes the first N test fields.

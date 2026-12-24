@@ -210,6 +210,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
             if (self.real_equivariance_every or 1) > 1:
                 parts.append(f"every {self.real_equivariance_every} steps")
             yield f"real_equivariance={self.real_equivariance:g}({', '.join(parts)})"
+        if self.real_grid:
+            yield f"real_grid={self.real_grid:g}"
 
     def _run_words(self) -> Iterable[str]:
         if self.forward_onthefly:

@@ -46,6 +46,8 @@ from euclid_polish.training.python_calls import PYTHON_CALLS
 D4_ORDER = 8
 #: Real tiles that validation measures the penalty on and that training never sees, at most.
 HELD_OUT_TILES = 32
+#: The same with the grid penalty: faint light fills only 2% of the windows.
+HELD_OUT_TILES_GRID = 128
 #: The held-out share of a file with fewer than 20 times as many tiles.
 HELD_OUT_SHARE = 0.05
 
@@ -175,9 +177,16 @@ class RealEquivariance:
         code : tf.Tensor
             Element of D4, see :func:`step_code`.
         """
+        return self.penalty_of(real_e, self.outputs(net, real_e, code), code)
+
+    def outputs(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
+        """Return the output for the crops of :meth:`penalty`, followed by that for the turned crops."""
         x = self._input_stretch(real_e)
-        n = tf.shape(x)[0]
-        both = tf.cast(net(tf.concat([x, dihedral(x, code)], axis=0), training=True), tf.float32)
+        return tf.cast(net(tf.concat([x, dihedral(x, code)], axis=0), training=True), tf.float32)
+
+    def penalty_of(self, real_e: tf.Tensor, both: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
+        """Return the :meth:`penalty` of the :meth:`outputs`."""
+        n = tf.shape(real_e)[0]
         gap = both[:n] - dihedral_inverse(both[n:], code)
         if not (self.border or self.blank_margin):
             return tf.reduce_mean(tf.square(gap))
@@ -188,7 +197,9 @@ class RealEquivariance:
         count = tf.reduce_sum(keep) * tf.cast(tf.shape(gap)[-1], tf.float32)
         return tf.math.divide_no_nan(total, count)
 
-    def squares_and_counts(self, net: tf.keras.Model, real_e: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
+    def squares_and_counts(self, net: tf.keras.Model, real_e: tf.Tensor,
+                           observe: Callable[[tf.Tensor, tf.Tensor], None] | None = None,
+                           ) -> tuple[tf.Tensor, tf.Tensor]:
         """Return, for every real crop, the sum of the squared gaps and the number of charged values.
 
         The squares are averaged over the seven elements other than the identity. The sum over the crops,
@@ -199,6 +210,8 @@ class RealEquivariance:
         net : tf.keras.Model
             Outputs stretched values (:func:`pre_head_view`).
         real_e : tf.Tensor, shape (N, S, S, C), electrons
+        observe : callable, optional
+            ``observe(seen_e, output)`` is called for the crops in each of the eight orientations.
 
         Returns
         -------
@@ -206,12 +219,16 @@ class RealEquivariance:
         """
         x = self._input_stretch(real_e)
         upright = tf.cast(net(x, training=False), tf.float32)
+        if observe is not None:
+            observe(real_e, upright)
         keep = penalty_mask(real_e, border=self.border, blank_margin=self.blank_margin)
         factor = tf.shape(upright)[1] // tf.shape(keep)[1]
         keep = tf.repeat(tf.repeat(keep, factor, axis=1), factor, axis=2)
         squares = tf.zeros(tf.shape(x)[0])
         for code in range(1, D4_ORDER):
             turned = tf.cast(net(dihedral(x, code), training=False), tf.float32)
+            if observe is not None:
+                observe(dihedral(real_e, code), turned)
             gap = upright - dihedral_inverse(turned, code)
             squares += tf.reduce_sum(keep * tf.square(gap), axis=[1, 2, 3]) / (D4_ORDER - 1)
         counts = tf.reduce_sum(keep, axis=[1, 2, 3]) * tf.cast(tf.shape(upright)[-1], tf.float32)
@@ -298,11 +315,11 @@ def _check_crop(crop: int, side: int) -> None:
         raise ValueError(f"crop must be even and at most the tile side {side}, got {crop}")
 
 
-def hold_out(n_tiles: int, positions_deg: np.ndarray | None = None,
-             tile_side_deg: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
+def hold_out(n_tiles: int, positions_deg: np.ndarray | None = None, tile_side_deg: float = 0.0, *,
+             most: int = HELD_OUT_TILES) -> tuple[np.ndarray, np.ndarray]:
     """Split the tiles of a file into those that training draws from and those that only validation sees.
 
-    The last tiles of the file are held out: 5% of them, at least one and at most :data:`HELD_OUT_TILES`. The
+    The last tiles of the file are held out: 5% of them, at least one and at most ``most``. The
     lab's file holds random places on the sky in the order they were drawn, so its end is a fair sample, but
     a few of the places overlap. Tiles that can overlap a held-out one are therefore left out of training too,
     if the positions are known. In a file without positions, neighbors should follow each other, so that only
@@ -315,6 +332,7 @@ def hold_out(n_tiles: int, positions_deg: np.ndarray | None = None,
         Right ascension and declination of the centers.
     tile_side_deg : float
         Side of a tile on the sky.
+    most : int
 
     Returns
     -------
@@ -326,7 +344,7 @@ def hold_out(n_tiles: int, positions_deg: np.ndarray | None = None,
     ValueError
         If no tile is left for training.
     """
-    count = min(HELD_OUT_TILES, max(1, round(HELD_OUT_SHARE * n_tiles)))
+    count = min(int(most), max(1, round(HELD_OUT_SHARE * n_tiles)))
     training, held_out = np.arange(n_tiles - count), np.arange(n_tiles - count, n_tiles)
     if positions_deg is not None and training.size:
         ra, dec = np.radians(positions_deg).T

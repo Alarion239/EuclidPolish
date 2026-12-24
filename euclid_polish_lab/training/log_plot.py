@@ -16,6 +16,7 @@ from euclid_polish.training.validation import (
     FULL_LOSS_COLUMNS,
     OTHER_BAND_PSNR_PREFIX,
     PER_BAND_PSNR_COLUMNS,
+    REAL_GRID_COLUMN,
 )
 
 _NUMERIC_LOG_COLS = {
@@ -27,7 +28,7 @@ _NUMERIC_LOG_COLS = {
     *PER_BAND_PSNR_COLUMNS,
     "gnorm_avg", "gnorm_max", "clip_norm", "duration_s",
     "combined_loss",
-    *FULL_LOSS_COLUMNS,
+    *FULL_LOSS_COLUMNS, REAL_GRID_COLUMN,
 }
 
 # Wavelength-ordered display colors for the per-band panel: VIS (optical)
@@ -148,7 +149,7 @@ def _plot_smoothed(ax: Axes, x: np.ndarray, y: np.ndarray, window: int, *, color
 def _plot_full_loss(ax: Axes, records: list[dict]) -> None:
     """Draw the full loss of every validation, its parts and the lowest one so far, at which a checkpoint is
     saved."""
-    for i, column in enumerate(FULL_LOSS_COLUMNS):
+    for i, column in enumerate((*FULL_LOSS_COLUMNS, REAL_GRID_COLUMN)):
         steps, loss = _series(records, column)
         if not steps.size:
             continue

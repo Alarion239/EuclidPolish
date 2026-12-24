@@ -38,6 +38,8 @@ _UNSET = {**TrainingRecipe().settings(), "blank_pixels": "off"}
 
 
 _NETWORK = tuple(item.name for item in fields(NetworkSettings))
+#: Settings that cannot stay on without another one, but are not recorded with it.
+_NEEDS = {"real_grid": "real_equivariance"}
 
 
 def _number(name: str, value: Any) -> Any:
@@ -188,6 +190,9 @@ def keeps_recorded(setting: str, recorded: Mapping[str, Any], override: Mapping[
     """Whether a continued member keeps a setting. One that was off gives way to the flags of the run, unless
     its absence from ``origin.json`` already says that it was off."""
     if setting not in recorded or setting in override:
+        return False
+    needs = _NEEDS.get(setting)
+    if needs is not None and needs in override and read_setting(needs, override[needs]) in OFF:
         return False
     facts = FACTS[setting]
     if facts.absent is not None and facts.absent in OFF:
