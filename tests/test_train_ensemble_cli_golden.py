@@ -30,6 +30,7 @@ OTHER_FLAGS = {
 NEW_FLAGS = {
     "psf_dir": ("_StoreAction", None, None),
     "real_equivariance_every": ("_StoreAction", None, None),
+    "real_equivariance_target": ("_StoreAction", None, ["turned", "teacher"]),
     "real_grid": ("_StoreAction", 0.0, None),
     "optimizer": ("_StoreAction", None, ["muon"]),
     "lr_pixels": ("_StoreAction", "sum", ["sum", "center"]),
@@ -87,4 +88,5 @@ def test_a_command_line_parses_as_before(line: str, both: tuple[dict, dict]) -> 
     parsed = without_added(now["parsed"][line])
     assert parsed.pop("psf_dir", None) is None
     assert parsed.pop("real_equivariance_every", None) is None
+    assert parsed.pop("real_equivariance_target", None) is None
     assert parsed == without_retired(reference["parsed"][line])

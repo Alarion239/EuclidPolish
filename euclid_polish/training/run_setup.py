@@ -64,6 +64,7 @@ from euclid_polish.training.settings import (
     check_setting,
 )
 from euclid_polish.training.smooth_light import TRAIN_SMOOTH_LIGHT_RE_ARCSEC
+from euclid_polish.training.teacher import Teacher
 from euclid_polish.training.trainer import Trainer, stream_seed
 
 logger = logging.getLogger(__name__)
@@ -408,12 +409,15 @@ class RealSky:
         selects by PSNR; it then trains on all tiles.
     record : dict
         What only this step knows of the real crops, for the records of the run.
+    crop : int
+        Side of the real crops, LR pixels.
     """
 
     train: tf.data.Dataset
     penalty: RealEquivariance | None = None
     held_out: np.ndarray | None = None
     record: dict[str, Any] = field(default_factory=dict)
+    crop: int = 0
 
 
 def with_real_sky(
@@ -481,7 +485,7 @@ def with_real_sky(
         if not record["real_equivariance_overlap_checked"]:
             print(f"  real tiles: {path} has no positions ({os.path.splitext(path)[0]}.json is missing), so "
                   "it was NOT checked whether tiles for training overlap the held-out ones")
-    return RealSky(train, penalty, held_out, record)
+    return RealSky(train, penalty, held_out, record, lr_crop)
 
 
 def _ramp_steps(settings: TrainSettings) -> tuple[int, int]:
@@ -491,11 +495,11 @@ def _ramp_steps(settings: TrainSettings) -> tuple[int, int]:
 
 
 def build_penalties(settings: TrainSettings, equivariance: RealEquivariance | None,
-                    n_bands: int, scale: int = EUCLID.rebin) -> Penalties:
+                    n_bands: int, scale: int = EUCLID.rebin, teacher: Teacher | None = None) -> Penalties:
     """Put the penalties of the run together with their weights.
 
     ``equivariance`` is the penalty that :func:`with_real_sky` built for the crops in the batches. ``scale``
-    is the number of HR pixels along the side of an LR pixel.
+    is the number of HR pixels along the side of an LR pixel. ``teacher`` is what that penalty compares with.
     """
     isotropy = None
     if settings.isotropy_penalty:
@@ -512,7 +516,7 @@ def build_penalties(settings: TrainSettings, equivariance: RealEquivariance | No
                      equivariance=equivariance, equivariance_weight=settings.real_equivariance,
                      equivariance_ramp=(0, 0) if equivariance is None else _ramp_steps(settings),
                      equivariance_every=settings.effective("real_equivariance_every"),
-                     real_grid=real_grid, real_grid_weight=settings.real_grid)
+                     real_grid=real_grid, real_grid_weight=settings.real_grid, teacher=teacher)
 
 
 # ---------------------------------------------------------------------------

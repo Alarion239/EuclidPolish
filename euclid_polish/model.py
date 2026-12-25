@@ -46,6 +46,7 @@ from euclid_polish.training.pipelines import PairStretch, live_pipeline, record_
 from euclid_polish.training.recipe import TrainingRecipe, check_crop
 from euclid_polish.training.run_setup import TrainSettings, loss_floor_e
 from euclid_polish.training.settings import NetworkSettings
+from euclid_polish.training.teacher import Teacher
 from euclid_polish.training.trainer import Trainer, seed_everything
 
 __all__ = ["Model", "loss_floor_e", "member_record_paths"]
@@ -380,10 +381,14 @@ class Model:
             recipe.loss_name, n_bands=len(bands), knees=self._network.asinh_knees,
             floor_e=loss_floor_e(settings.loss_floor, self._scale, bands) if settings.loss_floor else None,
             scored=settings.scored_knees)
-        penalties = run_setup.build_penalties(settings, real_sky.penalty, len(bands), self._scale)
         run_setup.print_loss(settings, bands=bands, scale=self._scale, knees=self._network.asinh_knees or ())
         network = (self._training_network(mixed_precision=settings.bf16)
                    if settings.xla or settings.bf16 else self._tf_model)
+        teacher = None
+        if real_sky.penalty is not None and settings.effective("real_equivariance_target") == "teacher":
+            teacher = Teacher(self._training_network(mixed_precision=settings.bf16),
+                              real_sky.penalty.input_stretch, crop=real_sky.crop, seed=self._seed or 0)
+        penalties = run_setup.build_penalties(settings, real_sky.penalty, len(bands), self._scale, teacher)
         run_setup.print_step(settings)
         run_setup.write_run_files(
             self._checkpoint_dir, recipe, self._instrument, forked_from=self._forked_from,

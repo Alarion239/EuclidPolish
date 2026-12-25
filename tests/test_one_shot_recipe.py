@@ -53,6 +53,7 @@ INTENDED = {
 NEW_KEYS = {"one_shot", "checkpoint_metric", "evaluate_every", "milestones", "lr_peak", "lr_final",
             "lr_warmup_steps", "steps_per_call", "device_prefetch", "deterministic",
             *OBSERVATION_CORRECTIONS, "test_sources", "real_equivariance_every",
+            "real_equivariance_target",
             *(name for name in FACTS if name.startswith("plateau_"))}
 
 

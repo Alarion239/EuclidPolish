@@ -79,6 +79,18 @@ class GradientStep:
         # The equivariance penalty scores the stretched output before a learned-knee head.
         self._stretched_net = model if penalties.equivariance is None else pre_head_view(model)
         self.run = tf.function(self._run, jit_compile=True) if jit_compile else self._run
+        # Hundreds of small operations, which a GPU would otherwise start one by one.
+        self._follow = tf.function(self._teach, jit_compile=True) if jit_compile else self._teach
+
+    def teach(self, step: tf.Tensor) -> None:
+        """Take the weights after ``step`` steps into the teacher, if there is one."""
+        if self._penalties.teacher is not None:
+            # As a float: a step compiled with XLA cannot read the int32 counter on a GPU.
+            self._follow(tf.cast(step, tf.float32))
+
+    def _teach(self, step: tf.Tensor) -> None:
+        assert self._penalties.teacher is not None                  # teach calls this with a teacher only
+        self._penalties.teacher.follow(self._model, step)
 
     def _run(self, lr: tf.Tensor, hr: tf.Tensor, real: tf.Tensor | None, code: tf.Tensor,
              weight: tf.Tensor) -> StepResult:
@@ -86,6 +98,9 @@ class GradientStep:
         hr_electrons = hr
         if self._batch_stretch is not None:
             lr, hr = self._batch_stretch(lr, hr)
+        # Before the tape, which would otherwise keep what a gradient of the teacher needs.
+        target = (None if penalties.teacher is None or real is None
+                  else penalties.teacher.target(real, self._model))
         with tf.GradientTape() as tape:
             sr = self._model(lr, training=True)
             loss_value = penalties.add_nonneg(self._loss(sr, hr), sr)
@@ -96,11 +111,18 @@ class GradientStep:
                 objective = objective + penalties.isotropy_weight * isotropy
             equivariance, real_grid = tf.constant(0.0), tf.constant(0.0)
             if penalties.equivariance is not None and real is not None:
-                output = penalties.equivariance.outputs(self._stretched_net, real, code)
-                equivariance = penalties.equivariance.penalty_of(real, output, code)
+                seen = None
+                if penalties.teacher is None:
+                    output = penalties.equivariance.outputs(self._stretched_net, real, code)
+                    equivariance = penalties.equivariance.penalty_of(real, output, code)
+                else:
+                    seen = penalties.teacher.harder_views(real, code)
+                    output = penalties.equivariance.outputs_of(self._stretched_net, seen)
+                    equivariance = penalties.equivariance.penalty_of(real, output, code, target)
                 objective = objective + weight * equivariance
                 if penalties.real_grid is not None:
-                    seen = tf.concat([real, dihedral(real, code)], axis=0)
+                    if seen is None:
+                        seen = tf.concat([real, dihedral(real, code)], axis=0)
                     real_grid = penalties.real_grid.penalty(seen, output)
                     objective = objective + weight * penalties.real_grid_share * real_grid
 
@@ -219,5 +241,6 @@ class TrainingSteps:
         # The counter waits for the step, so a step whose batch never came does not count.
         with tf.control_dependencies([result.loss, result.gnorm]):
             step = self._counter.assign_add(1)
+            self._gradient_step.teach(step)
         self._window.add(result, step)
         return result.loss, result.gnorm

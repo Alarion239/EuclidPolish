@@ -161,7 +161,7 @@ class RealEquivariance:
         if int(border) < 0 or int(blank_margin) < 0:
             raise ValueError(f"the mask's border and blank margin must be non-negative, got "
                              f"{border!r}, {blank_margin!r}")
-        self._input_stretch = input_stretch
+        self.input_stretch = input_stretch
         self.source = str(source)
         self.border = int(border)
         self.blank_margin = int(blank_margin)
@@ -181,13 +181,27 @@ class RealEquivariance:
 
     def outputs(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
         """Return the output for the crops of :meth:`penalty`, followed by that for the turned crops."""
-        x = self._input_stretch(real_e)
+        x = self.input_stretch(real_e)
         return tf.cast(net(tf.concat([x, dihedral(x, code)], axis=0), training=True), tf.float32)
 
-    def penalty_of(self, real_e: tf.Tensor, both: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
-        """Return the :meth:`penalty` of the :meth:`outputs`."""
+    def outputs_of(self, net: tf.keras.Model, views_e: tf.Tensor) -> tf.Tensor:
+        """Return the output for crops that are turned already, such as those of a teacher."""
+        return tf.cast(net(self.input_stretch(views_e), training=True), tf.float32)
+
+    def penalty_of(self, real_e: tf.Tensor, both: tf.Tensor, code: tf.Tensor,
+                   target: tf.Tensor | None = None) -> tf.Tensor:
+        """Return the :meth:`penalty` of the :meth:`outputs`.
+
+        With ``target``, the result of a teacher (:mod:`euclid_polish.training.teacher`) for the crops, both
+        halves of the outputs are compared with it and not with each other.
+        """
         n = tf.shape(real_e)[0]
-        gap = both[:n] - dihedral_inverse(both[n:], code)
+        if target is None:
+            gap = both[:n] - dihedral_inverse(both[n:], code)
+        else:
+            upright = tf.concat([both[:n], dihedral_inverse(both[n:], code)], axis=0)
+            gap = upright - tf.tile(target, [2, 1, 1, 1])
+            real_e = tf.tile(real_e, [2, 1, 1, 1])
         if not (self.border or self.blank_margin):
             return tf.reduce_mean(tf.square(gap))
         keep = penalty_mask(real_e, border=self.border, blank_margin=self.blank_margin)
@@ -217,7 +231,7 @@ class RealEquivariance:
         -------
         squares, counts : tf.Tensor, shape (N,)
         """
-        x = self._input_stretch(real_e)
+        x = self.input_stretch(real_e)
         upright = tf.cast(net(x, training=False), tf.float32)
         if observe is not None:
             observe(real_e, upright)

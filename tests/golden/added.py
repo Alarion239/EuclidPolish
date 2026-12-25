@@ -14,13 +14,14 @@ from euclid_polish.training.settings import FACTS
 #: ``star_positions`` is a correction too, but the references hold it.
 _OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS if name != "star_positions"
         for spelling in (name, "--" + name.replace("_", "-"))}
-for _name in ("scored_knees", "real_equivariance_every", "optimizer"):
+for _name in ("scored_knees", "real_equivariance_every", "real_equivariance_target", "optimizer"):
     _OFF[_name] = FACTS[_name].absent
 _OFF |= {"real_grid": 0.0, "--real-grid": "0"}
 #: The settings that are off as well when they are unset.
-_UNSET = {"real_equivariance_every": None, "real_grid": None}
+_UNSET = {"real_equivariance_every": None, "real_equivariance_target": None, "real_grid": None}
 #: What an old member says about a younger setting: that it goes on as before.
-_LINES = ("keeping recorded real_equivariance_every=1 ", "real_equivariance_every 1")
+_LINES = ("keeping recorded real_equivariance_every=1 ", "real_equivariance_every 1",
+          "keeping recorded real_equivariance_target='turned' ", "real_equivariance_target \"turned\"")
 #: A space, and in a job script the end of its line.
 _GAP = r" (?:\\\n *)?"
 _FLAGS = re.compile(f"{_GAP}(?:" + "|".join(f"{flag}{_GAP}{value}" for flag, value in _OFF.items()

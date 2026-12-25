@@ -421,6 +421,9 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 - `real_grid` (`--real-grid`), off by default, is the weight of a new penalty on real sky: averaged over many
   windows, the output must not have more power along the pixel rows and columns than in other directions. Empty sky,
   faint light and bright light count alike. No network has been trained with it yet.
+- `real_equivariance_target="teacher"` (`--real-equivariance-target`), off by default, compares the results for real
+  crops with those of a teacher: the network with averaged weights, which sees the crop without the noise and the
+  blank patches that are added for the network. No network has been trained with it yet.
 - Model battery: the test `common_width` compares networks trained on targets of different sharpness at one
   resolution, with errors over the fields and with faint stars added to the test fields. It runs only when it is
   named; `--fields N` takes the first N test fields.

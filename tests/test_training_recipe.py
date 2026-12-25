@@ -50,7 +50,8 @@ RECIPES = {
                   "isotropy_scales": ((64.0, 3.0, 21.0, 1.0),), "isotropy_tolerance": 0.0,
                   "real_equivariance": 0.3, "real_equivariance_tiles": "tiles.npy",
                   "real_equivariance_batch": 2, "real_equivariance_ramp": (0.1, 0.2),
-                  "real_equivariance_mask": (0, 0), "real_equivariance_every": 4, "real_grid": 0.02, "xla": True, "bf16": True},
+                  "real_equivariance_mask": (0, 0), "real_equivariance_every": 4,
+                  "real_equivariance_target": "teacher", "real_grid": 0.02, "xla": True, "bf16": True},
 }
 
 

@@ -95,6 +95,11 @@ DEFAULT_EQUIVARIANCE_RAMP = (0.2, 0.4)
 DEFAULT_EQUIVARIANCE_MASK = (4, 4)
 #: Name of the present form of the equivariance penalty in ``origin.json``.
 EQUIVARIANCE_FORM = "pre_head_mse"
+#: What the equivariance penalty compares the results for real crops with: that for the turned crop, or that
+#: of the averaged network.
+EQUIVARIANCE_TARGETS = ("turned", "teacher")
+#: LR pixels. Shortest and longest side of the blank patches that the network, but not the teacher, sees.
+TEACHER_PATCH_PX = (4, 16)
 #: HR pixels. Side of the windows of the grid penalty.
 REAL_GRID_WINDOW_PX = 64
 #: LR pixels. Side of the cells that the light of such a window is measured in.
@@ -405,6 +410,11 @@ class PenaltySettings(Settings):
     real_equivariance_every : int or None
         Compute the real-sky penalty only every so many steps, with a weight as many times larger. It doubles
         the work of a step but adds little to the noise of the gradient. ``None``: at every step.
+    real_equivariance_target : {"turned", "teacher"} or None
+        What the results for a real crop and for the turned crop are compared with. ``"turned"``, or ``None``:
+        with each other. ``"teacher"``: with the result of a teacher, a running average of the network's own
+        weights that sees the crop as it is, while the network sees it with more noise and sometimes a blank
+        patch (:mod:`euclid_polish.training.teacher`).
     real_grid : float
         Weight of the grid penalty: on average over the real crops, the result must not have more power along
         the rows and columns of pixels than in other directions. Empty sky, faint light and bright light count
@@ -425,6 +435,8 @@ class PenaltySettings(Settings):
     real_equivariance_mask: tuple[int, int] | None = _of_equivariance(
         pixel_pair, stands_for=DEFAULT_EQUIVARIANCE_MASK, absent=(0, 0))
     real_equivariance_every: int | None = _of_equivariance(Whole(1), stands_for=1, absent=1)
+    real_equivariance_target: str | None = _of_equivariance(
+        one_of(EQUIVARIANCE_TARGETS), stands_for="turned", absent="turned", choices=EQUIVARIANCE_TARGETS)
     real_grid: float = _setting(0.0, NON_NEGATIVE)
 
     def _check_together(self) -> None:

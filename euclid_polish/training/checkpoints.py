@@ -16,6 +16,7 @@ import tensorflow as tf
 from tqdm import tqdm
 
 from euclid_polish.training.inference import checkpoint_step
+from euclid_polish.training.teacher import Teacher
 from euclid_polish.training.validation import Scores
 
 #: Folder of the rolling checkpoints with the complete state of a run, inside its checkpoint folder.
@@ -158,11 +159,10 @@ class RunCheckpoints:
     """Save and restore the state of a training run.
 
     The names of the objects in the checkpoint (``step``, ``psnr``, ``best_loss``, ``optimizer``, ``model``,
-    ``isotropy``, ``real_grid``) are the format of the files on disk. ``psnr`` and ``best_loss`` are the
-    scores that a new checkpoint has to beat. A run that selects by its full loss only keeps its highest
-    PSNR in ``psnr``. The
-    checkpoints of ``last/`` also hold the lowest full loss, their own score, the state of the guards, the
-    steps of the best checkpoints and the number of saved ones.
+    ``isotropy``, ``real_grid``, ``teacher``) are the format of the files on disk. ``psnr`` and ``best_loss``
+    are the scores that a new checkpoint has to beat. A run that selects by its full loss only keeps its
+    highest PSNR in ``psnr``. The checkpoints of ``last/`` also hold the lowest full loss, their own score,
+    the state of the guards, the steps of the best checkpoints and the number of saved ones.
 
     Parameters
     ----------
@@ -178,6 +178,9 @@ class RunCheckpoints:
         The best checkpoint has the lowest full loss. False: the highest PSNR.
     real_grid : tf.Module, optional
         The grid penalty, whose moving averages do the same as that of ``isotropy``.
+    teacher : Teacher, optional
+        The averaged network (:mod:`euclid_polish.training.teacher`), which does the same. It begins anew with
+        the restored network if a checkpoint has none.
 
     Attributes
     ----------
@@ -192,8 +195,9 @@ class RunCheckpoints:
 
     def __init__(self, folder: str, model: tf.keras.Model, optimizer: tf.keras.optimizers.Optimizer,
                  isotropy: tf.Module | None, *, by_full_loss: bool = False,
-                 real_grid: tf.Module | None = None) -> None:
+                 real_grid: tf.Module | None = None, teacher: Teacher | None = None) -> None:
         self.by_full_loss = by_full_loss
+        self._teacher = teacher
         objects = {
             "step": tf.Variable(tf.constant(0)),
             "psnr": tf.Variable(tf.constant(-1.0)),
@@ -202,6 +206,7 @@ class RunCheckpoints:
             "model": model,
             **({} if isotropy is None else {"isotropy": isotropy}),
             **({} if real_grid is None else {"real_grid": real_grid}),
+            **({} if teacher is None else {"teacher": teacher}),
         }
         self.state = tf.train.Checkpoint(**objects)
         self.guards = SavedGuards()
@@ -355,6 +360,7 @@ class RunCheckpoints:
         bars = (self.state.psnr, self.state.best_loss, self._best_full_loss)
         values = [bar.numpy() for bar in bars]
         self._complete.restore(self._last_path).expect_partial()
+        self._restart_missing_teacher(self._last_path)
         for bar, value in zip(bars, values, strict=True):
             bar.assign(value)
 
@@ -369,6 +375,18 @@ class RunCheckpoints:
     def _restore_best(self) -> None:
         if self.best.latest_checkpoint:
             restore_keeping_loss_bar(self.state, self.best.latest_checkpoint)
+            self._restart_missing_teacher(self.best.latest_checkpoint)
+
+    def _restart_missing_teacher(self, path: str) -> None:
+        """Begin the teacher anew if the restored checkpoint is of a run without one.
+
+        It would otherwise keep what it had, which after a spike can be the weights that the run leaves.
+        """
+        if self._teacher is None:
+            return
+        names = tf.train.load_checkpoint(path).get_variable_to_shape_map()
+        if not any(name.startswith("teacher/") for name in names):
+            self._teacher.start_from(self.state.model)
 
     def scored_like_restored(self, scores: Scores) -> bool:
         """Say whether a validation gives the restored state of ``last/`` the score it was saved with.
@@ -411,6 +429,7 @@ class RunCheckpoints:
                 newest, newest_step = path, self.step
         if newest != candidates[-1]:
             self.state.restore(newest).expect_partial()
+        self._restart_missing_teacher(newest)
         print(f"Model restored from checkpoint at step {self.step}.")
 
     def _resume_last(self) -> bool:
@@ -423,6 +442,7 @@ class RunCheckpoints:
         if path is None:
             return False
         self._complete.restore(path).expect_partial()
+        self._restart_missing_teacher(path)
         self._last_path = path
         if self.missed_a_save:
             # The counter in ``last/`` is behind the files of the best tracks, and would name them again.

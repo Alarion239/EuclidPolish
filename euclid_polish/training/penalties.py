@@ -9,6 +9,7 @@ import tensorflow as tf
 from euclid_polish.training.equivariance import RealEquivariance, ramp_weight
 from euclid_polish.training.isotropy import MultiScaleIsotropy, ResidualIsotropy
 from euclid_polish.training.real_grid import RealGrid
+from euclid_polish.training.teacher import Teacher
 from euclid_polish.training.window import Window
 
 
@@ -36,12 +37,15 @@ class Penalties:
         Penalty on rows and columns in the output on the crops of the equivariance penalty
         (:mod:`euclid_polish.training.real_grid`). It follows the ramp and the steps of that penalty.
     real_grid_weight : float
+    teacher : Teacher, optional
+        What the equivariance penalty compares the results with (:mod:`euclid_polish.training.teacher`). None:
+        with each other.
 
     Raises
     ------
     ValueError
         If the equivariance weight is negative, its ramp goes backwards or its steps are not positive, or if
-        the grid penalty has no equivariance penalty to go with.
+        the grid penalty or the teacher has no equivariance penalty to go with.
     """
 
     nonneg_weight: float = 0.0
@@ -53,6 +57,7 @@ class Penalties:
     equivariance_every: int = 1
     real_grid: RealGrid | None = None
     real_grid_weight: float = 0.0
+    teacher: Teacher | None = None
 
     def __post_init__(self) -> None:
         if not float(self.equivariance_weight) >= 0.0:
@@ -65,6 +70,8 @@ class Penalties:
         if self.real_grid is not None and (self.equivariance is None or not self.equivariance_weight > 0):
             raise ValueError("the real_grid penalty judges the crops of the equivariance penalty, "
                              "which is off")
+        if self.teacher is not None and self.equivariance is None:
+            raise ValueError("the teacher is for the crops of the equivariance penalty, which is off")
 
     def check_inputs(self, *, raw_batches: bool, output_electrons: bool) -> None:
         """Raise a ValueError if a penalty needs electrons that the step does not have.
@@ -115,6 +122,8 @@ class Penalties:
             seldom = f"every {every} steps at {every} times the weight, " if every > 1 else ""
             lines.append(f"  real-sky equivariance: λ={self.equivariance_weight:g} "
                          f"(ramp steps {start}→{full}), {seldom}" + self.equivariance.describe())
+        if self.teacher is not None:
+            lines.append("  real-sky equivariance: " + self.teacher.describe())
         if self.real_grid is not None:
             lines.append(f"  real-sky grid: λ={self.real_grid_weight:g}, on the same crops and steps, "
                          + self.real_grid.describe())

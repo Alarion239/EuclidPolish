@@ -191,7 +191,8 @@ class Trainer:
         rate = LearningRate(learning_rate, min_learning_rate, optimizer)
         self._full_loss = full_loss
         self.checkpoints = RunCheckpoints(checkpoint_dir, model, rate.optimizer, penalties.isotropy,
-                                          by_full_loss=full_loss is not None, real_grid=penalties.real_grid)
+                                          by_full_loss=full_loss is not None, real_grid=penalties.real_grid,
+                                          teacher=penalties.teacher)
         window = WindowStatistics(SPIKE_LIMITS.warmup_steps)
         self._gradient_step = GradientStep(model, rate.optimizer, loss, penalties, batch_stretch,
                                            jit_compile=jit_compile)

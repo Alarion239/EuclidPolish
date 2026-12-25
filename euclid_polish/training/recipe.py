@@ -32,6 +32,7 @@ from euclid_polish.training.settings import (
     LEARNED_KNEE_BOUNDS_E,
     OFF,
     REAL_GRID_WINDOW_PX,
+    TEACHER_PATCH_PX,
     ExecutionSettings,
     LossSettings,
     NetworkSettings,
@@ -75,7 +76,7 @@ _ORIGIN_ORDER = (
     "blank_pixels", "bright_stars", "isotropy_penalty", "isotropy_knee", "isotropy_scales",
     "isotropy_tolerance", "real_equivariance", "real_equivariance_tiles", "real_equivariance_batch",
     "real_equivariance_ramp", "real_equivariance_form", "real_equivariance_mask", "real_equivariance_every",
-    "optimizer", "real_grid")
+    "optimizer", "real_grid", "real_equivariance_target")
 
 
 def _plain(value: Any) -> Any:
@@ -476,6 +477,10 @@ def check_crop(penalties: PenaltySettings, hr_crop: int, scale: int) -> None:
         border, lr_crop = penalties.effective("real_equivariance_mask")[0], hr_crop // scale
         need(2 * border < lr_crop,
               f"real_equivariance_mask border {border} leaves nothing of a {lr_crop}-px crop")
+        teacher = penalties.effective("real_equivariance_target") == "teacher"
+        need(not teacher or lr_crop >= TEACHER_PATCH_PX[1],
+             f"real_equivariance_target='teacher' needs crops of at least {TEACHER_PATCH_PX[1]} LR "
+             f"pixels, for its blank patches; these have {lr_crop}")
         if penalties.real_grid:
             check_real_grid_scale(scale)
         need(not penalties.real_grid or 2 * border * scale + REAL_GRID_WINDOW_PX <= hr_crop,

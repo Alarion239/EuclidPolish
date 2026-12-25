@@ -31,6 +31,6 @@ def test_a_new_run_writes_the_file():
 
 
 def test_the_file_reads_as_the_settings_of_its_run():
-    # The file is older than ``real_equivariance_every`` and reads as what its run did.
+    # The file is older than these two settings and reads as what its run did.
     assert (TrainingRecipe.from_origin(json.loads(FILE.read_text(encoding="utf-8")))
-            == RECIPE.replace(real_equivariance_every=1))
+            == RECIPE.replace(real_equivariance_every=1, real_equivariance_target="turned"))

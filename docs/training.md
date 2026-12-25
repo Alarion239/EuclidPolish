@@ -122,6 +122,7 @@ object decides these things, and says so when you change one.
 | `real_equivariance_ramp` | penalties | `None` (0.2, 0.4) | Fractions of the run where the weight starts and is full |
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
 | `real_equivariance_every` | penalties | `None` (1) | Compute it only every so many steps, at as many times the weight. It takes 40% of a step |
+| `real_equivariance_target` | penalties | `None` (turned) | What the results for a real crop and the turned crop are compared with: `"turned"`, each other, or `"teacher"`, the result of the [averaged network](#a-teacher-for-real-sky) |
 | `real_grid` | penalties | `0.0` | Weight of the penalty on real sky: on average, the output must not have more power along the pixel rows and columns than in other directions. Needs `real_equivariance` and shares its crops, ramp and steps. In a trial of 5,000 steps 0.003 removed the excess in faint light |
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
@@ -218,6 +219,22 @@ If the zeropoints or the target FWHM of the data changed, a warning gives the ol
 saved.
 
 Without `resume`, a folder that is not empty raises an error and stays as it is.
+
+## A teacher for real sky
+
+Real sky has no truth. `real_equivariance` therefore asks that the results for a crop and for the turned crop
+agree. With `real_equivariance_target="teacher"` both are compared with the result of a teacher instead:
+
+- the teacher is the network with its weights averaged over the last 10,000 steps. It sees the crop as it is,
+  averages its results over the eight orientations and gets no gradient;
+- the network sees the crop with up to half of Euclid's median noise added, correlated as in a mosaic, and in
+  a quarter of the views with a blank patch of 4 to 16 pixels in one band.
+
+The weight, ramp, mask and steps are those of `real_equivariance`, and `real_grid` judges the same results. At
+the same weight the teacher pulled one to three times as hard at two trained networks as the comparison of
+turned crops did. The full loss does not use the teacher, so runs with and without it compare. The checkpoints
+hold its weights under `teacher`; loading a network takes those under `model`. The teacher can make the results
+steadier, not more correct: what it gets wrong, the network learns too.
 
 ## The full loss
 
