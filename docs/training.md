@@ -236,6 +236,10 @@ turned crops did. The full loss does not use the teacher, so runs with and witho
 hold its weights under `teacher`; loading a network takes those under `model`. The teacher can make the results
 steadier, not more correct: what it gets wrong, the network learns too.
 
+It is not recommended. In a pair of runs over 500,000 steps with the same seed, the network with a teacher had a
+stretched PSNR of 49.6 dB in the validation instead of 52.4 dB, made sources of VIS 25 to 26 13% too bright on
+synthetic images instead of 4% too faint, and was not better in sharpness, holes or grid pattern on real sky.
+
 ## The full loss
 
 Every validation computes the loss that the run ends with, and the lowest one marks the best checkpoint:

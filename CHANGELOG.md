@@ -423,7 +423,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   faint light and bright light count alike. No network has been trained with it yet.
 - `real_equivariance_target="teacher"` (`--real-equivariance-target`), off by default, compares the results for real
   crops with those of a teacher: the network with averaged weights, which sees the crop without the noise and the
-  blank patches that are added for the network. No network has been trained with it yet.
+  blank patches that are added for the network. In a test over 500,000 steps the
+  network with it was worse on synthetic images and not better on real sky, so it is not recommended.
 - Model battery: the test `common_width` compares networks trained on targets of different sharpness at one
   resolution, with errors over the fields and with faint stars added to the test fields. It runs only when it is
   named; `--fields N` takes the first N test fields.

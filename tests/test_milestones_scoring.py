@@ -98,6 +98,21 @@ def test_loading_a_milestone_again_writes_nothing(root):
         assert [row["step"] for row in csv.DictReader(handle)] == ["100000", "200000"]
 
 
+def test_two_processes_can_materialize_a_milestone_at_once(root, monkeypatch):
+    """The other process links a file between the look and the link of this one."""
+    _milestone(root, "member_257", 200000, 2.0)
+    link = os.link
+
+    def link_after_the_other(source, target):
+        link(source, target)
+        link(source, target)
+
+    monkeypatch.setattr(milestones.os, "link", link_after_the_other)
+    folder = os.path.join(milestones.materialize("member_257", 200000), "member_257")
+    reader = tf.train.load_checkpoint(tf.train.latest_checkpoint(folder))
+    assert reader.get_tensor("v/.ATTRIBUTES/VARIABLE_VALUE") == pytest.approx(2.0)
+
+
 def test_a_score_goes_to_the_milestone_store_not_the_universal_one(root, monkeypatch, tmp_path):
     member = "member_257"
     _milestone(root, member, 200000, 2.0)

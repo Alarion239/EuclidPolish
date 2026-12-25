@@ -108,6 +108,8 @@ def materialize(member: str, step: int) -> str:
             if not target.exists():
                 try:
                     os.link(path, target)
+                except FileExistsError:
+                    pass                               # another process has linked it meanwhile
                 except OSError:
                     shutil.copy2(path, target)
     for name in METADATA:
