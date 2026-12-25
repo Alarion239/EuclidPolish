@@ -196,7 +196,7 @@ def test_a_step_trains_the_network_and_only_follows_with_the_teacher(jit):
     # Compiled as the step is: XLA draws other random numbers.
     expected = float(tf.function(penalty, jit_compile=jit)())
     result = run(lr, hr, real, code, tf.constant(0.3))
-    assert expected > 0 and float(result.equivariance) == pytest.approx(expected, rel=1e-3)
+    assert expected > 0 and float(result.equivariance) == pytest.approx(expected, rel=1e-5)
     for old, new in zip(before, floats(judge.network), strict=True):
         np.testing.assert_array_equal(new, old)
     assert any(np.abs(w.numpy() - old).max() > 0 for w, old in zip(floats(net), before, strict=True))
