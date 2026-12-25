@@ -5,14 +5,39 @@ for its reads, and the GPU waits for the pipeline. FASRC recommends the node-loc
 Copying the few training records there at the start of a job avoids the shared reads of every epoch.
 
 Without enough local space, :func:`stage_records` says so and returns the original folder, so training runs
-from the shared file system.
+from the shared file system. A copy belongs to one run: :func:`exit_on_sigterm` lets a run that the scheduler
+stops remove it.
 """
 from __future__ import annotations
 
 import os
 import shutil
+import signal
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from types import FrameType
+
+#: Space in bytes that a copy leaves free. TensorFlow writes small files to the same disk, and the other jobs
+#: of the node use it too.
+SPARE_BYTES = 10 * 10 ** 9
+
+
+@contextmanager
+def exit_on_sigterm() -> Iterator[None]:
+    """Turn SIGTERM into ``SystemExit(143)`` inside the block, so that ``finally`` clauses run.
+
+    SLURM sends SIGTERM at the time limit, on a cancellation and before a requeue. Python would otherwise end
+    at once and leave the copied records on the node.
+    """
+    def leave(signum: int, frame: FrameType | None) -> None:
+        raise SystemExit(128 + signum)
+
+    before = signal.signal(signal.SIGTERM, leave)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 def local_scratch_base() -> str:
@@ -48,7 +73,7 @@ def stage_records(
     -------
     str
         The folder that training should read from: a new local one, which the caller deletes when training
-        ends, or ``records_dir`` if there is no local space or a copy fails.
+        ends, or ``records_dir`` if the copy would leave less than :data:`SPARE_BYTES` free, or fails.
 
     Raises
     ------
@@ -62,6 +87,11 @@ def stage_records(
                                 "the folder that holds them")
 
     base = local_scratch_base()
+    needed, free = sum(os.path.getsize(path) for path in sources), shutil.disk_usage(base).free
+    if free < needed + SPARE_BYTES:
+        on_log(f"⚠ could not stage records to {base} ({needed / 1e9:.1f} GB needed, "
+               f"{free / 1e9:.1f} GB free); reading from {records_dir}")
+        return records_dir
     try:
         local_dir = tempfile.mkdtemp(prefix="euclid_records_", dir=base)
     except OSError as e:
@@ -80,6 +110,9 @@ def stage_records(
         on_log(f"⚠ could not stage records to {base} ({e}); "
                f"reading from {records_dir}")
         return records_dir
+    except BaseException:                           # stopped in the middle of a copy
+        shutil.rmtree(local_dir, ignore_errors=True)
+        raise
 
     on_log(f"  ✓ staged {len(sources)} record file(s) "
            f"({total_bytes / 1e9:.2f} GB) → {local_dir}")

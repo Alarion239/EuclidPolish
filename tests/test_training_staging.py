@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import os
+import signal
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
 
 import pytest
 
-from euclid_polish_lab.training.staging import stage_records
+from euclid_polish_lab.training.staging import SPARE_BYTES, exit_on_sigterm, stage_records
 
 
 @pytest.fixture(name="records")
@@ -42,3 +47,57 @@ def test_a_failed_copy_leaves_the_original_folder(records, tmp_path, monkeypatch
     lines: list[str] = []
     assert stage_records(str(records), ["clean_train"], on_log=lines.append) == str(records)
     assert "no space left" in lines[0] and not os.listdir(tmp_path / "scratch")
+
+
+def test_a_copy_that_would_fill_the_disk_is_not_started(records, tmp_path, monkeypatch):
+    """Other jobs of the node share the disk, and TensorFlow writes small files of its own there."""
+    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.disk_usage",
+                        lambda path: SimpleNamespace(free=SPARE_BYTES))
+    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.copy2",
+                        lambda source, target: pytest.fail("copied onto a nearly full disk"))
+    lines: list[str] = []
+    assert stage_records(str(records), ["clean_train"], on_log=lines.append) == str(records)
+    assert "GB free" in lines[0] and not os.listdir(tmp_path / "scratch")
+
+
+def test_an_interrupted_copy_is_removed(records, tmp_path, monkeypatch):
+    def stopped(source: str, target: str) -> None:
+        raise SystemExit(143)
+
+    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.copy2", stopped)
+    with pytest.raises(SystemExit):
+        stage_records(str(records), ["clean_train"])
+    assert not os.listdir(tmp_path / "scratch")
+
+
+_STOPPED_RUN = """
+import shutil, sys, time
+from euclid_polish_lab.training.staging import exit_on_sigterm, stage_records
+with exit_on_sigterm():
+    local = stage_records(sys.argv[1], ["clean_train"], on_log=lambda line: None)
+    try:
+        print("ready", flush=True)
+        time.sleep(60)
+    finally:
+        shutil.rmtree(local)
+"""
+
+
+def test_a_run_stopped_by_the_scheduler_removes_its_copy(records, tmp_path):
+    """SLURM sends SIGTERM, which ends Python without any clean-up unless something handles it."""
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([os.getcwd(), os.environ.get("PYTHONPATH", "")])}
+    with subprocess.Popen([sys.executable, "-c", _STOPPED_RUN, str(records)], env=env,
+                          stdout=subprocess.PIPE, text=True) as run:
+        assert run.stdout is not None and run.stdout.readline() == "ready\n"
+        assert os.listdir(tmp_path / "scratch")
+        time.sleep(0.2)
+        run.send_signal(signal.SIGTERM)
+        assert run.wait(timeout=20) == 128 + signal.SIGTERM
+    assert not os.listdir(tmp_path / "scratch")
+
+
+def test_the_handler_is_put_back():
+    before = signal.getsignal(signal.SIGTERM)
+    with exit_on_sigterm():
+        assert signal.getsignal(signal.SIGTERM) is not before
+    assert signal.getsignal(signal.SIGTERM) is before

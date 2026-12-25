@@ -96,7 +96,7 @@ from euclid_polish_lab.training.setting_text import (  # noqa: E402
     member_entries,
     write_setting,
 )
-from euclid_polish_lab.training.staging import stage_records  # noqa: E402
+from euclid_polish_lab.training.staging import exit_on_sigterm, stage_records  # noqa: E402
 
 
 def _setting(parser: argparse.ArgumentParser, flag: str, **spelling: Any) -> None:
@@ -835,4 +835,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with exit_on_sigterm():
+        raise SystemExit(main())
