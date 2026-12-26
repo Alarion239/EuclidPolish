@@ -240,6 +240,12 @@ It is not recommended. In a pair of runs over 500,000 steps with the same seed, 
 stretched PSNR of 49.6 dB in the validation instead of 52.4 dB, made sources of VIS 25 to 26 13% too bright on
 synthetic images instead of 4% too faint, and was not better in sharpness, holes or grid pattern on real sky.
 
+The average of the weights is the cause. A network returns nearly the same small positive value on all empty sky,
+and training lowers it slowly. The teacher remembers the older, higher value and pulls the network back to it; the
+comparison of turned crops cannot see a constant. In eight branches of 40,000 steps the teacher cost about 2 dB
+with and without the added noise and patches, and nothing when it had the current weights or when the local mean of
+the difference was not charged. Neither of those two was better than the comparison of turned crops.
+
 ## The full loss
 
 Every validation computes the loss that the run ends with, and the lowest one marks the best checkpoint:

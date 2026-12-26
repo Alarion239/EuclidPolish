@@ -13,9 +13,11 @@ et al. 2021)::
 * The network sees a harder version ``h``, with a noise realization added and sometimes a blank patch in one
   band (:meth:`Teacher.harder_views`).
 
-For a squared error, the best answer to the harder crop is the average of the teacher's answers to the crops
-behind it. The penalty thus adds no bias of its own, but the network also learns what the teacher gets wrong.
-The two cannot agree on a constant result, because the pairs with a truth go on training the network.
+The network also learns what the teacher gets wrong, and the averaged weights hold it back. Networks return
+nearly the same small positive value on all empty sky, which training lowers slowly. The teacher remembers the
+older, higher value and pulls the network back to it. In branches of 40,000 steps this cost about 2 dB of
+stretched PSNR in the validation; without the average, or without a charge for the local mean, it cost nothing
+and gained nothing.
 """
 
 from __future__ import annotations
