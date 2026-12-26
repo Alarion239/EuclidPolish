@@ -585,6 +585,10 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 ### Fixed
 
+- **`bright_stars` no longer makes wide galaxies too faint.** With the far field on, the light of galaxies lost the
+  share that lies beyond the kernel (1.7 / 2.8 / 3.2 / 3.7% in VIS / Y / J / H), and only stars got it back. Galaxies
+  now have the same halo and spikes as stars. This changes the images of every recipe with the far field, also for
+  a network that is continued; those without it are the same to the bit.
 - A training run that the scheduler stops removes its copy of the records from the disk of the node, and no copy
   is made that would leave less than 10 GB free there. A full disk used to end the next run with an error about
   the weight norm. The copy looks at the free space as it goes, so runs that start together on a node cannot fill

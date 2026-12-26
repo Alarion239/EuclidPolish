@@ -1,9 +1,9 @@
 """What the bright stars of one scene add to it and take from it, in the field and around it.
 
 The kernel stamp holds the light of a star out to a few arcsec. :class:`FarFieldLight` draws the halo and the
-spikes beyond it, :class:`OffFieldStars` draws the stars outside the field whose light reaches in, and
-:class:`BrightStarTrails` blanks the bleed and persistence trails. All three follow the spikes of the scene's
-kernel, which :class:`KernelSpikes` measures.
+spikes beyond it, for the stars and the galaxies. :class:`OffFieldStars` draws the stars outside the field
+whose light reaches in, and :class:`BrightStarTrails` blanks the bleed and persistence trails. All three
+follow the spikes of the scene's kernel, which :class:`KernelSpikes` measures.
 """
 
 from __future__ import annotations
@@ -14,10 +14,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from euclid_polish.config import BandConfig, Config
+from euclid_polish.image import Image
 from euclid_polish.instrument import Instrument
 from euclid_polish.photometry import ab_mag_to_electrons, electrons_to_ab_mag
 from euclid_polish.psf import PSF
 from euclid_polish.psf.core import PSF_TAPER_INNER_FRAC
+from euclid_polish.psf.fast_ops import same_convolve
 from euclid_polish.psf.model import EnsemblePSF, PSFModel
 from euclid_polish.psf.psf_set import PSFSample, PSFSet
 from euclid_polish.sky.observation.bright_star_trails import (
@@ -140,14 +142,15 @@ class KernelSpikes:
 
 
 class FarFieldLight:
-    """Halo and spikes of bright stars beyond the kernel stamp.
+    """Halo and spikes of stars and galaxies beyond the kernel stamp.
 
     Parameters
     ----------
     annuli : mapping of str to (float, float)
         Where the kernel of every band hands over, from :func:`join_annuli`.
     min_peak_sigma : float
-        The far field is drawn only where it exceeds this fraction of the median sky noise of a pixel.
+        The far field of a star is drawn only where it exceeds this fraction of the median sky noise of a
+        pixel. That of the galaxies has no limit.
 
     Attributes
     ----------
@@ -177,12 +180,7 @@ class FarFieldLight:
     def render(self, k: int, groups: Sequence[tuple[SceneStars, float]], psf: PSF,
                psf_sample: PSFSample | None, lr_shape: tuple[int, int]) -> np.ndarray:
         """Light of band ``k`` on the LR grid, for groups of stars with their lowest level in electrons."""
-        band: BandConfig = self._instrument.bands[k]
-        painter = FarFieldPainter(
-            self._params.bands[band.name], self._params,
-            pixel_scale_arcsec=self._instrument.hr_scale_arcsec * float(self._instrument.rebin),
-            spikes=self._spikes.of(band.name, psf, psf_sample), join=self._annuli[band.name])
-        return painter.paint(lr_shape, FarFieldStars(
+        return self._painter(k, psf, psf_sample).paint(lr_shape, FarFieldStars(
             y=_on_lr_grid(np.concatenate([stars.row for stars, _ in groups]), self._instrument),
             x=_on_lr_grid(np.concatenate([stars.column for stars, _ in groups]), self._instrument),
             flux_e=np.concatenate([np.asarray(stars.flux_e[:, k], np.float64) for stars, _ in groups]),
@@ -190,6 +188,37 @@ class FarFieldLight:
             spike_jitter=np.concatenate([stars.spike_jitter for stars, _ in groups]),
             floor_e=np.concatenate([np.full(stars.row.size, floor) for stars, floor in groups]),
         ))
+
+    def of_galaxies(self, k: int, scene: np.ndarray, psf: PSF, psf_sample: PSFSample | None) -> np.ndarray:
+        """Light of band ``k`` that the galaxies send beyond the kernel, on the LR grid.
+
+        Every pixel of ``scene``, in electrons on the HR grid, spreads its light as a star of mean halo and
+        spikes does. A halo is far below the noise for a small galaxy, but the halos of all pixels of a wide
+        one add up to the :attr:`flux_share` that the kernel left out.
+
+        Around the field the scene is taken to go on at its median brightness. A wide galaxy that crosses the
+        edge then gets light from outside as it does on the sky, and around small galaxies the median is
+        about zero.
+        """
+        light = Image.rebin_array(scene, self._instrument.rebin, trim_remainder=True)
+        around = np.median(light)
+        rows, columns = (min(side - 1, self._reach_lr) for side in light.shape)
+        one = np.ones(1)
+        spread = self._painter(k, psf, psf_sample).paint((2 * rows + 1, 2 * columns + 1), FarFieldStars(
+            y=rows * one, x=columns * one, flux_e=one, halo_jitter=one, spike_jitter=one, floor_e=0.0 * one))
+        share = self.flux_share[self._instrument.bands[k].name]
+        return same_convolve(light - around, spread) + np.float32(around * share)
+
+    @property
+    def _reach_lr(self) -> int:
+        """Largest radius of the far field in LR pixels."""
+        return int(np.ceil(self._params.r_max_arcsec / self._instrument.lr_scale_arcsec))
+
+    def _painter(self, k: int, psf: PSF, psf_sample: PSFSample | None) -> FarFieldPainter:
+        band: BandConfig = self._instrument.bands[k]
+        return FarFieldPainter(
+            self._params.bands[band.name], self._params, pixel_scale_arcsec=self._instrument.lr_scale_arcsec,
+            spikes=self._spikes.of(band.name, psf, psf_sample), join=self._annuli[band.name])
 
 
 class OffFieldStars:

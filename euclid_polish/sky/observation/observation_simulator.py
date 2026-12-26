@@ -9,7 +9,7 @@ exposures of a mosaic.
 the order of the random draws:
 
 1. convolve the scene with one draw of the PSF, stamp the stars, sum 2x2 pixels or read their center;
-2. add the light of bright stars beyond the PSF stamp, if asked for;
+2. add the light of stars and galaxies beyond the PSF stamp, if asked for;
 3. add noise, then detector artifacts and the wing of a distant star;
 4. blank what no exposure measured: bright star cores and the rest, all bands together.
 
@@ -327,6 +327,8 @@ class ObservationSimulator:
             star_e = spill if star_e is None else star_e + spill
 
         signal_e = reading.read(hr_e)
+        if self._far_field is not None and np.any(scene):
+            signal_e = signal_e + self._far_field.of_galaxies(k, scene, psf, draws.psf_sample)
         if star_e is None:
             return signal_e, None
         star_signal_e = reading.read(star_e)

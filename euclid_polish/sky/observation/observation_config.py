@@ -125,9 +125,8 @@ class ObservationSimulatorConfig:
         Probability of such a wing in a scene. The other ``distant_star_wing_*`` fields are ranges of its
         amplitude in units of the noise, and of its width and fading length in LR pixels.
     bright_star_far_field : bool
-        Draw the measured halo and spikes of stars beyond the PSF stamp. Star kernels are scaled so that
-        kernel and far field keep the flux, and galaxy light is scaled alike; its own far field is far
-        below the noise and not drawn.
+        Draw the measured halo and spikes beyond the PSF stamp, of stars and galaxies. The kernels are
+        scaled so that kernel and far field together keep the flux.
     nisp_psf_taper : bool
         Taper the NISP kernels at ``bright_star_join_arcsec`` instead of at their edge. The stamps have a
         flat pedestal with 7 to 9% of the flux at 10 to 26 arcsec, where real H stars have about 0.9%.
@@ -136,7 +135,8 @@ class ObservationSimulatorConfig:
         Radii between which the kernel hands over to the far field. Kernels and real stars agree at 3 to
         6 arcsec; beyond about 7 the kernels are too bright.
     bright_star_min_peak_sigma : float
-        The far field is drawn only where it exceeds this fraction of the median sky noise of a pixel.
+        The far field of a star is drawn only where it exceeds this fraction of the median sky noise of a
+        pixel. That of the galaxies has no limit, because the light of many pixels adds up.
     off_field_stars : bool
         Draw the light that stars outside the field send into it, at the counts of the DR1 Wide survey.
         Needs ``bright_star_far_field`` and replaces the distant-star wings.

@@ -139,7 +139,7 @@ object decides these things, and says so when you change one.
 | `psf_warp_center` | observation | `"free"` | `"core"`: the warp leaves the sources in place |
 | `psf_negative_pixels` | observation | `"clip"` | `"keep"`: no halo from clipped wing noise. Needs a rotation pool that kept them |
 | `psf_wings` | observation | `"as_measured"` | `"halo_matched"`: PSFs without their flat pedestal. Pool and records must have the same; sets `psf_negative_pixels` to `"keep"` |
-| `bright_stars` | observation | `"off"` | Halos, spikes and trails of bright stars |
+| `bright_stars` | observation | `"off"` | Halos, spikes and trails of bright stars, and the same halo for galaxies |
 | `star_positions` | observation | `"nearest_pixel"` | `"exact"`: stars between the pixel centers, in input and target |
 | `test_sources` | observation | `"shared"` | `"held_out"`: never draw the PSF clusters kept for the test. Needs records made with the same value |
 | `crops_per_field` | scene | `8` | Crops from one observed scene |

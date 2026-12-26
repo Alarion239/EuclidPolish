@@ -127,6 +127,12 @@ thousand simulated. Q1 has 1.8 VIS spikes and 4 dead of 97061 bright pixels.
   to 6.5 arcsec.
 - The NISP kernels hold a flat pedestal of 7 to 9% of the flux between 10 and 26 arcsec; real H stars have
   about 0.9%.
+- Galaxies get the same far field since 2026-12-26. Before, their light was scaled down by its share (1.7 / 2.8 /
+  3.2 / 3.7% in VIS / Y / J / H) and not given back, because the halo of a small galaxy is below the noise. The
+  halos of all pixels of a wide galaxy add up, so light wider than about 6 arcsec was too faint in the observation
+  and right in the target. Fields are only 25 arcsec wide and 40% of the far field falls outside, so the scene is
+  taken to go on at its median brightness. Over 64 drawn wide galaxies the crops are then 0.5 / 0.8 / 0.9 / 1.1%
+  too faint, as without `bright_stars`. The rest is light that the kernel loses at the edge of the field.
 - Off-field stars give a visible crossing in 12.4% of the fields (2000 simulated fields, 2026-11-27).
 - Adopted as the recipe `on` on 2026-11-28: far field, NISP taper, off-field stars, trails, in-field stars down
   to VIS 9. It is not the training default: with it the share of blank pixels that a model leaves in the core

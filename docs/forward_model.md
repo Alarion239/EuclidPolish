@@ -110,7 +110,7 @@ changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 | 1 | PSF | Takes one kernel per band for the whole scene, rolls it, warps it | `randomize_psf` (else the mean kernel) | `euclid_polish/psf/model.py`, `euclid_polish/psf/core.py`, `euclid_polish/sky/observation/steady_psf.py` |
 | 2 | Convolution | FFT for the scene, direct stamping for stars in and around the field | | `euclid_polish/sky/observation/optics.py`, `euclid_polish/psf/fast_ops.py` |
 | 3 | LR pixels | Sums 2x2 pixels, or reads the center of each LR pixel | `lr_pixels` (`"sum"` or `"center"`) | `euclid_polish/sky/observation/optics.py` |
-| 4 | Far field | Halo and spikes of stars beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `euclid_polish/sky/observation/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` beside it |
+| 4 | Far field | Halo and spikes of stars and galaxies beyond the kernel stamp. The result so far is the noise-free *trigger* | `bright_star_far_field`, `off_field_stars` | `euclid_polish/sky/observation/bright_star_light.py`, with `far_field.py` and `off_field_stars.py` beside it |
 | 5 | Noise | Median of dithered exposures, scaled by the sky level and the photon noise | `add_noise` | `euclid_polish/sky/observation/noise.py` |
 | 6 | Detector artifacts | Cosmic rays, hot pixels, streaks, dead pixels | `add_artifacts`, with noise | `euclid_polish/sky/observation/artifacts.py` |
 | 7 | Distant-star wings | A straight wing of a star far outside the field | `add_distant_star_wings`, stage 6 on, `off_field_stars` off | `euclid_polish/sky/observation/field_variations.py` |

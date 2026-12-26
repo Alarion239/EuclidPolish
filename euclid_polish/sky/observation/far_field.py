@@ -1,4 +1,4 @@
-"""Light of bright stars beyond the PSF stamp.
+"""Light beyond the PSF stamp, measured on bright stars.
 
 The measured PSF stamps end at 12.75 arcsec (VIS) and 25.6 arcsec (NISP). Real stars in DR1 keep a smooth
 halo and six diffraction spikes far beyond that. At VIS 12 the spikes stay above the sky noise to about one
@@ -18,7 +18,8 @@ default join is at 4.5 to 6.5 arcsec, where kernels and real stars agree.
 
 In the join annulus the kernel is multiplied by a cosine taper ``w(r)`` and the far field by ``1 - w(r)``, so
 the sum is continuous. The kernel is scaled to ``1 - f_far``, where ``f_far`` is the expected flux of the far
-field (:func:`far_field_flux`), so a star keeps its flux.
+field (:func:`far_field_flux`), so a star keeps its flux. The light of galaxies goes through the same kernel
+and the same far field.
 
 The far field is drawn on the LR grid before the noise. It gets photon noise and counts toward saturation
 like any other light.
@@ -491,10 +492,8 @@ class FarFieldPainter:
             return
         r = np.hypot(box.y - star.y, box.x - star.x)
         inside = (r >= self._r_in) & (r <= reach)
-        if inside.any():
-            halo = star.scale * star.halo * self._band.halo_at(np.maximum(r, self._r_in))
-            out[box.rows, box.columns] += np.where(
-                inside, halo * (1.0 - join_weight(r, self._r_in, self._r_out)), 0.0)
+        halo = star.scale * star.halo * self._band.halo_at(r[inside])
+        out[box.rows, box.columns][inside] += halo * (1.0 - join_weight(r[inside], self._r_in, self._r_out))
 
     def _add_spike(self, out: np.ndarray, star: _Star, spike: _Spike) -> None:
         amplitude = star.scale * star.spike * spike.height
@@ -515,11 +514,11 @@ class FarFieldPainter:
         r = np.hypot(dy, dx)
         inside = ((along > 0.0) & (along <= reach) & (np.abs(across) <= half_width)
                   & (r >= self._r_in) & (r <= self._r_max))
-        if inside.any():
-            out[box.rows, box.columns] += np.where(
-                inside, amplitude * self._band.ridge_at(np.maximum(along, self._r_in))
-                * np.exp(-0.5 * (across / sigma) ** 2)
-                * (1.0 - join_weight(r, self._r_in, self._r_out)), 0.0)
+        # Only the pixels of the strip: its box holds many more when the spike runs diagonally.
+        out[box.rows, box.columns][inside] += (
+            amplitude * self._band.ridge_at(np.maximum(along[inside], self._r_in))
+            * np.exp(-0.5 * (across[inside] / sigma) ** 2)
+            * (1.0 - join_weight(r[inside], self._r_in, self._r_out)))
 
     def _reach(self, curve: np.ndarray, amplitude: float, floor: float) -> float:
         """Radius in arcsec out to which a tabulated profile stays above ``floor``, 0 if nowhere."""
