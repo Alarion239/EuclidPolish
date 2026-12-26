@@ -10,6 +10,7 @@ stops remove it.
 """
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 import signal
@@ -21,6 +22,8 @@ from types import FrameType
 #: Space in bytes that a copy leaves free. TensorFlow writes small files to the same disk, and the other jobs
 #: of the node use it too.
 SPARE_BYTES = 10 * 10 ** 9
+#: Bytes copied between two looks at the free space.
+_BLOCK_BYTES = 256 * 2 ** 20
 
 
 @contextmanager
@@ -51,6 +54,19 @@ def local_scratch_base() -> str:
         if base and os.path.isdir(base) and os.access(base, os.W_OK):
             return base
     return tempfile.gettempdir()
+
+
+def _copy(source: str, target: str) -> None:
+    """Copy a file, and stop with an :class:`OSError` when less than :data:`SPARE_BYTES` stay free.
+
+    Runs that start together on a node each find it empty, so a look before the copy is not enough.
+    """
+    with open(source, "rb") as original, open(target, "wb") as copy:
+        while block := original.read(_BLOCK_BYTES):
+            if shutil.disk_usage(os.path.dirname(target)).free < SPARE_BYTES + len(block):
+                raise OSError(errno.ENOSPC, "other runs have filled the disk meanwhile")
+            copy.write(block)
+    shutil.copystat(source, target)
 
 
 def stage_records(
@@ -103,7 +119,7 @@ def stage_records(
     try:
         for src in sources:
             dst = os.path.join(local_dir, os.path.basename(src))
-            shutil.copy2(src, dst)
+            _copy(src, dst)
             total_bytes += os.path.getsize(dst)
     except OSError as e:                            # e.g. no space left on device
         shutil.rmtree(local_dir, ignore_errors=True)

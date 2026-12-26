@@ -43,7 +43,7 @@ def test_a_failed_copy_leaves_the_original_folder(records, tmp_path, monkeypatch
     def full(source: str, target: str) -> None:
         raise OSError("no space left on device")
 
-    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.copy2", full)
+    monkeypatch.setattr("euclid_polish_lab.training.staging._copy", full)
     lines: list[str] = []
     assert stage_records(str(records), ["clean_train"], on_log=lines.append) == str(records)
     assert "no space left" in lines[0] and not os.listdir(tmp_path / "scratch")
@@ -53,18 +53,28 @@ def test_a_copy_that_would_fill_the_disk_is_not_started(records, tmp_path, monke
     """Other jobs of the node share the disk, and TensorFlow writes small files of its own there."""
     monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.disk_usage",
                         lambda path: SimpleNamespace(free=SPARE_BYTES))
-    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.copy2",
+    monkeypatch.setattr("euclid_polish_lab.training.staging._copy",
                         lambda source, target: pytest.fail("copied onto a nearly full disk"))
     lines: list[str] = []
     assert stage_records(str(records), ["clean_train"], on_log=lines.append) == str(records)
     assert "GB free" in lines[0] and not os.listdir(tmp_path / "scratch")
 
 
+def test_a_copy_stops_when_another_run_fills_the_disk(records, tmp_path, monkeypatch):
+    """Runs that start together all see an empty disk; eight copies of 27 GB once filled a node of 174 GB."""
+    free = iter([100 * SPARE_BYTES])
+    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.disk_usage",
+                        lambda path: SimpleNamespace(free=next(free, SPARE_BYTES - 1)))
+    lines: list[str] = []
+    assert stage_records(str(records), ["clean_train"], on_log=lines.append) == str(records)
+    assert "other runs" in lines[0] and not os.listdir(tmp_path / "scratch")
+
+
 def test_an_interrupted_copy_is_removed(records, tmp_path, monkeypatch):
     def stopped(source: str, target: str) -> None:
         raise SystemExit(143)
 
-    monkeypatch.setattr("euclid_polish_lab.training.staging.shutil.copy2", stopped)
+    monkeypatch.setattr("euclid_polish_lab.training.staging._copy", stopped)
     with pytest.raises(SystemExit):
         stage_records(str(records), ["clean_train"])
     assert not os.listdir(tmp_path / "scratch")

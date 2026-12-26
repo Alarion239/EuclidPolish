@@ -584,7 +584,8 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
 
 - A training run that the scheduler stops removes its copy of the records from the disk of the node, and no copy
   is made that would leave less than 10 GB free there. A full disk used to end the next run with an error about
-  the weight norm.
+  the weight norm. The copy looks at the free space as it goes, so runs that start together on a node cannot fill
+  its disk together.
 - `train_ensemble.py` refuses `--star-positions exact` with a target blur other than 0.066 arcsec before it makes
   a member folder, not when training starts.
 - The description of a training split that stays clean (`--onthefly-train`) no longer names PSF kernels, held-out
