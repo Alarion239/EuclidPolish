@@ -183,6 +183,11 @@ wrong by 19%. `"exact"` uses the weights that the Gaussian of the target turns i
 position. The error is 0.01% of the peak in the target, 0.8% in the VIS observation and 0.4% in NISP. A star
 costs about 40 ms more, because each of its 100 pixels is convolved.
 
+The patch leaves out weights below 1e-5. For very bright stars that is not small: the target of a star of VIS 12
+has false light of 1500 electrons per pixel up to 12 pixels around it, one of VIS 17 still 15, where the noise is 5.
+With the far field or the trails of `bright_stars` a star therefore gets a wider patch, which leaves less than 2
+electrons. Exact positions alone keep the narrow one, because networks were trained with it.
+
 ## Sources of the test
 
 `ModelSetup.test_sources`, `io.holdout`

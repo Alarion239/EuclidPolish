@@ -127,8 +127,6 @@ def test_live_training_moves_input_and_target_together():
 def test_combinations_that_do_not_work_are_refused():
     with pytest.raises(ValueError, match="star_positions must be one of"):
         ObservationSimulatorConfig(star_positions="v2")
-    with pytest.raises(ValueError, match="does not work with bright_star_far_field"):
-        ObservationSimulatorConfig(star_positions=EXACT, bright_star_far_field=True)
     with pytest.raises(ValueError, match="needs target_fwhm_arcsec=0.066"):
         OnTheFlyForward(psf_sets(), star_positions=EXACT, target_fwhm_arcsec=0.1)
 

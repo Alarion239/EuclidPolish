@@ -8,7 +8,7 @@ import numpy as np
 
 from euclid_polish.forward.record_sets.files import sources_path
 from euclid_polish.image import Image
-from euclid_polish.sky.generation.scene_stars import deposit_star_record
+from euclid_polish.sky.generation.scene_stars import deposit_star_record, star_points
 from euclid_polish.sky.generation.source_catalog import read_sources
 from euclid_polish.sky.observation.observation_simulator import ObservationSimulator
 
@@ -26,12 +26,14 @@ def observe_with_stars(simulator: ObservationSimulator, scene: Image,
 
     Both show the stars: ``lr`` is the observation and ``hr`` the target at the full resolution.
     """
-    star_scene, positions = None, simulator.config.star_positions
+    star_scene, points, positions = None, None, simulator.config.star_positions
     if stars:
         star_scene = np.zeros_like(scene.data)
         for star in stars:
-            deposit_star_record(star_scene, star, positions=positions)
-    return simulator.process(scene, rng=rng, star_hr_4ch=star_scene, star_positions=positions)
+            deposit_star_record(star_scene, star, positions=positions, precise=simulator.config.precise_stars)
+        points = star_points(stars)
+    return simulator.process(scene, rng=rng, star_hr_4ch=star_scene, star_positions=positions,
+                             star_points=points)
 
 
 __all__ = ["observe_with_stars", "recorded_stars"]

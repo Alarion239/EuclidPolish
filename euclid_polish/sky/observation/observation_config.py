@@ -150,8 +150,8 @@ class ObservationSimulatorConfig:
         Where a star of the scene is put, in the observation and the target alike.
         ``"nearest_pixel"`` moves it to the closest HR pixel, by 0.019 arcsec on average.
         ``"exact"`` keeps its position (:mod:`~euclid_polish.sky.generation.scene_stars`). Who makes
-        the star plane reads it. Not with ``bright_star_far_field`` or ``bright_star_trails``, which
-        take every pixel with star light for a star of its own.
+        the star plane reads it. With ``bright_star_far_field`` or ``bright_star_trails`` the simulator
+        needs the list of the stars too.
     add_noise_variation : bool
         Vary the depth between fields and put pointing seams in some. The ``noise_global_*`` and
         ``noise_region_*`` fields are explained in
@@ -260,6 +260,15 @@ class ObservationSimulatorConfig:
             if not 0.0 < float(low) <= float(high):
                 raise ValueError(f"distant-star wing {what} must satisfy 0 < min <= max")
 
+    @property
+    def precise_stars(self) -> bool:
+        """bool : Whether stars at exact positions get the wide patch, which the brightest ones need.
+
+        Only with the far field or the trails: exact positions alone keep the pixels that networks were
+        trained on.
+        """
+        return self.star_positions == EXACT and (self.bright_star_far_field or self.bright_star_trails)
+
     def _check_bright_stars(self) -> None:
         join = tuple(float(value) for value in self.bright_star_join_arcsec)
         if len(join) != 2 or not 0.0 < join[0] < join[1]:
@@ -278,9 +287,6 @@ class ObservationSimulatorConfig:
         if self.star_positions not in STAR_POSITIONS:
             raise ValueError(
                 f"star_positions must be one of {', '.join(STAR_POSITIONS)}, got {self.star_positions!r}")
-        if self.star_positions == EXACT and (self.bright_star_far_field or self.bright_star_trails):
-            raise ValueError("star_positions='exact' does not work with bright_star_far_field or "
-                             "bright_star_trails: they take every pixel with star light for a star")
 
 
 def depth_variation(config: ObservationSimulatorConfig) -> DepthVariation:

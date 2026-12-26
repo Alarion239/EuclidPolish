@@ -40,12 +40,11 @@ from euclid_polish_lab.training import members
 from scripts import run_pipeline, train_ensemble
 from tests.test_forward_onthefly import _stellar_prior_payload
 
-#: The switches that records and live training share, all on. Stars at exact positions exclude the far field and
-#: the trails of the bright-star recipe.
+#: The switches that records and live training share, all on.
 SHARED_SWITCHES = {
     "lr_pixels": "center", "source_noise": "smooth_light", "defect_rates": "measured", "psf_warp_center": "core",
     "psf_negative_pixels": "keep", "psf_wings": "halo_matched", "star_positions": "exact",
-    "test_sources": "held_out", "bright_stars": "nisp_taper,infield=11",
+    "test_sources": "held_out", "bright_stars": "far,nisp_taper,off_field,trails,infield=11",
 }
 #: The switches of the clean scenes, which live training reads from the records.
 SCENE_SWITCHES = {"vis_aperture": "star_growth", "tng_halflight_radius": "from_center"}
@@ -171,9 +170,12 @@ def drawn(tmp_path_factory, psf_dir):
             keep_negative_pixels=spec.keeps_negative_pixels)
         assert "without those of the test" in note
         for name in ("inject_random_stars", "inject_bright_stars"):
-            inject = getattr(forward_onthefly, name)
-            patched.setattr(forward_onthefly, name, lambda *args, _inject=inject, **options: stars.extend(
-                _inject(*args, **options)))
+            def inject(*args, _inject=getattr(forward_onthefly, name), **options) -> list[dict]:
+                records = _inject(*args, **options)
+                stars.extend(records)
+                return records
+
+            patched.setattr(forward_onthefly, name, inject)
         forward = live_forward(spec, live_sets, stars_per_arcmin2=800.0)
         process, state = forward._sim.process, {}
 
@@ -220,7 +222,8 @@ def test_every_switch_still_acts_with_the_others_on(drawn, name):
 def noiseless(drawn) -> ObservationSimulator:
     """All corrections of the optics, with the strongest warp that keeps the core in place."""
     config = replace(drawn.run.models.observation, add_noise=False, add_artifacts=False, add_saturation=False,
-                     add_distant_star_wings=False, blank_pixels=None, psf_warp_alpha_max=20.0)
+                     add_distant_star_wings=False, blank_pixels=None, psf_warp_alpha_max=20.0,
+                     bright_star_far_field=False, off_field_stars=False, bright_star_trails=False)
     return ObservationSimulator(psf_sets_by_band=drawn.kernels, config=config)
 
 

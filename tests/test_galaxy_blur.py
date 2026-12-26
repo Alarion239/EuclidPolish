@@ -63,6 +63,7 @@ def test_blur_applies_before_the_stars(monkeypatch):
     def fake_stars(self, canvas, rng):
         order.append(("stars", None))
         canvas[10, 10, :] = 5000.0
+        return []
 
     monkeypatch.setattr(fwd_mod, "blur_target_array", spy_blur)
     monkeypatch.setattr(OnTheFlyForward, "_inject_stars", fake_stars)

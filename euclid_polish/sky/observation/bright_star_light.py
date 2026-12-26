@@ -41,6 +41,7 @@ from euclid_polish.sky.observation.off_field_stars import (
     load_off_field_prior,
     ridge_reach_arcsec,
 )
+from euclid_polish.sky.observation.star_points import StarPoints
 from euclid_polish.sky.observation.steady_psf import with_kernels
 
 #: Spikes of the kernels where no far field says how many.
@@ -51,7 +52,7 @@ DEFAULT_SPIKES = 6
 class SceneStars:
     """Stars whose far field is drawn, one entry per star.
 
-    ``row`` and ``column`` are whole HR pixels and may lie outside the field. ``flux_e`` has shape
+    ``row`` and ``column`` are HR pixels and may lie outside the field. ``flux_e`` has shape
     ``(N, C)``. The jitters are factors on the halo and on the spikes, shared by the bands.
     """
 
@@ -166,13 +167,12 @@ class FarFieldLight:
                            for name, (r_in, r_out) in annuli.items()}
         self.floor_e = {name: min_peak_sigma * level for name, level in _median_noise_levels().items()}
 
-    def draw_stars(self, star_plane: np.ndarray, rng: np.random.Generator) -> SceneStars | None:
+    def draw_stars(self, stars: StarPoints, rng: np.random.Generator) -> SceneStars | None:
         """The stars of a scene with one draw of their far-field amplitudes, None without any."""
-        rows, columns = np.nonzero(np.any(star_plane != 0.0, axis=-1))
-        if not rows.size:
+        if not stars.row.size:
             return None
-        halo_jitter, spike_jitter = draw_jitter(int(rows.size), self._params, rng)
-        return SceneStars(rows, columns, star_plane[rows, columns], halo_jitter, spike_jitter)
+        halo_jitter, spike_jitter = draw_jitter(int(stars.row.size), self._params, rng)
+        return SceneStars(stars.row, stars.column, stars.flux_e, halo_jitter, spike_jitter)
 
     def render(self, k: int, groups: Sequence[tuple[SceneStars, float]], psf: PSF,
                psf_sample: PSFSample | None, lr_shape: tuple[int, int]) -> np.ndarray:
@@ -257,16 +257,15 @@ class BrightStarTrails:
         self._instrument = instrument
         self._spikes = spikes
 
-    def blank(self, lr_stack: np.ndarray, rng: np.random.Generator, *, star_plane: np.ndarray | None,
+    def blank(self, lr_stack: np.ndarray, rng: np.random.Generator, *, stars: StarPoints | None,
               off_field: SceneStars | None, psf_sample: PSFSample | None) -> None:
         """Zero the trails of the scene's stars in ``lr_stack`` in place."""
         k_vis = self._instrument.index(Config.BAND_VIS.name)
         ys, xs, flux = [], [], []
-        if star_plane is not None:
-            rows, columns = np.nonzero(star_plane[..., k_vis])
-            ys.append(rows)
-            xs.append(columns)
-            flux.append(star_plane[rows, columns, k_vis])
+        if stars is not None:
+            ys.append(stars.row)
+            xs.append(stars.column)
+            flux.append(stars.flux_e[:, k_vis])
         if off_field is not None:
             ys.append(off_field.row)
             xs.append(off_field.column)

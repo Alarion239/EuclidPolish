@@ -41,7 +41,6 @@ from euclid_polish.sky.observation.kernel_choices import (
 )
 from euclid_polish.sky.observation.noise import SOURCE_NOISE
 from euclid_polish.sky.observation.observation_config import (
-    NEAREST_PIXEL,
     OBSERVATION_CORRECTIONS,
     STAR_POSITIONS,
 )
@@ -557,11 +556,6 @@ class ObservationSettings(Settings):
                   f"{name}={value!r} needs the live (on-the-fly) forward model: forward_onthefly")
         need("trails" not in self.bright_stars.split(",") or self.blank_pixels != "off",
               f"bright_stars={self.bright_stars!r}: trails need blank_pixels (a release), got 'off'")
-        need(self.star_positions == NEAREST_PIXEL
-             or not {"far", "trails"} & set(self.bright_stars.split(",")),
-              f"star_positions={self.star_positions!r} does not work with "
-              f"bright_stars={self.bright_stars!r}: "
-              "the far field and the trails take every pixel with star light for a star")
 
 
 @dataclass(frozen=True)

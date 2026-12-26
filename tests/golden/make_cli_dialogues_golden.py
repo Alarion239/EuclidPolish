@@ -256,7 +256,7 @@ class FakeForward:
         self.config = config
 
     def process(self, scene: Image, rng: np.random.Generator, *, star_hr_4ch: np.ndarray | None = None,
-                star_positions: str = "nearest_pixel") -> Any:
+                star_positions: str = "nearest_pixel", star_points: Any = None) -> Any:
         if scene.index == 1 and star_hr_4ch is None:
             raise ValueError("bad field")
         data = scene.data + (0.0 if star_hr_4ch is None else star_hr_4ch)

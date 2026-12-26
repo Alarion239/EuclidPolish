@@ -84,6 +84,7 @@ from euclid_polish.sky.observation.saturation import (
     StarSaturationModel,
     apply_saturation_masking,
 )
+from euclid_polish.sky.observation.star_points import StarPoints
 
 log = logging.getLogger(__name__)
 
@@ -266,7 +267,7 @@ class ObservationSimulator:
     def _draw_scene(
         self,
         hr_shape: tuple[int, int],
-        star_data: np.ndarray | None,
+        star_points: StarPoints | None,
         rng: np.random.Generator,
         custom_noise: _CustomNoise | None,
     ) -> _SceneDraws:
@@ -293,8 +294,8 @@ class ObservationSimulator:
         elif cfg.add_noise:
             noise_state = self._mosaic.draw(lr_shape, self.instrument, rng)
         psf_sample = self._psf.sample(rng) if cfg.randomize_psf else None
-        field_stars = (self._far_field.draw_stars(star_data, rng)
-                       if self._far_field is not None and star_data is not None else None)
+        field_stars = (self._far_field.draw_stars(star_points, rng)
+                       if self._far_field is not None and star_points is not None else None)
         off_field_stars = self._off_field.draw(hr_shape, rng) if self._off_field is not None else None
         return _SceneDraws(wings, noise_state, custom_noise_state, psf_sample, field_stars, off_field_stars)
 
@@ -505,6 +506,18 @@ class ObservationSimulator:
                 f"with {star_positions!r}; draw them with the same value and say it")
         return star_data
 
+    def _bright_star_points(self, star_data: np.ndarray | None,
+                            star_points: StarPoints | None) -> StarPoints | None:
+        """The stars whose far field and trails are drawn, None if there are none or neither is on."""
+        if star_data is None or (self._far_field is None and self._trails is None):
+            return None
+        if self.config.star_positions == NEAREST_PIXEL:
+            return StarPoints.of_plane(star_data)
+        if star_points is None:
+            raise ValueError("bright_star_far_field and bright_star_trails need star_points, the list of the "
+                             "stars, with star_positions='exact': on the plane a star covers many pixels")
+        return star_points
+
     def process(
         self,
         hr_4ch: Image,
@@ -512,6 +525,7 @@ class ObservationSimulator:
         *,
         star_hr_4ch: np.ndarray | None = None,
         star_positions: str = NEAREST_PIXEL,
+        star_points: StarPoints | None = None,
     ) -> tuple[Image, Image]:
         """Observe one scene.
 
@@ -529,6 +543,9 @@ class ObservationSimulator:
         star_positions : {"nearest_pixel", "exact"}
             How ``star_hr_4ch`` was drawn. The simulator cannot move the stars, so another value than its
             setting is a ValueError.
+        star_points : StarPoints, optional
+            The stars of ``star_hr_4ch`` as a list. The far field and the trails of bright stars need it for
+            stars at exact positions. For stars on whole pixels the plane says it all and the list is ignored.
 
         Returns
         -------
@@ -551,7 +568,8 @@ class ObservationSimulator:
         scene = hr_4ch.data[:height, :width, :]
         if star_data is not None:
             star_data = star_data[:height, :width, :]
-        draws = self._draw_scene((height, width), star_data, rng, custom_noise)
+        points = self._bright_star_points(star_data, star_points)
+        draws = self._draw_scene((height, width), points, rng, custom_noise)
 
         observed, signals, star_signals = [], [], []
         for k, band in enumerate(self.instrument.bands):
@@ -574,7 +592,7 @@ class ObservationSimulator:
             sky_levels = None if custom_noise is not None else draws.noise_state.sky_rms_e
             self.apply_blank_pixels(lr_stack, rng, sky_levels, trigger, star_trigger)
             if self._trails is not None:
-                self._trails.blank(lr_stack, rng, star_plane=star_data, off_field=draws.off_field_stars,
+                self._trails.blank(lr_stack, rng, stars=points, off_field=draws.off_field_stars,
                                    psf_sample=draws.psf_sample)
         if artifact_rng is not None:
             lr_stack = apply_artifacts(

@@ -48,6 +48,7 @@ from euclid_polish.psf.rotpool import (
     rotpool_path,
 )
 from euclid_polish.settings import get_settings
+from euclid_polish.sky.generation.scene_stars import star_points
 from euclid_polish.sky.generation.sky_config import SkySimulatorConfig
 from euclid_polish.sky.generation.sky_simulator import inject_bright_stars, inject_random_stars
 from euclid_polish.sky.generation.stellar_sed import (
@@ -472,21 +473,24 @@ class OnTheFlyForward:
             child = self._seq.spawn(1)[0]
         return np.random.default_rng(child)
 
-    def _inject_stars(self, canvas: np.ndarray, rng: np.random.Generator) -> None:
-        """Deposit a fresh random star realization onto ``canvas`` in place."""
+    def _inject_stars(self, canvas: np.ndarray, rng: np.random.Generator) -> list[dict[str, Any]]:
+        """Deposit a fresh random star realization onto ``canvas`` in place and return its records."""
         if not self.inject_stars or self.star_density_arcmin2 <= 0.0:
-            return
+            return []
         side_arcmin = canvas.shape[0] * self.pixel_scale_arcsec / 60.0
         n_stars = int(rng.poisson(self.star_density_arcmin2 * side_arcmin ** 2))
         assert self.stellar_prior is not None
-        inject_random_stars(
+        precise = self._sim.config.precise_stars
+        records = inject_random_stars(
             canvas, rng, n_stars=n_stars,
-            stellar_prior=self.stellar_prior, positions=self.star_positions)
+            stellar_prior=self.stellar_prior, positions=self.star_positions, precise=precise)
         if self._bright_prior is not None:
-            inject_bright_stars(
+            records += inject_bright_stars(
                 canvas, rng, prior=self._bright_prior, stellar_prior=self.stellar_prior,
                 mag_min=self.infield_bright_mag_min,
-                pixel_scale_arcsec=self.pixel_scale_arcsec, positions=self.star_positions)
+                pixel_scale_arcsec=self.pixel_scale_arcsec, positions=self.star_positions,
+                precise=precise)
+        return records
 
     def _blur_galaxies(self, field: np.ndarray, rng: np.random.Generator) -> np.ndarray:
         """The field, smoothed on a ``galaxy_blur_prob`` share of the visits.
@@ -557,11 +561,12 @@ class OnTheFlyForward:
         # The stars stay on their own plane, because saturation treats them
         # differently from galaxy light.
         stars = np.zeros_like(field)
-        self._inject_stars(stars, rng)
+        records = self._inject_stars(stars, rng)
         scene = Image(data=field, pixel_scale_arcsec=self.pixel_scale_arcsec,
                       band_names=band_names, is_clean=True)
         observed, truth = self._sim.process(
-            scene, rng, star_hr_4ch=stars, star_positions=self.star_positions)
+            scene, rng, star_hr_4ch=stars, star_positions=self.star_positions,
+            star_points=star_points(records))
         lr = self._nisp_artefacts(np.asarray(observed.data, np.float32), rng)
         target = np.asarray(truth.data, np.float32)
         # Blurring before the crops are cut keeps their borders free of edge effects.

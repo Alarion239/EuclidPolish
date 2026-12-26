@@ -379,7 +379,9 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   - `psf_negative_pixels="keep"` does not clip the wing noise of a kernel, which makes a halo.
   - `psf_wings="halo_matched"` removes the flat pedestal under the wings of the measured kernels.
   - `star_positions="exact"` keeps stars between the pixel centers, in the observation and in the target.
-    `SersicScenes` has it too.
+    `SersicScenes` has it too. With the far field and the trails of `bright_stars` the simulator takes the list of
+    the stars, `process(..., star_points=...)`, and stars get a wider patch, so that the target of a very bright one
+    has no false light around it.
   - `--vis-aperture star_growth` and `--tng-halflight-radius from_center` of `run_pipeline.py` correct the flux and
     the size of the galaxies.
   - `test_sources="held_out"` keeps a tenth of the TNG galaxies and PSF clusters for the test.

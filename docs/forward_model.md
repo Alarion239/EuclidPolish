@@ -222,9 +222,10 @@ results is not known. That is why `TrainingRecipe.euclid_polish()` leaves them o
 | `TNGSettings.halflight_radius` | `"from_first_ring"` | `"from_center"` | Galaxies are rendered 2% too large in the median, the smallest by 26% |
 | `test_sources` | `"shared"` | `"held_out"` | The test shows the galaxies and PSF clusters of the training; now 107 of 1140 galaxies and 3 of 44 clusters are kept for it |
 
-`bright_stars` ([its recipe](decisions/forward_model.md#bright-stars)) is off by default too. Its far field and
-its trails do not work with `star_positions="exact"`. Its NISP taper removes the same light as `psf_wings`, so
-use only one of the two.
+`bright_stars` ([its recipe](decisions/forward_model.md#bright-stars)) is off by default too. With
+`star_positions="exact"` its far field and its trails need the list of the stars next to the star plane.
+Training and `run_pipeline.py` give it; `EuclidForwardModel` raises an error. Its NISP taper removes the same
+light as `psf_wings`, so use only one of the two.
 
 ### Which ones belong together
 
