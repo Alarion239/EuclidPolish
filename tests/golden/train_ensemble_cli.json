@@ -393,7 +393,7 @@
     "nearest_pixel",
     "exact"
    ],
-   "help": "Live training: put every star on the nearest_pixel of the HR grid (default) or at its exact position between the pixels, in input and target. Not with far or trails of --bright-stars. Member-spec key: star_positions."
+   "help": "Live training: put every star on the nearest_pixel of the HR grid (default) or at its exact position between the pixels, in input and target. Member-spec key: star_positions."
   },
   {
    "flags": [

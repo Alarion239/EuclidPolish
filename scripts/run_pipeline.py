@@ -188,8 +188,7 @@ def _add_observation_options(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--star-positions", choices=STAR_POSITIONS, default=NEAREST_PIXEL,
                     help="Where the stars of the hr and dirty images are: on the "
                          "nearest HR pixel (default) or at their exact position "
-                         "between the pixels. Not with the far field or the "
-                         "trails of --bright-stars.")
+                         "between the pixels.")
 
 
 def _add_size_options(ap: argparse.ArgumentParser) -> None:

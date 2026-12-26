@@ -393,8 +393,7 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
     _setting(p, "--star-positions",
              help="Live training: put every star on the nearest_pixel of the HR "
                   "grid (default) or at its exact position between the pixels, "
-                  "in input and target. Not with far or trails of "
-                  "--bright-stars. Member-spec key: star_positions.")
+                  "in input and target. Member-spec key: star_positions.")
     _setting(p, "--test-sources",
              help="Live training: held_out never draws the tenth of the PSF "
                   "clusters that only the test uses, and needs records made with "

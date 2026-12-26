@@ -133,6 +133,12 @@ def test_combinations_that_do_not_work_are_refused():
 
 # -- the public forward model and scenes -- #
 
+def test_the_public_forward_model_refuses_halos_of_exact_stars_at_once():
+    # `observe` has no place for the list of the stars that the halos need.
+    for effect in ({"bright_star_far_field": True}, {"bright_star_trails": True, "blank_pixels": "dr1"}):
+        with pytest.raises(ValueError, match="EuclidForwardModel cannot draw the far field or the trails"):
+            ep.EuclidForwardModel(ep.PSFModel.gaussian(), star_positions=EXACT, **effect)
+
 def _clean_model(positions: str) -> ep.EuclidForwardModel:
     return ep.EuclidForwardModel(ep.PSFModel.gaussian(), recipe="clean", star_positions=positions)
 

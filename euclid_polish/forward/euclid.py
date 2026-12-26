@@ -113,7 +113,8 @@ class EuclidForwardModel(ObservationModel):
     TypeError
         If an override is not a setting.
     ValueError
-        If the recipe is unknown, a value is not allowed, ``psf_*`` settings are given next to a PSFModel,
+        If the recipe is unknown, a value is not allowed, the far field or the trails of bright stars are on
+        with ``star_positions="exact"``, ``psf_*`` settings are given next to a PSFModel,
         or ``psf_wings`` next to any ``psf``.
 
     Examples
@@ -136,6 +137,10 @@ class EuclidForwardModel(ObservationModel):
         **overrides: Any,
     ) -> None:
         config = observation_config(recipe, **overrides)
+        if config.precise_stars:
+            raise ValueError("EuclidForwardModel cannot draw the far field or the trails of stars at exact "
+                             "positions: observe() does not take the list of the stars. Use "
+                             "ObservationSimulator.process with star_points")
         if psf is not None and psf_wings != AS_MEASURED:
             raise ValueError(f"psf_wings={psf_wings!r} is for the measured PSFs that psf=None loads; correct "
                              "a PSF of your own with PSFSet.halo_matched")
