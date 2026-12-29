@@ -428,6 +428,10 @@ lab's are those that `euclid_polish/_moved.py` maps to `euclid_polish_lab`:
   blank patches that are added for the network. In a test over 500,000 steps the
   network with it was worse on synthetic images and not better on real sky, so it is not recommended: the averaged
   weights keep the network from lowering the small value that it returns on empty sky.
+- Bright light in a single NISP band can be trained on without a mask. `nisp_artefacts="pasted"` pastes real artifacts
+  into the simulated observation and nothing else, so the network needs no mask at inference.
+  `real_equivariance_artefacts="pasted"` (`--real-equivariance-artefacts`) pastes them into the turned copy of every
+  real crop, whose result must be that of the crop without them. Both are off by default.
 - Model battery: the test `common_width` compares networks trained on targets of different sharpness at one
   resolution, with errors over the fields and with faint stars added to the test fields. It runs only when it is
   named; `--fields N` takes the first N test fields.

@@ -1,6 +1,7 @@
 """Write a copy of a real-equivariance tile set (N, S, S, 4) float32 electrons
 with the viewer's single-band NISP artefact mask applied to every tile, for
-members trained with ``nisp_artefacts`` (their real-sky input is masked too).
+members trained with ``nisp_artefacts`` "real" or "mask" (their real-sky input is
+masked too, that of "pasted" is not).
 
     mask_real_tiles.py IN.npy [OUT.npy]
 

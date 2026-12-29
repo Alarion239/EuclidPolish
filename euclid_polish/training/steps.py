@@ -62,9 +62,10 @@ class GradientStep:
     Attributes
     ----------
     run : callable
-        ``run(lr, hr, real, code, weight)`` returns a :class:`~euclid_polish.training.window.StepResult`.
-        ``code`` and ``weight`` are the element of D4 and the weight of the equivariance penalty on ``real``;
-        ``real=None`` skips it, and the grid penalty with it.
+        ``run(lr, hr, real, code, weight, pasted=None)`` returns a
+        :class:`~euclid_polish.training.window.StepResult`. ``code`` and ``weight`` are the element of D4 and
+        the weight of the equivariance penalty on ``real``; ``real=None`` skips it, and the grid penalty with
+        it. ``pasted`` is ``real`` with artifacts, for the turned copies.
     """
 
     def __init__(self, model: tf.keras.Model, optimizer: tf.keras.optimizers.Optimizer,
@@ -93,7 +94,7 @@ class GradientStep:
         self._penalties.teacher.follow(self._model, step)
 
     def _run(self, lr: tf.Tensor, hr: tf.Tensor, real: tf.Tensor | None, code: tf.Tensor,
-             weight: tf.Tensor) -> StepResult:
+             weight: tf.Tensor, pasted: tf.Tensor | None = None) -> StepResult:
         penalties = self._penalties
         hr_electrons = hr
         if self._batch_stretch is not None:
@@ -113,15 +114,15 @@ class GradientStep:
             if penalties.equivariance is not None and real is not None:
                 seen = None
                 if penalties.teacher is None:
-                    output = penalties.equivariance.outputs(self._stretched_net, real, code)
-                    equivariance = penalties.equivariance.penalty_of(real, output, code)
+                    output = penalties.equivariance.outputs(self._stretched_net, real, code, pasted)
+                    equivariance = penalties.equivariance.penalty_of(real, output, code, pasted_e=pasted)
                 else:
                     seen = penalties.teacher.harder_views(real, code)
                     output = penalties.equivariance.outputs_of(self._stretched_net, seen)
                     equivariance = penalties.equivariance.penalty_of(real, output, code, target)
                 objective = objective + weight * equivariance
                 if penalties.real_grid is not None:
-                    if seen is None:
+                    if seen is None:                        # sorted by the light of the sky alone
                         seen = tf.concat([real, dihedral(real, code)], axis=0)
                     real_grid = penalties.real_grid.penalty(seen, output)
                     objective = objective + weight * penalties.real_grid_share * real_grid
@@ -203,9 +204,10 @@ class TrainingSteps:
             self.several(batches, tf.constant(rates, tf.float32))
 
     @tf.function
-    def one(self, lr: tf.Tensor, hr: tf.Tensor, real: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
+    def one(self, lr: tf.Tensor, hr: tf.Tensor, real: tf.Tensor | None = None,
+            pasted: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
         """Run one step; see :meth:`euclid_polish.training.trainer.Trainer.train_step`."""
-        return self._step(lr, hr, real)
+        return self._step(lr, hr, real, pasted)
 
     @tf.function(reduce_retracing=True)
     def several(self, batches: Iterator[Any], learning_rates: tf.Tensor) -> None:
@@ -217,8 +219,8 @@ class TrainingSteps:
             self._learning_rate.optimizer.learning_rate.assign(learning_rates[i])
             self._step(*batch)
 
-    def _step(self, lr: tf.Tensor, hr: tf.Tensor,
-              real: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
+    def _step(self, lr: tf.Tensor, hr: tf.Tensor, real: tf.Tensor | None = None,
+              pasted: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
         """Run the gradient step, advance the counter and add to the statistics."""
         run = self._gradient_step.run
         # The int32 step counter lives in host memory, which a step compiled with XLA cannot read on a GPU.
@@ -229,7 +231,7 @@ class TrainingSteps:
             # XLA cannot compile the network inside a cond, so the cond chooses between two compiled steps.
             # Before the ramp, the one without the penalty saves a forward pass.
             result = tf.cond(weight > 0.0,
-                             lambda: run(lr, hr, real, code, weight),
+                             lambda: run(lr, hr, real, code, weight, pasted),
                              lambda: run(lr, hr, None, code, weight))
             if every > 1:
                 # The mean over all steps is then that over the steps with the penalty.

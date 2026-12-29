@@ -123,6 +123,7 @@ object decides these things, and says so when you change one.
 | `real_equivariance_mask` | penalties | `None` (4, 4) | LR pixels left out at the crop edge and around blank pixels |
 | `real_equivariance_every` | penalties | `None` (1) | Compute it only every so many steps, at as many times the weight. It takes 40% of a step |
 | `real_equivariance_target` | penalties | `None` (turned) | What the results for a real crop and the turned crop are compared with: `"turned"`, each other, or `"teacher"`, the result of the [averaged network](#a-teacher-for-real-sky) |
+| `real_equivariance_artefacts` | penalties | `None` (off) | `"pasted"`: the turned copy of every real crop gets real NISP artifacts, and its result must be that of the crop without them |
 | `real_grid` | penalties | `0.0` | Weight of the penalty on real sky: on average, the output must not have more power along the pixel rows and columns than in other directions. Needs `real_equivariance` and shares its crops, ramp and steps. In a trial of 5,000 steps 0.003 removed the excess in faint light |
 | `forward_onthefly` | observation | `False` | Observe every scene anew at each visit |
 | `psf_subset` | observation | `None` (64) | PSF clusters a run draws from |
@@ -131,7 +132,7 @@ object decides these things, and says so when you change one.
 | `psf_warp_sigma` | observation | `3.0` | Smoothness of the warp, HR pixels |
 | `saturation_mask_prob` | observation | `0.5` | Share of saturated sources with a blank core, if `blank_pixels` is off |
 | `noise_texture_jitter` | observation | `False` | Vary the number of dithered exposures |
-| `nisp_artefacts` | observation | `"off"` | `"real"`: paste and mask real NISP artifacts; `"mask"`: the mask alone |
+| `nisp_artefacts` | observation | `"off"` | `"pasted"`: paste real NISP artifacts, which the target does not have; `"real"`: paste and mask them; `"mask"`: the mask alone |
 | `blank_pixels` | observation | `"dr1_light2"` | Blank the pixels no exposure measured, as in this release; `"off"`: none |
 | `lr_pixels` | observation | `"sum"` | `"center"`: do not apply the LR pixel twice |
 | `source_noise` | observation | `"photon"` | `"mer_rms"`, `"smooth_light"`: the noise of the mosaics on bright pixels |
@@ -245,6 +246,21 @@ and training lowers it slowly. The teacher remembers the older, higher value and
 comparison of turned crops cannot see a constant. In eight branches of 40,000 steps the teacher cost about 2 dB
 with and without the added noise and patches, and nothing when it had the current weights or when the local mean of
 the difference was not charged. Neither of those two was better than the comparison of turned crops.
+
+## Artifacts in a single NISP band
+
+DR1 mosaics have bright light in one NISP band that no source made: arcs of persistence and remnants of cosmic rays
+and hot pixels. A network can learn to leave it out, from stamps cut out of real mosaics. Where no mask follows, each
+stamp is pasted without the light that was around it, and scaled to the noise of the sky, not to that of a galaxy
+that fills the crop:
+
+- `nisp_artefacts="pasted"` pastes them into the simulated observation. The target does not have them. The network
+  then needs no mask at inference. With `"real"` or `"mask"` the observation is masked as well, and every input of
+  that network must be too: `polish.json` says so, and the model from `euclid_polish.load_model` applies the mask;
+- `real_equivariance_artefacts="pasted"` pastes them into the turned copy of every real crop. Its result must be
+  that of the crop without them. Near a pasted pixel, up to 10 LR pixels, only the result with the artifact gets a
+  gradient. The crops are those of a run without the setting. It costs no pass through the network, and it does not
+  go with a teacher. The held-out crops of the full loss get artifacts too, the same ones in every run.
 
 ## The full loss
 

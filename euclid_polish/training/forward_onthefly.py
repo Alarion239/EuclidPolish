@@ -333,9 +333,10 @@ class OnTheFlyForward:
     smooth_light_prob : float, optional
         Share of the visits with a piece of one large smooth galaxy added, see
         :mod:`euclid_polish.training.smooth_light`.
-    nisp_artefacts_mode : {"off", "mask", "real"}, optional
-        ``"real"`` pastes single-band artifacts cut from DR1 mosaics into the observation and then masks
-        them as the viewer does; ``"mask"`` only masks. The network then trains on what the viewer gives it.
+    nisp_artefacts_mode : {"off", "mask", "real", "pasted"}, optional
+        ``"pasted"`` pastes single-band artifacts cut from DR1 mosaics into the observation. ``"real"`` does
+        too and then masks them as the viewer does; ``"mask"`` only masks. With these two the network trains
+        on what the viewer gives it.
     blank_pixels : str or None, optional
         Release of the blank pixels. None or ``"off"`` gives the rectangular saturation blackout.
     lr_pixels, source_noise, defect_rates, psf_warp_center, psf_negative_pixels : str, optional
@@ -433,7 +434,7 @@ class OnTheFlyForward:
         self.smooth_light_prob = check_setting("smooth_light_prob", smooth_light_prob)
         self.nisp_artefacts = nisp_artefacts.validate_mode(nisp_artefacts_mode)
         self._artefact_library = (nisp_artefacts.load_library()
-                                  if self.nisp_artefacts == "real" else None)
+                                  if self.nisp_artefacts in nisp_artefacts.PASTING else None)
 
         self.infield_bright_stars = infield_bright_stars
         self.infield_bright_mag_min = float(infield_bright_mag_min)
@@ -522,15 +523,14 @@ class OnTheFlyForward:
         return (field + extra).astype(np.float32, copy=False)
 
     def _nisp_artefacts(self, lr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
-        """The observation with single-band NISP artifacts pasted in and masked, as the mode says.
+        """The observation with single-band NISP artifacts pasted in, masked, or both, as the mode says.
 
-        Only ``"real"`` draws random numbers.
+        Only pasting draws random numbers.
         """
-        if self.nisp_artefacts == "off":
-            return lr
+        masked = self.nisp_artefacts in nisp_artefacts.MASKING
         if self._artefact_library is not None:
-            lr = self._artefact_library.inject(lr, rng)
-        return nisp_artefacts.mask_field(lr)[0]
+            lr = self._artefact_library.inject(lr, rng, masked=masked)
+        return nisp_artefacts.mask_field(lr)[0] if masked else lr
 
     def crops(self, field: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Observe one field and cut aligned crops.

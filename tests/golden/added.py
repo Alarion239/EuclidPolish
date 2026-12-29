@@ -16,7 +16,7 @@ _OFF = {spelling: FACTS[name].absent for name in OBSERVATION_CORRECTIONS if name
         for spelling in (name, "--" + name.replace("_", "-"))}
 for _name in ("scored_knees", "real_equivariance_every", "real_equivariance_target", "optimizer"):
     _OFF[_name] = FACTS[_name].absent
-_OFF |= {"real_grid": 0.0, "--real-grid": "0"}
+_OFF |= {"real_grid": 0.0, "--real-grid": "0", "real_equivariance_artefacts": None}
 #: The settings that are off as well when they are unset.
 _UNSET = {"real_equivariance_every": None, "real_equivariance_target": None, "real_grid": None}
 #: What an old member says about a younger setting: that it goes on as before.

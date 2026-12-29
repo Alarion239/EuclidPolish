@@ -107,7 +107,7 @@ def write_model_spec(folder: str | PathLike[str], recipe: TrainingRecipe, *, ins
     output: dict[str, Any] = {"output": "stretched", "output_knee_e": knees[0]}
     if network.kind == EUCLID_POLISH:
         output = {"output": "electrons", "output_knee_e": None, "learned_knee_bounds_e": learned_knee_bounds}
-    masked = recipe.observation.nisp_artefacts != "off"
+    masked = recipe.observation.nisp_artefacts in nisp_artefacts.MASKING
     return ModelSpec(
         bands_in=instrument.band_names,
         bands_out=instrument.band_names,

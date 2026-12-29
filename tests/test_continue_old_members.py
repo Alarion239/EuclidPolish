@@ -29,9 +29,10 @@ OLD_RUN_WIDE: dict[str, Any] = {
 
 #: What a continued old member uses for each setting that it keeps, that its file lacks and that does something.
 #: The files lack the others because they were off. Members 257 and 258 trained with an isotropy tolerance of 0.05,
-#: which ``None`` stands for; member_10 trained before the target blur of 0.066" (b1db48f6, 2026-08-14).
+#: which ``None`` stands for; member_10 trained before the target blur of 0.066" (b1db48f6, 2026-08-14). None had
+#: artifacts in its real crops, which is ``None``.
 OLD_KEPT: dict[str, Any] = {"isotropy_tolerance": 0.05, "target_psf_fwhm_arcsec": 0.066, "xla": False,
-                            "bf16": False}
+                            "bf16": False, "real_equivariance_artefacts": None}
 
 
 def continued(member: str, *flags: str) -> dict[str, Any]:

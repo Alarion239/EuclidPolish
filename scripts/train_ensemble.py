@@ -338,10 +338,11 @@ def _add_scene_flags(p: argparse.ArgumentParser) -> None:
                   "so smooth extended light is not deleted on real sky. 0 = off. "
                   "Member-spec key: smooth_light_prob.")
     _setting(p, "--nisp-artefacts",
-             help="Live training: 'real' pastes real DR1 single-band NISP "
+             help="Live training: 'pasted' pastes real DR1 single-band NISP "
                   "artefacts (persistence arcs, cosmic-ray remnants) into the "
-                  "LR input and blanks them with the viewer's mask; 'mask' only "
-                  "applies the mask; 'off' neither. Member-spec key: nisp_artefacts.")
+                  "LR input; 'real' does too and blanks them with the viewer's "
+                  "mask; 'mask' only applies the mask; 'off' neither. "
+                  "Member-spec key: nisp_artefacts.")
     _setting(p, "--blank-pixels",
              help="Live training: blank (zero) the pixels that no "
                   "exposure of the stack measured — persistence masks, "

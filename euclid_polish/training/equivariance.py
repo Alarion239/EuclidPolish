@@ -26,6 +26,11 @@ Two places are not charged (:func:`penalty_mask`):
 * **The border of a crop.** Padding treats the four edges differently, so the gap between orientations is
   largest there, and the penalty would leave a rim.
 
+With artifacts (:func:`with_pasted_artefacts`), the turned copy is one of the crop with single-band artifacts
+pasted into it, ``f(g (x + a))``. Its result must be that of the crop without them, so the penalty also
+teaches the network, on real sky, to leave them out. Near a pasted pixel the result for the untouched crop is
+the reference and gets no gradient: it is the better one of the two.
+
 An element is written as an optional transpose followed by optional flips of the height and the width. The
 three bits of ``code`` in 0 to 7 select them, and code 0 is the identity. Square crops with an even side keep
 every element exact on both the input and the output grid.
@@ -40,6 +45,7 @@ from collections.abc import Callable
 import numpy as np
 import tensorflow as tf
 
+from euclid_polish.sky.observation.nisp_artefacts import load_library
 from euclid_polish.training.python_calls import PYTHON_CALLS
 
 #: Number of elements of D4. Code 0 is the identity.
@@ -50,6 +56,8 @@ HELD_OUT_TILES = 32
 HELD_OUT_TILES_GRID = 128
 #: The held-out share of a file with fewer than 20 times as many tiles.
 HELD_OUT_SHARE = 0.05
+#: LR pixels. How far from a pasted artifact the untouched crop is the reference: one arcsecond.
+ARTEFACT_REACH_PX = 10
 
 
 def _bits(code: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor, tf.Tensor]:
@@ -143,6 +151,18 @@ def penalty_mask(real_e: tf.Tensor, *, border: int, blank_margin: int) -> tf.Ten
     return keep
 
 
+def artefact_reach(real_e: tf.Tensor, pasted_e: tf.Tensor) -> tf.Tensor:
+    """Return True within :data:`ARTEFACT_REACH_PX` of a pasted pixel, shape ``(N, S, S, 1)``.
+
+    Parameters
+    ----------
+    real_e, pasted_e : tf.Tensor, shape (N, S, S, C), electrons
+        The crops without and with artifacts.
+    """
+    pasted = tf.cast(tf.reduce_any(tf.not_equal(real_e, pasted_e), axis=-1, keepdims=True), tf.float32)
+    return tf.nn.max_pool2d(pasted, ksize=2 * ARTEFACT_REACH_PX + 1, strides=1, padding="SAME") > 0.0
+
+
 class RealEquivariance:
     """The penalty of the module docstring, for one network.
 
@@ -166,7 +186,8 @@ class RealEquivariance:
         self.border = int(border)
         self.blank_margin = int(blank_margin)
 
-    def penalty(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
+    def penalty(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor,
+                pasted_e: tf.Tensor | None = None) -> tf.Tensor:
         """Return the penalty of a batch of real crops.
 
         Parameters
@@ -176,20 +197,24 @@ class RealEquivariance:
         real_e : tf.Tensor, shape (N, S, S, C), electrons
         code : tf.Tensor
             Element of D4, see :func:`step_code`.
+        pasted_e : tf.Tensor, optional
+            The crops with artifacts (:func:`with_pasted_artefacts`), which are turned in their place.
         """
-        return self.penalty_of(real_e, self.outputs(net, real_e, code), code)
+        return self.penalty_of(real_e, self.outputs(net, real_e, code, pasted_e), code, pasted_e=pasted_e)
 
-    def outputs(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor) -> tf.Tensor:
+    def outputs(self, net: tf.keras.Model, real_e: tf.Tensor, code: tf.Tensor,
+                pasted_e: tf.Tensor | None = None) -> tf.Tensor:
         """Return the output for the crops of :meth:`penalty`, followed by that for the turned crops."""
         x = self.input_stretch(real_e)
-        return tf.cast(net(tf.concat([x, dihedral(x, code)], axis=0), training=True), tf.float32)
+        other = x if pasted_e is None else self.input_stretch(pasted_e)
+        return tf.cast(net(tf.concat([x, dihedral(other, code)], axis=0), training=True), tf.float32)
 
     def outputs_of(self, net: tf.keras.Model, views_e: tf.Tensor) -> tf.Tensor:
         """Return the output for crops that are turned already, such as those of a teacher."""
         return tf.cast(net(self.input_stretch(views_e), training=True), tf.float32)
 
     def penalty_of(self, real_e: tf.Tensor, both: tf.Tensor, code: tf.Tensor,
-                   target: tf.Tensor | None = None) -> tf.Tensor:
+                   target: tf.Tensor | None = None, *, pasted_e: tf.Tensor | None = None) -> tf.Tensor:
         """Return the :meth:`penalty` of the :meth:`outputs`.
 
         With ``target``, the result of a teacher (:mod:`euclid_polish.training.teacher`) for the crops, both
@@ -197,7 +222,13 @@ class RealEquivariance:
         """
         n = tf.shape(real_e)[0]
         if target is None:
-            gap = both[:n] - dihedral_inverse(both[n:], code)
+            upright = both[:n]
+            if pasted_e is not None:
+                near = artefact_reach(real_e, pasted_e)
+                factor = tf.shape(upright)[1] // tf.shape(near)[1]
+                near = tf.repeat(tf.repeat(near, factor, axis=1), factor, axis=2)
+                upright = tf.where(near, tf.stop_gradient(upright), upright)
+            gap = upright - dihedral_inverse(both[n:], code)
         else:
             upright = tf.concat([both[:n], dihedral_inverse(both[n:], code)], axis=0)
             gap = upright - tf.tile(target, [2, 1, 1, 1])
@@ -213,7 +244,7 @@ class RealEquivariance:
 
     def squares_and_counts(self, net: tf.keras.Model, real_e: tf.Tensor,
                            observe: Callable[[tf.Tensor, tf.Tensor], None] | None = None,
-                           ) -> tuple[tf.Tensor, tf.Tensor]:
+                           pasted_e: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
         """Return, for every real crop, the sum of the squared gaps and the number of charged values.
 
         The squares are averaged over the seven elements other than the identity. The sum over the crops,
@@ -225,7 +256,10 @@ class RealEquivariance:
             Outputs stretched values (:func:`pre_head_view`).
         real_e : tf.Tensor, shape (N, S, S, C), electrons
         observe : callable, optional
-            ``observe(seen_e, output)`` is called for the crops in each of the eight orientations.
+            ``observe(seen_e, output)`` is called for the crops in each of the eight orientations. ``seen_e``
+            is without the artifacts.
+        pasted_e : tf.Tensor, optional
+            The crops with artifacts, which are turned in their place.
 
         Returns
         -------
@@ -238,9 +272,10 @@ class RealEquivariance:
         keep = penalty_mask(real_e, border=self.border, blank_margin=self.blank_margin)
         factor = tf.shape(upright)[1] // tf.shape(keep)[1]
         keep = tf.repeat(tf.repeat(keep, factor, axis=1), factor, axis=2)
+        other = x if pasted_e is None else self.input_stretch(pasted_e)
         squares = tf.zeros(tf.shape(x)[0])
         for code in range(1, D4_ORDER):
-            turned = tf.cast(net(dihedral(x, code), training=False), tf.float32)
+            turned = tf.cast(net(dihedral(other, code), training=False), tf.float32)
             if observe is not None:
                 observe(dihedral(real_e, code), turned)
             gap = upright - dihedral_inverse(turned, code)
@@ -421,3 +456,30 @@ def real_crop_dataset(tiles: np.ndarray, *, crop: int, batch_size: int,
     return (tf.data.Dataset.counter()
             .map(load)
             .batch(int(batch_size), drop_remainder=True))
+
+
+def paste_artefacts(crops: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Return a copy of real crops, shape ``(N, S, S, 4)``, with single-band artifacts pasted into each.
+
+    See :meth:`ArtefactLibrary.inject <euclid_polish.sky.observation.nisp_artefacts.ArtefactLibrary.inject>`.
+    """
+    library = load_library()
+    return np.stack([library.inject(crop, rng, masked=False) for crop in crops])
+
+
+def with_pasted_artefacts(crops: tf.data.Dataset, *, seed: int) -> tf.data.Dataset:
+    """Return the batches of :func:`real_crop_dataset`, each with its copy with artifacts.
+
+    ``seed`` fixes the artifacts of the first iterator. They have a random generator of their own, so the
+    crops are those of a run without artifacts.
+    """
+    rng = np.random.default_rng(seed)
+
+    def paste(batch: np.ndarray) -> np.ndarray:
+        with PYTHON_CALLS:
+            return paste_artefacts(batch, rng)
+
+    def both(batch: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
+        return batch, tf.ensure_shape(tf.numpy_function(paste, [batch], tf.float32), batch.shape)
+
+    return crops.map(both)

@@ -349,9 +349,10 @@
    "choices": [
     "off",
     "mask",
-    "real"
+    "real",
+    "pasted"
    ],
-   "help": "Live training: 'real' pastes real DR1 single-band NISP artefacts (persistence arcs, cosmic-ray remnants) into the LR input and blanks them with the viewer's mask; 'mask' only applies the mask; 'off' neither. Member-spec key: nisp_artefacts."
+   "help": "Live training: 'pasted' pastes real DR1 single-band NISP artefacts (persistence arcs, cosmic-ray remnants) into the LR input; 'real' does too and blanks them with the viewer's mask; 'mask' only applies the mask; 'off' neither. Member-spec key: nisp_artefacts."
   },
   {
    "flags": [

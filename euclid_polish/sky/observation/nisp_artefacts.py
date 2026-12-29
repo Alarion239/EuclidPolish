@@ -10,8 +10,10 @@ takes an arc for a source darkens the light around it in every band.
 * :class:`ArtefactLibrary` pastes real artifacts into a training input. The stamps were cut from 255 DR1
   windows with the same criterion by ``scripts/build_nisp_artefact_library.py``.
 
-The training setting ``nisp_artefacts`` has three values. ``"real"`` pastes stamps into the observation and
-then masks it, ``"mask"`` only masks it, and ``"off"`` does neither. The target is never changed.
+The training setting ``nisp_artefacts`` has four values. ``"pasted"`` pastes stamps into the observation, so
+that the network learns to leave them out by itself. ``"real"`` pastes stamps and then masks the observation,
+``"mask"`` only masks it, and a network trained with one of these two needs the mask on every input. ``"off"``
+does nothing. The target is never changed.
 """
 from __future__ import annotations
 
@@ -26,9 +28,14 @@ ARTEFACT_STRIDE = 4                     # noise from every 4th non-zero pixel
 #: The viewer's model-input version (sr_cache.INPUT_VERSION): a real tile set
 #: masked for training records it, and must match.
 INPUT_VERSION = "input:artefact-mask-2"
-MODES = ("off", "mask", "real")
+MODES = ("off", "mask", "real", "pasted")
+#: The modes that mask, and that paste.
+MASKING, PASTING = ("mask", "real"), ("real", "pasted")
 LIBRARY_PATH = Path(__file__).with_name("nisp_artefact_library.npz")
 MIN_PIXELS = 100
+#: :func:`sky_noise` compares pixels this far apart. On nearly empty DR1 crops their differences give a noise
+#: smaller by this factor (1.18, 1.21 and 1.23 in Y, J and H), because the noise of neighbors is correlated.
+SKY_NOISE_LAG, SKY_NOISE_FACTOR = 3, 1.2
 
 _GAUSS1 = np.exp(-0.5 * np.arange(-4, 5) ** 2)
 _GAUSS1 /= _GAUSS1.sum()                # scipy.ndimage.gaussian_filter(sigma=1): radius 4
@@ -109,6 +116,34 @@ def band_noise(plane: np.ndarray) -> float:
         return 0.0
     v = v[::ARTEFACT_STRIDE].astype(np.float64)
     return 1.4826 * float(np.median(np.abs(v - np.median(v))))
+
+
+def sky_noise(plane: np.ndarray) -> float:
+    """Noise of one band that the light of a large galaxy or a halo does not raise.
+
+    On a crop full of light the deviation of :func:`band_noise` is that of the light, several times the noise.
+    The differences between pixels :data:`SKY_NOISE_LAG` apart, along every second row and column, hardly see
+    it.
+
+    Parameters
+    ----------
+    plane : ndarray, shape (H, W)
+        The band. Pixels that are 0 or not finite do not count.
+
+    Returns
+    -------
+    float
+        The smaller of the two estimates, in the unit of ``plane``. 0 with fewer than :data:`MIN_PIXELS`
+        pixels.
+    """
+    noise, lag = band_noise(plane), SKY_NOISE_LAG
+    pairs = [(lines[:, lag:], lines[:, :-lag]) for lines in (plane[::2], plane[:, ::2].T)]
+    differences = np.concatenate([(a - b)[np.isfinite(a) & np.isfinite(b) & (a != 0) & (b != 0)]
+                                  for a, b in pairs])
+    if differences.size < MIN_PIXELS:
+        return noise
+    spread = 1.4826 * float(np.median(np.abs(differences.astype(np.float64)))) / np.sqrt(2)
+    return min(noise, SKY_NOISE_FACTOR * spread)
 
 
 def artefact_cores(electrons: np.ndarray):
@@ -242,7 +277,19 @@ class ArtefactLibrary:
         o = self.offset[k]
         return self.values[o:o + h * w].reshape(h, w)
 
-    def inject(self, lr: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    def stamp_above_surroundings(self, k: int) -> np.ndarray:
+        """Stamp ``k`` without the light around the artifact.
+
+        Some stamps, most of them faint ones in H, are peaks of the noise on the extended light of a red
+        galaxy. What a stamp holds two pixels outside its core is taken away from all of it, so that only the
+        artifact is left.
+        """
+        stamp = self.stamp(k)
+        inner = grow4(stamp > ARTEFACT_SIGMA)
+        ring = grow4(inner) & ~inner
+        return np.maximum(stamp - np.median(stamp[ring]), 0) if ring.any() else stamp
+
+    def inject(self, lr: np.ndarray, rng: np.random.Generator, *, masked: bool = True) -> np.ndarray:
         """Paste real artifacts into an observation.
 
         The density is that of a random DR1 window. Every stamp is turned by a multiple of 90 degrees, flipped
@@ -254,6 +301,12 @@ class ArtefactLibrary:
             The observation. It is not changed.
         rng : numpy.random.Generator
             Random source.
+        masked : bool, optional
+            Whether the mask of the viewer follows. If it does not, the network sees every stamp and learns
+            that nothing is there. The light of sources must then not count as artifact, nor make the stamps
+            brighter: they are pasted :meth:`above their surroundings <stamp_above_surroundings>`, in units
+            of :func:`sky_noise`. Otherwise they are pasted whole, in units of :func:`band_noise`. Both draw
+            the same random numbers.
 
         Returns
         -------
@@ -266,10 +319,12 @@ class ArtefactLibrary:
         n = int(rng.poisson(dens * h * w / 1e6))
         if n == 0:
             return out
-        sig = [band_noise(out[..., b]) for b in range(4)]
-        for k in rng.integers(0, self.n, n):
+        noise, stamp = (band_noise, self.stamp) if masked else (sky_noise, self.stamp_above_surroundings)
+        drawn = rng.integers(0, self.n, n)
+        sig = {b: noise(out[..., b]) for b in set(self.band[drawn].tolist())}
+        for k in drawn:
             b = int(self.band[k])
-            s = np.rot90(self.stamp(int(k)), int(rng.integers(4)))
+            s = np.rot90(stamp(int(k)), int(rng.integers(4)))
             if rng.random() < 0.5:
                 s = s[:, ::-1]
             sh, sw = s.shape

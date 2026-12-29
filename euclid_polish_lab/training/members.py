@@ -211,6 +211,8 @@ class MemberTrainSpec(NetworkSettings, LossSettings, PenaltySettings, Observatio
                 parts.append(f"every {self.real_equivariance_every} steps")
             if self.effective("real_equivariance_target") == "teacher":
                 parts.append("teacher")
+            if self.real_equivariance_artefacts:
+                parts.append(f"artefacts {self.real_equivariance_artefacts}")
             yield f"real_equivariance={self.real_equivariance:g}({', '.join(parts)})"
         if self.real_grid:
             yield f"real_grid={self.real_grid:g}"

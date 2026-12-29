@@ -22,6 +22,7 @@ from euclid_polish.inference.spec import SPEC_FILENAME, ModelSpec, read_json_obj
 from euclid_polish.instrument import EUCLID, Band, Instrument
 from euclid_polish.psf import PSFSet
 from euclid_polish.psf.fingerprint import PSF_KERNELS
+from euclid_polish.sky.observation import nisp_artefacts
 from euclid_polish.sky.observation.bright_star_recipe import bright_star_kwargs
 from euclid_polish.sky.observation.noise import NOISE_MODEL, NoiseTextureJitter, pixel_scatter_factor
 from euclid_polish.sky.observation.observation_config import OBSERVATION_CORRECTIONS
@@ -34,8 +35,10 @@ from euclid_polish.training.equivariance import (
     central_crops,
     hold_out,
     load_real_tiles,
+    paste_artefacts,
     real_crop_dataset,
     tile_positions,
+    with_pasted_artefacts,
 )
 from euclid_polish.training.forward_onthefly import OnTheFlyForward, live_kernels, observation_keywords
 from euclid_polish.training.inference import member_search_dirs
@@ -78,6 +81,8 @@ _PLAN_KEYS = tuple(sorted(
 _UNSET = {facts.origin_key: facts.stands_for for facts in FACTS.values() if facts.stands_for is not None}
 #: Offset between the seed of a run and the seed of its real-sky crops.
 _REAL_CROPS_SEED = 0x5EA1
+#: Added to that seed for the artifacts pasted into the crops; the seed of those in the held-out crops.
+_ARTEFACTS_SEED = 0xA27F
 #: Evaluations in a row at least ``plateau_rollback_min_gap`` below the best PSNR before the plateau guard
 #: restores the best checkpoint. Two filter out single noisy evaluations.
 PLATEAU_ROLLBACK_MIN_EVALS = 2
@@ -352,10 +357,11 @@ def _print_live_forward(forward: OnTheFlyForward, bright_stars: str) -> None:
         print(f"  smooth light: p={forward.smooth_light_prob:g}, Sersic r_e ~ LogU({lo:g}, {hi:g})\" "
               "in truth and input (training/smooth_light.py)")
     if forward.nisp_artefacts != "off":
-        print(f"  NISP artefacts: {forward.nisp_artefacts} "
-              + ("(real DR1 single-band stamps pasted into the input, then "
-                 if forward.nisp_artefacts == "real" else "(")
-              + "the viewer's single-band mask; sky/observation/nisp_artefacts.py)")
+        print(f"  NISP artefacts: {forward.nisp_artefacts} (" + ", then ".join(
+            words for modes, words in (
+                (nisp_artefacts.PASTING, "real DR1 single-band stamps pasted into the input"),
+                (nisp_artefacts.MASKING, "the viewer's single-band mask"))
+            if forward.nisp_artefacts in modes) + "; sky/observation/nisp_artefacts.py)")
     if forward.noise_texture_jitter:
         lo, hi = NoiseTextureJitter.exposures
         print(f"  noise texture: randomised ({lo}-{hi} dithered exposures, "
@@ -402,11 +408,14 @@ class RealSky:
     Attributes
     ----------
     train : tf.data.Dataset of (lr, hr, real)
-        ``(lr, hr)`` without the penalty.
+        ``(lr, hr)`` without the penalty, and with ``real`` twice, without and with artifacts, if the run
+        pastes them.
     penalty : RealEquivariance or None
     held_out : ndarray, shape (N, S, S, C), electrons, or None
         The crops that the full loss is measured on, one per tile that training never sees. None if the run
         selects by PSNR; it then trains on all tiles.
+    held_out_pasted : ndarray or None
+        The same crops with artifacts, if the run pastes them.
     record : dict
         What only this step knows of the real crops, for the records of the run.
     crop : int
@@ -416,6 +425,7 @@ class RealSky:
     train: tf.data.Dataset
     penalty: RealEquivariance | None = None
     held_out: np.ndarray | None = None
+    held_out_pasted: np.ndarray | None = None
     record: dict[str, Any] = field(default_factory=dict)
     crop: int = 0
 
@@ -468,8 +478,16 @@ def with_real_sky(
                    "real_equivariance_overlap_checked": positions is not None}
     crops_seed = stream_seed(seed or 0, _resumed_step(folder, settings) or 0) + _REAL_CROPS_SEED
     real = real_crop_dataset(tiles, crop=lr_crop, batch_size=batch, seed=crops_seed, indices=drawn)
-    train = tf.data.Dataset.zip((train, real)).map(
-        lambda pair, crops: (pair[0], pair[1], crops)).prefetch(2)
+    held_out_pasted = None
+    if settings.real_equivariance_artefacts:
+        real = with_pasted_artefacts(real, seed=crops_seed + _ARTEFACTS_SEED)
+        train = tf.data.Dataset.zip((train, real)).map(lambda pair, crops: (*pair, *crops)).prefetch(2)
+        if held_out is not None:
+            # The same ones in every run, so that the full losses of two runs compare.
+            held_out_pasted = paste_artefacts(held_out, np.random.default_rng(_ARTEFACTS_SEED))
+    else:
+        train = tf.data.Dataset.zip((train, real)).map(
+            lambda pair, crops: (pair[0], pair[1], crops)).prefetch(2)
     penalty = RealEquivariance(lambda lr: stretch(lr, lr)[0], source=os.path.basename(path),
                                border=mask[0], blank_margin=mask[1])
     print(f"  real-sky equivariance: λ={settings.real_equivariance:g}, {batch} × "
@@ -478,6 +496,9 @@ def with_real_sky(
           f"{start * 100:g}–{full * 100:g}% of the run (steps {first}→{last})"
           + (f", masked: {mask[0]} LR px border, {mask[1]} LR px around blank input pixels"
              if any(mask) else ", unmasked"))
+    if settings.real_equivariance_artefacts:
+        print("  real-sky equivariance: real single-band NISP artefacts pasted into the turned copy, whose "
+              "result must be that of the crop without them")
     if drawn is not None and held_out is not None:
         near = tiles.shape[0] - len(drawn) - len(held_out)
         print(f"  real tiles: {len(drawn)} for training, the last {len(held_out)} held out for the full loss"
@@ -485,7 +506,7 @@ def with_real_sky(
         if not record["real_equivariance_overlap_checked"]:
             print(f"  real tiles: {path} has no positions ({os.path.splitext(path)[0]}.json is missing), so "
                   "it was NOT checked whether tiles for training overlap the held-out ones")
-    return RealSky(train, penalty, held_out, record, lr_crop)
+    return RealSky(train, penalty, held_out, held_out_pasted, record, lr_crop)
 
 
 def _ramp_steps(settings: TrainSettings) -> tuple[int, int]:

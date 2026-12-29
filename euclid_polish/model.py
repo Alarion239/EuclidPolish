@@ -400,7 +400,7 @@ class Model:
             checkpoint_dir=self._checkpoint_dir, min_learning_rate=settings.plateau_lr_min_lr,
             seed=self._seed, deterministic=self._deterministic, penalties=penalties,
             full_loss=(FullLoss(network, loss, penalties, knees=self._network.asinh_knees,
-                                held_out=real_sky.held_out)
+                                held_out=real_sky.held_out, held_out_pasted=real_sky.held_out_pasted)
                        if settings.checkpoint_metric == "full_loss" else None),
             plateau=run_setup.build_plateau_guard(settings), resume_track=settings.resume_track,
             knees=self._network.asinh_knees, asinh_knee=self._network.asinh_knee, band_names=self._band_names,

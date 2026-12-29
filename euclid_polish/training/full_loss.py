@@ -114,6 +114,8 @@ class FullLoss:
         Electrons. The knees of the validation targets of a network that returns electrons.
     held_out : ndarray, shape (N, S, S, C), electrons, optional
         Real crops that training never sees. Needed with the equivariance penalty.
+    held_out_pasted : ndarray, optional
+        The same crops with artifacts, for the turned copies, in a run that trains with them.
 
     Raises
     ------
@@ -123,7 +125,7 @@ class FullLoss:
 
     def __init__(self, model: tf.keras.Model, loss: Callable[[tf.Tensor, tf.Tensor], tf.Tensor],
                  penalties: Penalties, *, knees: Sequence[float] | None = None,
-                 held_out: np.ndarray | None = None) -> None:
+                 held_out: np.ndarray | None = None, held_out_pasted: np.ndarray | None = None) -> None:
         if penalties.isotropy is not None and not knees:
             raise ValueError("the full loss needs the knees of the targets to measure the isotropy penalty")
         if penalties.equivariance is not None and (held_out is None or not len(held_out)):
@@ -131,6 +133,7 @@ class FullLoss:
         self._loss = loss
         self._penalties = penalties
         self._held_out = held_out
+        self._held_out_pasted = held_out_pasted
         self._isotropy = (None if penalties.isotropy is None or not knees
                           else _IsotropyOfSet(penalties.isotropy, knees))
         self._stretched_net = pre_head_view(model)
@@ -160,21 +163,23 @@ class FullLoss:
         if self._isotropy is not None:
             self._isotropy.add(sr, hr)
 
-    def _gaps_of_crops(self, real: tf.Tensor) -> tuple[tf.Tensor, ...]:
+    def _gaps_of_crops(self, real: tf.Tensor, pasted: tf.Tensor | None = None) -> tuple[tf.Tensor, ...]:
         equivariance, grid = self._penalties.equivariance, self._penalties.real_grid
         assert equivariance is not None                         # read calls this with the penalty only
         if grid is None:
-            return equivariance.squares_and_counts(self._stretched_net, real)
+            return equivariance.squares_and_counts(self._stretched_net, real, pasted_e=pasted)
         windows: list[tuple[tf.Tensor, tf.Tensor]] = []
         gaps = equivariance.squares_and_counts(
             self._stretched_net, real,
-            lambda seen, output: windows.append(grid.sums_and_counts(seen, output)))
+            lambda seen, output: windows.append(grid.sums_and_counts(seen, output)),
+            pasted)
         return *gaps, *(tf.add_n(column)[None] for column in zip(*windows, strict=True))
 
     def _measured_crops(self) -> list[np.ndarray]:
         """Return the results of :meth:`_gaps_of_crops` for all held-out crops."""
         assert self._held_out is not None                       # checked when the object is made
-        parts = [self._gaps(tf.constant(self._held_out[i:i + _REAL_BATCH]))
+        given = [crops for crops in (self._held_out, self._held_out_pasted) if crops is not None]
+        parts = [self._gaps(*(tf.constant(crops[i:i + _REAL_BATCH]) for crops in given))
                  for i in range(0, len(self._held_out), _REAL_BATCH)]
         return [np.concatenate([part.numpy() for part in column]) for column in zip(*parts, strict=True)]
 

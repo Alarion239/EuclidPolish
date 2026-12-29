@@ -97,6 +97,8 @@ EQUIVARIANCE_FORM = "pre_head_mse"
 #: What the equivariance penalty compares the results for real crops with: that for the turned crop, or that
 #: of the averaged network.
 EQUIVARIANCE_TARGETS = ("turned", "teacher")
+#: The value of ``real_equivariance_artefacts`` that pastes artifacts into the turned copies.
+PASTED = "pasted"
 #: LR pixels. Shortest and longest side of the blank patches that the network, but not the teacher, sees.
 TEACHER_PATCH_PX = (4, 16)
 #: HR pixels. Side of the windows of the grid penalty.
@@ -414,6 +416,9 @@ class PenaltySettings(Settings):
         with each other. ``"teacher"``: with the result of a teacher, a running average of the network's own
         weights that sees the crop as it is, while the network sees it with more noise and sometimes a blank
         patch (:mod:`euclid_polish.training.teacher`).
+    real_equivariance_artefacts : {"pasted"} or None
+        ``"pasted"``: the turned copy of every real crop gets single-band artifacts cut from other real NISP
+        images, and its result must still be that of the crop without them. ``None``: no artifacts.
     real_grid : float
         Weight of the grid penalty: on average over the real crops, the result must not have more power along
         the rows and columns of pixels than in other directions. Empty sky, faint light and bright light count
@@ -436,6 +441,7 @@ class PenaltySettings(Settings):
     real_equivariance_every: int | None = _of_equivariance(Whole(1), stands_for=1, absent=1)
     real_equivariance_target: str | None = _of_equivariance(
         one_of(EQUIVARIANCE_TARGETS), stands_for="turned", absent="turned", choices=EQUIVARIANCE_TARGETS)
+    real_equivariance_artefacts: str | None = _of_equivariance(one_of((PASTED,)), choices=(PASTED,))
     real_grid: float = _setting(0.0, NON_NEGATIVE)
 
     def _check_together(self) -> None:
@@ -448,6 +454,9 @@ class PenaltySettings(Settings):
               "(a .npy of real LR tiles)")
         need(not self.real_grid or self.real_equivariance,
              f"real_grid={self.real_grid:g} needs a positive real_equivariance, whose crops it judges")
+        need(not self.real_equivariance_artefacts or self.effective("real_equivariance_target") != "teacher",
+             "real_equivariance_artefacts='pasted' does not go with real_equivariance_target='teacher', "
+             "which makes the crops harder in its own way")
 
 
 def _correction(choices: tuple[str, ...], *, absent: str) -> Any:
@@ -480,9 +489,9 @@ class ObservationSettings(Settings):
         Share of sources above full well that get a blank rectangular core. At most 0.5.
     noise_texture_jitter : bool
         Draw the number of dithered exposures per scene and band, so that no single noise texture is learned.
-    nisp_artefacts : {"off", "real", "mask"}
-        ``"real"``: paste artifacts cut from real NISP images and mask them as at inference. ``"mask"``: the
-        mask alone.
+    nisp_artefacts : {"off", "mask", "real", "pasted"}
+        ``"pasted"``: paste artifacts cut from real NISP images, which the target does not have. ``"real"``:
+        paste them and mask them as at inference. ``"mask"``: the mask alone.
     blank_pixels : str
         Blank the pixels that no exposure measured, at the rates of this Euclid release (``"dr1_light2"``,
         ``"q1"``, ...). ``"off"``: none.
@@ -541,6 +550,14 @@ class ObservationSettings(Settings):
         """bool : Whether the PSFs keep negative pixels. Without the pedestal the wings are noise of both
         signs, so matched wings always do."""
         return self.psf_negative_pixels == "keep" or self.psf_wings != AS_MEASURED
+
+    def record(self) -> dict[str, Any]:
+        """Return what ``origin.json`` holds of this group; the version of the mask only if it was used."""
+        record = super().record()
+        if self.nisp_artefacts not in nisp_artefacts.MASKING:
+            for key in FACTS["nisp_artefacts"].recorded_with:
+                record.pop(key, None)
+        return record
 
     def _check_together(self) -> None:
         for name in (*OBSERVATION_CORRECTIONS, "test_sources"):

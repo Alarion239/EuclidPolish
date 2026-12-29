@@ -256,7 +256,8 @@ class Trainer:
         Parameters
         ----------
         train_dataset : tf.data.Dataset
-            Batches ``(lr, hr)`` or ``(lr, hr, real)``. Training stops early if it ends.
+            Batches ``(lr, hr)``, ``(lr, hr, real)`` or ``(lr, hr, real, pasted)``, see :meth:`train_step`.
+            Training stops early if it ends.
         valid_dataset : tf.data.Dataset
             Stretched batches ``(lr, hr)``.
         steps : int
@@ -335,8 +336,8 @@ class Trainer:
         self.parts.record.begin(seed=self._seed, deterministic=self._deterministic, steps=plan.steps,
                                  evaluate_every=plan.evaluate_every)
 
-    def train_step(self, lr: tf.Tensor, hr: tf.Tensor,
-                   real: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
+    def train_step(self, lr: tf.Tensor, hr: tf.Tensor, real: tf.Tensor | None = None,
+                   pasted: tf.Tensor | None = None) -> tuple[tf.Tensor, tf.Tensor]:
         """Run one training step.
 
         Parameters
@@ -345,13 +346,15 @@ class Trainer:
             One batch, stretched, or in electrons with ``batch_stretch``.
         real : tf.Tensor, shape (N, S, S, C), electrons, optional
             Real LR crops for the equivariance penalty.
+        pasted : tf.Tensor, shape (N, S, S, C), electrons, optional
+            The same crops with artifacts, for their turned copies.
 
         Returns
         -------
         loss_value, gnorm : tf.Tensor
             Loss without the penalties, and the norm of the gradient before clipping.
         """
-        return self.parts.training.one(lr, hr, real)
+        return self.parts.training.one(lr, hr, real, pasted)
 
     def train_steps(self, batches: Iterator[Any], learning_rates: tf.Tensor) -> None:
         """Run one training step per entry of ``learning_rates``, each on the next batch of ``batches``."""

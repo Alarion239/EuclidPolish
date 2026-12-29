@@ -117,7 +117,7 @@ changes the scene first (L1 to L4), calls `process`, then runs L5 and L6.
 | 8a | Saturation blackout | Zeroes rectangles where the trigger passes the well | `add_saturation`, no `blank_pixels` | `euclid_polish/sky/observation/saturation.py` |
 | 8b | Blank pixels | Zeroes what every exposure lost (star cores, persistence, cosmic rays); adds persistence light | `blank_pixels` | `euclid_polish/sky/observation/blank_pixels.py` |
 | 9 | Trails | Zeroes the bleed and persistence trails of bright stars | `bright_star_trails` and 8b | `euclid_polish/sky/observation/bright_star_trails.py` |
-| L5 | NISP artifacts | Pastes real single-band artifacts, then masks them as the viewer does | `nisp_artefacts_mode` | `euclid_polish/sky/observation/nisp_artefacts.py` |
+| L5 | NISP artifacts | Pastes real single-band artifacts, masks them as the viewer does, or both | `nisp_artefacts_mode` | `euclid_polish/sky/observation/nisp_artefacts.py` |
 | L6 | Target and crops | Blurs the target, cuts aligned crops | | `euclid_polish/training/target_blur.py`, `euclid_polish/training/forward_onthefly.py` |
 
 Stages 1 to 7 run band by band, in the order VIS, Y, J, H. Stages 8 and 9 run on the
@@ -324,7 +324,7 @@ Live training, before `process`:
 
 Live training, after `process`:
 
-18. NISP artifacts (`"real"` only): density, number, stamps; per stamp the turn, the
+18. NISP artifacts (`"real"` and `"pasted"`): density, number, stamps; per stamp the turn, the
     flip, y, x.
 19. Crops: per crop the row offset, then the column offset.
 
